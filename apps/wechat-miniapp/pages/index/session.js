@@ -43,7 +43,7 @@ const sessionHandlers = {
       }
       this.setData({ authenticated: true, status: "已连接", chatBusy: false });
       void this.loadChatAvailability();
-      await this.loadHabits();
+      await Promise.all([this.loadHabits(), this.loadGoals()]);
     } catch (e) {
       this.setData({ authenticated: false, status: e.message || "暂无法连接" });
     } finally {
@@ -52,6 +52,7 @@ const sessionHandlers = {
   },
   async logout() {
     this.chatAvailabilityCheck = null;
+    this.goalLoad = null;
     this.setData({ chatAvailability: "checking", chatConsentUser: "", chatConsent: false });
     try {
       await this.api("/api/v1/auth/wechat/logout", "POST", {});
@@ -61,6 +62,12 @@ const sessionHandlers = {
     clearSession();
     this.setData({
       authenticated: false,
+      goals: [],
+      inactiveGoals: [],
+      goalDetailOpen: {},
+      selectedGoalId: "",
+      goalsBusy: false,
+      goalStatus: "",
       modules: [],
       dueReviews: [],
       recentEvents: [],
@@ -71,6 +78,7 @@ const sessionHandlers = {
       chatAvailability: "checking",
       chatRetryId: "",
       chatRetryMessage: "",
+      chatRetryHistory: [],
       recordGrowthEvidence: true,
       workEvidenceOpen: false,
       workEvidenceBusy: false,

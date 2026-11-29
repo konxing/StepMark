@@ -1,4 +1,5 @@
 import { initializeAccountPanel } from "./account.js";
+import { initializeGoalsPanel } from "./goals.js";
 import { el, status, textElement } from "./dom.js";
 
 const invoke = window.__TAURI__?.core?.invoke;
@@ -229,6 +230,7 @@ function initialize() {
     el("ai-unavailable-copy").textContent = "请在 StepMark Windows 软件中连接 DeepSeek。";
   }
   initializeAccountPanel(invoke);
+  if (invoke) initializeGoalsPanel(invoke);
 }
 
 initialize();

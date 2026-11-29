@@ -1,0 +1,2 @@
+ALTER TABLE "WorkEvidence"
+  ADD COLUMN "taskId" VARCHAR(100);

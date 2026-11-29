@@ -1,36 +1,143 @@
 "use client";
-import {useEffect,useState} from "react";
-type Evidence={
-  evidenceGrade:"E0";evidenceGradeLabel:string;verifiedCompletedItems:number;
-  observations:{status:string;itemsCorrect:number|null;totalItems:number}[];
-  ability:{status:"not_estimated";theta:null;populationPercentile:null};
-  change:{status:"insufficient_evidence";message:string};
+import { useEffect, useState } from "react";
+type AbilityEvidence = {
+  abilityCode: string;
+  title: string;
+  level: number | null;
+  trend: string;
+  status: string;
+  evidenceCount: number;
+  provisionalCount: number;
+  assistedCount: number;
+  independentTaskCount: number;
+  dominantRubricVersion: string | null;
+  comparison: { subdimension: string; difficulty: string; assistance: string } | null;
+  stale: boolean;
+  calibrated: false;
+  note: string;
+};
+type Evidence = {
+  evidenceGrade: "E0";
+  evidenceGradeLabel: string;
+  verifiedCompletedItems: number;
+  observations: { status: string; itemsCorrect: number | null; totalItems: number }[];
+  ability: { status: "not_estimated"; theta: null; populationPercentile: null };
+  change: { status: "insufficient_evidence"; message: string };
+  abilities?: AbilityEvidence[];
+  abilityModelVersion?: string;
+};
+const trendLabels: Record<string, string> = {
+  improving: "改善",
+  stable: "维持",
+  declining: "下降",
+  unknown: "待观察"
+};
+const statusLabels: Record<string, string> = {
+  insufficient_evidence: "证据不足",
+  limited_evidence: "有限证据",
+  behavior_evidence: "行为证据",
+  observed_decline: "已观察到下降"
 };
 /** A compact, user-scoped evidence summary. No answer keys or item content. */
-export default function MeasurementEvidencePanel(){
-  const [data,setData]=useState<Evidence|null>(null);
-  const [failed,setFailed]=useState(false);
-  useEffect(()=>{
-    let active=true;
-    void fetch("/api/v1/measurement-evidence",{cache:"no-store"})
-      .then(async response=>{
-        if(!response.ok)throw new Error("measurement-evidence");
+export default function MeasurementEvidencePanel() {
+  const [data, setData] = useState<Evidence | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const refresh = () => setRevision((value) => value + 1);
+    window.addEventListener("stepmark-work-evidence-changed", refresh);
+    return () => window.removeEventListener("stepmark-work-evidence-changed", refresh);
+  }, []);
+  useEffect(() => {
+    let active = true;
+    void fetch("/api/v1/measurement-evidence", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("measurement-evidence");
         return response.json() as Promise<Evidence>;
-      }).then(value=>{if(active)setData(value);})
-      .catch(()=>{if(active)setFailed(true);});
-    return ()=>{active=false;};
-  },[]);
-  return <section className="dashboard-panel" aria-label="个人能力测量证据">
-    <h2>能力测量 · 科学证据</h2>
-    {data?<>
-      <p><strong>{data.evidenceGrade} · {data.evidenceGradeLabel}</strong></p>
-      <p>可核验的已完成客观题：{data.verifiedCompletedItems} 道。
-        目前没有经过独立校准的能力分数或人口百分位。</p>
-      <p>真实能力变化：<strong>证据不足，暂不能判断</strong>。</p>
-      <p className="progress-caveat">{data.change.message}</p>
-      <p><a href="/assess">查看原始答题证据与解释</a></p>
-    </>:failed?
-      <p>测量证据暂时不可用。请稍后进入测验页面检查记录。</p>:
-      <p>正在获取可核验的测量证据…</p>}
-  </section>;
+      })
+      .then((value) => {
+        if (active) {
+          setData(value);
+          setFailed(false);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setData(null);
+          setFailed(true);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [revision]);
+  return (
+    <section className="dashboard-panel" aria-label="个人能力测量证据">
+      <h2>能力测量 · 科学证据</h2>
+      {data ? (
+        <>
+          <p>
+            <strong>
+              {data.evidenceGrade} · {data.evidenceGradeLabel}
+            </strong>
+          </p>
+          <p>
+            可核验的已完成客观题：{data.verifiedCompletedItems} 道。
+            目前没有经过独立校准的能力分数或人口百分位。
+          </p>
+          <p>
+            真实能力变化：<strong>证据不足，暂不能判断</strong>。
+          </p>
+          <p className="progress-caveat">{data.change.message}</p>
+          {data.abilities && (
+            <div className="ability-evidence-grid">
+              {data.abilities.map((item) => (
+                <article key={item.abilityCode} className="ability-evidence-card">
+                  <h3>{item.title}</h3>
+                  <p>
+                    <strong>
+                      {item.level === null ? "未形成等级" : `行为等级中位数 ${item.level}`}
+                    </strong>
+                  </p>
+                  <p>
+                    {statusLabels[item.status] ?? item.status} ·{" "}
+                    {trendLabels[item.trend] ?? item.trend}
+                  </p>
+                  <small>
+                    {item.independentTaskCount} 个独立任务 · {item.evidenceCount} 条可比证据
+                  </small>
+                  {item.comparison && (
+                    <small>
+                      {item.comparison.subdimension} ·
+                      {{ easy: "较易", moderate: "中等", hard: "较难" }[
+                        item.comparison.difficulty
+                      ] ?? item.comparison.difficulty}
+                      难度 ·
+                      {item.comparison.assistance === "independent"
+                        ? "独立完成"
+                        : "本人贡献已确认的工具辅助任务"}
+                    </small>
+                  )}
+                  {(item.provisionalCount > 0 || item.assistedCount > 0) && (
+                    <small>
+                      另有 {item.provisionalCount} 条暂定证据、{item.assistedCount} 条
+                      AI/委托贡献，未混入独立等级。
+                    </small>
+                  )}
+                  {item.stale && <small>历史证据已过时，不等于当前能力下降。</small>}
+                </article>
+              ))}
+            </div>
+          )}
+          <p>
+            <a href="/assess">查看原始答题证据与解释</a>
+          </p>
+        </>
+      ) : failed ? (
+        <p>测量证据暂时不可用。请稍后进入测验页面检查记录。</p>
+      ) : (
+        <p>正在获取可核验的测量证据…</p>
+      )}
+    </section>
+  );
 }

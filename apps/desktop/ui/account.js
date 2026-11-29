@@ -29,7 +29,8 @@ function habitDetails(invoke, habitId) {
       const detailsRows = [
         textElement(
           "p",
-          `${score.progress.toFixed(1)} / 100 · ${habitStages[score.stage] ?? "待更新"}`,
+          score.dynamics?.display?.lifecycle ??
+            `历史综合进度 ${score.progress.toFixed(1)} / 100 · ${habitStages[score.stage] ?? "待更新"}`,
           "habit-score"
         ),
         textElement(
@@ -37,6 +38,10 @@ function habitDetails(invoke, habitId) {
           `累计完成 ${score.completedRepetitions} / ${score.eligibleOpportunities} 次 · 本人自评 ${score.evidenceCount} 天`
         )
       ];
+      if (score.dynamics?.display) {
+        const { initiation, execution } = score.dynamics.display;
+        detailsRows.push(textElement("p", `启动自动化 ${initiation} · 执行自动化 ${execution}`));
+      }
       if (score.recentExecution) {
         const recent = score.recentExecution;
         detailsRows.push(
@@ -92,6 +97,8 @@ export function initializeAccountPanel(invoke) {
       el("habit-list").replaceChildren();
       el("list-hint").textContent = "连接 StepMark 账号后查看已记录的习惯。";
     }
+    if (typeof document.dispatchEvent === "function")
+      document.dispatchEvent(new CustomEvent(connected ? "account-ready" : "account-signed-out"));
   }
 
   async function readHabits() {

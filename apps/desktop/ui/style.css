@@ -485,3 +485,26 @@ p {
   font-size: 1.35rem;
   font-weight: 700;
 }
+
+.goal-card-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.goal-status {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e3efe7;
+  color: #2e5c46;
+  white-space: nowrap;
+}
+
+.goal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}

@@ -1,3 +1,18 @@
+<template name="goal-detail">
+  <view wx:if="{{detail}}" class="goal-detail">
+    <view wx:for="{{detail.stages}}" wx:key="id" class="reflection-item">
+      <text class="meta">{{item.title}} · {{item.statusText}}</text>
+      <text wx:if="{{item.content}}" class="meta">{{item.content}}</text>
+      <text wx:if="{{item.completionCriterion}}" class="meta">验收：{{item.completionCriterion}}</text>
+    </view>
+    <view wx:if="{{detail.issues.length > 0}}" class="meta">
+      尚未解决：{{detail.issues}}
+    </view>
+    <view wx:for="{{detail.evidence}}" wx:key="id" class="reflection-item">
+      <text class="meta">{{item.quote}}{{item.reviewStatus !== 'active' ? '（已' + (item.reviewStatus === 'withdrawn' ? '撤回' : '更正') + '）' : ''}}</text>
+    </view>
+  </view>
+</template>
 <view class="page">
   <view class="heading">STEP<text class="heading-mark">MARK.</text></view>
   <view class="overline">PERSONAL GROWTH RESEARCH</view>
@@ -46,7 +61,7 @@
           aria-label="允许发送消息给 AI"
           bindchange="onChatConsent"
         />
-        <text>允许向服务器配置的第三方 AI 服务商发送我主动提交的消息及相关习惯名称。本设备记住此账户的授权，可随时关闭。</text>
+        <text>允许向服务器配置的第三方 AI 服务商发送我提交的消息、最近对话、习惯名称，以及目标、阶段、困难和进展摘要。本设备记住此账户的授权，可随时关闭。</text>
       </view>
       <text wx:if="{{chatStatus}}" class="chat-status">{{chatStatus}}</text>
       <view wx:if="{{chatConsent}}" class="chat-consent">
@@ -70,6 +85,50 @@
         <button wx:if="{{workEvidenceStatus}}" class="progress-button" disabled="{{workEvidenceBusy}}" bindtap="retryWorkEvidence">{{workEvidenceStatus}} · 重试</button>
       </view>
     </view>
+
+    <view class="goal-section">
+      <view class="section-title">目标与计划</view>
+      <text class="meta">对 AI 说"我想……，帮我记下来"即可建立目标。百分比只来自你的进展反馈。</text>
+      <view wx:if="{{goals.length === 0}}" class="meta">暂无目标。</view>
+      <view wx:for="{{goals}}" wx:key="id" class="goal-card">
+        <view class="goal-card-heading">
+          <text class="goal-title">{{item.title}}</text>
+          <text class="goal-status">{{item.statusText}}</text>
+        </view>
+        <text class="meta">{{item.progressText}}</text>
+        <text wx:if="{{item.nextAction}}" class="meta">下一步：{{item.nextAction}}</text>
+        <template is="goal-detail" data="{{detail: goalDetailOpen[item.id]}}" />
+        <view class="opportunity-row">
+          <button data-id="{{item.id}}" data-title="{{item.title}}" bindtap="discussGoal">与 AI 讨论</button>
+          <button data-id="{{item.id}}" bindtap="toggleGoalDetail">
+            {{goalDetailOpen[item.id] ? '收起详情' : '详情'}}
+          </button>
+          <button wx:if="{{item.status === 'ACTIVE'}}" data-id="{{item.id}}" data-status="PAUSED"
+            data-revision="{{item.revision}}" disabled="{{goalsBusy}}" bindtap="changeGoalStatus">暂停</button>
+          <button wx:if="{{item.status === 'PAUSED' || item.status === 'PENDING'}}" data-id="{{item.id}}" data-status="ACTIVE"
+            data-revision="{{item.revision}}" disabled="{{goalsBusy}}" bindtap="changeGoalStatus">{{item.status === 'PENDING' ? '开始' : '恢复'}}</button>
+          <button wx:if="{{item.status === 'ACTIVE' || item.status === 'PENDING'}}" data-id="{{item.id}}"
+            data-status="COMPLETED" data-revision="{{item.revision}}" disabled="{{goalsBusy}}"
+            bindtap="changeGoalStatus">完成</button>
+          <button data-id="{{item.id}}" data-status="ARCHIVED" data-revision="{{item.revision}}"
+            disabled="{{goalsBusy}}" bindtap="changeGoalStatus">归档</button>
+        </view>
+      </view>
+      <view wx:if="{{inactiveGoals.length > 0}}" class="section-title">
+        已完成、取消与归档（{{inactiveGoals.length}}）
+      </view>
+      <view wx:for="{{inactiveGoals}}" wx:key="id" class="goal-card goal-card-inactive">
+        <view class="goal-card-heading">
+          <text class="goal-title">{{item.title}}</text>
+          <text class="goal-status">{{item.statusText}}</text>
+        </view>
+        <text class="meta">{{item.progressText}}</text>
+        <button data-id="{{item.id}}" bindtap="toggleGoalDetail">{{goalDetailOpen[item.id] ? '收起详情' : '详情'}}</button>
+        <template is="goal-detail" data="{{detail: goalDetailOpen[item.id]}}" />
+      </view>
+      <text wx:if="{{goalStatus}}" class="meta" role="status">{{goalStatus}}</text>
+    </view>
+
     <button class="advanced-toggle" bindtap="toggleAdvanced">
       {{showAdvanced ? '收起手动与专项功能' : '展开手动管理与专项训练'}}
     </button>
@@ -144,6 +203,10 @@
     </view>
     <view wx:if="{{selectedHabitId && progress}}" class="progress-card">
       <view class="section-title">习惯执行与启动感受</view>
+      <block wx:if="{{progress.dynamics.display}}">
+        <text class="meta">当前状态 · {{progress.dynamics.display.lifecycle}}</text>
+        <text class="meta">启动自动化 {{progress.dynamics.display.initiation}} · 执行自动化 {{progress.dynamics.display.execution}}</text>
+      </block>
       <text wx:if="{{progress.eligibleOpportunities > 0}}" class="meta">已记录 {{progress.eligibleOpportunities}} 次执行机会，完成 {{progress.completedRepetitions}} 次</text>
       <text wx:elif="{{progress.eligibleOpportunities === 0}}" class="meta">暂无已记录的执行机会。</text>
       <text wx:else class="meta">已执行 {{progress.completedRepetitions}} 次</text>

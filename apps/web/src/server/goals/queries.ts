@@ -1,0 +1,141 @@
+import { personalPlanningStats, stageProgress } from "@stepmark/core";
+import { titleGrounded, type OwnedGoal } from "../assistant-goal-command";
+import { requireOwnedGoal, toEvidenceInput, toStageInput } from "./shared";
+import type { GoalDelegate, GoalTx } from "./types";
+
+export async function listGoals(
+  db: { goal: GoalDelegate },
+  userId: string,
+  options: { status?: string | undefined; offset: number }
+) {
+  const where: Record<string, unknown> = { userId };
+  if (options.status) where.status = options.status;
+
+  const rows = await db.goal.findMany({
+    where,
+    orderBy: { updatedAt: "desc" },
+    skip: options.offset,
+    take: 51
+  });
+
+  return {
+    items: rows.slice(0, 50),
+    nextOffset: rows.length > 50 ? options.offset + 50 : null
+  };
+}
+
+export async function getGoalDetail(db: GoalTx, userId: string, goalId: string) {
+  const goal = await requireOwnedGoal(db, userId, goalId);
+  const stages = await db.goalStage.findMany({
+    where: { goalId, planVersion: goal.planVersion },
+    orderBy: { orderIndex: "asc" }
+  });
+  const evidence = await db.goalProgressEvidence.findMany({
+    where: { goalId },
+    orderBy: { createdAt: "desc" },
+    take: 50
+  });
+  const planRevisions = await db.goalPlanRevision.findMany({
+    where: { goalId },
+    orderBy: { version: "desc" },
+    take: 50
+  });
+
+  return { goal, stages, evidence, planRevisions };
+}
+
+export async function listAssistantGoals(
+  db: {
+    goal: GoalDelegate;
+    goalProgressEvidence: GoalDelegate;
+    goalStage: GoalDelegate;
+  },
+  userId: string,
+  topic?: { message: string; previousTurn?: string | undefined; goalId?: string | undefined }
+): Promise<OwnedGoal[]> {
+  const rows = await db.goal.findMany({
+    where: topic?.goalId
+      ? { userId, id: topic.goalId }
+      : { userId, status: { in: ["PENDING", "ACTIVE", "PAUSED"] } },
+    orderBy: { updatedAt: "desc" },
+    take: 12,
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      revision: true,
+      planVersion: true,
+      progressMode: true,
+      quantityUnit: true,
+      quantityTotal: true,
+      derivedProgress: true
+    }
+  });
+  if (rows.length === 0) return [];
+
+  const named = topic ? rows.filter((g) => titleGrounded(g.title, topic.message)) : rows;
+  const relevant =
+    !topic || topic.goalId
+      ? rows
+      : named.length
+        ? named
+        : rows.filter((g) => titleGrounded(g.title, topic.previousTurn ?? ""));
+  const minimal = rows.map(({ id, title, status, revision }) => ({ id, title, status, revision }));
+  if (!relevant.length) return minimal;
+  const goalIds = relevant.map((row: any) => row.id as string);
+  const evidence = await db.goalProgressEvidence.findMany({
+    where: { goalId: { in: goalIds }, reviewStatus: "active" },
+    orderBy: { createdAt: "desc" },
+    take: 300
+  });
+  const stages = await db.goalStage.findMany({
+    where: { OR: relevant.map((goal) => ({ goalId: goal.id, planVersion: goal.planVersion })) },
+    orderBy: { orderIndex: "asc" },
+    select: {
+      goalId: true,
+      planVersion: true,
+      stageKey: true,
+      title: true,
+      status: true,
+      orderIndex: true
+    }
+  });
+
+  return relevant.map((row: any) => {
+    const goalEvidence = evidence.filter((item: any) => item.goalId === row.id).slice(0, 30);
+    const inputs = goalEvidence.map(toEvidenceInput);
+    const activeStages = stages.filter(
+      (stage) => stage.goalId === row.id && stage.planVersion === row.planVersion
+    );
+    const staged = stageProgress(activeStages.map(toStageInput), new Map());
+    const openIssues = [
+      ...new Set(goalEvidence.map((item: any) => item.issueText?.trim()).filter(Boolean))
+    ].slice(0, 5) as string[];
+
+    return {
+      id: row.id,
+      title: row.title,
+      status: row.status,
+      revision: row.revision,
+      progressMode: row.progressMode,
+      quantityUnit: row.quantityUnit,
+      quantityTotal: row.quantityTotal,
+      percent: row.derivedProgress?.percent ?? null,
+      completed: row.derivedProgress?.completed ?? null,
+      stages: activeStages.map(({ stageKey, title, status }) => ({ stageKey, title, status })),
+      recentAmounts: goalEvidence
+        .filter((item) => item.progressValue != null && item.progressKind)
+        .slice(0, 5)
+        .map(({ id, revision, progressValue, progressKind }) => ({
+          id,
+          revision,
+          progressValue,
+          progressKind
+        })),
+      currentStage:
+        activeStages.find((stage: any) => stage.stageKey === staged.currentStageKey)?.title ?? null,
+      openIssues,
+      planningStats: personalPlanningStats(inputs)
+    };
+  });
+}

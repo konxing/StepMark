@@ -1,0 +1,60 @@
+{
+  "source": "https://osf.io/sngu4/",
+  "sha256": "a18c12c2d4208e6d5aa43f0e7f32617bfe92efffdb3016b1cbfa3f091fb36808",
+  "observed": 11767,
+  "missing": 4723,
+  "participants": 191,
+  "heldOutRatings": 3601,
+  "scale": "0-100 SRBAI composite",
+  "endpoint": "next observed rating",
+  "comparisons": {
+    "fixed": {
+      "participants": 191,
+      "baselineRmse": 10.000659,
+      "candidateRmse": 10.078223,
+      "improvement": -0.077564,
+      "ci95": {
+        "low": -0.336968,
+        "high": 0.272911
+      },
+      "bootstrapIterations": 2000,
+      "status": "descriptive"
+    },
+    "last": {
+      "participants": 191,
+      "baselineRmse": 11.360257,
+      "candidateRmse": 10.078223,
+      "improvement": 1.282034,
+      "ci95": {
+        "low": 0.897966,
+        "high": 1.676061
+      },
+      "bootstrapIterations": 2000,
+      "status": "descriptive"
+    },
+    "median": {
+      "participants": 191,
+      "baselineRmse": 11.563684,
+      "candidateRmse": 10.078223,
+      "improvement": 1.485461,
+      "ci95": {
+        "low": 0.364213,
+        "high": 2.739261
+      },
+      "bootstrapIterations": 2000,
+      "status": "descriptive"
+    },
+    "mean": {
+      "participants": 191,
+      "baselineRmse": 14.370903,
+      "candidateRmse": 10.078223,
+      "improvement": 4.29268,
+      "ci95": {
+        "low": 3.194552,
+        "high": 5.508811
+      },
+      "bootstrapIterations": 2000,
+      "status": "descriptive"
+    }
+  }
+}

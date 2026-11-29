@@ -16,8 +16,9 @@ StepMark 帮用户在 AI 能承担大量任务的时代，仍有能力、有机�
 
 [StepMark 完整架构、量化模型与实施方案](docs/architecture/STEPMARK_SYSTEM_DESIGN_2026-11-21.md)（以现有 main 代码为准，区分已实现与待上线验收）。
 
-
 **当前状态：多用户 Alpha（开发预览；不可直接视为正式公网生产版本）。**
+**量化升级 P0（2026-11-29，非数据库验收）：** 已加入多轮对话上下文、证据溯源与版本更正、四态机会记录、启动/执行自动化分离、执行/情境稳定性和四项能力行为证据。旧综合进度保留为 legacy 指标；未校准模型不生成能力百分位。P1 已加入双向状态空间、三级部分汇聚、模型版本、个人参数、shadow 快照、离线验证与回滚机制，复杂模型仍为 research/shadow；P2 已加入 GRM、有序状态空间、动态 IRT、半衰期和滞后关联研究模块，对照结果见 [模型对照报告](docs/validation/MODEL_COMPARISON_2026-11-29.md)，未验证模型不进入正式评分。数据库兼容与回滚见 [部署说明](docs/architecture/QUANTIFICATION_DEPLOYMENT_2026-11-29.md)。
+**目标与计划系统（2026-11-29，非数据库验收）：** 已加入 AI 目标记录、阶段规划、证据进展、数量/阶段/掌握/开放进度、动态计划版本、更正/撤回、目标与习惯/能力关联，以及 Web、Windows 和微信小程序目标视图。详见 [架构与部署说明](docs/architecture/GOAL_PLAN_SYSTEM_2026-11-29.md) 和 [验收记录](docs/validation/goal-plan-system-2026-11-29.md)。数据库代码与迁移已编写，但按本次要求未执行迁移、未连接真实数据库，数据库持久化、事务、并发及索引性能尚未验证。
 **产品优先级（2026-11-18）：Windows 桌面软件优先；手机当前支持响应式网站与原生微信小程序，暂不开发 Android/iOS 独立 App。** 未来 App 复用统一 HTTPS API 和共享领域契约。
 
 Windows Tauri 2 预览包括 DeepSeek Flash 工作台、系统浏览器 PKCE 授权、Windows 凭据存储和本人习惯列表，详见 [Windows 客户端](apps/desktop/README.md)。Web + 微信小程序继续使用统一后端 API。每个用户有独立的身份、习惯与测评证据。
@@ -45,6 +46,22 @@ Windows Tauri 2 预览包括 DeepSeek Flash 工作台、系统浏览器 PKCE 授
 
 Next.js 承载统一后端 API 与可配置的服务端 AI 网关，微信小程序保持原生实现。Windows 客户端通过系统浏览器授权查看习惯进度和复测，工作台从本机直连 DeepSeek Flash。Windows CI 提供本机客户端安装包和服务器管理 EXE。公网域名不可用时，账号、习惯记录和复测可使用 [本机部署](deploy/windows/README.md)。
 
+## AI 目标与计划（2026-11-29）
+
+用户可以直接说“帮我记下来：我想读完这本书”，或反馈“今天又读了 20 页”“已经看到第 210 页”“今天时间少了，调整一下后续计划”。系统把明确记录、真实进展和计划调整保存为数据库目标数据；普通讨论、假设、他人行为和未来计划不会被写成已完成。
+
+- 目标具有待开始、进行中、暂缓、已完成、已取消、已归档六种状态；长期无反馈不会自动取消。
+- 数量目标按 `completed / total × 100%` 计算，绝对位置与新增量分开处理；阶段目标仅在权重完整时计算加权进度；知识目标区分接触、理解、应用和迁移；开放目标不编造百分比。
+- 复杂目标保存阶段目标、执行内容、验收标准、依赖、预计工作量、权重、状态和下一步。计划调整追加版本，保留已完成成果；新增阶段导致百分比下降表示范围扩大。
+- AI 在现有一次助手调用中返回结构化目标提议，后端校验归属、原文引用、意图、日期和重复提交，并在事务写入成功后才报告已保存。
+- 目标关联习惯、能力或工作证据，但不直接把目标完成转换为能力加分或习惯次数。
+- Web `/dashboard`、Windows 账号面板和微信小程序首页提供目标列表、详情和快捷状态操作，进度均由后端统一计算。
+- 主要 API：`/api/v1/goals`、`/goals/:id`、`/goals/:id/evidence`、`/goals/:id/plan`、`/goals/:id/links`；小程序使用 `PUT /goals/:id` 兼容别名。
+
+目标数据库迁移为 `20261129150000_goal_plan_system`，包含 Goal、GoalStage、GoalProgressEvidence、GoalPlanRevision、GoalLink 五张表。上线前需先备份，再运行 `npm run db:deploy --workspace @stepmark/web` 并执行后续数据库验证。**本次交付包含代码、迁移文件和非数据库测试；尚未执行迁移或真实数据库验证。**
+
+详细规则与回滚步骤见 [目标系统架构与部署说明](docs/architecture/GOAL_PLAN_SYSTEM_2026-11-29.md)，22 项验收证据及未验证事项见 [验收记录](docs/validation/goal-plan-system-2026-11-29.md)。
+
 ## 目录
 
 ```text
@@ -60,14 +77,16 @@ docs/agent/              后续实现计划与验收标准
 
 ### 源码审查入口
 
-| 要审查的功能 | 从哪里开始 |
-| --- | --- |
-| 网页页面和 API | [页面与组件](apps/web/src/app)按路由组织，[API 路由](apps/web/src/app/api/v1)处理请求并调用[服务端逻辑](apps/web/src/server)。 |
-| 网页样式 | [globals.css](apps/web/src/app/globals.css)按层叠顺序引入[全局样式](apps/web/src/app/styles)。[自主实践页](apps/web/src/app/growth)使用同目录的 CSS 模块。 |
-| 控制台与自主实践 | [控制台](apps/web/src/app/dashboard)页面负责联动各面板，习惯洞察和机会更正各有组件。[自主实践](apps/web/src/app/growth)按页面流程、表单和 API 请求拆分。 |
-| 对话写入 | [assistant-execute.ts](apps/web/src/server/assistant-execute.ts)管理事务与重放回执，[assistant-habit-actions.ts](apps/web/src/server/assistant-habit-actions.ts)处理习惯操作，[work-evidence-store.ts](apps/web/src/server/work-evidence-store.ts)写入成长证据。 |
-| 习惯进度 | [habit-progress.ts](packages/core/src/habit-progress.ts)实现输入校验、自评证据整理、进度计算和复查时机。 |
-| Windows 与微信端 | [Windows 界面](apps/desktop/ui)的 `app.js` 管工作台，`account.js` 管账号和习惯。[微信首页](apps/wechat-miniapp/pages/index)从 `index.js` 注册页面，由同目录模块处理各功能。 |
+| 要审查的功能     | 从哪里开始                                                                                                                                                                                                                                                       |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 网页页面和 API   | [页面与组件](apps/web/src/app)按路由组织，[API 路由](apps/web/src/app/api/v1)处理请求并调用[服务端逻辑](apps/web/src/server)。                                                                                                                                   |
+| 网页样式         | [globals.css](apps/web/src/app/globals.css)按层叠顺序引入[全局样式](apps/web/src/app/styles)。[自主实践页](apps/web/src/app/growth)使用同目录的 CSS 模块。                                                                                                       |
+| 控制台与自主实践 | [控制台](apps/web/src/app/dashboard)页面负责联动各面板，习惯洞察和机会更正各有组件。[自主实践](apps/web/src/app/growth)按页面流程、表单和 API 请求拆分。                                                                                                         |
+| 对话写入         | [assistant-execute.ts](apps/web/src/server/assistant-execute.ts)管理事务与重放回执，[assistant-habit-actions.ts](apps/web/src/server/assistant-habit-actions.ts)处理习惯操作，[work-evidence-store.ts](apps/web/src/server/work-evidence-store.ts)写入成长证据。 |
+| 目标与计划       | [goal-service.ts](apps/web/src/server/goal-service.ts)管理目标聚合与计划版本，[assistant-goal-command.ts](apps/web/src/server/assistant-goal-command.ts)授权 AI 目标提议，[goal-progress.ts](packages/core/src/goal-progress.ts)统一计算进度。                   |
+| 目标界面         | [Web 目标面板](apps/web/src/app/dashboard/goal-panel.tsx)、[Windows 目标视图](apps/desktop/ui/goals.js)和[微信目标模块](apps/wechat-miniapp/pages/index/goals.js)均读取同一后端结果。                                                                            |
+| 习惯进度         | [habit-progress.ts](packages/core/src/habit-progress.ts)实现输入校验、自评证据整理、进度计算和复查时机。                                                                                                                                                         |
+| Windows 与微信端 | [Windows 界面](apps/desktop/ui)的 `app.js` 管工作台，`account.js` 管账号和习惯。[微信首页](apps/wechat-miniapp/pages/index)从 `index.js` 注册页面，由同目录模块处理各功能。                                                                                      |
 
 人工审查使用以上源码。Next.js 生成供浏览器加载的生产资源。
 
@@ -140,7 +159,6 @@ License: Apache-2.0. 引入任何第三方认知测验或量表前另行确认�
 - 用户数据导出覆盖个人感受原文和可审计的 AI 分类结果；账户删除级联清除个人感受。
 - 详细公式、参数和局限：`docs/research/RESEARCH_AND_FORMULAS.md` 第11节。数据库迁移使用 `db:deploy`，不可在生产使用 `db:push`。
 
-
 ## 习惯复查与隐私控制 v1.1（2026-11-11）
 
 - 记录每日机会时区分三态：**已执行**、**出现机会但未执行**、**当天没有触发机会**。最后一种不进入执行率分母，也不会直接降低习惯进度。一个每日机会只登记一次；如果状态填错，当前 API 会拒绝用不同内容覆盖（409），需要在未来专门实现安全的更正流程。
@@ -165,7 +183,6 @@ License: Apache-2.0. 引入任何第三方认知测验或量表前另行确认�
 - `node --import tsx packages/core/scripts/evaluate-longitudinal.mjs --input /private/data.csv --manifest /private/rights.json`：本地离线数据适配器；要求真实的独立自动化指标、许可和来源确认、SHA256 匹配，不对外上传参与者原始数据。**更新于 2026-11-12：已通过独立 GitHub Actions 取得两套 OSF 纵向自动化数据并完成研究用途的时间前推验证，详见研究文档第 11 节；仍未校准产品习惯进度条。**
 
 注意：**真实行为次数配对分析已经完成，但它不能校准 StepMark 的 0–100 习惯进度。** 正式调节该进度的参数，需要独立的长期习惯自动化数据，不能用没有对应量表的健身或实验次数去拟合。
-
 
 ## 习惯记录安全纠错（2026-11-11）
 
@@ -217,6 +234,7 @@ License: Apache-2.0. 引入任何第三方认知测验或量表前另行确认�
 ## OSF 真实纵向数据校验进展（2026-11-12）
 
 **研究基准已完成两套真实纵向数据的独立验证，软件本身尚未完成心理学效度认证。**
+
 - **Fiorella 2026（习惯形成）：** 从 https://osf.io/zty5s/ 下载经 SHA-256 核验的匿名研究 ZIP，读取 **175 人 / 9,416 条逐日记录**。按四题/两题/单题自动化评分方式分开，用个人前 70% 的记录预测后 30%，比较最近一次评分、线性、平方根、对数及渐近模型。详见 [运行结果](https://github.com/konxing/StepMark/actions/runs/43216575378)。
 - **Edgren 2025（习惯减弱）：** 从 https://osf.io/sngu4/ 取得 **194 人 / 16,490 条**研究数据；11,767 条有自动化评分、4,723 条缺失。按四类行为进行未来测量误差比较，数值和建模边界见 [运行结果](https://github.com/konxing/StepMark/actions/runs/43217109227)。
 - **研究数据隔离：** 所有原始参与者记录只在独立、临时 GitHub Actions 环境里下载并处理；不提交 CSV/ZIP 到仓库，不进入应用数据库，不向用户前端提供参与者级数据。数据复用许可需独立核实。
@@ -259,7 +277,6 @@ HABIRUPT 2026 真实 RCT 的 313 人、26,605 条逐日记录已在独立 CI 完
 
 **维护和隐私：** 新迁移 `20261112170000_assistant_actions` 必须使用 `db:deploy` 应用；将 `npm run db:prune --workspace @stepmark/web` 配置成可信服务器的每日定时任务，过期删除 30 天前操作回执。账户导出包括本人短期回执（不包含消息摘要），账户删除时级联移除。聊天外传涉及第三方个人数据处理，正式上线前需完成法律告知、撤回及数据保留策略。
 
-
 ## 2026-11-14 evidence-safety and external validation upgrade
 
 - `habit-progress-v2` prevents even high-confidence AI-coded diary text from silently counting as a user's direct initiation rating, increasing habit progress or delaying a maintenance review. Web and WeChat now distinguish direct feedback from provisional AI annotations; no personal data were deleted. [Policy and regression tests](docs/research/HABIT_PROGRESS_V2_AI_EVIDENCE_2026-11-14.md).
@@ -275,11 +292,11 @@ HABIRUPT 2026 真实 RCT 的 313 人、26,605 条逐日记录已在独立 CI 完
 
 ## 2026-11-15 psychometric research extension — new real item-response benchmark
 
-A new [binary item-quality research module](docs/research/ITEM_QUALITY_AND_NEW_PUBLIC_DATASETS_2026-11-15.md) computes per-form observed response coverage, item correct proportions, *corrected item/rest* correlations and response-time summaries, carefully distinguishing recorded omissions from unadministered items. The repository now includes an exact-revision, blob-verified, ephemeral external audit of the [MaRs-IB 2023 matrix reasoning data](https://github.com/ndawlab/mars-irt). [Verified research CI](https://github.com/konxing/StepMark/actions/runs/43722381695): 341 people, three short forms, 36 items, 4,092 event rows and 56 explicit missing answers. The audit correctly reported **insufficient evidence for its predeclared per-form sample gate**; this external source cannot calibrate StepMark's unrelated original A/B items. No private participant rows were committed or imported into production.
+A new [binary item-quality research module](docs/research/ITEM_QUALITY_AND_NEW_PUBLIC_DATASETS_2026-11-15.md) computes per-form observed response coverage, item correct proportions, _corrected item/rest_ correlations and response-time summaries, carefully distinguishing recorded omissions from unadministered items. The repository now includes an exact-revision, blob-verified, ephemeral external audit of the [MaRs-IB 2023 matrix reasoning data](https://github.com/ndawlab/mars-irt). [Verified research CI](https://github.com/konxing/StepMark/actions/runs/43722381695): 341 people, three short forms, 36 items, 4,092 event rows and 56 explicit missing answers. The audit correctly reported **insufficient evidence for its predeclared per-form sample gate**; this external source cannot calibrate StepMark's unrelated original A/B items. No private participant rows were committed or imported into production.
 
 ## 2026-11-15 research measurement platform v1 (research-only)
 
-A new [evidence-first research measurement platform](docs/research/RESEARCH_MEASUREMENT_PLATFORM_V1_2026-11-15.md) adds a source-rights and checksum gate, deterministic synthetic 1PL/2PL parameter-recovery benchmarks with person-disjoint holdout, exploratory anchor-matched DIF diagnostics, paired-form order contrasts and practice-adjusted reliable-change *research formulas*. New tests run in core CI. These modules are **not exported as the production core API** and do not modify user scoring, Prisma data, A/B forms, or live habits. External data licensing, true StepMark form equivalence and individual validity remain unestablished. Run `node --import tsx packages/core/scripts/run-oracle-research.mjs` for an aggregate-only synthetic demonstration.
+A new [evidence-first research measurement platform](docs/research/RESEARCH_MEASUREMENT_PLATFORM_V1_2026-11-15.md) adds a source-rights and checksum gate, deterministic synthetic 1PL/2PL parameter-recovery benchmarks with person-disjoint holdout, exploratory anchor-matched DIF diagnostics, paired-form order contrasts and practice-adjusted reliable-change _research formulas_. New tests run in core CI. These modules are **not exported as the production core API** and do not modify user scoring, Prisma data, A/B forms, or live habits. External data licensing, true StepMark form equivalence and individual validity remain unestablished. Run `node --import tsx packages/core/scripts/run-oracle-research.mjs` for an aggregate-only synthetic demonstration.
 
 ## 2026-11-16 research-only evidence gates
 

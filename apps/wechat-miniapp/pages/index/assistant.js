@@ -9,7 +9,7 @@ function readPreferences(userId) {
   try {
     const stored = wx.getStorageSync(preferencesKey(userId));
     return {
-      chatConsent: stored?.chatConsent === true,
+      chatConsent: stored?.chatConsent === true && stored.scope === "goals-v1",
       recordGrowthEvidence: stored?.recordGrowthEvidence !== false
     };
   } catch {
@@ -28,7 +28,7 @@ function updatePreferences(page, preferences) {
   };
   page.setData({ ...next, chatStatus: "" });
   try {
-    wx.setStorageSync(preferencesKey(userId), next);
+    wx.setStorageSync(preferencesKey(userId), { ...next, scope: "goals-v1" });
   } catch {
     page.setData({ chatStatus: "未能记住授权设置。当前页面已更新，重新进入时请确认开关状态。" });
   }
@@ -42,8 +42,7 @@ const assistantHandlers = {
     const check = {};
     this.chatAvailabilityCheck = check;
     this.setData({ chatAvailability: "checking", chatStatus: "" });
-    const isCurrent = () =>
-      this.chatAvailabilityCheck === check && token === getAccessToken();
+    const isCurrent = () => this.chatAvailabilityCheck === check && token === getAccessToken();
     try {
       const status = await this.api(assistantEndpoint, "GET");
       if (!isCurrent()) return;
@@ -112,12 +111,20 @@ const assistantHandlers = {
 
     const retry = this.data.chatRetryMessage === message && this.data.chatRetryId;
     const requestId = retry ? this.data.chatRetryId : this.newRequestId();
+    const history = retry
+      ? this.data.chatRetryHistory
+      : this.data.chatMessages
+          .filter((item) => item.id !== "chat-welcome")
+          .slice(-6)
+          .map(({ role, text }) => ({ role, text: text.trim().slice(0, 300).trimEnd() }))
+          .filter((item) => item.text);
     this.setData({
       chatBusy: true,
       chatStatus: "正在理解并检查记录…",
       chatInput: "",
       chatRetryId: requestId,
-      chatRetryMessage: message
+      chatRetryMessage: message,
+      chatRetryHistory: history
     });
     if (!retry) this.appendChat("user", message);
     try {
@@ -126,23 +133,36 @@ const assistantHandlers = {
         requestId,
         localDate: this.localCalendarDay(),
         consentToAI: true,
+        includeGoalContext: true,
+        ...(this.data.selectedGoalId ? { selectedGoalId: this.data.selectedGoalId } : {}),
         consentUserId: userId,
-        recordGrowthEvidence: this.data.recordGrowthEvidence
+        recordGrowthEvidence: this.data.recordGrowthEvidence,
+        history
       });
       if (token !== getAccessToken()) return;
       if (typeof result.reply !== "string") throw new Error("AI 响应不完整");
+      const followUp =
+        typeof result.followUp === "string" && result.followUp.trim() ? result.followUp.trim() : "";
+      const reply = result.workEvidenceAdded
+        ? `${result.reply}\n已更新 ${result.workEvidenceAdded} 条成长证据。`
+        : result.reply;
       this.appendChat(
         "assistant",
-        result.workEvidenceAdded
-          ? `${result.reply}\n已更新 ${result.workEvidenceAdded} 条成长证据。`
-          : result.reply
+        followUp && !reply.includes(followUp) ? `${reply}\n${followUp}` : reply
       );
       if (result.workEvidenceAdded && this.data.workEvidenceOpen) await this.loadWorkEvidence(0);
       if (token !== getAccessToken()) return;
-      this.setData({ chatStatus: "", chatRetryId: "", chatRetryMessage: "" });
+      this.setData({
+        chatStatus: "",
+        chatRetryId: "",
+        chatRetryMessage: "",
+        chatRetryHistory: [],
+        selectedGoalId: ""
+      });
       const habitId =
         (result.change && result.change.habitId) || (result.progress && result.progress.habitId);
       if (result.change) await this.loadHabits();
+      if (result.goal) await this.loadGoals();
       if (habitId) {
         this.setData({ selectedHabitId: habitId, reflectionEventId: "" });
         await this.refreshProgress(habitId);

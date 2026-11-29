@@ -1,0 +1,101 @@
+{
+  "summary": {
+    "total": 4,
+    "completed": 2,
+    "notRun": 2,
+    "failed": 0,
+    "synthetic": 2
+  },
+  "markdown": "# StepMark 新旧模型对照报告\n\n本报告只汇总本地实际生成的 benchmark 证据；合成实验不等于真实用户验证。\n\n| 模型/实验 | 数据类型 | 状态 | 基线 | 决策 | 说明 |\n| --- | --- | --- | --- | --- | --- |\n| GRM parameter recovery | synthetic | completed | true simulated item parameters | research_only | 140 participants fitted; 60 unseen participants evaluated；Synthetic parameter recovery only; not a validation of StepMark items or users.；Grid fit is item-wise and does not estimate joint person ability uncertainty.；Holdout weighted Kappa is near zero; parameter recovery and log loss do not establish useful individual category discrimination.；No population norms or clinical interpretation. |\n| Ordinal state-space forecast | synthetic | completed | last / median / EWMA | research_only | 70 participants selected q; 30 unseen participants evaluated with forward-in-time holdout；Synthetic ordinal state-space benchmark only; not real StepMark user validation.；Candidate is not promoted unless it beats simple baselines on independent holdout data.；No causal, clinical or population-norm interpretation. |\n| Half-life forgetting | real/public | not_run | - | - | no licensed individual retrieval dataset supplied |\n| Habit-ability lag association | real/public | not_run | - | - | no licensed paired longitudinal habit-ability dataset supplied |\n\n## 实际指标\n\n越低越好的指标仅在相同留出目标和相同评分规则下比较；Kappa 等其他指标需单独解释。\n\n| 实验 | 指标 | 值 |\n| --- | --- | ---: |\n| GRM parameter recovery | discriminationMae | 0.200000 |\n| GRM parameter recovery | thresholdMae | 0.245833 |\n| GRM parameter recovery | holdout.ordinalLogLoss | 1.214736 |\n| GRM parameter recovery | holdout.mae | 0.819444 |\n| GRM parameter recovery | holdout.rmse | 1.332291 |\n| GRM parameter recovery | holdout.weightedKappa | 0.004673 |\n| Ordinal state-space forecast | candidate.ordinalLogLoss | 1.252632 |\n| Ordinal state-space forecast | candidate.mae | 0.866667 |\n| Ordinal state-space forecast | candidate.rmse | 1.362188 |\n| Ordinal state-space forecast | candidate.weightedKappa | 0.644205 |\n| Ordinal state-space forecast | baselines.last.ordinalLogLoss | 1.466130 |\n| Ordinal state-space forecast | baselines.last.mae | 1.120370 |\n| Ordinal state-space forecast | baselines.last.rmse | 1.732585 |\n| Ordinal state-space forecast | baselines.last.weightedKappa | 0.486487 |\n| Ordinal state-space forecast | baselines.median.ordinalLogLoss | 1.284690 |\n| Ordinal state-space forecast | baselines.median.mae | 0.894444 |\n| Ordinal state-space forecast | baselines.median.rmse | 1.445939 |\n| Ordinal state-space forecast | baselines.median.weightedKappa | 0.626060 |\n| Ordinal state-space forecast | baselines.ewma.ordinalLogLoss | 1.306943 |\n| Ordinal state-space forecast | baselines.ewma.mae | 0.909259 |\n| Ordinal state-space forecast | baselines.ewma.rmse | 1.409623 |\n| Ordinal state-space forecast | baselines.ewma.weightedKappa | 0.606200 |\n\n## 汇总\n\n- 已完成：2\n- 未运行：2\n- 失败：0\n- 合成实验：2\n",
+  "rows": [
+    {
+      "id": "GRM parameter recovery",
+      "synthetic": true,
+      "status": "completed",
+      "baseline": "true simulated item parameters",
+      "note": "140 participants fitted; 60 unseen participants evaluated",
+      "metrics": {
+        "discriminationMae": 0.19999999999999998,
+        "thresholdMae": 0.24583333333333335,
+        "holdout": {
+          "ordinalLogLoss": 1.2147362786266478,
+          "mae": 0.8194444444444444,
+          "rmse": 1.3322912594474228,
+          "weightedKappa": 0.004672897196261627,
+          "intervalCoverage": null,
+          "intervalWidth": null
+        }
+      },
+      "decision": "research_only",
+      "sourceSha256": "1b9f237218e51748adaa751b8c6e1e4b5d4e6452f9bc2c294ed3ad6d0d5c1a7d",
+      "limitations": [
+        "Synthetic parameter recovery only; not a validation of StepMark items or users.",
+        "Grid fit is item-wise and does not estimate joint person ability uncertainty.",
+        "Holdout weighted Kappa is near zero; parameter recovery and log loss do not establish useful individual category discrimination.",
+        "No population norms or clinical interpretation."
+      ]
+    },
+    {
+      "id": "Ordinal state-space forecast",
+      "synthetic": true,
+      "status": "completed",
+      "baseline": "last / median / EWMA",
+      "note": "70 participants selected q; 30 unseen participants evaluated with forward-in-time holdout",
+      "metrics": {
+        "candidate": {
+          "ordinalLogLoss": 1.2526318419550844,
+          "mae": 0.8666666666666667,
+          "rmse": 1.36218778278017,
+          "weightedKappa": 0.6442046816004083,
+          "intervalCoverage": null,
+          "intervalWidth": null
+        },
+        "baselines": {
+          "last": {
+            "ordinalLogLoss": 1.4661302058689742,
+            "mae": 1.1203703703703705,
+            "rmse": 1.7325853086794463,
+            "weightedKappa": 0.486487247537856,
+            "intervalCoverage": null,
+            "intervalWidth": null
+          },
+          "median": {
+            "ordinalLogLoss": 1.284690236000403,
+            "mae": 0.8944444444444445,
+            "rmse": 1.4459393973264372,
+            "weightedKappa": 0.6260598834128246,
+            "intervalCoverage": null,
+            "intervalWidth": null
+          },
+          "ewma": {
+            "ordinalLogLoss": 1.306942703287212,
+            "mae": 0.9092592592592592,
+            "rmse": 1.409623012382047,
+            "weightedKappa": 0.6061999951065549,
+            "intervalCoverage": null,
+            "intervalWidth": null
+          }
+        }
+      },
+      "decision": "research_only",
+      "sourceSha256": "912220e85d49353c77e39ed0cb7d7dc0a632eebe26fc0709b831d028b52d1b59",
+      "limitations": [
+        "Synthetic ordinal state-space benchmark only; not real StepMark user validation.",
+        "Candidate is not promoted unless it beats simple baselines on independent holdout data.",
+        "No causal, clinical or population-norm interpretation."
+      ]
+    },
+    {
+      "id": "Half-life forgetting",
+      "synthetic": false,
+      "status": "not_run",
+      "reason": "no licensed individual retrieval dataset supplied"
+    },
+    {
+      "id": "Habit-ability lag association",
+      "synthetic": false,
+      "status": "not_run",
+      "reason": "no licensed paired longitudinal habit-ability dataset supplied"
+    }
+  ]
+}

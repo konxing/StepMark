@@ -1,0 +1,411 @@
+import { groundedAmount, groundedUnderstanding, observationDate } from "./goals/grounding";
+import { z } from "zod";
+import { goalStageInputSchema, type AssistantHistory } from "@stepmark/contracts";
+
+export type OwnedGoal = {
+  id: string;
+  title: string;
+  status: string;
+  revision?: number;
+  progressMode?: string;
+  quantityUnit?: string | null;
+  quantityTotal?: number | null;
+  percent?: number | null;
+  completed?: number | null;
+  stages?: { stageKey: string; title: string; status: string }[];
+  recentAmounts?: { id: string; revision: number; progressValue: number; progressKind: string }[];
+  currentStage?: string | null;
+  openIssues?: string[];
+  planningStats?: {
+    avgIntervalDays: number | null;
+    avgDelta: number | null;
+    topIssues: string[];
+  } | null;
+};
+
+// The provider can report unknown optional fields as JSON null.
+// Keep required properties and unknown keys subject to the shared strict contract.
+const optionalStageFields = new Set([
+  "objective",
+  "content",
+  "dependsOn",
+  "estimatedMinutes",
+  "weight"
+]);
+const proposedStage = z.preprocess((value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value).filter(([key, item]) => item !== null || !optionalStageFields.has(key))
+  );
+}, goalStageInputSchema);
+
+export const goalActionSchema = z
+  .object({
+    op: z.enum(["create_goal", "record_progress", "update_plan", "change_status", "link", "none"]),
+    goalId: z.string().uuid().nullable(),
+    evidenceId: z.string().uuid().nullable().optional(),
+    expectedRevision: z.number().int().min(0).nullable().optional(),
+    title: z.string().trim().max(180).nullable(),
+    description: z.string().trim().max(1000).nullable(),
+    goalType: z.enum(["simple", "learning", "project", "exam", "open"]).nullable(),
+    progressMode: z.enum(["quantity", "staged", "mastery", "open"]).nullable(),
+    quantityTotal: z.number().gt(0).max(10000000).nullable(),
+    quantityUnit: z.string().trim().max(40).nullable(),
+    completionCriterion: z.string().trim().max(500).nullable(),
+    dueDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable(),
+    status: z
+      .enum(["PENDING", "ACTIVE", "PAUSED", "COMPLETED", "CANCELLED", "ARCHIVED"])
+      .nullable(),
+    stageKey: z.string().trim().max(60).nullable(),
+    kind: z
+      .enum([
+        "completed_content",
+        "learning_progress",
+        "outcome",
+        "understanding",
+        "open_issue",
+        "difficulty",
+        "time_change",
+        "stage_complete",
+        "plan_change",
+        "status_change",
+        "correction"
+      ])
+      .nullable(),
+    quote: z.string().trim().max(600).nullable(),
+    content: z.string().trim().max(800).nullable(),
+    progressValue: z.number().min(0).max(10000000).nullable(),
+    progressKind: z.enum(["absolute", "delta"]).nullable(),
+    understandingLevel: z.number().int().min(0).max(3).nullable(),
+    issueText: z.string().trim().max(500).nullable(),
+    occurredAt: z.string().nullable(),
+    timePrecision: z.enum(["exact", "day", "period", "unknown"]).nullable(),
+    stages: z.array(proposedStage).max(12).nullable(),
+    planReason: z.string().trim().max(500).nullable(),
+    linkTargetType: z.enum(["habit", "ability", "work_evidence"]).nullable(),
+    linkTargetId: z.string().trim().max(100).nullable(),
+    confidence: z.number().min(0).max(1).default(0.7),
+    reply: z.string().max(500).default("")
+  })
+  .strict();
+export type ParsedGoalAction = z.infer<typeof goalActionSchema>;
+export type SafeGoalAction = ParsedGoalAction & { followUp: string | null };
+
+const question = /[?？]|(?:是不是|要不要|怎么样|如何|为什么)/u;
+const recordWords = /(帮我记|记下来|记录一下|记住|帮我建|帮我添加|帮我定一个目标)/u;
+const goalStatement =
+  /(我想(要)?(?:读|学|研究|提高|完成|做|开发|掌握|练习|看完)|我要(?:读|学|做|完成|开发|掌握)|我准备(?:读|学|做|开发|开始)|我打算(?:长期)?(?:系统)?(?:学|读|研究|开发))/u;
+const hypothetical =
+  /(如果|假如|假设|比如|举个例子|模拟|演示|测试一下|先不要记录|别记录|不用记录|不要记)/u;
+const thirdParty =
+  /(我的朋友|同事|同学|老师|别人|他|她|他们|她们)[^。！？!?]{0,24}(想|要|完成|学习|读|做)/u;
+const nonActualProgress =
+  /(如果|假如|假设|比如|明天|后天|下周|下个月|将来|打算|计划|准备(?:开始|去)|可能|也许|希望)/u;
+const pauseWords = /(暂停|暂缓|先停一?下|放一放|搁置)/u;
+const resumeWords = /(继续|恢复|重新开始|接着做|捡起来)/u;
+const completeWords =
+  /(?:目标.{0,20}(?:已经|已)?(?:完成|达成|搞定)|(?:完成|达成|搞定).{0,20}目标|全部完成|彻底完成|全部做完|彻底做完)/u;
+const cancelWords = /(不再做|取消|放弃这个目标|不做了)/u;
+const archiveWords = /(归档)/u;
+const planWords = /(调整|拆分|合并|换一下|换个顺序|补充|重新规划|修改计划|改一下计划)/u;
+
+function normalize(text: string): string {
+  return text.replace(/[《》「」『』\s]/gu, "");
+}
+
+export function titleGrounded(title: string, userText: string): boolean {
+  const wanted = normalize(title);
+  const text = normalize(userText);
+  if (wanted.length >= 2 && text.includes(wanted)) return true;
+  const core = wanted.replace(/^(读完|学习|研究|提高|完成|开发|掌握|练习|看完|读|学|做)/u, "");
+  return core.length >= 2 && text.includes(core);
+}
+
+function none(followUp: string | null): SafeGoalAction {
+  return {
+    op: "none",
+    goalId: null,
+    title: null,
+    description: null,
+    goalType: null,
+    progressMode: null,
+    quantityTotal: null,
+    quantityUnit: null,
+    completionCriterion: null,
+    dueDate: null,
+    status: null,
+    stageKey: null,
+    kind: null,
+    quote: null,
+    content: null,
+    progressValue: null,
+    progressKind: null,
+    understandingLevel: null,
+    issueText: null,
+    occurredAt: null,
+    timePrecision: null,
+    stages: null,
+    planReason: null,
+    linkTargetType: null,
+    linkTargetId: null,
+    confidence: 0,
+    reply: "",
+    followUp
+  };
+}
+
+export function authorizeConversationalGoalAction(
+  raw: ParsedGoalAction | null,
+  text: string,
+  goals: readonly OwnedGoal[],
+  history: AssistantHistory = [],
+  localDate: string | null = null
+): SafeGoalAction | null {
+  const proposed = raw ? authorizeGoalAction(raw, text, goals, history, localDate) : null;
+  if (proposed && proposed.op !== "none") return proposed;
+
+  // A clear request to record a named goal can succeed even when the model
+  // chooses to ask for planning details. Save only what the user stated.
+  const title = text
+    .trim()
+    .match(
+      /^(?:我想要?|我要|我打算|我准备)\s*([^，,。！？!?；;]{2,180})[，,。；;]\s*(?:请)?(?:帮我记下来|帮我记录一下|记录一下)[。！!]?$/u
+    )?.[1]
+    ?.trim();
+  if (!title || !/^(?:系统|长期)?(?:读|学|研究|提高|完成|做|开发|掌握|练习|看完)/u.test(title))
+    return proposed;
+  if (goals.some((goal) => titleGrounded(goal.title, title)))
+    return none("已有同名或相近的目标，可以继续反馈这项目标的进展。");
+
+  const { followUp: _followUp, ...fields } = none(null);
+  return authorizeGoalAction(
+    {
+      ...fields,
+      op: "create_goal",
+      title,
+      goalType: "open",
+      progressMode: "open",
+      confidence: 1
+    },
+    text,
+    goals,
+    history,
+    localDate
+  );
+}
+
+/**
+ * AI goal actions are proposals. The current user message must ground every
+ * write; history may resolve a referent but never authorizes a write alone.
+ */
+export function authorizeGoalAction(
+  raw: unknown,
+  userText: string,
+  goals: readonly OwnedGoal[],
+  history: AssistantHistory = [],
+  localDate: string | null = null
+): SafeGoalAction {
+  const parsed = goalActionSchema.safeParse(raw);
+  if (!parsed.success) return none("我没有可靠理解这条与目标相关的请求，能换种说法吗？");
+  const action = parsed.data;
+  if (action.op === "none") return { ...action, followUp: null };
+  if (action.confidence < 0.7) return none("这点我不确定，能明确说一下你的想法吗？");
+
+  if (action.op === "create_goal") {
+    if (question.test(userText) || hypothetical.test(userText) || thirdParty.test(userText))
+      return none("这看起来是讨论或假设，我不会建立目标。");
+    if (!recordWords.test(userText) && !goalStatement.test(userText))
+      return none("如果只是随便聊聊，我不会把它记成目标。需要记录时可以说“帮我记下来”。");
+    const title = action.title?.trim() ?? "";
+    if (title.length < 2 || !titleGrounded(title, userText))
+      return none("请直接说出要记录的目标名称。");
+    if (action.goalType === "simple" && action.stages?.length)
+      return none("简单目标不需要拆分阶段。");
+    if (
+      action.stages &&
+      new Set(action.stages.map((stage) => stage.stageKey)).size !== action.stages.length
+    )
+      return none("阶段标识重复，我不会保存这份计划。");
+    if (
+      action.quantityTotal !== null &&
+      (!action.quantityUnit ||
+        !userText.replace(/\s/gu, "").includes(String(action.quantityTotal) + action.quantityUnit))
+    )
+      return none("请说明这个数量目标的总量和单位。");
+    if (action.dueDate && !userText.includes(action.dueDate))
+      return none("请说明目标的实际截止日期。");
+    const started = /(已经开始|正在|已经开始做)/u.test(userText);
+    return {
+      ...action,
+      title,
+      status: started ? "ACTIVE" : "PENDING",
+      progressMode: action.progressMode ?? "open",
+      goalType: action.goalType ?? "open",
+      stages: action.stages?.length ? action.stages : null,
+      followUp: null
+    };
+  }
+
+  const goal = action.goalId ? goals.find((item) => item.id === action.goalId) : undefined;
+  if (!goal) return none("我找不到这条目标，请先确认它的名称。");
+  const namedGoals = goals.filter((item) => titleGrounded(item.title, userText));
+  const lastTurn = history.at(-1);
+  const previousQuestion =
+    lastTurn?.role === "assistant" && question.test(lastTurn.text) ? lastTurn.text : "";
+  const references = namedGoals.length
+    ? namedGoals
+    : goals.filter((item) => titleGrounded(item.title, previousQuestion));
+  if (references.length !== 1 || references[0]!.id !== goal.id)
+    return none("请说一下这条反馈属于哪个目标。");
+  if (
+    hypothetical.test(userText) ||
+    thirdParty.test(userText) ||
+    /(?:不要|别|不用|不想|不需要)(?:再)?(?:取消|归档|暂停|恢复|调整|记录|修改)|(?:暂时|先)不(?:取消|归档|暂停|调整)/u.test(
+      userText
+    )
+  )
+    return none("我会保持这项目标的现有记录。");
+
+  if (action.op === "record_progress") {
+    if (
+      nonActualProgress.test(action.quote ?? userText) ||
+      question.test(userText) ||
+      /(?:AI|人工智能|助手|模型)(?:代替我|替我|帮我|独自|自动)(?:完成|写|做|读|生成)/iu.test(
+        userText
+      )
+    )
+      return none("计划、假设或他人的进展我不会记录为已完成。");
+    if (
+      !action.kind ||
+      !action.quote ||
+      action.quote.length < 2 ||
+      !userText.includes(action.quote)
+    )
+      return none("我没有找到可以追溯的原文，请直接说一下实际进展。");
+    // Reject a model quote that strips the negative or the future tense from its own clause.
+    const quoteStart = userText.indexOf(action.quote);
+    const prefix =
+      userText
+        .slice(0, quoteStart)
+        .split(/[，。；！？,;!?]/u)
+        .at(-1) ?? "";
+    if (
+      nonActualProgress.test(prefix) ||
+      /(没有|没能|还没|并未|不会|尚未|还未)(?:能|够)?\s*$/u.test(prefix)
+    )
+      return none("请说一下已经发生的进展。");
+
+    const correcting = /(更正|纠正|说错|记错|改正|实际是|其实是)/u.test(userText);
+    if (correcting !== (action.kind === "correction"))
+      return none("请说明要更正哪一次记录，以及正确的数值。");
+    if (action.kind === "correction") {
+      const candidates = goal.recentAmounts ?? [];
+      const target = candidates.find((item) => item.id === action.evidenceId);
+      const namesPrevious = /(?:上次|上一条|上条|刚才|最近一次)/u.test(userText);
+      const specifiesOld = (item: (typeof candidates)[number]) =>
+        new RegExp(
+          "(?:原来|之前|上次|不是|误记|记成|说成)[^，。；]{0,12}?(?<![0-9.])" +
+            String(item.progressValue).replace(".", "\\.") +
+            "(?![0-9.])",
+          "u"
+        ).test(userText);
+      const matches = candidates.filter(specifiesOld);
+      if (
+        !target ||
+        (matches.length
+          ? matches.length !== 1 || matches[0]?.id !== target.id
+          : !namesPrevious || candidates[0]?.id !== target.id) ||
+        target.progressKind !== action.progressKind
+      )
+        return none("请指明要更正的那次进度记录。");
+    }
+    if ((action.progressValue === null) !== (action.progressKind === null))
+      return none("请说明这是累计到达还是新增数量。");
+    if (action.progressValue !== null && action.progressKind !== null) {
+      const numericQuote =
+        action.kind === "correction"
+          ? action.quote.split(/(?:实际是|其实是|应为|应该是|改为|更正为)/u).at(-1)!
+          : action.quote;
+      if (
+        !groundedAmount(numericQuote, action.progressValue, action.progressKind, goal.quantityUnit)
+      )
+        return none("请说明实际到达的位置或新增的数量及单位。");
+    }
+    if (
+      action.kind === "stage_complete" &&
+      (!action.stageKey ||
+        !goal.stages?.some((stage) => stage.stageKey === action.stageKey) ||
+        !/(?:已(?:经)?|全部|彻底|我)(?:完成|做完|学完|达成|通过)|(?:完成|做完|学完|通过)了/u.test(
+          action.quote
+        ))
+    )
+      return none("请说明已经完成的阶段和达到的标准。");
+    // Ground the category in the actual words, including when the model
+    // overstates a claim of understanding as independent application.
+    const isUnderstanding = action.kind === "understanding" || action.understandingLevel !== null;
+    const understandingLevel = isUnderstanding
+      ? ([3, 2, 1, 0].find((level) => groundedUnderstanding(action.quote!, level)) ?? null)
+      : null;
+    if (action.kind === "understanding" && understandingLevel === null)
+      return none("请说明实际理解、独立应用或迁移的情况。");
+    const occurredAt = observationDate(prefix + action.quote, localDate);
+    return {
+      ...action,
+      understandingLevel,
+      occurredAt,
+      issueText: action.issueText && userText.includes(action.issueText) ? action.issueText : null,
+      timePrecision: occurredAt ? "day" : "unknown",
+      followUp: null
+    };
+  }
+
+  if (action.op === "update_plan") {
+    if (question.test(userText) || !planWords.test(userText))
+      return none("请明确说要调整、拆分或补充计划。");
+    if (
+      action.expectedRevision === undefined ||
+      action.expectedRevision === null ||
+      (goal.revision ?? 0) !== action.expectedRevision
+    )
+      return none("目标计划已变化，请刷新后再调整。");
+    if (!action.planReason || action.planReason.trim().length < 2)
+      return none("请说明调整计划的原因。");
+    if (!action.stages?.length) return none("没有可用的新阶段内容，我不会重排计划。");
+    if (new Set(action.stages.map((stage) => stage.stageKey)).size !== action.stages.length)
+      return none("阶段标识重复，我不会保存这份计划。");
+    return { ...action, followUp: null };
+  }
+
+  if (action.op === "change_status") {
+    if (
+      nonActualProgress.test(userText) ||
+      /(?:还没|尚未|没有|并未|未曾|不能|不算|没)(?:有)?(?:完成|达成|取消|放弃|暂停|归档|恢复)|(?:不要|不想|别)(?:把|将)?[^，。！？]{0,24}(?:完成|取消|放弃|暂停|归档|恢复)/u.test(
+        userText
+      )
+    )
+      return none("请确认你现在想把这个目标改成什么状态。");
+    const status = action.status;
+    if (!status) return none("请说明要暂停、恢复、完成、取消还是归档。");
+    const allowed =
+      (status === "PAUSED" && pauseWords.test(userText)) ||
+      (status === "ACTIVE" && resumeWords.test(userText)) ||
+      (status === "COMPLETED" && completeWords.test(userText)) ||
+      (status === "CANCELLED" && cancelWords.test(userText)) ||
+      (status === "ARCHIVED" && archiveWords.test(userText));
+    if (!allowed || question.test(userText))
+      return none("我没有看到明确的状态变更意图，不会改动目标状态。");
+    return { ...action, followUp: null };
+  }
+
+  if (action.op === "link") {
+    if (!/(关联|联系|连接|支持|相关)/u.test(userText))
+      return none("我没有看到明确的关联意图，不会自动连接其他记录。");
+    if (!action.linkTargetType || !action.linkTargetId)
+      return none("请说明要关联的习惯、能力或证据。");
+    return { ...action, followUp: null };
+  }
+  return none(null);
+}

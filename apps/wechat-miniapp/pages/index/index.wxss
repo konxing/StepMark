@@ -477,3 +477,49 @@ page {
 .practice-tabs button {
   min-height: 70rpx;
 }
+
+.goal-section {
+  margin-top: 24rpx;
+}
+
+.goal-card {
+  border: 1rpx solid #dbe6df;
+  border-radius: 20rpx;
+  padding: 20rpx;
+  margin-top: 12rpx;
+  background: #fbfdfb;
+}
+
+.goal-card-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.goal-title {
+  font-size: 30rpx;
+  font-weight: 600;
+}
+
+.goal-status {
+  font-size: 22rpx;
+  padding: 4rpx 16rpx;
+  border-radius: 999rpx;
+  background: #e3efe7;
+  color: #2e5c46;
+}
+
+.goal-card-inactive {
+  opacity: 0.8;
+}
+
+.goal-detail {
+  margin-top: 12rpx;
+  border-top: 1rpx solid #e2eae4;
+  padding-top: 12rpx;
+}
+
+.goal-card button {
+  font-size: 24rpx;
+  margin-top: 8rpx;
+}

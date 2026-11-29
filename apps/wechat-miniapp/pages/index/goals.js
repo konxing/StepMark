@@ -1,0 +1,121 @@
+const { getAccessToken } = require("./session");
+
+const GOAL_STATUS_TEXT = {
+  PENDING: "待开始",
+  ACTIVE: "进行中",
+  PAUSED: "暂缓",
+  COMPLETED: "已完成",
+  CANCELLED: "已取消",
+  ARCHIVED: "已归档"
+};
+
+function progressText(goal) {
+  const derived = goal.derivedProgress;
+  if (!derived) return "尚无进展记录";
+  if (derived.percent !== null) {
+    const detail =
+      goal.progressMode === "quantity" && derived.completed !== null
+        ? `已完成 ${derived.completed}`
+        : `已完成 ${derived.completedStages}/${derived.totalStages} 阶段`;
+    return `${derived.percent}% · ${detail}`;
+  }
+  if (derived.totalStages > 0) {
+    return `当前阶段 ${derived.currentStageKey ?? "待定"} · ${derived.completedStages}/${derived.totalStages} 阶段`;
+  }
+  return derived.latestProgressAtMs != null ? "已有进展反馈，详见记录" : "尚无进展记录";
+}
+
+const goalHandlers = {
+  async loadGoals() {
+    if (!this.data.authenticated) return;
+    const token = getAccessToken();
+    const load = {};
+    this.goalLoad = load;
+    const isCurrent = () => token === getAccessToken() && this.goalLoad === load;
+    this.setData({ goalsBusy: true, goalStatus: "" });
+    try {
+      const page = await this.api("/api/v1/goals", "GET");
+      if (!isCurrent()) return;
+      const items = (page.items || []).map((goal) => ({
+        ...goal,
+        statusText: GOAL_STATUS_TEXT[goal.status] || goal.status,
+        progressText: progressText(goal)
+      }));
+      this.setData({
+        goals: items.filter((goal) => ["ACTIVE", "PENDING", "PAUSED"].includes(goal.status)),
+        inactiveGoals: items.filter(
+          (goal) => !["ACTIVE", "PENDING", "PAUSED"].includes(goal.status)
+        ),
+        goalDetailOpen: {},
+        goalsBusy: false
+      });
+    } catch (error) {
+      if (isCurrent())
+        this.setData({ goalsBusy: false, goalStatus: error.message || "目标列表读取失败。" });
+    }
+  },
+  async toggleGoalDetail(event) {
+    const id = event.currentTarget.dataset.id;
+    if (!id) return;
+    if (this.data.goalDetailOpen[id]) {
+      const open = { ...this.data.goalDetailOpen };
+      delete open[id];
+      this.setData({ goalDetailOpen: open });
+      return;
+    }
+    const token = getAccessToken();
+    const load = this.goalLoad;
+    try {
+      const detail = await this.api(`/api/v1/goals/${encodeURIComponent(id)}`, "GET");
+      if (token !== getAccessToken() || load !== this.goalLoad) return;
+      const stages = (detail.stages || [])
+        .filter((stage) => stage.planVersion === detail.goal.planVersion)
+        .sort((a, b) => a.orderIndex - b.orderIndex)
+        .map((stage) => ({
+          ...stage,
+          statusText:
+            stage.status === "COMPLETED" ? "已完成" : stage.status === "ACTIVE" ? "当前" : "未开始"
+        }));
+      const current = {
+        stages,
+        evidence: (detail.evidence || []).slice(0, 5),
+        issues: (detail.goal?.derivedProgress?.openIssues || []).join("；")
+      };
+      this.setData({ goalDetailOpen: { ...this.data.goalDetailOpen, [id]: current } });
+    } catch (error) {
+      if (token === getAccessToken())
+        this.setData({ goalStatus: error.message || "目标详情读取失败。" });
+    }
+  },
+  async changeGoalStatus(event) {
+    if (this.data.goalsBusy) return;
+    const { id, status, revision } = event.currentTarget.dataset;
+    if (!id || !status) return;
+    const token = getAccessToken();
+    this.setData({ goalsBusy: true, goalStatus: "" });
+    try {
+      await this.api(`/api/v1/goals/${encodeURIComponent(id)}`, "PUT", {
+        expectedRevision: Number(revision || 0),
+        status
+      });
+      if (token === getAccessToken()) await this.loadGoals();
+    } catch (error) {
+      if (token !== getAccessToken()) return;
+      this.setData({
+        goalsBusy: false,
+        goalStatus: error.message || "状态更新未确认，请刷新后重试。"
+      });
+    }
+  },
+  discussGoal(event) {
+    const { id, title } = event.currentTarget.dataset;
+    if (!title) return;
+    this.setData({
+      chatInput: `聊聊我的目标「${title}」：现在的进展和下一步。`,
+      selectedGoalId: id,
+      goalStatus: "已在对话中预填目标讨论内容，确认授权后发送即可。"
+    });
+  }
+};
+
+module.exports = { goalHandlers, GOAL_STATUS_TEXT, progressText };

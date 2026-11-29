@@ -8,6 +8,14 @@ on:
       - "packages/core/scripts/evaluate-reasoning.test.mjs"
       - "packages/core/scripts/validate-bfi.mjs"
       - "packages/core/scripts/validate-bfi.test.mjs"
+      - "packages/core/scripts/check-research-catalog.mjs"
+      - "packages/core/scripts/check-research-catalog.test.mjs"
+      - "packages/core/scripts/run-grm-recovery.mjs"
+      - "packages/core/scripts/run-state-space-benchmark.mjs"
+      - "packages/core/scripts/build-model-comparison.mjs"
+      - "packages/core/scripts/build-model-comparison.test.mjs"
+      - "packages/core/scripts/compare-automaticity-forecasts.mjs"
+      - "packages/core/scripts/compare-automaticity-forecasts.test.mjs"
       - ".github/workflows/research-data.yml"
   workflow_dispatch:
 permissions:
@@ -19,13 +27,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: {node-version: '22'}
+        with: { node-version: "22" }
       - name: Verify parser, ownership-free source validation and tamper detection
         run: node --test packages/core/scripts/validate-habitapp.test.mjs
       - name: Verify cross-construct evidence gates for reasoning forms
         run: node --test packages/core/scripts/evaluate-reasoning.test.mjs
       - name: Verify open psychological scale reliability diagnostics
         run: node --test packages/core/scripts/validate-bfi.test.mjs
+      - name: Verify research catalog rights and acquisition status
+        run: |
+          node --test packages/core/scripts/check-research-catalog.test.mjs
+          node packages/core/scripts/check-research-catalog.mjs
+      - name: Install pinned research dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run research model tests
+        run: node --import tsx --test packages/core/test/research-grm.test.ts packages/core/test/research-state-space.test.ts packages/core/test/research-half-life.test.ts packages/core/test/research-habit-ability.test.ts
+      - name: Run reproducible synthetic model benchmarks
+        run: |
+          node --import tsx packages/core/scripts/run-grm-recovery.mjs --persons 200 --items 6 --seed 42 --output /tmp/stepmark-grm.json
+          node --import tsx packages/core/scripts/run-state-space-benchmark.mjs --persons 100 --days 60 --seed 42 --output /tmp/stepmark-state-space.json
+      - name: Verify model comparison report gates
+        run: node --import tsx --test packages/core/scripts/build-model-comparison.test.mjs packages/core/scripts/compare-automaticity-forecasts.test.mjs
       - name: Download pinned public R psych BFI demonstration data, verify Git checksum and print aggregate scale diagnostics
         run: node packages/core/scripts/validate-bfi.mjs
       - name: Download pinned public research CSV, verify Git blob checksum and output aggregated contrasts only

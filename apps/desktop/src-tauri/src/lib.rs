@@ -323,6 +323,80 @@ async fn get_habits() -> Result<Value, String> {
     Ok(value)
 }
 
+fn valid_uuid(id: &str) -> bool {
+    id.len() == 36
+        && id.bytes().enumerate().all(|(position, byte)| {
+            if matches!(position, 8 | 13 | 18 | 23) {
+                byte == b'-'
+            } else {
+                byte.is_ascii_hexdigit()
+            }
+        })
+}
+
+async fn api_patch(path: &str, token: &str, body: Value) -> Result<Value, String> {
+    let origin = api_origin()?;
+    let response = client(&origin)?
+        .patch(format!("{}{}", origin, path))
+        .bearer_auth(token)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|_| account_connection_error(&origin))?;
+    if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+        let _ = clear_token();
+        return Err("登录已过期，请重新连接账号".to_owned());
+    }
+    if response.status() == reqwest::StatusCode::CONFLICT {
+        return Err("目标已在其他设备更改，请刷新后重试".to_owned());
+    }
+    if !response.status().is_success() {
+        return Err("目标状态更新未确认".to_owned());
+    }
+    read_limited_json(response).await
+}
+
+#[tauri::command]
+async fn get_goals() -> Result<Value, String> {
+    let token = saved_token()?.ok_or_else(|| "请先连接账号".to_owned())?;
+    let value = api_get("/api/v1/goals", &token).await?;
+    if !value.get("items").is_some_and(Value::is_array) {
+        return Err("目标数据格式无效".to_owned());
+    }
+    Ok(value)
+}
+
+#[tauri::command]
+async fn get_goal_detail(goal_id: String) -> Result<Value, String> {
+    if !valid_uuid(&goal_id) {
+        return Err("目标标识无效".to_owned());
+    }
+    let token = saved_token()?.ok_or_else(|| "请先连接账号".to_owned())?;
+    api_get(&format!("/api/v1/goals/{goal_id}"), &token).await
+}
+
+#[tauri::command]
+async fn set_goal_status(
+    goal_id: String,
+    status: String,
+    expected_revision: i64,
+) -> Result<Value, String> {
+    if !valid_uuid(&goal_id) {
+        return Err("目标标识无效".to_owned());
+    }
+    let allowed = ["PENDING", "ACTIVE", "PAUSED", "COMPLETED", "ARCHIVED"];
+    if !allowed.contains(&status.as_str()) {
+        return Err("目标状态无效".to_owned());
+    }
+    let token = saved_token()?.ok_or_else(|| "请先连接账号".to_owned())?;
+    api_patch(
+        &format!("/api/v1/goals/{goal_id}"),
+        &token,
+        serde_json::json!({ "expectedRevision": expected_revision, "status": status }),
+    )
+    .await
+}
+
 fn habit_detail_path(habit_id: &str, detail: &str) -> Result<String, String> {
     let valid = habit_id.len() == 36 && habit_id.bytes().enumerate().all(|(position, byte)| {
         if matches!(position, 8 | 13 | 18 | 23) { byte == b'-' } else { byte.is_ascii_hexdigit() }
@@ -347,6 +421,18 @@ async fn get_habit_progress(habit_id: String) -> Result<Value, String> {
 #[tauri::command]
 async fn get_habit_training(habit_id: String) -> Result<Value, String> {
     get_own_habit_detail(habit_id, "training").await
+}
+
+#[tauri::command]
+fn open_goal_workspace(goal_id: Option<String>) -> Result<(), String> {
+    let fragment = match goal_id {
+        Some(id) if valid_uuid(&id) => format!("goal-{id}"),
+        Some(_) => return Err("目标标识无效".to_owned()),
+        None => "goals".to_owned(),
+    };
+    webbrowser::open(&format!("{}/dashboard#{fragment}", api_origin()?))
+        .map(|_| ())
+        .map_err(|_| "无法打开目标工作区".to_owned())
 }
 
 #[tauri::command]
@@ -398,6 +484,10 @@ pub fn run() {
             get_habits,
             get_habit_progress,
             get_habit_training,
+            get_goals,
+            get_goal_detail,
+            set_goal_status,
+            open_goal_workspace,
             open_assessments,
             sign_out,
             ai_workspace::deepseek_status,

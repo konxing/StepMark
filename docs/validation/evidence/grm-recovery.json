@@ -1,0 +1,143 @@
+{
+  "synthetic": true,
+  "seed": 42,
+  "persons": 200,
+  "fitPersonCount": 140,
+  "holdoutPersonCount": 60,
+  "itemCount": 6,
+  "responseCount": 1200,
+  "trainResponseCount": 840,
+  "holdoutResponseCount": 360,
+  "converged": true,
+  "iterations": 720,
+  "recovery": {
+    "discriminationMae": 0.19999999999999998,
+    "thresholdMae": 0.24583333333333335
+  },
+  "holdout": {
+    "ordinalLogLoss": 1.2147362786266478,
+    "mae": 0.8194444444444444,
+    "rmse": 1.3322912594474228,
+    "weightedKappa": 0.004672897196261627,
+    "intervalCoverage": null,
+    "intervalWidth": null
+  },
+  "trueItems": [
+    {
+      "discrimination": 0.8,
+      "thresholds": [
+        -1.8,
+        -0.6,
+        0.6,
+        1.6
+      ]
+    },
+    {
+      "discrimination": 1.1,
+      "thresholds": [
+        -1.6,
+        -0.6,
+        0.6,
+        1.4000000000000001
+      ]
+    },
+    {
+      "discrimination": 1.4,
+      "thresholds": [
+        -1.4,
+        -0.6,
+        0.6,
+        1.6
+      ]
+    },
+    {
+      "discrimination": 1.7,
+      "thresholds": [
+        -1.8,
+        -0.6,
+        0.6,
+        1.4000000000000001
+      ]
+    },
+    {
+      "discrimination": 0.8,
+      "thresholds": [
+        -1.6,
+        -0.6,
+        0.6,
+        1.6
+      ]
+    },
+    {
+      "discrimination": 1.1,
+      "thresholds": [
+        -1.4,
+        -0.6,
+        0.6,
+        1.4000000000000001
+      ]
+    }
+  ],
+  "fittedItems": [
+    {
+      "discrimination": 0.8,
+      "thresholds": [
+        -1.8,
+        -0.6,
+        1,
+        1.8
+      ]
+    },
+    {
+      "discrimination": 0.8,
+      "thresholds": [
+        -1.8,
+        -0.6,
+        1,
+        1.8
+      ]
+    },
+    {
+      "discrimination": 1.1,
+      "thresholds": [
+        -1.8,
+        -0.6,
+        1,
+        1.8
+      ]
+    },
+    {
+      "discrimination": 1.4,
+      "thresholds": [
+        -1.8,
+        -0.6,
+        1,
+        1.8
+      ]
+    },
+    {
+      "discrimination": 0.8,
+      "thresholds": [
+        -1.5,
+        -0.6,
+        0,
+        1
+      ]
+    },
+    {
+      "discrimination": 0.8,
+      "thresholds": [
+        -1.8,
+        -0.6,
+        1,
+        1.8
+      ]
+    }
+  ],
+  "limitations": [
+    "Synthetic parameter recovery only; not a validation of StepMark items or users.",
+    "Grid fit is item-wise and does not estimate joint person ability uncertainty.",
+    "Holdout weighted Kappa is near zero; parameter recovery and log loss do not establish useful individual category discrimination.",
+    "No population norms or clinical interpretation."
+  ]
+}

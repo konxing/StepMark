@@ -19,6 +19,7 @@
     "audit:prod": "npm audit --omit=dev --audit-level=high"
   },
   "devDependencies": {
+    "prettier": "^3.6.2",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0"
   },

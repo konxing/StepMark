@@ -44,320 +44,416 @@ enum SessionKind {
   WECHAT
 }
 
+enum OpportunityState {
+  DONE
+  MISSED
+  NO_CUE
+  UNKNOWN
+}
+
+enum ModelStatus {
+  RESEARCH
+  SHADOW
+  ACTIVE
+  RETIRED
+}
+
+enum ParameterStatus {
+  CANDIDATE
+  ACTIVE
+  REJECTED
+  SUPERSEDED
+  PENDING_REFIT
+}
+
+enum ValidationDecision {
+  ADOPT
+  REJECT
+  INCONCLUSIVE
+  ROLLBACK
+}
+
+enum GoalStatus {
+  PENDING
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+  ARCHIVED
+}
+
+enum GoalStageStatus {
+  PENDING
+  ACTIVE
+  COMPLETED
+  SKIPPED
+}
+
 model User {
-  id         String @id @default(uuid()) @db.Uuid
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-  deletedAt  DateTime?
-  credential Credential?
-  identities ExternalIdentity[]
-  sessions   Session[]
-  habits     Habit[]
-  attempts   AssessmentAttempt[]
-  practiceAttempts PracticeAttempt[]
-  estimates  AbilityEstimate[]
-  auditLogs  AuditLog[]
-  assistantActions AssistantAction[]
-  growthPractices GrowthPractice[]
-  workEvidence WorkEvidence[]
+  id                   String                   @id @default(uuid()) @db.Uuid
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+  deletedAt            DateTime?
+  credential           Credential?
+  identities           ExternalIdentity[]
+  sessions             Session[]
+  habits               Habit[]
+  attempts             AssessmentAttempt[]
+  practiceAttempts     PracticeAttempt[]
+  estimates            AbilityEstimate[]
+  auditLogs            AuditLog[]
+  assistantActions     AssistantAction[]
+  growthPractices      GrowthPractice[]
+  workEvidence         WorkEvidence[]
+  modelParameters      PersonalModelParameter[]
+  quantStateSnapshots  QuantStateSnapshot[]
+  modelValidationRuns  ModelValidationRun[]
+  goals                Goal[]
+  goalProgressEvidence GoalProgressEvidence[]
 }
 
 model WorkEvidence {
-  id           String   @id @default(uuid()) @db.Uuid
-  userId       String   @db.Uuid
-  domain       String   @db.VarChar(30)
-  stage        Int
-  actionQuote  String   @db.VarChar(180)
-  outcomeQuote String?  @db.VarChar(180)
-  digest       String   @db.VarChar(64)
-  reportDay    String   @db.VarChar(10)
-  modelId      String   @db.VarChar(100)
-  rubric       String   @db.VarChar(40)
-  createdAt    DateTime @default(now())
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                      String   @id @default(uuid()) @db.Uuid
+  userId                  String   @db.Uuid
+  domain                  String   @db.VarChar(30)
+  stage                   Int
+  actionQuote             String   @db.VarChar(180)
+  outcomeQuote            String?  @db.VarChar(180)
+  digest                  String   @db.VarChar(64)
+  reportDay               String   @db.VarChar(10)
+  modelId                 String   @db.VarChar(100)
+  rubric                  String   @db.VarChar(40)
+  abilityCode             String?  @db.VarChar(40)
+  taskId                  String?  @db.VarChar(100)
+  observedOn              DateTime? @db.Date
+  subdimension            String?  @db.VarChar(80)
+  behaviorLevel           Int?
+  assistanceLevel         String   @default("unknown") @db.VarChar(24)
+  independentContribution Boolean  @default(false)
+  taskDifficulty          String   @default("unknown") @db.VarChar(16)
+  reviewStatus            String   @default("provisional") @db.VarChar(24)
+  confidence              Float?
+  timePrecision           String   @default("unknown") @db.VarChar(16)
+  revision                Int      @default(0)
+  createdAt               DateTime @default(now())
+  user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@unique([userId, domain, digest])
   @@index([userId, reportDay])
   @@index([userId, createdAt, id])
+  @@index([userId, abilityCode, createdAt])
 }
 
 model GrowthPractice {
-  id              String   @id @default(uuid()) @db.Uuid
-  userId          String   @db.Uuid
-  requestId       String   @db.Uuid
-  dimension       String   @db.VarChar(24)
-  title           String   @db.VarChar(120)
-  question        String   @db.VarChar(600)
-  nextAction      String   @db.VarChar(500)
-  successCriteria String   @db.VarChar(500)
-  evidence        String   @default("") @db.VarChar(1500)
-  reflection      String   @default("") @db.VarChar(1000)
-  nextQuestion    String   @default("") @db.VarChar(600)
-  revision        Int      @default(0)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @db.Uuid
+  requestId       String    @db.Uuid
+  dimension       String    @db.VarChar(24)
+  title           String    @db.VarChar(120)
+  question        String    @db.VarChar(600)
+  nextAction      String    @db.VarChar(500)
+  successCriteria String    @db.VarChar(500)
+  evidence        String    @default("") @db.VarChar(1500)
+  reflection      String    @default("") @db.VarChar(1000)
+  nextQuestion    String    @default("") @db.VarChar(600)
+  revision        Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
   completedAt     DateTime?
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, requestId])
   @@index([userId, createdAt, id])
 }
 
 model Credential {
-  id            String    @id @default(uuid()) @db.Uuid
-  userId        String    @unique @db.Uuid
-  email         String    @unique @db.VarChar(320)
-  passwordHash  String    @db.VarChar(255)
+  id            String              @id @default(uuid()) @db.Uuid
+  userId        String              @unique @db.Uuid
+  email         String              @unique @db.VarChar(320)
+  passwordHash  String              @db.VarChar(255)
   verifiedAt    DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  user          User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   verifications VerificationToken[]
 }
 
 model VerificationToken {
-  id          String @id @default(uuid()) @db.Uuid
-  credentialId String @db.Uuid
-  tokenHash   String @unique @db.VarChar(64)
-  purpose     EmailTokenPurpose @default(VERIFY)
-  expiresAt   DateTime
-  consumedAt  DateTime?
-  createdAt   DateTime @default(now())
-  credential  Credential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
+  id           String            @id @default(uuid()) @db.Uuid
+  credentialId String            @db.Uuid
+  tokenHash    String            @unique @db.VarChar(64)
+  purpose      EmailTokenPurpose @default(VERIFY)
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  createdAt    DateTime          @default(now())
+  credential   Credential        @relation(fields: [credentialId], references: [id], onDelete: Cascade)
+
   @@index([credentialId, expiresAt])
 }
 
 model RateLimitBucket {
-  key       String @id @db.VarChar(160)
-  hits      Int @default(0)
+  key       String   @id @db.VarChar(160)
+  hits      Int      @default(0)
   expiresAt DateTime
+
   @@index([expiresAt])
 }
 
 model LoginCode {
-  codeHash   String @id @db.VarChar(64)
-  createdAt  DateTime @default(now())
-  expiresAt  DateTime
+  codeHash  String   @id @db.VarChar(64)
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
   @@index([expiresAt])
 }
 
 model ExternalIdentity {
-  id              String @id @default(uuid()) @db.Uuid
-  userId          String @db.Uuid
+  id              String           @id @default(uuid()) @db.Uuid
+  userId          String           @db.Uuid
   provider        IdentityProvider
-  providerSubject String @db.VarChar(255)
-  user            User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt       DateTime @default(now())
+  providerSubject String           @db.VarChar(255)
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt       DateTime         @default(now())
+
   @@unique([provider, providerSubject])
   @@index([userId])
 }
 
 model Session {
-  id         String @id @default(uuid()) @db.Uuid
-  userId     String @db.Uuid
-  kind       SessionKind @default(WEB)
-  tokenHash  String @unique @db.VarChar(64)
-  expiresAt  DateTime
-  revokedAt  DateTime?
-  createdAt  DateTime @default(now())
-  user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        String      @id @default(uuid()) @db.Uuid
+  userId    String      @db.Uuid
+  kind      SessionKind @default(WEB)
+  tokenHash String      @unique @db.VarChar(64)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime    @default(now())
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId, expiresAt])
   @@index([expiresAt])
 }
 
 model Construct {
-  code        String @id @db.VarChar(100)
-  title       String @db.VarChar(200)
-  version     String @db.VarChar(50)
-  metadata    Json
-  tasks       Task[]
-  habits      HabitAssociation[]
-  estimates   AbilityEstimate[]
+  code      String             @id @db.VarChar(100)
+  title     String             @db.VarChar(200)
+  version   String             @db.VarChar(50)
+  metadata  Json
+  tasks     Task[]
+  habits    HabitAssociation[]
+  estimates AbilityEstimate[]
+
   @@index([version])
 }
 
 model Task {
-  id            String @id @default(uuid()) @db.Uuid
-  constructCode String @db.VarChar(100)
-  version       String @db.VarChar(50)
-  rubricVersion String? @db.VarChar(50)
-  formCode      String? @db.VarChar(50)
-  skillCode     String? @db.VarChar(50)
+  id            String              @id @default(uuid()) @db.Uuid
+  constructCode String              @db.VarChar(100)
+  version       String              @db.VarChar(50)
+  rubricVersion String?             @db.VarChar(50)
+  formCode      String?             @db.VarChar(50)
+  skillCode     String?             @db.VarChar(50)
   formOrder     Int?
   content       Json
   calibration   Json?
   publishedAt   DateTime?
-  construct     Construct @relation(fields: [constructCode], references: [code])
+  construct     Construct           @relation(fields: [constructCode], references: [code])
   attempts      AssessmentAttempt[]
+
   @@unique([id, version])
   @@unique([formCode, formOrder])
   @@index([constructCode, formCode, publishedAt])
 }
 
 model PracticeAttempt {
-  id          String @id @default(uuid()) @db.Uuid
-  userId      String @db.Uuid
-  itemId      String @db.VarChar(64)
-  bankVersion String @db.VarChar(40)
-  selectedKey String @db.VarChar(4)
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  itemId      String   @db.VarChar(64)
+  bankVersion String   @db.VarChar(40)
+  selectedKey String   @db.VarChar(4)
   correct     Boolean
   // NULL indicates a legacy client that did not track assistance.
   hintUsed    Boolean?
-  dayKey      String @db.VarChar(10)
+  dayKey      String   @db.VarChar(10)
   createdAt   DateTime @default(now())
-  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@unique([userId, itemId, dayKey])
   @@index([userId, createdAt])
   @@index([userId, itemId, createdAt])
 }
 
 model AssessmentAttempt {
-  id           String @id @default(uuid()) @db.Uuid
-  userId       String @db.Uuid
-  taskId       String @db.Uuid
-  taskVersion  String @db.VarChar(50)
+  id           String        @id @default(uuid()) @db.Uuid
+  userId       String        @db.Uuid
+  taskId       String        @db.Uuid
+  taskVersion  String        @db.VarChar(50)
   evidenceKind EvidenceKind
   rawScore     Float?
   evidence     Json
   deviceInfo   Json?
-  createdAt    DateTime @default(now())
-  user         User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  task         Task @relation(fields: [taskId], references: [id])
+  createdAt    DateTime      @default(now())
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task         Task          @relation(fields: [taskId], references: [id])
   judgements   AIJudgement[]
-  @@index([userId, createdAt])
+
   @@unique([userId, taskId])
+  @@index([userId, createdAt])
   @@index([taskId, createdAt])
 }
 
 model AIJudgement {
-  id             String @id @default(uuid()) @db.Uuid
-  attemptId      String @db.Uuid
-  modelId        String @db.VarChar(100)
-  promptVersion  String @db.VarChar(100)
-  rubricVersion  String @db.VarChar(100)
-  evidence       Json
-  reviewStatus   ReviewStatus @default(PROVISIONAL)
-  createdAt      DateTime @default(now())
-  attempt        AssessmentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  id            String            @id @default(uuid()) @db.Uuid
+  attemptId     String            @db.Uuid
+  modelId       String            @db.VarChar(100)
+  promptVersion String            @db.VarChar(100)
+  rubricVersion String            @db.VarChar(100)
+  evidence      Json
+  reviewStatus  ReviewStatus      @default(PROVISIONAL)
+  createdAt     DateTime          @default(now())
+  attempt       AssessmentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
   @@index([attemptId, createdAt])
 }
 
 model AbilityEstimate {
-  id             String @id @default(uuid()) @db.Uuid
-  userId         String @db.Uuid
-  constructCode  String @db.VarChar(100)
-  estimator      String @db.VarChar(100)
-  modelVersion   String @db.VarChar(50)
-  estimate       Float
-  standardError  Float?
-  evidenceCount  Int
-  metadata       Json
-  calculatedAt   DateTime @default(now())
-  user           User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  construct      Construct @relation(fields: [constructCode], references: [code])
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @db.Uuid
+  constructCode String    @db.VarChar(100)
+  estimator     String    @db.VarChar(100)
+  modelVersion  String    @db.VarChar(50)
+  estimate      Float
+  standardError Float?
+  evidenceCount Int
+  metadata      Json
+  calculatedAt  DateTime  @default(now())
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  construct     Construct @relation(fields: [constructCode], references: [code])
+
   @@index([userId, constructCode, calculatedAt])
 }
 
 model Habit {
-  id          String @id @default(uuid()) @db.Uuid
-  userId      String @db.Uuid
-  title       String @db.VarChar(180)
-  cue         String? @db.VarChar(250)
-  action      String @db.VarChar(500)
-  createdAt   DateTime @default(now())
-  archivedAt  DateTime?
-  reviewEnabled Boolean @default(true)
-  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  events      HabitEvent[]
-  checks      AutomaticityCheck[]
-  reflections HabitReflection[]
-  associations HabitAssociation[]
+  id            String              @id @default(uuid()) @db.Uuid
+  userId        String              @db.Uuid
+  title         String              @db.VarChar(180)
+  cue           String?             @db.VarChar(250)
+  action        String              @db.VarChar(500)
+  createdAt     DateTime            @default(now())
+  archivedAt    DateTime?
+  reviewEnabled Boolean             @default(true)
+  user          User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  events        HabitEvent[]
+  checks        AutomaticityCheck[]
+  reflections   HabitReflection[]
+  associations  HabitAssociation[]
+
   @@index([userId, archivedAt, createdAt])
 }
 
 model HabitEvent {
-  id              String @id @default(uuid()) @db.Uuid
-  habitId         String @db.Uuid
-  opportunityKey  String @db.VarChar(100)
-  eligible        Boolean
-  completed       Boolean
-  occurredAt      DateTime
-  source          String @db.VarChar(30)
-  createdAt       DateTime @default(now())
-  revision        Int @default(0)
-  habit           Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
-  corrections     HabitEventCorrection[]
-  reflection HabitReflection?
+  id             String                 @id @default(uuid()) @db.Uuid
+  habitId        String                 @db.Uuid
+  opportunityKey String                 @db.VarChar(100)
+  eligible       Boolean
+  completed      Boolean
+  occurredAt     DateTime
+  source         String                 @db.VarChar(30)
+  outcomeState   OpportunityState?
+  contextTag     String?                @db.VarChar(80)
+  createdAt      DateTime               @default(now())
+  revision       Int                    @default(0)
+  habit          Habit                  @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  corrections    HabitEventCorrection[]
+  reflection     HabitReflection?
+
   @@unique([habitId, opportunityKey])
   @@index([habitId, occurredAt])
   @@index([habitId, eligible, completed])
+  @@index([habitId, outcomeState, occurredAt])
 }
 
 model HabitEventCorrection {
-  id                 String @id @default(uuid()) @db.Uuid
-  eventId            String @db.Uuid
-  revision           Int
-  previousEligible   Boolean
-  previousCompleted  Boolean
-  updatedEligible    Boolean
-  updatedCompleted   Boolean
-  source             String @db.VarChar(30)
-  correctedAt        DateTime @default(now())
-  event              HabitEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  id                   String            @id @default(uuid()) @db.Uuid
+  eventId              String            @db.Uuid
+  revision             Int
+  previousEligible     Boolean
+  previousCompleted    Boolean
+  updatedEligible      Boolean
+  updatedCompleted     Boolean
+  previousOutcomeState OpportunityState?
+  updatedOutcomeState  OpportunityState?
+  contextTag           String?           @db.VarChar(80)
+  source               String            @db.VarChar(30)
+  correctedAt          DateTime          @default(now())
+  event                HabitEvent        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
   @@unique([eventId, revision])
   @@index([eventId, correctedAt])
 }
 
 model HabitReflection {
-  id              String @id @default(uuid()) @db.Uuid
-  habitId         String @db.Uuid
-  eventId         String? @unique @db.Uuid
-  note            String? @db.VarChar(600)
+  id              String        @id @default(uuid()) @db.Uuid
+  habitId         String        @db.Uuid
+  eventId         String?       @unique @db.Uuid
+  note            String?       @db.VarChar(600)
   initiationLevel Int?
-  aiConsent       Boolean @default(false)
+  aiConsent       Boolean       @default(false)
   aiStatus        HabitAIStatus @default(DISABLED)
   aiLevel         Int?
   aiConfidence    Float?
-  aiQuote         String? @db.VarChar(180)
-  aiModelId       String? @db.VarChar(100)
-  aiPromptVersion String? @db.VarChar(60)
+  aiQuote         String?       @db.VarChar(180)
+  aiModelId       String?       @db.VarChar(100)
+  aiPromptVersion String?       @db.VarChar(60)
   reviewedAt      DateTime?
-  createdAt       DateTime @default(now())
-  habit           Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
-  event           HabitEvent? @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  sourceQuote     String?       @db.VarChar(600)
+  contextQuote    String?       @db.VarChar(600)
+  executionLevel  Int?
+  timePrecision   String        @default("unknown") @db.VarChar(16)
+  observedAt      DateTime?
+  reviewStatus    String        @default("provisional") @db.VarChar(24)
+  confidence      Float?
+  revision        Int           @default(0)
+  createdAt       DateTime      @default(now())
+  habit           Habit         @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  event           HabitEvent?   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
   @@index([habitId, createdAt])
   @@index([aiStatus, createdAt])
 }
 
 model AutomaticityCheck {
-  id                String @id @default(uuid()) @db.Uuid
-  habitId           String @db.Uuid
-  instrumentVersion String @db.VarChar(40)
+  id                String   @id @default(uuid()) @db.Uuid
+  habitId           String   @db.Uuid
+  instrumentVersion String   @db.VarChar(40)
   responses         Json
   indexScore        Float
   measuredAt        DateTime @default(now())
-  habit             Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  habit             Habit    @relation(fields: [habitId], references: [id], onDelete: Cascade)
+
   @@index([habitId, measuredAt])
 }
 
 model HabitAssociation {
-  habitId       String @db.Uuid
-  constructCode String @db.VarChar(100)
-  hypothesis    String @db.VarChar(500)
-  evidenceLevel String @db.VarChar(40)
-  updatedAt     DateTime @updatedAt
-  habit         Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  habitId       String    @db.Uuid
+  constructCode String    @db.VarChar(100)
+  hypothesis    String    @db.VarChar(500)
+  evidenceLevel String    @db.VarChar(40)
+  updatedAt     DateTime  @updatedAt
+  habit         Habit     @relation(fields: [habitId], references: [id], onDelete: Cascade)
   construct     Construct @relation(fields: [constructCode], references: [code])
+
   @@id([habitId, constructCode])
 }
 
 model AuditLog {
-  id        String @id @default(uuid()) @db.Uuid
-  userId    String? @db.Uuid
-  action    String @db.VarChar(100)
-  subject   String? @db.VarChar(100)
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @db.Uuid
+  action    String   @db.VarChar(100)
+  subject   String?  @db.VarChar(100)
   createdAt DateTime @default(now())
   details   Json?
-  user      User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
   @@index([userId, createdAt])
 }
 
@@ -366,14 +462,209 @@ model AuditLog {
  * stored in this table. AI may propose only whitelisted actions, never SQL.
  */
 model AssistantAction {
-  id            String @id @default(uuid()) @db.Uuid
-  userId        String @db.Uuid
-  requestId     String @db.Uuid
-  messageDigest String @db.VarChar(64)
-  intent        String @db.VarChar(40)
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  requestId     String   @db.Uuid
+  messageDigest String   @db.VarChar(64)
+  intent        String   @db.VarChar(40)
   result        Json
   createdAt     DateTime @default(now())
-  user          User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@unique([userId, requestId])
   @@index([userId, createdAt])
+}
+
+model ModelVersion {
+  id             String                   @id @default(uuid()) @db.Uuid
+  code           String                   @db.VarChar(80)
+  version        String                   @db.VarChar(40)
+  kind           String                   @db.VarChar(24)
+  status         ModelStatus              @default(RESEARCH)
+  config         Json
+  createdAt      DateTime                 @default(now())
+  parameters     PersonalModelParameter[]
+  stateSnapshots QuantStateSnapshot[]
+  candidateRuns  ModelValidationRun[]     @relation("CandidateValidation")
+  baselineRuns   ModelValidationRun[]     @relation("BaselineValidation")
+  rollbackRuns   ModelValidationRun[]     @relation("RollbackValidation")
+
+  @@unique([code, version])
+}
+
+model PersonalModelParameter {
+  id             String          @id @default(uuid()) @db.Uuid
+  userId         String          @db.Uuid
+  scopeType      String          @db.VarChar(16)
+  scopeId        String          @default("") @db.VarChar(80)
+  modelVersionId String          @db.Uuid
+  parameterKey   String          @db.VarChar(40)
+  value          Float
+  priorMean      Float?
+  priorSd        Float?
+  posteriorSd    Float?
+  evidenceCount  Int             @default(0)
+  fittedThrough  DateTime?
+  status         ParameterStatus @default(CANDIDATE)
+  reason         String          @default("") @db.VarChar(500)
+  createdAt      DateTime        @default(now())
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  modelVersion   ModelVersion    @relation(fields: [modelVersionId], references: [id])
+
+  // The migration enforces one ACTIVE row per key with a partial unique index.
+  // Historical runs can each retain their own rows after rollback or supersession.
+  @@index([userId, scopeType, scopeId, status])
+}
+
+model QuantStateSnapshot {
+  id              String       @id @default(uuid()) @db.Uuid
+  userId          String       @db.Uuid
+  subjectType     String       @db.VarChar(16)
+  subjectId       String       @db.VarChar(80)
+  modelVersionId  String       @db.Uuid
+  state           Json
+  evidenceThrough DateTime?
+  calculatedAt    DateTime     @default(now())
+  staleAt         DateTime?
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  modelVersion    ModelVersion @relation(fields: [modelVersionId], references: [id])
+
+  @@index([userId, subjectType, subjectId, calculatedAt])
+}
+
+model ModelValidationRun {
+  id                      String             @id @default(uuid()) @db.Uuid
+  userId                  String?            @db.Uuid
+  subjectType             String             @db.VarChar(16)
+  subjectId               String             @default("") @db.VarChar(80)
+  candidateModelVersionId String             @db.Uuid
+  baselineModelVersionId  String             @db.Uuid
+  trainFrom               DateTime?
+  trainThrough            DateTime?
+  testFrom                DateTime?
+  testThrough             DateTime?
+  metrics                 Json
+  decision                ValidationDecision
+  reason                  String             @db.VarChar(1000)
+  rollbackModelVersionId  String?            @db.Uuid
+  createdAt               DateTime           @default(now())
+  user                    User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  candidateModelVersion   ModelVersion       @relation("CandidateValidation", fields: [candidateModelVersionId], references: [id])
+  baselineModelVersion    ModelVersion       @relation("BaselineValidation", fields: [baselineModelVersionId], references: [id])
+  rollbackModelVersion    ModelVersion?      @relation("RollbackValidation", fields: [rollbackModelVersionId], references: [id])
+
+  @@index([userId, subjectType, subjectId, createdAt])
+}
+
+model Goal {
+  id                  String                 @id @default(uuid()) @db.Uuid
+  userId              String                 @db.Uuid
+  title               String                 @db.VarChar(180)
+  description         String?                @db.VarChar(1000)
+  goalType            String                 @db.VarChar(24)
+  status              GoalStatus             @default(PENDING)
+  completionCriterion String?                @db.VarChar(500)
+  progressMode        String                 @db.VarChar(24)
+  quantityTotal       Float?
+  quantityUnit        String?                @db.VarChar(40)
+  dueDate             DateTime?              @db.Date
+  planVersion         Int                    @default(1)
+  derivedProgress     Json?
+  currentStageId      String?                @db.Uuid
+  nextAction          String?                @db.VarChar(300)
+  revision            Int                    @default(0)
+  archivedAt          DateTime?
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  user                User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stages              GoalStage[]
+  evidence            GoalProgressEvidence[]
+  planRevisions       GoalPlanRevision[]
+  links               GoalLink[]
+
+  @@index([userId, status, updatedAt])
+}
+
+model GoalStage {
+  id                  String                 @id @default(uuid()) @db.Uuid
+  goalId              String                 @db.Uuid
+  stageKey            String                 @db.VarChar(60)
+  title               String                 @db.VarChar(180)
+  objective           String?                @db.VarChar(500)
+  content             String?                @db.VarChar(800)
+  completionCriterion String?                @db.VarChar(500)
+  dependsOn           Json
+  estimatedMinutes    Int?
+  weight              Float?
+  status              GoalStageStatus        @default(PENDING)
+  orderIndex          Int
+  planVersion         Int
+  revision            Int                    @default(0)
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  goal                Goal                   @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  evidence            GoalProgressEvidence[]
+
+  @@unique([goalId, planVersion, stageKey])
+  @@index([goalId, orderIndex])
+}
+
+model GoalProgressEvidence {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  goalId             String                 @db.Uuid
+  stageId            String?                @db.Uuid
+  userId             String                 @db.Uuid
+  requestId          String                 @db.Uuid
+  messageDigest      String                 @db.VarChar(64)
+  kind               String                 @db.VarChar(40)
+  quote              String                 @db.VarChar(600)
+  content            String?                @db.VarChar(800)
+  progressValue      Float?
+  progressKind       String?                @db.VarChar(16)
+  understandingLevel Int?
+  issueText          String?                @db.VarChar(500)
+  occurredAt         DateTime?
+  timePrecision      String                 @default("unknown") @db.VarChar(16)
+  aiSummary          String?                @db.VarChar(500)
+  modelId            String?                @db.VarChar(100)
+  source             String                 @db.VarChar(30)
+  reviewStatus       String                 @default("active") @db.VarChar(24)
+  supersedesId       String?                @db.Uuid
+  revision           Int                    @default(0)
+  createdAt          DateTime               @default(now())
+  goal               Goal                   @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  stage              GoalStage?             @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  user               User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  supersedes         GoalProgressEvidence?  @relation("EvidenceSupersede", fields: [supersedesId], references: [id])
+  supersededBy       GoalProgressEvidence[] @relation("EvidenceSupersede")
+
+  @@unique([goalId, requestId, messageDigest])
+  @@index([goalId, createdAt, id])
+  @@index([goalId, reviewStatus])
+}
+
+model GoalPlanRevision {
+  id        String   @id @default(uuid()) @db.Uuid
+  goalId    String   @db.Uuid
+  version   Int
+  reason    String   @db.VarChar(500)
+  before    Json
+  after     Json
+  changedBy String   @db.VarChar(16)
+  createdAt DateTime @default(now())
+  goal      Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@unique([goalId, version])
+}
+
+model GoalLink {
+  id         String   @id @default(uuid()) @db.Uuid
+  goalId     String   @db.Uuid
+  targetType String   @db.VarChar(24)
+  targetId   String   @db.VarChar(100)
+  role       String   @default("supports") @db.VarChar(24)
+  createdAt  DateTime @default(now())
+  goal       Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@unique([goalId, targetType, targetId, role])
 }

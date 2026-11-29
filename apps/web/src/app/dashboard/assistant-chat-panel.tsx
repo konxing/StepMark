@@ -15,9 +15,16 @@ type Availability = keyof typeof availabilityLabels;
 
 type Reply = {
   reply: string;
+  followUp?: string | null;
   change: { kind: string; habitId: string; habitTitle: string } | null;
-  progress: { habitId: string; percent: number; repetitions: number; evidenceStale: boolean } | null;
+  progress: {
+    habitId: string;
+    percent: number;
+    repetitions: number;
+    evidenceStale: boolean;
+  } | null;
   workEvidenceAdded?: number;
+  goal?: unknown;
 };
 type Bubble = { id: string; role: "assistant" | "user"; text: string };
 type ChatPreferences = { consent: boolean; recordEvidence: boolean };
@@ -30,9 +37,12 @@ function preferencesStorageKey(userId: string) {
 function readPreferences(userId: string): ChatPreferences {
   try {
     const stored = JSON.parse(localStorage.getItem(preferencesStorageKey(userId)) ?? "null") as
-      | Partial<ChatPreferences>
+      | (Partial<ChatPreferences> & { scope?: string })
       | null;
-    return { consent: stored?.consent === true, recordEvidence: stored?.recordEvidence !== false };
+    return {
+      consent: stored?.consent === true && stored.scope === "goals-v1",
+      recordEvidence: stored?.recordEvidence !== false
+    };
   } catch {
     return defaultPreferences;
   }
@@ -68,6 +78,7 @@ export default function AssistantChatPanel({
     }
   ]);
   const [draft, setDraft] = useState("");
+  const [selectedGoalId, setSelectedGoalId] = useState<string>();
   const [preferences, setPreferences] = useState(defaultPreferences);
   const [consentUser, setConsentUser] = useState<string | null>(null);
   const [availability, setAvailability] = useState<Availability>("checking");
@@ -75,7 +86,11 @@ export default function AssistantChatPanel({
   const [evidenceRevision, setEvidenceRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const [retry, setRetry] = useState<{ message: string; requestId: string } | null>(null);
+  const [retry, setRetry] = useState<{
+    message: string;
+    requestId: string;
+    history: { role: Bubble["role"]; text: string }[];
+  } | null>(null);
   const { consent, recordEvidence } = preferences;
 
   useEffect(() => {
@@ -88,7 +103,11 @@ export default function AssistantChatPanel({
         });
         if (!response.ok) throw new Error("Assistant status request failed");
         const data = (await response.json()) as { configured?: unknown; userId?: unknown };
-        if (typeof data.configured !== "boolean" || typeof data.userId !== "string" || !data.userId) {
+        if (
+          typeof data.configured !== "boolean" ||
+          typeof data.userId !== "string" ||
+          !data.userId
+        ) {
           throw new Error("Assistant status response was invalid");
         }
         if (controller.signal.aborted) return;
@@ -125,11 +144,26 @@ export default function AssistantChatPanel({
     setPreferences(next);
     setNotice("");
     try {
-      localStorage.setItem(preferencesStorageKey(consentUser), JSON.stringify(next));
+      localStorage.setItem(
+        preferencesStorageKey(consentUser),
+        JSON.stringify({ ...next, scope: "goals-v1" })
+      );
     } catch {
       setNotice("浏览器未能保存授权更改。当前页面已更新，重新进入时请确认开关状态。");
     }
   }
+
+  useEffect(() => {
+    function prefill(event: Event) {
+      const detail = (event as CustomEvent<{ id: string; text: string }>).detail;
+      if (typeof detail?.text === "string" && typeof detail.id === "string") {
+        setDraft(detail.text.trim().slice(0, 600));
+        setSelectedGoalId(detail.id);
+      }
+    }
+    window.addEventListener("stepmark:discuss-goal", prefill);
+    return () => window.removeEventListener("stepmark:discuss-goal", prefill);
+  }, []);
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -138,15 +172,21 @@ export default function AssistantChatPanel({
 
     const sameRetry = retry?.message === message;
     const requestId = sameRetry ? retry.requestId : crypto.randomUUID();
-    setRetry({ message, requestId });
+    const history = sameRetry
+      ? retry.history
+      : messages
+          .filter((item) => item.id !== "welcome")
+          .slice(-6)
+          .map(({ role, text }) => ({ role, text: text.trim().slice(0, 300).trimEnd() }))
+          .filter((item) => item.text);
+    setRetry({ message, requestId, history });
     setBusy(true);
     setNotice("");
     setDraft("");
     if (!sameRetry) {
-      setMessages((previous) => [
-        ...previous,
-        { id: crypto.randomUUID(), role: "user" as const, text: message }
-      ].slice(-16));
+      setMessages((previous) =>
+        [...previous, { id: crypto.randomUUID(), role: "user" as const, text: message }].slice(-16)
+      );
     }
 
     try {
@@ -158,8 +198,11 @@ export default function AssistantChatPanel({
           requestId,
           localDate: localDay(),
           consentToAI: true,
+          includeGoalContext: true,
+          selectedGoalId,
           consentUserId: consentUser,
-          recordGrowthEvidence: recordEvidence
+          recordGrowthEvidence: recordEvidence,
+          history
         })
       });
       const data = (await response.json().catch(() => null)) as
@@ -187,15 +230,21 @@ export default function AssistantChatPanel({
         throw new Error("AI 返回的数据无效，请稍后重试。");
       }
       setRetry(null);
+      setSelectedGoalId(undefined);
+      const followUp =
+        typeof data.followUp === "string" && data.followUp.trim() ? data.followUp.trim() : "";
       const reply = data.workEvidenceAdded
         ? `${data.reply}\n已更新 ${data.workEvidenceAdded} 条成长证据。`
         : data.reply;
-      setMessages((previous) => [
-        ...previous,
-        { id: crypto.randomUUID(), role: "assistant" as const, text: reply }
-      ].slice(-16));
+      const assistantText = followUp && !reply.includes(followUp) ? `${reply}\n${followUp}` : reply;
+      setMessages((previous) =>
+        [
+          ...previous,
+          { id: crypto.randomUUID(), role: "assistant" as const, text: assistantText }
+        ].slice(-16)
+      );
       if (data.workEvidenceAdded) setEvidenceRevision((value) => value + 1);
-      if (data.change || data.progress) {
+      if (data.change || data.progress || data.goal) {
         try {
           await onChanged(data.change?.habitId ?? data.progress?.habitId ?? null);
         } catch {
@@ -252,10 +301,13 @@ export default function AssistantChatPanel({
             type="checkbox"
             checked={consent}
             disabled={busy || !consentUser}
-            onChange={(event) => changePreferences({ ...preferences, consent: event.target.checked })}
+            onChange={(event) =>
+              changePreferences({ ...preferences, consent: event.target.checked })
+            }
           />
           <span>
-            允许向服务器配置的第三方 AI 服务商发送我主动提交的消息及相关习惯名称。本浏览器记住此账户的授权，可随时关闭。
+            允许向服务器配置的第三方 AI
+            服务商发送我提交的消息、最近对话、习惯名称，以及目标、阶段、困难和进展摘要。本浏览器记住此账户的授权，可随时关闭。
           </span>
         </label>
         {consent && (
@@ -279,7 +331,11 @@ export default function AssistantChatPanel({
             </button>
           </p>
         )}
-        {notice && <p className="assistant-error" role="status">{notice}</p>}
+        {notice && (
+          <p className="assistant-error" role="status">
+            {notice}
+          </p>
+        )}
       </form>
       <WorkEvidencePanel revision={evidenceRevision} />
     </section>

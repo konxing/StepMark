@@ -3,6 +3,7 @@ const { assistantHandlers } = require("./assistant");
 const { practiceHandlers } = require("./practice");
 const { habitHandlers } = require("./habits");
 const { reflectionHandlers } = require("./reflections");
+const { goalHandlers } = require("./goals");
 
 Page({
   data: {
@@ -36,6 +37,7 @@ Page({
     chatBottomId: "chat-welcome",
     chatRetryId: "",
     chatRetryMessage: "",
+    chatRetryHistory: [],
 
     creating: false,
     title: "",
@@ -67,7 +69,13 @@ Page({
     feelIndex: -1,
     feedbackNote: "",
     aiConsent: false,
-    recentReflections: []
+    recentReflections: [],
+
+    goals: [],
+    inactiveGoals: [],
+    goalsBusy: false,
+    goalStatus: "",
+    goalDetailOpen: {}
   },
 
   ...sessionHandlers,
@@ -75,12 +83,16 @@ Page({
   ...practiceHandlers,
   ...habitHandlers,
   ...reflectionHandlers,
+  ...goalHandlers,
 
   onLoad() {
     this.bootstrap();
   },
   onShow() {
-    if (this.data.authenticated) this.loadHabits();
+    if (this.data.authenticated) {
+      this.loadHabits();
+      this.loadGoals();
+    }
   },
   toggleAdvanced() {
     this.setData({ showAdvanced: !this.data.showAdvanced });

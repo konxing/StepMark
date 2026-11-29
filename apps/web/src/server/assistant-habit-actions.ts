@@ -38,7 +38,9 @@ type HabitAction = {
   model: string;
 };
 
-export async function executeAssistantHabitAction(action: HabitAction): Promise<AssistantHabitResult | null> {
+export async function executeAssistantHabitAction(
+  action: HabitAction
+): Promise<AssistantHabitResult | null> {
   const { command } = action;
   if (command.intent === "create_habit") return createHabit(action);
   if (!command.target) return null;
@@ -69,10 +71,12 @@ async function createHabit({ tx, userId, command }: HabitAction): Promise<Assist
     },
     select: { id: true, title: true }
   });
-  const created = existing ?? await tx.habit.create({
-    data: { userId, title: command.title!, action: command.action!, cue: command.cue },
-    select: { id: true, title: true }
-  });
+  const created =
+    existing ??
+    (await tx.habit.create({
+      data: { userId, title: command.title!, action: command.action!, cue: command.cue },
+      select: { id: true, title: true }
+    }));
   return {
     reply: existing
       ? "相同的习惯近期已经建立，没有重复创建。"
@@ -119,7 +123,8 @@ async function recordOpportunity(
         eligible,
         completed,
         occurredAt: day === localDate ? new Date() : new Date(day + "T12:00:00.000Z"),
-        source: "assistant"
+        source: "assistant",
+        outcomeState: completed ? "DONE" : eligible ? "MISSED" : "NO_CUE"
       }
     });
   }
@@ -128,14 +133,22 @@ async function recordOpportunity(
   let change: AssistantHabitResult["change"] = existing
     ? null
     : { kind: "opportunity_recorded", habitId: habit.id, habitTitle: habit.title };
-  if (evidence && (!existing || !(await tx.habitReflection.findUnique({
-    where: { eventId: existing.id },
-    select: { id: true }
-  })))) {
-    const eventId = existing?.id || (await tx.habitEvent.findUniqueOrThrow({
-      where,
-      select: { id: true }
-    })).id;
+  if (
+    evidence &&
+    (!existing ||
+      !(await tx.habitReflection.findUnique({
+        where: { eventId: existing.id },
+        select: { id: true }
+      })))
+  ) {
+    const eventId =
+      existing?.id ||
+      (
+        await tx.habitEvent.findUniqueOrThrow({
+          where,
+          select: { id: true }
+        })
+      ).id;
     await tx.habitReflection.create({
       data: {
         habitId: habit.id,
@@ -168,26 +181,35 @@ async function recordReflection(
 
   // A generic reflection has no known occurrence day.
   const day = command.when ? observationDay(localDate, command.when) : null;
-  const event = day ? await tx.habitEvent.findUnique({
-    where: { habitId_opportunityKey: { habitId: habit.id, opportunityKey: "daily:" + day } },
-    select: { id: true, completed: true }
-  }) : null;
-  const existingReflection = event?.completed ? await tx.habitReflection.findUnique({
-    where: { eventId: event.id },
-    select: { id: true }
-  }) : null;
+  const event = day
+    ? await tx.habitEvent.findUnique({
+        where: { habitId_opportunityKey: { habitId: habit.id, opportunityKey: "daily:" + day } },
+        select: { id: true, completed: true }
+      })
+    : null;
+  const existingReflection = event?.completed
+    ? await tx.habitReflection.findUnique({
+        where: { eventId: event.id },
+        select: { id: true }
+      })
+    : null;
   const evidence = verifiedInitiationEvidence(command, message);
 
   await tx.habitReflection.create({
     data: {
       habitId: habit.id,
       eventId: event?.completed && !existingReflection ? event.id : null,
+      observedAt: day ? (day === localDate ? new Date() : new Date(day + "T12:00:00Z")) : null,
+      timePrecision: day ? "day" : "unknown",
+      contextQuote: command.cue && message.includes(command.cue) ? command.cue : null,
       ...assistantReflectionData(message, model, evidence)
     }
   });
 
   const linkage = day
-    ? (event?.completed ? "已核对对应日期的完成记录。" : "该日期没有对应的完成记录，感受没有强行关联事件。")
+    ? event?.completed
+      ? "已核对对应日期的完成记录。"
+      : "该日期没有对应的完成记录，感受没有强行关联事件。"
     : "没有明确日期，感受不会自动绑定今天的完成记录。";
   const reply = evidence
     ? `已记录「${habit.title}」的感受。AI 根据你的原话暂定自然启动等级 ${evidence.level}/4；这只是待校验的解释，不是你亲自选择的评分。`
@@ -206,6 +228,7 @@ function assistantReflectionData(
 ) {
   return {
     note: message.slice(0, 600),
+    sourceQuote: evidence?.quote ?? null,
     initiationLevel: null,
     aiConsent: true,
     aiStatus: "COMPLETED" as const,
@@ -218,7 +241,10 @@ function assistantReflectionData(
   };
 }
 
-async function checkProgress({ tx, userId }: HabitAction, habitId: string): Promise<AssistantHabitResult> {
+async function checkProgress(
+  { tx, userId }: HabitAction,
+  habitId: string
+): Promise<AssistantHabitResult> {
   const habit = await tx.habit.findFirst({
     where: { id: habitId, userId, archivedAt: null },
     select: { id: true, title: true, reviewEnabled: true }
@@ -247,22 +273,25 @@ async function checkProgress({ tx, userId }: HabitAction, habitId: string): Prom
     seed: habit.id,
     reviewEnabled: habit.reviewEnabled
   });
-  const execution = status.observedCompletionRate === null
-    ? "暂无已记录的执行机会。"
-    : `已记录 ${status.eligibleOpportunities} 次执行机会，完成 ${completed} 次（${Math.round(status.observedCompletionRate * 100)}%）。`;
-  const feedback = status.evidenceCount === 0
-    ? "自然启动程度暂无本人自评。"
-    : `自然启动程度有 ${status.evidenceCount} 天的本人自评。`;
-  const freshness = status.evidenceCount > 0 && status.evidenceStale
-    ? "最近的感受证据已过时，建议简短复查。"
-    : "";
+  const execution =
+    status.observedCompletionRate === null
+      ? "暂无已记录的执行机会。"
+      : `已记录 ${status.eligibleOpportunities} 次执行机会，完成 ${completed} 次（${Math.round(status.observedCompletionRate * 100)}%）。`;
+  const feedback =
+    status.evidenceCount === 0
+      ? "自然启动程度暂无本人自评。"
+      : `自然启动程度有 ${status.evidenceCount} 天的本人自评。`;
+  const freshness =
+    status.evidenceCount > 0 && status.evidenceStale ? "最近的感受证据已过时，建议简短复查。" : "";
   const consistency = status.recentExecution?.inconsistent
     ? "近期多次有机会但未执行，先核对触发情境是否合适。"
     : "";
   const chatSignal = chatAutomaticity
-    ? `聊天启动感受暂定为 ${chatAutomaticity.medianLow === chatAutomaticity.medianHigh
-      ? chatAutomaticity.medianLow
-      : `${chatAutomaticity.medianLow}–${chatAutomaticity.medianHigh}`}/4，来自 ${chatAutomaticity.days} 个实际执行日。${chatAutomaticity.stale ? "这是历史证据。" : ""}`
+    ? `聊天启动感受暂定为 ${
+        chatAutomaticity.medianLow === chatAutomaticity.medianHigh
+          ? chatAutomaticity.medianLow
+          : `${chatAutomaticity.medianLow}–${chatAutomaticity.medianHigh}`
+      }/4，来自 ${chatAutomaticity.days} 个实际执行日。${chatAutomaticity.stale ? "这是历史证据。" : ""}`
     : "";
 
   return {

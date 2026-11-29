@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import AssistantChatPanel from "./assistant-chat-panel";
 import CapabilityCoachPanel from "./capability-coach-panel";
+import GoalPanel from "./goal-panel";
 import HabitGrowthPanel from "./habit-growth-panel";
 import HabitInsightsPanel, { type HabitInsights } from "./habit-insights-panel";
 import HabitOpportunityHistory, {
@@ -10,7 +11,7 @@ import HabitOpportunityHistory, {
   type CorrectionHistory,
   type OpportunityCorrection,
   type OpportunityEvent,
-  type OpportunityKind,
+  type OpportunityKind
 } from "./habit-opportunity-history";
 import MeasurementEvidencePanel from "./measurement-evidence-panel";
 
@@ -51,11 +52,12 @@ export default function DashboardClient({ email }: { email: string }) {
   const [correctionHistory, setCorrectionHistory] = useState<CorrectionHistory | null>(null);
   const [historyBusy, setHistoryBusy] = useState(false);
   const [insights, setInsights] = useState<HabitInsights | null>(null);
+  const [goalRevision, setGoalRevision] = useState(0);
 
   const load = useCallback(async () => {
     const [result, reviewResult] = await Promise.all([
       fetch("/api/v1/habits", { cache: "no-store" }),
-      fetch("/api/v1/habits/due", { cache: "no-store" }),
+      fetch("/api/v1/habits/due", { cache: "no-store" })
     ]);
     if (result.status === 401) {
       location.assign("/login");
@@ -99,7 +101,7 @@ export default function DashboardClient({ email }: { email: string }) {
       const res = await fetch("/api/v1/habits", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, action, cue: cue || undefined }),
+        body: JSON.stringify({ title, action, cue: cue || undefined })
       });
       if (!res.ok) throw new Error("CREATE_FAILED");
       setTitle("");
@@ -129,8 +131,8 @@ export default function DashboardClient({ email }: { email: string }) {
           habitId,
           opportunityKey: `daily:${today}`,
           ...opportunityFlags[kind],
-          occurredAt: new Date().toISOString(),
-        }),
+          occurredAt: new Date().toISOString()
+        })
       });
       if (!res.ok && res.status !== 409) throw new Error("SAVE_FAILED");
       const parsed = res.ok ? ((await res.json()) as { event: { id: string } }) : null;
@@ -139,7 +141,7 @@ export default function DashboardClient({ email }: { email: string }) {
       const names = {
         done: "执行已保存，可以补记这次启动感受。",
         missed: "已记录有机会但未执行。",
-        no_cue: "记录为今天没有出现触发情境，不计为执行失败。",
+        no_cue: "记录为今天没有出现触发情境，不计为执行失败。"
       };
       setMessage(res.status === 409 ? "本日已有不同状态的记录；如需纠错请查看记录。" : names[kind]);
     } catch {
@@ -151,7 +153,7 @@ export default function DashboardClient({ email }: { email: string }) {
 
   async function refreshEvents(id: string) {
     const response = await fetch("/api/v1/observations?habitId=" + encodeURIComponent(id), {
-      cache: "no-store",
+      cache: "no-store"
     });
     if (!response.ok) throw new Error("EVENTS_FAILED");
     const body = (await response.json()) as { events: OpportunityEvent[] };
@@ -174,7 +176,7 @@ export default function DashboardClient({ email }: { email: string }) {
       setCorrectionHistory((previous) => ({
         eventId,
         rows: offset === 0 ? body.corrections : [...(previous?.rows ?? []), ...body.corrections],
-        nextOffset: body.nextOffset,
+        nextOffset: body.nextOffset
       }));
     } catch {
       setMessage("更正历史读取失败，请稍后重试。");
@@ -192,7 +194,7 @@ export default function DashboardClient({ email }: { email: string }) {
       const res = await fetch("/api/v1/observations/" + encodeURIComponent(event.id), {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ expectedRevision: event.revision, eligible, completed }),
+        body: JSON.stringify({ expectedRevision: event.revision, eligible, completed })
       });
       if (!res.ok) {
         const data = (await res.json().catch(() => null)) as { error?: { code?: string } } | null;
@@ -222,12 +224,12 @@ export default function DashboardClient({ email }: { email: string }) {
     try {
       const [insightResponse, eventResponse] = await Promise.all([
         fetch(`/api/v1/habits/${encodeURIComponent(id)}/insights`, { cache: "no-store" }),
-        fetch("/api/v1/observations?habitId=" + encodeURIComponent(id), { cache: "no-store" }),
+        fetch("/api/v1/observations?habitId=" + encodeURIComponent(id), { cache: "no-store" })
       ]);
       if (!insightResponse.ok || !eventResponse.ok) throw new Error();
       const [report, history] = await Promise.all([
         insightResponse.json() as Promise<HabitInsights>,
-        eventResponse.json() as Promise<{ events: OpportunityEvent[] }>,
+        eventResponse.json() as Promise<{ events: OpportunityEvent[] }>
       ]);
       if (request !== detailRequest.current) return;
       setSelected(id);
@@ -275,14 +277,18 @@ export default function DashboardClient({ email }: { email: string }) {
         <AssistantChatPanel
           onChanged={async (id) => {
             await load();
+            setGoalRevision((value) => value + 1);
             if (id) await detail(id);
           }}
         />
       </div>
+      <GoalPanel revision={goalRevision} />
       <nav className="dashboard-shortcuts" aria-label="记录与测评">
         <a href="#assistant-records">AI 对话</a>
         <a href="#habit-records">习惯进度</a>
-        <a href="#assessment-records" onClick={openAssessmentPanel}>可选训练与复测</a>
+        <a href="#assessment-records" onClick={openAssessmentPanel}>
+          可选训练与复测
+        </a>
       </nav>
       <details
         id="assessment-records"
