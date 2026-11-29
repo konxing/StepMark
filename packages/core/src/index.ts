@@ -24,4 +24,6 @@ export * from "./ability-state-space.ts";
 export * from "./personal-parameters.ts";
 export * from "./model-validation.ts";
 export * from "./personal-fitting.ts";
+export * from "./model-adaptation.ts";
+export * from "./research-ability-parameters.ts";
 export * from "./goal-progress.ts";

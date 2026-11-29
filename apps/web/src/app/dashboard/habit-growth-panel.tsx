@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import HabitModelFitPanel from "./habit-model-fit-panel";
 import HabitTrainingPanel from "./habit-training-panel";
 type Dynamics = {
   display?: { lifecycle: string; initiation: string; execution: string };
@@ -410,6 +411,7 @@ export default function HabitGrowthPanel({
       ) : (
         <p role="status">{message || "正在计算进度…"}</p>
       )}
+      {result && <HabitModelFitPanel habitId={habitId} onApplied={load} />}
       <details>
         <summary>可选：历史训练与短卷记录</summary>
         <HabitTrainingPanel habitId={habitId} revision={revision} onChanged={onEvidenceChanged} />

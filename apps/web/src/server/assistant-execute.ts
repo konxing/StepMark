@@ -11,6 +11,7 @@ import { ApiError } from "./security";
 import type { groundedWorkEvidence } from "./work-evidence";
 import { saveAssistantWorkEvidence } from "./work-evidence-store";
 import { invalidateAllAbilitySnapshots, refreshHabitShadowSnapshot } from "./quant-snapshots";
+import { enqueueHabitFitCheck } from "./model-fit-queue";
 import { executeGoalAction } from "./goal-service";
 
 export type AssistantResult = AssistantHabitResult & {
@@ -138,6 +139,15 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
       }
       if (result.change?.habitId) {
         await refreshHabitShadowSnapshot({ db: tx, userId, habitId: result.change.habitId });
+        if (command.requestRefit) {
+          // AI only requests a review; the bounded worker decides and validates.
+          await enqueueHabitFitCheck(tx, {
+            userId,
+            habitId: result.change.habitId,
+            source: "ai_request",
+            scope: `ai:${requestId}`
+          });
+        }
       }
       if (command.intent !== "check_progress" || hasWorkEvidence || hasGoalAction) {
         const receipt =

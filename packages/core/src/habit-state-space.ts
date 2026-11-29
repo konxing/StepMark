@@ -233,7 +233,8 @@ export function chronologicalHabitRatings<
 export function fitHabitStateGrid(
   observations: readonly HabitStateObservation[],
   prior: HabitStateParameters,
-  incumbent: HabitStateParameters = prior
+  incumbent: HabitStateParameters = prior,
+  options: { fineGrid?: boolean } = {}
 ): HabitStateFit {
   validateParameters(prior);
   validateParameters(incumbent);
@@ -265,12 +266,18 @@ export function fitHabitStateGrid(
     const day = Math.floor(row.atMs / DAY);
     countsByDay.set(day, (countsByDay.get(day) ?? 0) + 1);
   }
-  const grid = (key: HabitRateKey) =>
-    fittedKeys.includes(key)
-      ? [...new Set([0.02, 0.05, 0.1, 0.2, 0.35, prior[key], incumbent[key]])].filter(
-          (value) => value > 0 && value < 1
-        )
-      : [incumbent[key]];
+  const grid = (key: HabitRateKey) => {
+    if (!fittedKeys.includes(key)) return [incumbent[key]];
+    const base = [...new Set([0.02, 0.05, 0.1, 0.2, 0.35, prior[key], incumbent[key]])]
+      .filter((value) => value > 0 && value < 1)
+      .sort((a, b) => a - b);
+    if (!options.fineGrid) return base;
+    // AI-requested fine search: add deterministic midpoints between coarse values.
+    const midpoints = base
+      .slice(0, -1)
+      .map((value, index) => Number(((value + base[index + 1]!) / 2).toFixed(3)));
+    return [...new Set([...base, ...midpoints])].sort((a, b) => a - b).slice(0, 14);
+  };
   const logit = (rate: number) => {
     const bounded = Math.min(0.98, Math.max(0.02, rate));
     return Math.log(bounded / (1 - bounded));

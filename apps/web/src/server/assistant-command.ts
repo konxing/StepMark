@@ -22,7 +22,9 @@ export const commandSchema = z
     initiationLevel: z.number().int().min(0).max(4).nullable(),
     confidence: z.number().min(0).max(1),
     quote: z.string().max(180).nullable(),
-    reply: z.string().max(500)
+    reply: z.string().max(500),
+    /** AI may only request a refit review; it can never supply parameter values. */
+    requestRefit: z.boolean().default(false)
   })
   .strict();
 export type ParsedAssistantCommand = z.infer<typeof commandSchema>;
@@ -101,6 +103,7 @@ function clarification(message: string): SafeAssistantCommand {
     confidence: 0,
     quote: null,
     reply: message,
+    requestRefit: false,
     target: null
   };
 }

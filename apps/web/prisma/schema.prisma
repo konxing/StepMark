@@ -108,6 +108,8 @@ model User {
   modelParameters      PersonalModelParameter[]
   quantStateSnapshots  QuantStateSnapshot[]
   modelValidationRuns  ModelValidationRun[]
+  modelFitJobs         ModelFitJob[]
+  modelFitProposals    ModelFitProposal[]
   goals                Goal[]
   goalProgressEvidence GoalProgressEvidence[]
 }
@@ -554,6 +556,59 @@ model ModelValidationRun {
   rollbackModelVersion    ModelVersion?      @relation("RollbackValidation", fields: [rollbackModelVersionId], references: [id])
 
   @@index([userId, subjectType, subjectId, createdAt])
+}
+
+enum ModelFitJobStatus {
+  PENDING
+  CLAIMED
+  DONE
+  FAILED
+  SKIPPED
+}
+
+// Lightweight queue for deferred, de-duplicated personal model fitting.
+// Evidence writes only enqueue; a scheduled worker performs the expensive fit.
+model ModelFitJob {
+  id             String            @id @default(uuid()) @db.Uuid
+  userId         String            @db.Uuid
+  subjectType    String            @db.VarChar(16)
+  subjectId      String            @db.VarChar(80)
+  modelCode      String            @db.VarChar(40)
+  requestSource  String            @db.VarChar(24)
+  dedupeKey      String            @unique @db.VarChar(200)
+  status         ModelFitJobStatus @default(PENDING)
+  priority       Int               @default(0)
+  attempts       Int               @default(0)
+  claimExpiresAt DateTime?
+  lastError      String?           @db.VarChar(200)
+  result         Json?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, priority, createdAt])
+  @@index([userId, status, updatedAt])
+  @@index([subjectType, subjectId])
+}
+
+// Append-only audit of AI adaptation proposals and the backend's verdict.
+model ModelFitProposal {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  jobId         String?  @db.Uuid
+  subjectType   String   @db.VarChar(16)
+  subjectId     String   @db.VarChar(80)
+  aiModelId     String   @db.VarChar(100)
+  promptVersion String   @db.VarChar(60)
+  request       Json
+  outcome       Json
+  accepted      Boolean
+  durationMs    Int
+  createdAt     DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([jobId])
 }
 
 model Goal {

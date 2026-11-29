@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { deriveSourcedObservations } from "../src/server/quant-habit-observation-source";
+
+const DAY = 86_400_000;
+
+test("self ratings and chat-coded statements stay separate observation series", () => {
+  const derived = deriveSourcedObservations([
+    { id: "a", atMs: 1 * DAY, level: 4, source: "self_rating" },
+    { id: "b", atMs: 2 * DAY, level: 3, source: "self_rating" },
+    { id: "c", atMs: 3 * DAY, level: 2, source: "chat_coded" },
+    // A later same-day chat statement replaces the earlier one for that UTC day.
+    { id: "d", atMs: 3 * DAY + 6 * 3_600_000, level: 1, source: "chat_coded" }
+  ]);
+
+  assert.deepEqual(
+    derived.self_rating.map((row) => [row.atMs / DAY, row.level, row.transition]),
+    [
+      [1, 4, "none"],
+      [2, 3, "none"]
+    ]
+  );
+  assert.equal(derived.chat_coded.length, 1);
+  assert.equal(derived.chat_coded[0]!.level, 1);
+  // Chat levels never leak into the self-rating series.
+  assert.ok(derived.self_rating.every((row) => row.level !== 1));
+});
+
+test("transitions derive within one source only and invalid rows are dropped", () => {
+  const derived = deriveSourcedObservations([
+    { id: "a", atMs: 1 * DAY, level: 2, source: "self_rating" },
+    { id: "b", atMs: 2 * DAY, level: 4, source: "chat_coded" },
+    { id: "c", atMs: 2 * DAY, level: 4, source: "self_rating" },
+    { id: "d", atMs: 3 * DAY, level: 3, source: "chat_coded" },
+    { id: "e", atMs: null, level: 3, source: "chat_coded" },
+    { id: "f", atMs: 4 * DAY, level: 9, source: "self_rating" }
+  ]);
+
+  assert.deepEqual(
+    derived.self_rating.map((row) => row.level),
+    [2, 4]
+  );
+  // Chat transitions are computed from chat rows only: 4 then 3 is a one-step drop.
+  assert.deepEqual(
+    derived.chat_coded.map((row) => [row.level, row.transition]),
+    [
+      [4, "none"],
+      [3, "none"]
+    ]
+  );
+});

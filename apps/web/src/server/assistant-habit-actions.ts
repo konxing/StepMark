@@ -6,6 +6,7 @@ import {
   type SafeAssistantCommand
 } from "./assistant-command";
 import { readChatAutomaticity } from "./chat-automaticity";
+import { enqueueHabitFitCheck } from "./model-fit-queue";
 import {
   habitSelfRatingEvidence,
   MAX_ACTIVE_HABITS,
@@ -157,6 +158,12 @@ async function recordOpportunity(
       }
     });
     change = { kind: "reflection_recorded", habitId: habit.id, habitTitle: habit.title };
+    await enqueueHabitFitCheck(tx, {
+      userId,
+      habitId: habit.id,
+      source: "new_evidence",
+      scope: `day:${day}`
+    });
   }
 
   const state = completed ? "已执行" : eligible ? "有机会但未执行" : "没有出现触发情境";
@@ -194,17 +201,27 @@ async function recordReflection(
       })
     : null;
   const evidence = verifiedInitiationEvidence(command, message);
+  const linkedEventId = event?.completed && !existingReflection ? event.id : null;
 
-  await tx.habitReflection.create({
+  const created = await tx.habitReflection.create({
     data: {
       habitId: habit.id,
-      eventId: event?.completed && !existingReflection ? event.id : null,
+      eventId: linkedEventId,
       observedAt: day ? (day === localDate ? new Date() : new Date(day + "T12:00:00Z")) : null,
       timePrecision: day ? "day" : "unknown",
       contextQuote: command.cue && message.includes(command.cue) ? command.cue : null,
       ...assistantReflectionData(message, model, evidence)
-    }
+    },
+    select: { id: true }
   });
+  if (linkedEventId && evidence) {
+    await enqueueHabitFitCheck(tx, {
+      userId,
+      habitId: habit.id,
+      source: "new_evidence",
+      scope: `reflection:${created.id}`
+    });
+  }
 
   const linkage = day
     ? event?.completed

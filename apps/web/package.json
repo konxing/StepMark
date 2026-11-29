@@ -18,7 +18,8 @@
     "evaluate:measurement": "tsx --tsconfig tsconfig.json scripts/evaluate-measurement.ts",
     "fit:personal": "tsx --tsconfig tsconfig.json scripts/fit-personal-models.ts",
     "check:ai": "tsx --tsconfig tsconfig.json scripts/check-ai.ts",
-    "check:goals:ai": "tsx --tsconfig tsconfig.json scripts/check-goal-assistant.ts"
+    "check:goals:ai": "tsx --tsconfig tsconfig.json scripts/check-goal-assistant.ts",
+    "fit:jobs": "tsx --tsconfig tsconfig.json scripts/run-model-fit-jobs.ts"
   },
   "dependencies": {
     "@prisma/client": "7.10.1",

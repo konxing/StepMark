@@ -49,13 +49,10 @@ test("personal fitting produces finite out-of-sample metrics", () => {
   assert.ok(result.window.trainThrough! < result.window.testFrom!);
   assert.ok(result.holdoutCount >= 4);
   const previousFitAsIncumbent = fitPersonalHabitModel(observations, prior, {
-    incumbent: result.fit.parameters
+    incumbent: result.parameters
   });
-  assert.equal(
-    previousFitAsIncumbent.baselines.incumbent?.ordinalLogLoss,
-    result.candidate.ordinalLogLoss
-  );
-  assert.notEqual(previousFitAsIncumbent.validation.decision, "ADOPT");
+  assert.equal(previousFitAsIncumbent.validation.reason, "no_material_parameter_change");
+  assert.deepEqual(previousFitAsIncumbent.parameters, result.parameters);
   const repeat = fitPersonalHabitModel(observations, prior, {
     testedThrough: result.window.testThrough
   });

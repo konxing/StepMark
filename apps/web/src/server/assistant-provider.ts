@@ -73,6 +73,7 @@ Output EXACTLY one JSON object with all keys:
 "cue":null or string,"status":null or "done|missed|no_cue",
 "when":null or "today|yesterday","initiationLevel":null or integer 0..4,
 "confidence":0..1,"quote":null or exact short substring,"reply":"plain Chinese text",
+"requestRefit":false or true only when long-term feedback clearly conflicts with the current personal model,
 "followUp":null or one short question only when missing evidence blocks a reliable decision,
 "goalAction":null or {"op":"create_goal|record_progress|update_plan|change_status|link|none",
 "goalId":null or exact owned goal UUID,"evidenceId":null or exact recentAmounts ID for corrections,"expectedRevision":null or exact owned goal revision for update_plan,"title":null,"description":null,
@@ -115,6 +116,10 @@ Use the current task as the natural context. Never require A/B forms to collect 
 If a habit question needs a later reply to identify the habit, include its exact title in the question
 and explain that a dated named reply helps attach the evidence to the correct action.
 Respect requests not to record or not to ask further.
+requestRefit is only a review request: set it true when the user's own long-term feedback clearly conflicts
+with the current personal model (for example steady natural initiation while the model still expects effort,
+or an explicit habit decline). Never include parameter values, priors or fitting instructions; the backend
+decides whether evidence is sufficient and whether to refit.
 For goals: create_goal only when the user explicitly wants the goal recorded (帮我记下来/记录/我想...目标).
 If the user says 帮我记下来 or 记录一下, you MUST return op "create_goal" immediately with the stated title.
 Do not ask for confirmation or require dates, workload or planning details first; use status PENDING unless already started. Use quantity with a total and unit for explicit counted goals; use staged or mastery with actionable stages for complex goals. Keep unknown fields null. Do not invent a deadline, stage weight or quantity.

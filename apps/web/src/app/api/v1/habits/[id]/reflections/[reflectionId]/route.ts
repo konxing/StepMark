@@ -4,6 +4,7 @@ import { habitReflectionCorrectionSchema } from "@stepmark/contracts";
 import type { Prisma } from "@/generated/prisma/client";
 import { getDb } from "@/server/db";
 import { refreshHabitShadowSnapshot } from "@/server/quant-snapshots";
+import { enqueueHabitFitCheck } from "@/server/model-fit-queue";
 import {
   ApiError,
   boundedJson,
@@ -68,6 +69,12 @@ export async function POST(request: NextRequest, context: Context) {
         throw new ApiError(409, "SELF_RATING_ALREADY_RECORDED");
     } else {
       await refreshHabitShadowSnapshot({ db, userId, habitId: id });
+      await enqueueHabitFitCheck(db, {
+        userId,
+        habitId: id,
+        source: "new_evidence",
+        scope: `rating:${reflectionId}`
+      });
     }
     return NextResponse.json({ initiationLevel }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
@@ -124,6 +131,12 @@ export async function DELETE(request: NextRequest, context: Context) {
       });
       if (!result.count) throw new ApiError(409, "AI_REQUEST_ALREADY_IN_FLIGHT");
       await refreshHabitShadowSnapshot({ db: tx, userId, habitId: id, invalidateParameters: true });
+      await enqueueHabitFitCheck(tx, {
+        userId,
+        habitId: id,
+        source: "correction",
+        scope: `deleted:${reflectionId}`
+      });
     });
     return NextResponse.json(
       {
@@ -191,6 +204,12 @@ async function correctReflection(request: NextRequest, context: Context) {
         }
       });
       await refreshHabitShadowSnapshot({ db: tx, userId, habitId: id, invalidateParameters: true });
+      await enqueueHabitFitCheck(tx, {
+        userId,
+        habitId: id,
+        source: "correction",
+        scope: `revision:${reflectionId}:${previous.revision + 1}`
+      });
       return tx.habitReflection.findUniqueOrThrow({
         where: { id: reflectionId },
         select: {

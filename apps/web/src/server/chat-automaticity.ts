@@ -6,20 +6,30 @@ export type ChatInitiationRow={
   note:string|null;aiQuote:string|null;aiLevel:number|null;
   event:{occurredAt:Date;opportunityKey:string}|null;
 };
+/**
+ * Grounded, dated chat statement for one completed opportunity.
+ * Rejects ungrounded quotes, vague opportunity keys and future events; the AI's
+ * self-reported confidence is deliberately not treated as measurement reliability.
+ */
+export function groundedChatInitiation(row: ChatInitiationRow, nowMs: number) {
+  const event = row.event, level = row.aiLevel, at = event?.occurredAt.getTime();
+  if (!event || at === undefined || !Number.isFinite(at) || at > nowMs + 300000 ||
+    level === null || !Number.isInteger(level) || level < 0 || level > 4 ||
+    !row.note || !row.aiQuote || !groundedHabitInitiationQuote(row.note, row.aiQuote, level)) return null;
+  const match = /^daily:(\d{4}-\d{2}-\d{2})$/u.exec(event.opportunityKey);
+  if (!match) return null;
+  const day = match[1]!;
+  const date = new Date(day + "T00:00:00.000Z");
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== day) return null;
+  return { day, atMs: at, level };
+}
 export function summarizeChatAutomaticity(rows:readonly ChatInitiationRow[],nowMs:number){
   const days=new Map<string,{level:number;at:number}>();
   for(const row of rows){
-    const event=row.event,level=row.aiLevel,at=event?.occurredAt.getTime();
-    if(!event||at===undefined||!Number.isFinite(at)||at>nowMs+300000||
-      level===null||!Number.isInteger(level)||level<0||level>4||
-      !row.note||!row.aiQuote||!groundedHabitInitiationQuote(row.note,row.aiQuote,level))continue;
-    const match=/^daily:(\d{4}-\d{2}-\d{2})$/u.exec(event.opportunityKey);
-    if(!match)continue;
-    const day=match[1]!;
-    const date=new Date(day+"T00:00:00.000Z");
-    if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==day)continue;
-    const previous=days.get(day);
-    if(!previous||previous.at<at)days.set(day,{level,at});
+    const hit=groundedChatInitiation(row,nowMs);
+    if(!hit)continue;
+    const previous=days.get(hit.day);
+    if(!previous||previous.at<hit.atMs)days.set(hit.day,{level:hit.level,at:hit.atMs});
   }
   const recent=[...days.entries()].sort(([a],[b])=>b.localeCompare(a)).slice(0,12).map(([,v])=>v);
   if(!recent.length)return null;

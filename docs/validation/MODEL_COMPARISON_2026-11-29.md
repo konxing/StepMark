@@ -23,6 +23,23 @@
 
 完整汇总包括上一版硬选速率、开发集调参平滑、共享稳健配置和其他简单基线。对照脚本校验 Edgren CSV 和 Fiorella 第 3 版 ZIP 的 SHA-256，运行时只输出聚合结果。复现命令为 `node --import tsx packages/core/scripts/validate-adaptive-automaticity.mjs <Edgren CSV> <Fiorella ZIP>`。 [汇总 JSON](evidence/automaticity-adaptive-holdout.json) · [Edgren 源数据](https://osf.io/sngu4/) · [Fiorella 源数据](https://osf.io/zty5s/)
 
+## HABIRUPT 独立复测
+
+HABIRUPT 的减少零食习惯研究共有 313 人和 26,605 个计划观察日。四题自动化合成分和“没意识到就开始”的单题分别有 13,922 个有效评分。每个量表均有 249 人满足至少十次有效评分的门槛，使用日期在后的 4,213 个评分评估。共享配置和固定平滑 0.30 沿用 Edgren 开发集的选参结果。下表为 0–100 尺度的参与者等权留出 RMSE，越低越好。[研究论文](https://doi.org/10.1038/s44271-026-00432-9) · [OSF 数据](https://osf.io/z7tby/) · [汇总 JSON](evidence/habirupt-2026-forecast.json)
+
+| 量表 | 固定平滑 0.35 | 固定平滑 0.30 | 抗异常个体模型 | 相对 0.35 改进的 95% 区间 |
+| --- | ---: | ---: | ---: | ---: |
+| 四题 SRBAI 合成分 | 10.059 | 10.029 | 10.052 | [−0.027, 0.042] |
+| “没意识到就开始”单题 | 13.021 | 12.927 | 13.022 | [−0.042, 0.039] |
+
+个体模型对固定 0.35 的改进区间均跨零。单题连点估计也没有改善，独立选参的固定 0.30 对单题表现更好。本次结果支持把个体模型继续用于研究。复现命令为 `python -B packages/core/scripts/evaluate-habirupt-forecasts.py`，脚本验证 OSF 源文件哈希并输出聚合指标。
+
+同轮复查了 Edgren 的 194 人所对应的 16,490 条逐日线索条目，以及 HabitApp 的 133 名配对参与者所对应的 1,056 条实验记录。两类记录用于检查行为线索和实验计数，自动化预测使用有对应量表的独立数据。[Edgren 线索档案](https://osf.io/b69gp/) · [HabitApp 源码与数据](https://github.com/ranigera/HabitApp)
+
+## DeepSeek 直接调参实测
+
+配置的 `deepseek-flash` 对四组各含 84 天评分的模拟记录正常返回，四组都选择了不调参。每组留出 26 天，纯数学拟合的留出有序对数损失分别为 1.420、1.464、1.438、1.391。此次没有产生可评分的 AI 数值候选，也没有观察到 AI 调参带来的收益。脚本只向模型发送模拟训练摘要。从 Web 工作区运行 `node --env-file=.env.local ../../node_modules/tsx/dist/cli.mjs --tsconfig tsconfig.json scripts/check-habit-fit-ai.ts` 可复查直接数值候选。
+
 ## 真实纵向数据上的自动化预测
 
 使用 Edgren 等人公开的 SRBAI 纵向数据。脚本校验源文件 SHA-256，只保存汇总表。11,767 条报告中，191 名参与者满足至少 10 个有效观测的门槛，最后 30% 的 3,601 条评分用于比较。4,723 个缺失值保留为未知。预测发生在读取下一次评分前，此后允许更新状态。个人模型只用前 70% 的历史，在四种平滑速率中选一个。置信区间按参与者重采样，误差在原量表的 0–100 换算尺度上计算。 [原始研究](https://doi.org/10.1111/aphw.12612) · [数据](https://osf.io/sngu4/) · [汇总结果](evidence/edgren-prequential.json)

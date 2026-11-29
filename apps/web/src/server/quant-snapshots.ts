@@ -1,6 +1,8 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { QUANT_MODELS, type QuantModelDefinition } from "./quant-models";
 import { calculateHabitShadowState, deriveHabitStateObservations } from "./quant-habit-state";
+import { deriveSourcedObservations } from "./quant-habit-observation-source";
+import { groundedChatInitiation } from "./chat-automaticity";
 import type { HabitStateParameters } from "@stepmark/core";
 
 export type QuantDb = Pick<
@@ -85,7 +87,7 @@ export async function invalidateAllAbilitySnapshots(input: {
 
 // Rank linked and standalone observations by their actual evidence dates before
 // applying the cap. An undated or belatedly entered note cannot evict newer evidence.
-export async function loadHabitStateObservations(
+async function readSelfRatingRows(
   db: Pick<QuantDb, "habitReflection">,
   userId: string,
   habitId: string,
@@ -111,7 +113,7 @@ export async function loadHabitStateObservations(
       select: { id: true, initiationLevel: true, observedAt: true }
     })
   ]);
-  const rows = [
+  return [
     ...linked.map((row) => ({
       id: row.id,
       atMs: row.event!.occurredAt.getTime(),
@@ -123,7 +125,62 @@ export async function loadHabitStateObservations(
       level: row.initiationLevel
     }))
   ].sort((a, b) => a.atMs - b.atMs || a.id.localeCompare(b.id));
-  return deriveHabitStateObservations(rows.slice(-limit));
+}
+
+export async function loadHabitStateObservations(
+  db: Pick<QuantDb, "habitReflection">,
+  userId: string,
+  habitId: string,
+  limit: number
+) {
+  return deriveHabitStateObservations((await readSelfRatingRows(db, userId, habitId, limit)).slice(-limit));
+}
+
+/**
+ * Direct self ratings and grounded chat-coded statements as separate sources.
+ * Chat statements are shadow evidence only until paired calibration data exists.
+ */
+export async function loadSourcedHabitObservations(
+  db: Pick<QuantDb, "habitReflection">,
+  userId: string,
+  habitId: string,
+  limit: number,
+  nowMs = Date.now()
+) {
+  const [selfRows, chatRows] = await Promise.all([
+    readSelfRatingRows(db, userId, habitId, limit),
+    db.habitReflection.findMany({
+      where: {
+        habitId,
+        habit: { userId },
+        initiationLevel: null,
+        aiStatus: "COMPLETED",
+        aiConsent: true,
+        aiLevel: { not: null },
+        aiQuote: { not: null },
+        note: { not: null },
+        aiPromptVersion: "conversation-intent-v1",
+        event: { eligible: true, completed: true }
+      },
+      orderBy: [{ event: { occurredAt: "desc" } }, { id: "desc" }],
+      take: Math.min(limit, 48),
+      select: {
+        id: true,
+        note: true,
+        aiQuote: true,
+        aiLevel: true,
+        event: { select: { occurredAt: true, opportunityKey: true } }
+      }
+    })
+  ]);
+  const chatSourced = chatRows.flatMap((row) => {
+    const hit = groundedChatInitiation(row, nowMs);
+    return hit ? [{ id: row.id, atMs: hit.atMs, level: hit.level, source: "chat_coded" as const }] : [];
+  });
+  return deriveSourcedObservations([
+    ...selfRows.slice(-limit).map((row) => ({ ...row, source: "self_rating" as const })),
+    ...chatSourced
+  ]);
 }
 
 export async function refreshHabitShadowSnapshot(input: {

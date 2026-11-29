@@ -81,3 +81,84 @@ export function checkIdentifiability(
     values.every((value) => Number.isFinite(value) && value > 0 && value < 1)
   );
 }
+
+export type EvidenceWeightClass = "conservative" | "balanced" | "personal";
+export type ShrinkageLayer = "global" | "user" | "subject";
+export type LayerPrior = {
+  mean: number;
+  sd: number;
+  weights: Record<ShrinkageLayer, number>;
+  source: ShrinkageLayer;
+};
+
+const SUBJECT_K: Record<EvidenceWeightClass, number> = {
+  conservative: 20,
+  balanced: 8,
+  personal: 3
+};
+const USER_K = 12;
+
+/**
+ * Precision-weighted three-level prior: registry prior, the user's other habits,
+ * and this habit's own evidence. Subject influence grows monotonically with
+ * evidence; a user with little data stays close to the verified global prior.
+ */
+export function resolveShrinkagePrior(input: {
+  globalPrior: { mean: number; sd: number };
+  userEstimates: readonly ParameterEstimate[];
+  subjectEstimate: ParameterEstimate | null;
+  evidenceWeight?: EvidenceWeightClass;
+}): LayerPrior {
+  const { globalPrior, userEstimates, subjectEstimate } = input;
+  if (
+    !Number.isFinite(globalPrior.mean) ||
+    !Number.isFinite(globalPrior.sd) ||
+    globalPrior.sd <= 0
+  ) {
+    throw new RangeError("invalid global prior");
+  }
+  for (const estimate of userEstimates) validateEstimate(estimate);
+  if (subjectEstimate) validateEstimate(subjectEstimate);
+  const weightClass = input.evidenceWeight ?? "balanced";
+  const k = SUBJECT_K[weightClass] ?? SUBJECT_K.balanced;
+
+  const user = userEstimates.length ? combine(userEstimates) : null;
+  const rawUser = user ? Math.min(1, user.count / (user.count + USER_K)) : 0;
+  const rawSubject = subjectEstimate
+    ? Math.min(1, subjectEstimate.count / (subjectEstimate.count + k))
+    : 0;
+  // Allocate the non-global share by relative evidence; the global prior keeps
+  // at least 20% so sparse personal data cannot override a verified prior.
+  const personalShare = Math.min(0.8, rawUser + rawSubject);
+  const scale = rawUser + rawSubject > 0 ? personalShare / (rawUser + rawSubject) : 0;
+  const userWeight = rawUser * scale;
+  const subjectWeight = rawSubject * scale;
+  const globalWeight = 1 - userWeight - subjectWeight;
+
+  const components: { mean: number; sd: number; weight: number; source: ShrinkageLayer }[] = [
+    { ...globalPrior, weight: globalWeight, source: "global" }
+  ];
+  if (user && userWeight > 0) components.push({ ...user, weight: userWeight, source: "user" });
+  if (subjectEstimate && subjectWeight > 0)
+    components.push({ ...subjectEstimate, weight: subjectWeight, source: "subject" });
+
+  const precision = components.reduce((sum, part) => sum + part.weight / part.sd ** 2, 0);
+  const mean =
+    components.reduce((sum, part) => sum + (part.weight / part.sd ** 2) * part.mean, 0) / precision;
+  const variance =
+    components.reduce(
+      (sum, part) => sum + (part.weight / part.sd ** 2) * (part.mean - mean) ** 2,
+      0
+    ) / precision;
+  const weights = {
+    global: globalWeight,
+    user: userWeight,
+    subject: subjectWeight
+  } as Record<ShrinkageLayer, number>;
+  const layers: ShrinkageLayer[] = ["global", "user", "subject"];
+  const source = layers.reduce(
+    (best, layer) => (weights[layer] > weights[best] ? layer : best),
+    "global" as ShrinkageLayer
+  );
+  return { mean, sd: Math.sqrt(variance + 1 / precision), weights, source };
+}

@@ -1,0 +1,57 @@
+import type { HabitStateObservation } from "@stepmark/core";
+import { deriveHabitStateObservations } from "./quant-habit-state";
+
+export type ObservationSource = "self_rating" | "chat_coded";
+
+export type SourcedObservationRow = {
+  id: string;
+  atMs: number | null;
+  level: number | null;
+  source: ObservationSource;
+};
+
+const DAY = 86_400_000;
+
+/**
+ * Keeps direct self ratings and AI-coded chat statements as independent series.
+ * Chat statements are collapsed to one per UTC day (latest wins) before their own
+ * transition derivation, so neither source can rewrite the other's history.
+ */
+export function deriveSourcedObservations(
+  rows: readonly SourcedObservationRow[]
+): Record<ObservationSource, HabitStateObservation[]> {
+  const valid = rows.filter(
+    (row) =>
+      row.atMs !== null &&
+      Number.isFinite(row.atMs) &&
+      row.level !== null &&
+      Number.isInteger(row.level) &&
+      row.level >= 0 &&
+      row.level <= 4
+  );
+  const latestChatByDay = new Map<number, SourcedObservationRow>();
+  for (const row of valid) {
+    if (row.source !== "chat_coded") continue;
+    const day = Math.floor(row.atMs! / DAY);
+    const previous = latestChatByDay.get(day);
+    if (
+      !previous ||
+      row.atMs! > previous.atMs! ||
+      (row.atMs === previous.atMs && row.id > previous.id)
+    ) {
+      latestChatByDay.set(day, row);
+    }
+  }
+  const bySource = (source: ObservationSource) =>
+    source === "chat_coded"
+      ? [...latestChatByDay.values()]
+      : valid.filter((row) => row.source === "self_rating");
+  return {
+    self_rating: deriveHabitStateObservations(
+      bySource("self_rating").map((row) => ({ atMs: row.atMs!, level: row.level! }))
+    ),
+    chat_coded: deriveHabitStateObservations(
+      bySource("chat_coded").map((row) => ({ atMs: row.atMs!, level: row.level! }))
+    )
+  };
+}

@@ -13,6 +13,7 @@ import {
 } from "@/server/security";
 import { isAiProviderConfigured } from "@/server/ai-gateway";
 import { refreshHabitShadowSnapshot } from "@/server/quant-snapshots";
+import { enqueueHabitFitCheck } from "@/server/model-fit-queue";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ id: string }> };
@@ -118,6 +119,18 @@ export async function POST(request: NextRequest, ctx: Context) {
       throw error;
     }
     await refreshHabitShadowSnapshot({ db, userId: p.userId, habitId });
+    const dated =
+      Boolean(body.eventId) ||
+      (Boolean(body.observedAt) &&
+        (body.timePrecision === "day" || body.timePrecision === "exact"));
+    if (row.initiationLevel !== null && dated) {
+      await enqueueHabitFitCheck(db, {
+        userId: p.userId,
+        habitId,
+        source: "new_evidence",
+        scope: `reflection:${row.id}`
+      });
+    }
     return NextResponse.json(
       {
         reflection: row,
