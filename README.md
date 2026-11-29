@@ -1,5 +1,9 @@
 # StepMark / 个人能力与习惯成长平台
 
+## 真实纵向习惯—能力数据及个体化验证（2026-11-29）
+
+后续 AI 请先阅读 [真实纵向数据和测试交接](docs/research/datasets/longitudinal-habit-ability/README.md)。新增 [真实 CC0 认知任务 CSV](docs/research/datasets/longitudinal-habit-ability/learning-brain-nback.csv)（9 人、27 源文件、4050 试次、81 行同人纵向汇总）、[源文件清单](docs/research/datasets/longitudinal-habit-ability/learning-brain-manifest.json) 及复核脚本。训练分组不是习惯自动化；其他数据的实际获取与授权状态详见交接。仅离线验证，不修改生产评分、不执行数据库测试。
+
 ## 习惯养成与能力关系：公开研究数据（AI 测试入口）
 
 后续 AI 优先阅读 [习惯—能力数据说明](docs/research/datasets/habit-ability/README.md) 与 [机器可读数据源](docs/research/datasets/habit-ability/sources.json)。本目录有实际论文数值（四周习惯+工作记忆、前瞻记忆、任务切换）及实际 306 条实验记录的非识别汇总 CSV；还提供 Figshare v4 原数据获取脚本和已有 Fiorella/Edgren 纵向验证入口。运行 `python packages/core/scripts/check-habit-ability-fixtures.py` 检查文件，`python packages/core/scripts/fetch-routine-formation.py` 检查原始数据的许可和文件元数据。原始数据尚未全部获取；只在许可范围内使用，禁止把习惯次数直接计为能力分。数据来源、独立验证状态、量表边界详见说明。

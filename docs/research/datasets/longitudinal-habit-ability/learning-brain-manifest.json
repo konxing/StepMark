@@ -1,0 +1,228 @@
+{
+  "schemaVersion": 1,
+  "reviewed": "2026-11-29",
+  "dataset": {
+    "title": "LEARNING BRAIN - a longitudinal dataset on neural plasticity dynamics in Braille and music training",
+    "authors": [
+      "Alicja Olszewska",
+      "Maciej Gaca",
+      "Dawid Droździel",
+      "Bartosz Kossowski",
+      "Aleksandra M. Herman",
+      "Artur Marchewka"
+    ],
+    "doi": "10.18112/openneuro.ds007022.v1.1.0",
+    "license": "CC0-1.0",
+    "repository": "OpenNeuroDatasets/ds007022",
+    "revision": "ac57384f874be5ff59e1f69a1f24320a69c1236d",
+    "metadata": "dataset_description.json",
+    "metadataBlob": "898e6773e374afdaff24335f40b7537e1ade8b85",
+    "codebook": "task-nback_events.json",
+    "codebookBlob": "4f369ac464b1cb3fc10a852eb1e41c4c8b169f6c",
+    "participantGroupBlob": "325135e327750cf57020372595c4587707a25ce1"
+  },
+  "sessions": {
+    "0": "training onset",
+    "4": "training end",
+    "5": "follow-up about 2–3 months later"
+  },
+  "selection": "first three complete n-back participants per group in source order, not random; only public study identifiers, group and task counts retained",
+  "files": [
+    {
+      "participant": "sub-101",
+      "group": "Braille",
+      "session": 0,
+      "path": "sub-101/ses-0/beh/sub-101_ses-0_task-nback_events.tsv",
+      "gitBlobSha1": "ee9b093e565bb8608290f0cb71834eded1708227"
+    },
+    {
+      "participant": "sub-101",
+      "group": "Braille",
+      "session": 4,
+      "path": "sub-101/ses-4/beh/sub-101_ses-4_task-nback_events.tsv",
+      "gitBlobSha1": "0c78e001fe24222f38111b85371ae90a2f3586bd"
+    },
+    {
+      "participant": "sub-101",
+      "group": "Braille",
+      "session": 5,
+      "path": "sub-101/ses-5/beh/sub-101_ses-5_task-nback_events.tsv",
+      "gitBlobSha1": "83b59d9ab8d25fb9a41f2ec80304c1a35d42d1db"
+    },
+    {
+      "participant": "sub-201",
+      "group": "Music",
+      "session": 0,
+      "path": "sub-201/ses-0/beh/sub-201_ses-0_task-nback_events.tsv",
+      "gitBlobSha1": "0194467cb196172a9cfafdc4b4263e03ef12b489"
+    },
+    {
+      "participant": "sub-201",
+      "group": "Music",
+      "session": 4,
+      "path": "sub-201/ses-4/beh/sub-201_ses-4_task-nback_events.tsv",
+      "gitBlobSha1": "d04846616f9609109b3d31d30fa020f7ef7085a8"
+    },
+    {
+      "participant": "sub-201",
+      "group": "Music",
+      "session": 5,
+      "path": "sub-201/ses-5/beh/sub-201_ses-5_task-nback_events.tsv",
+      "gitBlobSha1": "8736ed026c8679d65fb29f743adca25126916529"
+    },
+    {
+      "participant": "sub-301",
+      "group": "Control",
+      "session": 0,
+      "path": "sub-301/ses-0/beh/sub-301_ses-0_task-nback_events.tsv",
+      "gitBlobSha1": "d1c5fb9ce42425d0647457b88b8ed52f4cc29f23"
+    },
+    {
+      "participant": "sub-301",
+      "group": "Control",
+      "session": 4,
+      "path": "sub-301/ses-4/beh/sub-301_ses-4_task-nback_events.tsv",
+      "gitBlobSha1": "9ea56f96f0a803f1a1e5a476a08b4560b83627f6"
+    },
+    {
+      "participant": "sub-301",
+      "group": "Control",
+      "session": 5,
+      "path": "sub-301/ses-5/beh/sub-301_ses-5_task-nback_events.tsv",
+      "gitBlobSha1": "5b9e4c8b45ca66c42924495ca2fbed0e274d6811"
+    },
+    {
+      "participant": "sub-102",
+      "group": "Braille",
+      "session": 0,
+      "path": "sub-102/ses-0/beh/sub-102_ses-0_task-nback_events.tsv",
+      "gitBlobSha1": "44f81771c737318430337b12344d6411c9dba5cf"
+    },
+    {
+      "participant": "sub-102",
+      "group": "Braille",
+      "session": 4,
+      "path": "sub-102/ses-4/beh/sub-102_ses-4_task-nback_events.tsv",
+      "gitBlobSha1": "225765562d53a7a21a36f3e8cb48b9c1e0782a1c"
+    },
+    {
+      "participant": "sub-102",
+      "group": "Braille",
+      "session": 5,
+      "path": "sub-102/ses-5/beh/sub-102_ses-5_task-nback_events.tsv",
+      "gitBlobSha1": "4123e26b6b94673f9cc892c064ba938b58a33c2e"
+    },
+    {
+      "participant": "sub-202",
+      "group": "Music",
+      "session": 0,
+      "path": "sub-202/ses-0/beh/sub-202_ses-0_task-nback_events.tsv",
+      "gitBlobSha1": "c73ced11110d4340adbd78f87e6c733ac4534112"
+    },
+    {
+      "participant": "sub-202",
+      "group": "Music",
+      "session": 4,
+      "path": "sub-202/ses-4/beh/sub-202_ses-4_task-nback_events.tsv",
+      "gitBlobSha1": "86305dd0da69344e43c470a133f0357305e841d1"
+    },
+    {
+      "participant": "sub-202",
+      "group": "Music",
+      "session": 5,
+      "path": "sub-202/ses-5/beh/sub-202_ses-5_task-nback_events.tsv",
+      "gitBlobSha1": "954fa89529a9fa4a5c89e8425564f45bb3df9a90"
+    },
+    {
+      "participant": "sub-302",
+      "group": "Control",
+      "session": 0,
+      "path": "sub-302/ses-0/beh/sub-302_ses-0_task-nback_events.tsv",
+      "gitBlobSha1": "fdc9f4370f7d2a9bc37ce41104d98f8aeb4170ab"
+    },
+    {
+      "participant": "sub-302",
+      "group": "Control",
+      "session": 4,
+      "path": "sub-302/ses-4/beh/sub-302_ses-4_task-nback_events.tsv",
+      "gitBlobSha1": "004b17b553a267d3e1859b7a9be11efc25680bd4"
+    },
+    {
+      "participant": "sub-302",
+      "group": "Control",
+      "session": 5,
+      "path": "sub-302/ses-5/beh/sub-302_ses-5_task-nback_events.tsv",
+      "gitBlobSha1": "08a5cccf9583a55264cd71660a19673fa0a424b8"
+    },
+    {
+      "participant": "sub-103",
+      "group": "Braille",
+      "session": 0,
+      "path": "sub-103/ses-0/beh/sub-103_ses-0_task-nback_events.tsv",
+      "gitBlobSha1": "273fed1f6e7121aa11cd3d7e1bdc4dbb8627329f"
+    },
+    {
+      "participant": "sub-103",
+      "group": "Braille",
+      "session": 4,
+      "path": "sub-103/ses-4/beh/sub-103_ses-4_task-nback_events.tsv",
+      "gitBlobSha1": "9003c06da1c301886a14bc756e26c8bd8c12f3a5"
+    },
+    {
+      "participant": "sub-103",
+      "group": "Braille",
+      "session": 5,
+      "path": "sub-103/ses-5/beh/sub-103_ses-5_task-nback_events.tsv",
+      "gitBlobSha1": "de82401b4e3518e84e02649bab6c29f7cf67da8b"
+    },
+    {
+      "participant": "sub-203",
+      "group": "Music",
+      "session": 0,
+      "path": "sub-203/ses-0/beh/sub-203_ses-0_task-nback_events.tsv",
+      "gitBlobSha1": "ce6b7a3b4a9f96c56ee9ab2dcc0516061fce3681"
+    },
+    {
+      "participant": "sub-203",
+      "group": "Music",
+      "session": 4,
+      "path": "sub-203/ses-4/beh/sub-203_ses-4_task-nback_events.tsv",
+      "gitBlobSha1": "773bfa482f330492003a30888fc97054322d7455"
+    },
+    {
+      "participant": "sub-203",
+      "group": "Music",
+      "session": 5,
+      "path": "sub-203/ses-5/beh/sub-203_ses-5_task-nback_events.tsv",
+      "gitBlobSha1": "3d7e3c7925b0bc9035652326db4bca0ef59b86dd"
+    },
+    {
+      "participant": "sub-305",
+      "group": "Control",
+      "session": 0,
+      "path": "sub-305/ses-0/beh/sub-305_ses-0_task-nback_events.tsv",
+      "gitBlobSha1": "b6077c59e52224cfd5deb8a1c5b2e1e20868e52d"
+    },
+    {
+      "participant": "sub-305",
+      "group": "Control",
+      "session": 4,
+      "path": "sub-305/ses-4/beh/sub-305_ses-4_task-nback_events.tsv",
+      "gitBlobSha1": "ef00d2b55d92b334a28f07b03ad1d058edfe5e88"
+    },
+    {
+      "participant": "sub-305",
+      "group": "Control",
+      "session": 5,
+      "path": "sub-305/ses-5/beh/sub-305_ses-5_task-nback_events.tsv",
+      "gitBlobSha1": "1c573ee71b9f919111dbae0847016ed9676f6a59"
+    }
+  ],
+  "fixture": {
+    "file": "learning-brain-nback.csv",
+    "rows": 81,
+    "sourceTrials": 4050,
+    "participants": 9,
+    "status": "source files actually read and transformed; independent Python replay not run"
+  }
+}
