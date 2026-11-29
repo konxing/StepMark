@@ -1,4 +1,8 @@
-import { fitPersonalHabitModel, type HabitStateParameters } from "@stepmark/core";
+import {
+  fitPersonalHabitModel,
+  PERSONAL_HABIT_FIT_VERSION,
+  type HabitStateParameters
+} from "@stepmark/core";
 import type { Prisma } from "../src/generated/prisma/client";
 import { getDb } from "../src/server/db";
 import { QUANT_MODELS } from "../src/server/quant-models";
@@ -63,7 +67,7 @@ async function main() {
     }
   }
   const result = fitPersonalHabitModel(inputs.observations, prior, {
-    testedThrough: inputs.previous?.testThrough?.getTime(),
+    testedThrough: inputs.previous?.testThrough?.getTime() ?? null,
     incumbent
   });
   const summary = {
@@ -71,6 +75,8 @@ async function main() {
     habitId,
     evidenceCount: inputs.observations.length,
     fitted: result.fit.fitted,
+    fittedKeys: result.fit.fittedKeys,
+    fitterVersion: PERSONAL_HABIT_FIT_VERSION,
     ...result.validation,
     window: result.window,
     holdoutCount: result.holdoutCount,
@@ -101,16 +107,16 @@ async function main() {
       const { decision, reason } = result.validation;
       if (decision === "ADOPT") {
         await tx.personalModelParameter.updateMany({
-          where: { ...modelScope, status: "ACTIVE" },
+          where: { ...modelScope, parameterKey: { in: result.fit.fittedKeys }, status: "ACTIVE" },
           data: { status: "SUPERSEDED" }
         });
       }
       const status =
         decision === "ADOPT" ? "ACTIVE" : decision === "REJECT" ? "REJECTED" : "CANDIDATE";
-      const estimates = (["alpha", "beta", "rho"] as const).map((key) => ({
+      const estimates = result.fit.fittedKeys.map((key) => ({
         parameterKey: key,
         value: result.fit.parameters[key],
-        posteriorSd: result.fit.posteriorSd[key]
+        posteriorSd: result.fit.posteriorSd[key]!
       }));
       await tx.personalModelParameter.createMany({
         data: estimates.map((estimate) => ({
@@ -142,6 +148,7 @@ async function main() {
             baselines: result.baselines,
             holdoutCount: result.holdoutCount,
             testedDays,
+            fitterVersion: PERSONAL_HABIT_FIT_VERSION,
             estimates,
             incumbent: { alpha: incumbent.alpha, beta: incumbent.beta, rho: incumbent.rho }
           },

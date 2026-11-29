@@ -7,6 +7,9 @@ export type HabitLatentState = {
 };
 
 export type HabitTransition = "none" | "reinforcement" | "decline" | "recovery";
+const transitionByRate = { alpha: "reinforcement", beta: "decline", rho: "recovery" } as const;
+export type HabitRateKey = keyof typeof transitionByRate;
+const rateKeys = Object.keys(transitionByRate) as HabitRateKey[];
 
 export type HabitStateParameters = {
   alpha: number;
@@ -181,58 +184,116 @@ export type HabitStateFit = {
   fitted: boolean;
   reason: string;
   parameters: HabitStateParameters;
-  posteriorSd: { alpha: number; beta: number; rho: number };
+  fittedKeys: HabitRateKey[];
+  posteriorSd: Partial<Record<HabitRateKey, number>>;
   evidenceCount: number;
   distinctDays: number;
 };
 
+// Repeated notes on one day add only one opportunity to observe a rate.
+// A transition on the final day has no strictly later day's rating to predict.
+export function supportedHabitRates(
+  sorted: readonly HabitStateObservation[],
+  minDays: number
+): HabitRateKey[] {
+  const finalDay = Math.floor((sorted.at(-1)?.atMs ?? 0) / DAY);
+  return rateKeys.filter((key) => {
+    const days = new Set(
+      sorted
+        .filter((row) => row.level !== undefined && row.transition === transitionByRate[key])
+        .map((row) => Math.floor(row.atMs / DAY))
+        .filter((day) => day < finalDay)
+    );
+    return days.size >= minDays;
+  });
+}
+
+// At a shared evidence time there is no ordering to predict. Collapse duplicate ratings
+// and omit a conflicting group until its order or rating is clarified.
+export function chronologicalHabitRatings<
+  T extends { atMs: number; level?: number | null; transition?: HabitTransition }
+>(rows: readonly T[]): T[] {
+  const sorted = [...rows].sort((a, b) => a.atMs - b.atMs);
+  const result: T[] = [];
+  for (let start = 0; start < sorted.length; ) {
+    const first = sorted[start]!;
+    let end = start + 1;
+    let agrees = true;
+    while (end < sorted.length && sorted[end]!.atMs === first.atMs) {
+      if (sorted[end]!.level !== first.level || sorted[end]!.transition !== first.transition)
+        agrees = false;
+      end++;
+    }
+    if (agrees) result.push(first);
+    start = end;
+  }
+  return result;
+}
+
 export function fitHabitStateGrid(
   observations: readonly HabitStateObservation[],
-  prior: HabitStateParameters
+  prior: HabitStateParameters,
+  incumbent: HabitStateParameters = prior
 ): HabitStateFit {
   validateParameters(prior);
+  validateParameters(incumbent);
   if (observations.length > 500) throw new RangeError("too many observations");
-  const sorted = [...observations].sort((a, b) => a.atMs - b.atMs);
+  const sorted = chronologicalHabitRatings(observations);
   const distinctDays = new Set(sorted.map((row) => new Date(row.atMs).toISOString().slice(0, 10)))
     .size;
-  const informativeTransitions = sorted.slice(0, -1).map((row) => row.transition);
+  const fittedKeys = supportedHabitRates(sorted, 2);
   const fallback: HabitStateFit = {
     fitted: false,
     reason: "insufficient_or_unidentifiable_evidence",
-    parameters: prior,
-    posteriorSd: { alpha: 1, beta: 1, rho: 1 },
+    parameters: incumbent,
+    fittedKeys: [],
+    posteriorSd: {},
     evidenceCount: sorted.length,
     distinctDays
   };
   if (
     sorted.length < 12 ||
     distinctDays < 8 ||
-    !["reinforcement", "decline", "recovery"].every(
-      (kind) => informativeTransitions.filter((transition) => transition === kind).length >= 2
-    ) ||
+    fittedKeys.length === 0 ||
     sorted.some((row) => row.level === undefined)
   )
     return fallback;
 
-  const rateGrid = [...new Set([0.02, 0.05, 0.1, 0.2, prior.alpha, prior.beta, prior.rho])]
-    .filter((value) => value > 0 && value < 1)
-    .sort((a, b) => a - b);
   const candidates: { parameters: HabitStateParameters; score: number }[] = [];
-  for (const alpha of rateGrid) {
-    for (const beta of rateGrid) {
-      for (const rho of rateGrid) {
-        const parameters = { ...prior, alpha, beta, rho };
+  const countsByDay = new Map<number, number>();
+  for (const row of sorted) {
+    const day = Math.floor(row.atMs / DAY);
+    countsByDay.set(day, (countsByDay.get(day) ?? 0) + 1);
+  }
+  const grid = (key: HabitRateKey) =>
+    fittedKeys.includes(key)
+      ? [...new Set([0.02, 0.05, 0.1, 0.2, 0.35, prior[key], incumbent[key]])].filter(
+          (value) => value > 0 && value < 1
+        )
+      : [incumbent[key]];
+  const logit = (rate: number) => {
+    const bounded = Math.min(0.98, Math.max(0.02, rate));
+    return Math.log(bounded / (1 - bounded));
+  };
+  for (const alpha of grid("alpha")) {
+    for (const beta of grid("beta")) {
+      for (const rho of grid("rho")) {
+        const parameters = { ...incumbent, alpha, beta, rho };
         let state: HabitLatentState = {
-          mean: prior.hMin + (prior.hMax - prior.hMin) * 0.25,
+          mean: parameters.hMin + (parameters.hMax - parameters.hMin) * 0.25,
           variance: 0.5,
           lastEvidenceAtMs: null
         };
-        let score = 0;
-        for (let index = 0; index < sorted.length; index++) {
-          const row = sorted[index]!;
+        // Weak prior pulls sparse personal estimates toward the shared rate.
+        // Treat each observation day as one unit of fitting evidence.
+        let score = fittedKeys.reduce(
+          (sum, key) => sum - 0.5 * ((logit(parameters[key]) - logit(prior[key])) / 1.25) ** 2,
+          0
+        );
+        for (const row of sorted) {
           const step = assimilateHabitRating(state, parameters, row);
           state = step.state;
-          score += step.logLikelihood;
+          score += step.logLikelihood / countsByDay.get(Math.floor(row.atMs / DAY))!;
         }
         candidates.push({ parameters, score });
       }
@@ -255,20 +316,18 @@ export function fitHabitStateGrid(
       ) / total
     );
   };
+  const parameters = { ...incumbent };
+  const uncertainties: HabitStateFit["posteriorSd"] = {};
+  for (const key of fittedKeys) {
+    parameters[key] = posteriorMean(key);
+    uncertainties[key] = posteriorSd(key);
+  }
   return {
     fitted: true,
     reason: "grid_posterior_estimated",
-    parameters: {
-      ...prior,
-      alpha: posteriorMean("alpha"),
-      beta: posteriorMean("beta"),
-      rho: posteriorMean("rho")
-    },
-    posteriorSd: {
-      alpha: posteriorSd("alpha"),
-      beta: posteriorSd("beta"),
-      rho: posteriorSd("rho")
-    },
+    parameters,
+    fittedKeys,
+    posteriorSd: uncertainties,
     evidenceCount: sorted.length,
     distinctDays
   };

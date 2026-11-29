@@ -1,6 +1,8 @@
 import { gradedResponseProbability, orderedLogLoss } from "./ordinal";
 import {
   fitHabitStateGrid,
+  chronologicalHabitRatings,
+  supportedHabitRates,
   assimilateHabitRating,
   forecastHabitRating,
   type HabitStateFit,
@@ -32,6 +34,26 @@ function median(values: readonly number[]): number {
 
 type Baseline = "last" | "median" | "mean" | "ewma" | "incumbent";
 
+export const PERSONAL_HABIT_FIT_VERSION = "sparse-ordinal-v3";
+
+function dailyLosses(
+  rows: readonly { actual: number; probabilities: number[] }[],
+  test: readonly HabitStateObservation[]
+) {
+  const days = new Map<number, number[]>();
+  for (const [index, row] of rows.entries()) {
+    const day = Math.floor(test[index]!.atMs / DAY);
+    const losses = days.get(day) ?? [];
+    losses.push(orderedLogLoss(row.actual, row.probabilities));
+    days.set(day, losses);
+  }
+  return [...days.values()].map(meanLoss);
+}
+
+function meanLoss(values: readonly number[]) {
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
 export type PersonalHabitFit = {
   fit: HabitStateFit;
   candidate: ValidationMetrics | null;
@@ -53,9 +75,7 @@ export function fitPersonalHabitModel(
   options: { incumbent?: HabitStateParameters; testedThrough?: number | null } = {}
 ): PersonalHabitFit {
   if (observations.length > 500) throw new RangeError("too many observations");
-  const sorted = observations
-    .filter((row) => row.level !== undefined)
-    .sort((a, b) => a.atMs - b.atMs);
+  const sorted = chronologicalHabitRatings(observations.filter((row) => row.level !== undefined));
   // Keep an entire UTC day on one side and reserve untouched dates for the next fit.
   const firstTestDay =
     sorted.length > 1 ? Math.floor(sorted[Math.floor(sorted.length * 0.7)]!.atMs / DAY) : Infinity;
@@ -70,7 +90,8 @@ export function fitPersonalHabitModel(
     testFrom: test[0]?.atMs ?? null,
     testThrough: test.at(-1)?.atMs ?? null
   };
-  const fit = fitHabitStateGrid(train, prior);
+  const incumbent = options.incumbent ?? prior;
+  const fit = fitHabitStateGrid(train, prior, incumbent);
   if (!fit.fitted || test.length === 0) {
     return {
       fit,
@@ -87,11 +108,10 @@ export function fitPersonalHabitModel(
   }
 
   let state: HabitLatentState = {
-    mean: prior.hMin + (prior.hMax - prior.hMin) * 0.25,
+    mean: incumbent.hMin + (incumbent.hMax - incumbent.hMin) * 0.25,
     variance: 0.5,
     lastEvidenceAtMs: null
   };
-  const incumbent = options.incumbent ?? prior;
   let incumbentState = state;
   for (const row of train) {
     state = assimilateHabitRating(state, fit.parameters, row).state;
@@ -139,53 +159,48 @@ export function fitPersonalHabitModel(
     ewma: evaluateOrdinalForecast(rows.ewma),
     incumbent: evaluateOrdinalForecast(rows.incumbent)
   };
-  const bestBaseline = (Object.entries(baselines) as [Baseline, ValidationMetrics][]).sort(
-    (a, b) => a[1].ordinalLogLoss - b[1].ordinalLogLoss
-  )[0]!;
-  const lossesByDay = new Map<number, number[]>();
-  for (const [index, prediction] of predictions.entries()) {
-    const day = Math.floor(prediction.atMs / DAY);
-    const daily = lossesByDay.get(day) ?? [];
-    daily.push(
-      orderedLogLoss(prediction.actual, rows[bestBaseline[0]][index]!.probabilities) -
-        orderedLogLoss(prediction.actual, prediction.probabilities)
-    );
-    lossesByDay.set(day, daily);
+  // Each UTC day has equal weight both in point comparisons and paired intervals.
+  const candidateDays = dailyLosses(predictions, test);
+  candidate.ordinalLogLoss = meanLoss(candidateDays);
+  const blockLength = Math.max(2, Math.min(7, Math.floor(candidateDays.length / 4)));
+  let weakestInterval: { low: number; high: number } | null = null;
+  for (const name of Object.keys(baselines) as Baseline[]) {
+    const baselineDays = dailyLosses(rows[name], test);
+    baselines[name].ordinalLogLoss = meanLoss(baselineDays);
+    const improvements = baselineDays.map((loss, index) => loss - candidateDays[index]!);
+    const interval = blockBootstrap(improvements, blockLength, 1000, 20261129);
+    if (interval && (!weakestInterval || interval.low < weakestInterval.low))
+      weakestInterval = interval;
   }
-  const improvements = [...lossesByDay.values()].map(
-    (values) => values.reduce((a, b) => a + b, 0) / values.length
-  );
-  const blockLength = Math.max(2, Math.min(7, Math.floor(improvements.length / 4)));
-  const bootstrapImprovement = blockBootstrap(improvements, blockLength, 1000, 20261129);
   const identifiable = checkIdentifiability(
-    {
-      alpha: fit.parameters.alpha,
-      beta: fit.parameters.beta,
-      rho: fit.parameters.rho
-    },
+    Object.fromEntries(fit.fittedKeys.map((key) => [key, fit.parameters[key]])),
     fit.evidenceCount
   );
-  const stableParameters = (["alpha", "beta", "rho"] as const).every((key) => {
+  const stableParameters = fit.fittedKeys.every((key) => {
     const mean = fit.parameters[key];
-    const sd = fit.posteriorSd[key];
+    const sd = fit.posteriorSd[key]!;
     return mean > 0.01 && mean < 0.99 && mean - 1.96 * sd > 0 && mean + 1.96 * sd < 1;
   });
-  const validation = decideModelPromotion({
-    candidate,
-    baselines: Object.entries(baselines).map(([name, metrics]) => ({ name, metrics })),
-    observationCount: sorted.length,
-    distinctDays: new Set(sorted.map((row) => new Date(row.atMs).toISOString().slice(0, 10))).size,
-    holdoutCount: test.length,
-    freeParameters: 3,
-    gate: {
-      minObservations: 12,
-      minDistinctDays: 8,
-      minHoldoutObservations: 4,
-      maxFreeParameters: 3
-    },
-    identifiable,
-    stableParameters,
-    bootstrapImprovement
-  });
+  const testedRates = supportedHabitRates(test, 1);
+  const validation = fit.fittedKeys.every((key) => testedRates.includes(key))
+    ? decideModelPromotion({
+        candidate,
+        baselines: Object.entries(baselines).map(([name, metrics]) => ({ name, metrics })),
+        observationCount: sorted.length,
+        distinctDays: new Set(sorted.map((row) => new Date(row.atMs).toISOString().slice(0, 10)))
+          .size,
+        holdoutCount: test.length,
+        freeParameters: fit.fittedKeys.length,
+        gate: {
+          minObservations: 12,
+          minDistinctDays: 8,
+          minHoldoutObservations: 4,
+          maxFreeParameters: 3
+        },
+        identifiable,
+        stableParameters,
+        bootstrapImprovement: weakestInterval
+      })
+    : { decision: "INCONCLUSIVE" as const, reason: "missing_later_holdout_for_fitted_transition" };
   return { fit, candidate, baselines, validation, holdoutCount: test.length, window, predictions };
 }

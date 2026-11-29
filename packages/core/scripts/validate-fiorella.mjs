@@ -2,6 +2,7 @@ import {createHash} from "node:crypto";
 import {mkdtemp,writeFile,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
+import {pathToFileURL} from "node:url";
 import {execFileSync} from "node:child_process";
 import {evaluateAutomaticitySeries} from "../src/validation.ts";
 import {evaluateTimeOnlyAutomaticityHoldout} from "../src/time-only-holdout.ts";
@@ -15,8 +16,8 @@ import {evaluateTimeOnlyAutomaticityHoldout} from "../src/time-only-holdout.ts";
  * has NOT been verified, so this is research-only and cannot be redistributed).
  */
 const PROJECT="zty5s",NAME="OSF_review_package.zip";
-const EXPECTED="4eb4b87fd50390fe095f4119add927ec7fe8195b5e05b091a30123058cbe4e09";
-const MEMBER="OSF_review_package_revision2_FINAL/model_outputs/manuscript_mixed_models/automaticity_growth_model.csv";
+export const EXPECTED="4eb4b87fd50390fe095f4119add927ec7fe8195b5e05b091a30123058cbe4e09";
+export const MEMBER="OSF_review_package_revision2_FINAL/model_outputs/manuscript_mixed_models/automaticity_growth_model.csv";
 const EXPECTED_TYPES=["four_item_mean","decide_perform_mean","decide_single_item"];
 
 function csvRows(content){
@@ -60,7 +61,7 @@ async function loadVerifiedZip(){
   if(sha256!==EXPECTED)throw new Error("VERSION_INTEGRITY_MISMATCH");
   return {bytes,sha256};
 }
-function parseRows(source){
+export function parseRows(source){
   const raw=csvRows(source);
   const header=raw.shift();
   if(!header)throw new Error("EMPTY_CSV");
@@ -129,4 +130,5 @@ async function main(){
     },null,2)+"\n");
   }finally{await rm(dir,{recursive:true,force:true});}
 }
-main().catch(e=>{process.stderr.write("Fiorella research validation failed: "+e.message+"\n");process.exitCode=1;});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  main().catch(e=>{process.stderr.write("Fiorella research validation failed: "+e.message+"\n");process.exitCode=1;});

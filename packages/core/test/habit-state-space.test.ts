@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   fitHabitStateGrid,
+  chronologicalHabitRatings,
   assimilateHabitRating,
   updateHabitLatentState,
   type HabitStateParameters
@@ -82,17 +83,41 @@ test("grid fitting accepts repeated evidence of multiple transition types", () =
   }));
   const result = fitHabitStateGrid(observations, parameters);
   assert.equal(result.fitted, true);
-  assert.ok(result.posteriorSd.alpha >= 0);
+  assert.ok(result.posteriorSd.alpha! >= 0);
   assert.ok(result.parameters.alpha > 0 && result.parameters.alpha < 1);
 });
 
-test("a jointly fitted rate must have repeated training transitions followed by evidence", () => {
+test("sparse trajectories fit only supported rates and preserve an established recovery rate", () => {
   const rows = Array.from({ length: 30 }, (_, index) => ({
     atMs: DAY * (index + 1),
     level: (index % 5) as 0 | 1 | 2 | 3 | 4,
     transition: index % 2 ? ("reinforcement" as const) : ("decline" as const)
   }));
-  assert.equal(fitHabitStateGrid(rows, parameters).fitted, false);
+  const result = fitHabitStateGrid(rows, parameters, { ...parameters, rho: 0.37 });
+  assert.deepEqual(result.fittedKeys, ["alpha", "beta"]);
+  assert.equal(result.parameters.rho, 0.37);
+  assert.equal(result.posteriorSd.rho, undefined);
+});
+
+test("one day of repeated positive transitions and a final-day transition cannot identify alpha", () => {
+  const rows = Array.from({ length: 20 }, (_, index) => ({
+    atMs: index * DAY,
+    level: 2 as const,
+    transition: index === 5 || index === 19 ? ("reinforcement" as const) : ("none" as const)
+  }));
+  rows.push({ ...rows[5]!, atMs: 5 * DAY + 1 });
+  assert.deepEqual(fitHabitStateGrid(rows, parameters).fittedKeys, []);
+});
+
+test("equal-time reports have no arbitrary order for state estimation or forecasts", () => {
+  const rows = [
+    { atMs: 1, level: 0 },
+    { atMs: 1, level: 1 },
+    { atMs: 2, level: 3 },
+    { atMs: 2, level: 3 }
+  ];
+  assert.deepEqual(chronologicalHabitRatings(rows), [{ atMs: 2, level: 3 }]);
+  assert.deepEqual(chronologicalHabitRatings(rows.reverse()), [{ atMs: 2, level: 3 }]);
 });
 
 test("a rating-derived transition cannot improve the likelihood of that same answer", () => {

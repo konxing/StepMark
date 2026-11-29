@@ -1,5 +1,6 @@
 import {
   assimilateHabitRating,
+  chronologicalHabitRatings,
   type HabitStateObservation,
   type HabitStateParameters,
   type HabitTransition
@@ -8,8 +9,8 @@ import {
 export function deriveHabitStateObservations(
   rows: readonly { atMs: number | null; level: number | null }[]
 ): HabitStateObservation[] {
-  const valid = rows
-    .filter(
+  const valid = chronologicalHabitRatings(
+    rows.filter(
       (row): row is { atMs: number; level: number | null } =>
         row.atMs !== null &&
         Number.isFinite(row.atMs) &&
@@ -18,7 +19,7 @@ export function deriveHabitStateObservations(
         row.level >= 0 &&
         row.level <= 4
     )
-    .sort((a, b) => a.atMs - b.atMs);
+  );
   const observations: HabitStateObservation[] = [];
   let suspectedDecline = false;
   for (let index = 0; index < valid.length; index++) {

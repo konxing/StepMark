@@ -48,14 +48,14 @@ test("personal fitting produces finite out-of-sample metrics", () => {
   assert.ok(result.baselines.incumbent && result.baselines.mean);
   assert.ok(result.window.trainThrough! < result.window.testFrom!);
   assert.ok(result.holdoutCount >= 4);
-  const identicalIncumbent = fitPersonalHabitModel(observations, prior, {
+  const previousFitAsIncumbent = fitPersonalHabitModel(observations, prior, {
     incumbent: result.fit.parameters
   });
   assert.equal(
-    identicalIncumbent.candidate?.ordinalLogLoss,
-    identicalIncumbent.baselines.incumbent?.ordinalLogLoss
+    previousFitAsIncumbent.baselines.incumbent?.ordinalLogLoss,
+    result.candidate.ordinalLogLoss
   );
-  assert.notEqual(identicalIncumbent.validation.decision, "ADOPT");
+  assert.notEqual(previousFitAsIncumbent.validation.decision, "ADOPT");
   const repeat = fitPersonalHabitModel(observations, prior, {
     testedThrough: result.window.testThrough
   });
@@ -93,4 +93,39 @@ test("future outcomes cannot change earlier one-step predictions", () => {
     first.predictions.map((row) => row.probabilities),
     second.predictions.map((row) => row.probabilities)
   );
+});
+
+test("an unsupported recovery rate is preserved and untested reinforcement stays inconclusive", () => {
+  const rows = Array.from({ length: 40 }, (_, i) => ({
+    atMs: (i + 1) * DAY,
+    level: (i % 5) as 0 | 1 | 2 | 3 | 4,
+    transition: i < 25 && i % 3 === 0 ? ("reinforcement" as const) : ("none" as const)
+  }));
+  const result = fitPersonalHabitModel(rows, prior, { incumbent: { ...prior, rho: 0.45 } });
+  assert.deepEqual(result.fit.fittedKeys, ["alpha"]);
+  assert.equal(result.fit.parameters.rho, 0.45);
+  assert.equal(result.validation.reason, "missing_later_holdout_for_fitted_transition");
+  assert.ok(result.candidate && result.baselines.incumbent);
+});
+
+test("the reported log loss and promotion intervals give each holdout day equal weight", () => {
+  const rows = Array.from({ length: 50 }, (_, i) => ({
+    atMs: (i + 1) * DAY,
+    level: (i % 5) as 0 | 1 | 2 | 3 | 4,
+    transition: i % 3 === 0 ? ("reinforcement" as const) : ("none" as const)
+  }));
+  for (let hour = 1; hour < 12; hour++)
+    rows.push({ atMs: 49 * DAY + hour * 3600000, level: 0, transition: "none" });
+  const result = fitPersonalHabitModel(rows, prior);
+  const days = new Map<number, number[]>();
+  for (const row of result.predictions) {
+    const day = Math.floor(row.atMs / DAY);
+    const losses = days.get(day) ?? [];
+    losses.push(-Math.log(row.probabilities[row.actual]!));
+    days.set(day, losses);
+  }
+  const average = (values: number[]) =>
+    values.reduce((sum, value) => sum + value, 0) / values.length;
+  const daily = average([...days.values()].map(average));
+  assert.ok(result.candidate && Math.abs(result.candidate.ordinalLogLoss - daily) < 1e-10);
 });
