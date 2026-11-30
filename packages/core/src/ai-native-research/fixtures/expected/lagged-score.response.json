@@ -1,0 +1,77 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-lagged-score",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 10368000000,
+      "bootstrapIterations": 1000,
+      "dataOrigin": "synthetic",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "futureEvidenceCutoffMs": 10368000000,
+      "habitRowsParsed": 112,
+      "maxCandidates": 16,
+      "maxIterations": 1000,
+      "maxObservations": 1000,
+      "requestedMaxThreads": 1,
+      "sameDayNeverCrossesSplit": true,
+      "seed": 20261130,
+      "singleThreaded": true,
+      "targetRowsParsed": 112,
+      "trainRowsUsedForHistory": 65
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-habit-ability-lag-score",
+    "metrics": {
+      "baselineRmse": 1.0848320700759313,
+      "enhancedRmse": 0.21934488417787876,
+      "improvement": 1.1287484420502232,
+      "improvementHigh": 1.4780849440202342,
+      "improvementLow": 0.5830453276935812,
+      "pairedParticipants": 5,
+      "pairedTargets": 38
+    },
+    "mode": "lagged",
+    "modelCode": "habit-ability-lag-v1",
+    "output": {
+      "abilityCode": "thinking",
+      "associationOnly": true,
+      "baselineMetrics": {
+        "mae": 0.9224402200123254,
+        "rmse": 1.0848320700759313,
+        "targetEqualRmse": 1.1602219693153288
+      },
+      "causalClaim": false,
+      "conclusionZh": "存在预测增益",
+      "enhancedMetrics": {
+        "mae": 0.17684634175406566,
+        "rmse": 0.21934488417787876,
+        "targetEqualRmse": 0.2352918135232499
+      },
+      "habitIndicator": "initiation",
+      "improvement": 1.1287484420502232,
+      "improvementInterval95": [
+        0.5830453276935812,
+        1.4780849440202342
+      ],
+      "interpretation": "clear_gain",
+      "lagDays": 3,
+      "metricDefinition": "participant-equal squared error; improvement = baseline minus enhanced (positive favours habit information)",
+      "pairedParticipants": 5,
+      "pairedTargets": 38,
+      "pointImprovement": 1.1287484420502232,
+      "trainEndMs": 2592000000,
+      "windowDays": 3
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [],
+    "schemaVersion": 2,
+    "stage": "score",
+    "status": "OK"
+  }
+}

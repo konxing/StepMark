@@ -1,0 +1,107 @@
+{
+  "ok": true,
+  "op": "describe",
+  "protocolVersion": 1,
+  "requestId": "cap-1",
+  "result": {
+    "adoptionAllowed": false,
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "implementedModelCount": 5,
+    "models": [
+      {
+        "goal": "B06 ability measurement and process-variance (q) study with locked future scoring",
+        "modelCode": "ability-irt-research-v1",
+        "modelVersion": "0.1.0",
+        "modes": [
+          {
+            "goal": "select q on training days only, then predict and score future ordinal evidence",
+            "mode": "volatility",
+            "stages": [
+              "select",
+              "predict",
+              "score"
+            ]
+          },
+          {
+            "goal": "describe behavior-level evidence for thinking, expression, observation and prediction without claiming latent ability",
+            "mode": "measurement",
+            "stages": [
+              "select"
+            ]
+          }
+        ],
+        "researchStatus": "RESEARCH"
+      },
+      {
+        "goal": "B02 separate initiation and execution ordinal dynamics",
+        "modelCode": "habit-dual-v1",
+        "modelVersion": "0.1.0",
+        "modes": [
+          {
+            "goal": "fit and forecast initiation and execution separately; a missing dimension stays missing",
+            "mode": "dual",
+            "stages": [
+              "select",
+              "predict",
+              "score"
+            ]
+          }
+        ],
+        "researchStatus": "RESEARCH"
+      },
+      {
+        "goal": "B04 learn non-negative time-aware stacking weights on training targets only",
+        "modelCode": "stacking-time-v1",
+        "modelVersion": "0.1.0",
+        "modes": [
+          {
+            "goal": "learn regularized simplex weights, then compare with incumbent and equal-weight mixtures on future targets",
+            "mode": "fusion",
+            "stages": [
+              "select",
+              "predict",
+              "score"
+            ]
+          }
+        ],
+        "researchStatus": "RESEARCH"
+      },
+      {
+        "goal": "B08 expected posterior entropy reduction minus burden and privacy cost",
+        "modelCode": "evidence-utility-v1",
+        "modelVersion": "0.1.0",
+        "modes": [
+          {
+            "goal": "choose one question with positive net utility or return no_action; score independent extraction labels",
+            "mode": "utility",
+            "stages": [
+              "decide",
+              "score"
+            ]
+          }
+        ],
+        "researchStatus": "RESEARCH"
+      },
+      {
+        "goal": "B10 same-person lagged habit-to-ability predictive association",
+        "modelCode": "habit-ability-lag-v1",
+        "modelVersion": "0.1.0",
+        "modes": [
+          {
+            "goal": "select a lag on training targets, lock it, then compare baseline and habit-enhanced future-task error",
+            "mode": "lagged",
+            "stages": [
+              "select",
+              "score"
+            ]
+          }
+        ],
+        "researchStatus": "RESEARCH"
+      }
+    ],
+    "pendingModelCount": 4,
+    "protocolVersion": 1,
+    "schemaVersion": 2
+  }
+}

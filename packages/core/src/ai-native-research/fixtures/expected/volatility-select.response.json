@@ -1,0 +1,158 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-volatility-select",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 3456000000,
+      "dataOrigin": "synthetic",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "evaluatedObservations": 30,
+      "holdoutStartsAfterDistinctDays": 21,
+      "maxCandidates": 16,
+      "maxIterations": 1000,
+      "maxObservations": 1000,
+      "requestedMaxThreads": 1,
+      "rowsAssistedExcluded": 0,
+      "rowsDeleted": 0,
+      "rowsFutureExcluded": 0,
+      "rowsMissingValue": 0,
+      "rowsNonOrdinal": 0,
+      "rowsUnconfirmedExcluded": 0,
+      "rowsWrongSeries": 0,
+      "seed": 20261130,
+      "selectedQ": 0.0005,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-ability-volatility-select",
+    "metrics": {
+      "baselineLoss": 1.693036727053612,
+      "candidateLoss": 1.6894943128164503,
+      "distinctDays": 30,
+      "holdoutDays": 9,
+      "improvementHigh": 0.014800015603482831,
+      "improvementLow": -0.004143849662928783,
+      "innerValidationDays": 11,
+      "observations": 30
+    },
+    "mode": "volatility",
+    "modelCode": "ability-irt-research-v1",
+    "output": {
+      "baselineLoss": 1.693036727053612,
+      "calibration": {
+        "calibrationVersion": "cal-2026-11",
+        "effectiveFromMs": 0,
+        "scaleVersion": "reasoning-0-4",
+        "status": "active"
+      },
+      "candidateLoss": 1.6894943128164503,
+      "configHash": "8a1ae35a82101df1f26c7500e1a565ddc2e35ab0e6c9b8891c5f8a76f0c0d978",
+      "distinctDays": 30,
+      "entryConditions": {
+        "calibrationActive": true,
+        "independentAnswers": true,
+        "sameScale": "ordinal_0_4",
+        "singleSeries": true
+      },
+      "holdoutDays": 9,
+      "improvement": [
+        -0.004143849662928783,
+        0.014800015603482831
+      ],
+      "innerCandidateLosses": [
+        {
+          "innerLoss": 1.7145534656767962,
+          "q": 0.0005
+        },
+        {
+          "innerLoss": 1.7155169862944661,
+          "q": 0.001
+        },
+        {
+          "innerLoss": 1.7316611262349502,
+          "q": 0.01
+        },
+        {
+          "innerLoss": 1.747431865156135,
+          "q": 0.02
+        },
+        {
+          "innerLoss": 1.7741772344952957,
+          "q": 0.04
+        },
+        {
+          "innerLoss": 1.8158220938307743,
+          "q": 0.08
+        },
+        {
+          "innerLoss": 1.8749763125999392,
+          "q": 0.16
+        }
+      ],
+      "innerValidationDays": 11,
+      "lockedParameters": {
+        "calibrated": true,
+        "discrimination": 1.2,
+        "q": 0.0005,
+        "thresholds": [
+          -1.5,
+          -0.5,
+          0.5,
+          1.5
+        ]
+      },
+      "methodComparison": {
+        "continueTrainingState": {
+          "baselineLoss": 1.657134495705397,
+          "candidateLoss": 1.6425232306777078,
+          "improvement": [
+            -0.018492683458643404,
+            0.06021369468256108
+          ],
+          "methodVersion": "continue_training_state_v1",
+          "usable": false
+        },
+        "resetState": {
+          "baselineLoss": 1.693036727053612,
+          "candidateLoss": 1.6894943128164503,
+          "improvement": [
+            -0.004143849662928783,
+            0.014800015603482831
+          ],
+          "methodVersion": "reset_state_v1",
+          "usable": false
+        }
+      },
+      "methodVersion": "reset_state_v1",
+      "observations": 30,
+      "participantKey": "p1",
+      "q": null,
+      "qCandidates": [
+        0.0005,
+        0.001,
+        0.01,
+        0.02,
+        0.04,
+        0.08,
+        0.16
+      ],
+      "reason": "improvement_not_supported",
+      "selectedQ": 0.0005,
+      "selectionMethod": "expanding_inner_validation",
+      "seriesKey": "ability.thinking",
+      "usable": false,
+      "usableContinuation": false
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [],
+    "schemaVersion": 2,
+    "stage": "select",
+    "status": "OK"
+  }
+}

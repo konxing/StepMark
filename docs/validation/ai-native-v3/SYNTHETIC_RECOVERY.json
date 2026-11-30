@@ -1,0 +1,281 @@
+{
+  "binary": "packages/core/native-research/target/release/stepmark-research-engine.exe",
+  "binaryBytes": 2439605,
+  "experiments": [
+    {
+      "experiment": "volatility q recovery",
+      "days": 300,
+      "candidates": [
+        0.0005,
+        0.001,
+        0.01,
+        0.02,
+        0.04,
+        0.08,
+        0.16
+      ],
+      "trials": 12,
+      "exactRecovered": 3,
+      "withinOneCandidate": 10,
+      "rows": [
+        {
+          "trueQ": 0.001,
+          "seed": 11,
+          "status": "OK",
+          "selectedQ": 0.0005,
+          "exact": false,
+          "adjacent": true,
+          "candidateLoss": 1.5995356995421215,
+          "baselineLoss": 1.6138292615402778
+        },
+        {
+          "trueQ": 0.001,
+          "seed": 22,
+          "status": "OK",
+          "selectedQ": 0.001,
+          "exact": true,
+          "adjacent": false,
+          "candidateLoss": 1.4939449948432197,
+          "baselineLoss": 1.4981470207433865
+        },
+        {
+          "trueQ": 0.001,
+          "seed": 33,
+          "status": "OK",
+          "selectedQ": 0.0005,
+          "exact": false,
+          "adjacent": true,
+          "candidateLoss": 1.5823616503225053,
+          "baselineLoss": 1.5989501301779272
+        },
+        {
+          "trueQ": 0.01,
+          "seed": 11,
+          "status": "OK",
+          "selectedQ": 0.02,
+          "exact": false,
+          "adjacent": true,
+          "candidateLoss": 1.6054988286971918,
+          "baselineLoss": 1.6054988286971918
+        },
+        {
+          "trueQ": 0.01,
+          "seed": 22,
+          "status": "OK",
+          "selectedQ": 0.01,
+          "exact": true,
+          "adjacent": false,
+          "candidateLoss": 1.0368917769879995,
+          "baselineLoss": 1.0358383658647765
+        },
+        {
+          "trueQ": 0.01,
+          "seed": 33,
+          "status": "OK",
+          "selectedQ": 0.01,
+          "exact": true,
+          "adjacent": false,
+          "candidateLoss": 1.4806813331321451,
+          "baselineLoss": 1.4830996934530885
+        },
+        {
+          "trueQ": 0.04,
+          "seed": 11,
+          "status": "OK",
+          "selectedQ": 0.02,
+          "exact": false,
+          "adjacent": true,
+          "candidateLoss": 0.5436918509332772,
+          "baselineLoss": 0.5436918509332772
+        },
+        {
+          "trueQ": 0.04,
+          "seed": 22,
+          "status": "OK",
+          "selectedQ": 0.08,
+          "exact": false,
+          "adjacent": true,
+          "candidateLoss": 0.31213897937535784,
+          "baselineLoss": 0.3002660439041052
+        },
+        {
+          "trueQ": 0.04,
+          "seed": 33,
+          "status": "OK",
+          "selectedQ": 0.02,
+          "exact": false,
+          "adjacent": true,
+          "candidateLoss": 1.5994464097177354,
+          "baselineLoss": 1.5994464097177354
+        },
+        {
+          "trueQ": 0.16,
+          "seed": 11,
+          "status": "OK",
+          "selectedQ": 0.01,
+          "exact": false,
+          "adjacent": false,
+          "candidateLoss": 0.18088475544991267,
+          "baselineLoss": 0.1851843786171449
+        },
+        {
+          "trueQ": 0.16,
+          "seed": 22,
+          "status": "OK",
+          "selectedQ": 0.02,
+          "exact": false,
+          "adjacent": false,
+          "candidateLoss": 1.5156446702393263,
+          "baselineLoss": 1.5156446702393263
+        },
+        {
+          "trueQ": 0.16,
+          "seed": 33,
+          "status": "OK",
+          "selectedQ": 0.08,
+          "exact": false,
+          "adjacent": true,
+          "candidateLoss": 0.20200592741804713,
+          "baselineLoss": 0.18518437861714518
+        }
+      ],
+      "note": "descriptive recovery; the q study is selected on inner validation only"
+    },
+    {
+      "experiment": "lagged habit->ability recovery",
+      "mechanism": "ability_t depends on an initiation impulse five days earlier, which lags 3 and 5 both cover; the lower lag wins on a tie; noise sd 0.3",
+      "trials": 3,
+      "selectedTruth": 2,
+      "improved": 3,
+      "rows": [
+        {
+          "seed": 7,
+          "targets": 160,
+          "habitRows": 496,
+          "status": "OK",
+          "selectedLagDays": 3,
+          "baselineRmse": 0.675571291593946,
+          "enhancedRmse": 0.6134773799270125,
+          "improved": true,
+          "selectedLagIsTruth": true
+        },
+        {
+          "seed": 17,
+          "targets": 160,
+          "habitRows": 496,
+          "status": "OK",
+          "selectedLagDays": 2,
+          "baselineRmse": 0.6804006190508348,
+          "enhancedRmse": 0.6678641493102956,
+          "improved": true,
+          "selectedLagIsTruth": false
+        },
+        {
+          "seed": 27,
+          "targets": 160,
+          "habitRows": 496,
+          "status": "OK",
+          "selectedLagDays": 3,
+          "baselineRmse": 0.7316653439423721,
+          "enhancedRmse": 0.6471500361908951,
+          "improved": true,
+          "selectedLagIsTruth": true
+        }
+      ],
+      "note": "association-only; the synthetic mechanism is known, real data cannot establish causality"
+    },
+    {
+      "experiment": "fusion weight recovery",
+      "trueWeights": [
+        0.5,
+        0.4,
+        0.1
+      ],
+      "trials": 3,
+      "meanWeightMae": 0.09788776211562149,
+      "improvedIncumbent": 3,
+      "rows": [
+        {
+          "seed": 5,
+          "status": "OK",
+          "trueWeights": [
+            0.5,
+            0.4,
+            0.1
+          ],
+          "learnedWeights": [
+            0.7563493858869633,
+            0.2436506131482051,
+            9.64831527624365e-10
+          ],
+          "weightMae": 0.17089959059130888,
+          "learnedLogLoss": 1.4825651722625908,
+          "incumbentLogLoss": 1.609437912434096,
+          "improvedIncumbent": true
+        },
+        {
+          "seed": 15,
+          "status": "OK",
+          "trueWeights": [
+            0.5,
+            0.4,
+            0.1
+          ],
+          "learnedWeights": [
+            0.4744874,
+            0.38774067500000003,
+            0.13777192500000002
+          ],
+          "weightMae": 0.025181283333333332,
+          "learnedLogLoss": 1.5383795925505126,
+          "incumbentLogLoss": 1.609437912434096,
+          "improvedIncumbent": true
+        },
+        {
+          "seed": 25,
+          "status": "OK",
+          "trueWeights": [
+            0.5,
+            0.4,
+            0.1
+          ],
+          "learnedWeights": [
+            0.355299101969,
+            0.39832727939766666,
+            0.24637361863333335
+          ],
+          "weightMae": 0.09758241242222225,
+          "learnedLogLoss": 1.549010461834962,
+          "incumbentLogLoss": 1.609437912434096,
+          "improvedIncumbent": true
+        }
+      ],
+      "note": "training-window fit only; future labels were generated from the same mixture"
+    },
+    {
+      "experiment": "utility entropy and refusal",
+      "status": "OK",
+      "decision": "ask",
+      "selectedQuestion": "separating",
+      "separatingGainNats": 0.5951080672802133,
+      "flatGainNats": 0.0,
+      "expectedSeparatingGainNats": 0.5951080672802133,
+      "pass": true,
+      "note": "uninformative questions are never forced; zero gain remains zero"
+    },
+    {
+      "experiment": "invalid input is refused, not coerced",
+      "duplicateTarget": {
+        "exitCode": 0,
+        "ok": true,
+        "status": "INVALID",
+        "reasonCodes": [
+          "DUPLICATE_TARGET"
+        ]
+      },
+      "pass": true
+    }
+  ],
+  "descriptiveOnly": true,
+  "note": "synthetic mechanisms check recovery and refusal; they are not product-validity evidence"
+}

@@ -1,0 +1,267 @@
+{
+  "generatedFor": "StepMark V3.1 B01 dataset inventory",
+  "rerunEnvironment": {
+    "edgren": "SRBAI_TS_141223.csv extracted from sngu4-osfstorage-archive.zip (sha256 b277ddb901f5f1f42f70aa80d47f93384d4cc7eec079a5cad27e05a87fda1be2)",
+    "fiorella": "OSF_review_package.zip extracted from zty5s-osfstorage-archive.zip (sha256 67aee11d3c407e4534c3139331f23d1f923815a2ba142d049bf6bb0d4b304886)",
+    "habirupt": "downloaded by evaluate-habirupt-forecasts.py at its pinned sha256",
+    "network": "HABIRUPT required OSF access; Edgren/Fiorella reruns are local-file only"
+  },
+  "datasets": [
+    {
+      "name": "Edgren et al. SRBAI time series",
+      "source": "https://osf.io/sngu4/",
+      "doi": "10.1111/aphw.12612",
+      "access": "public OSF download",
+      "file": "SRBAI_TS_141223.csv",
+      "fileSha256": "a18c12c2d4208e6d5aa43f0e7f32617bfe92efffdb3016b1cbfa3f091fb36808",
+      "fileLevelLicense": "not stated in the downloaded archive; public OSF project, redistribution not confirmed",
+      "licenseVerified": false,
+      "participants": 191,
+      "observedRatings": 11767,
+      "missingRatings": 4723,
+      "coverage": 0.7135839902971498,
+      "perParticipantObservedDays": 61.60732984293194,
+      "trainingParticipants": 136,
+      "holdoutParticipants": 55,
+      "heldOutRatings": 1026,
+      "scale": "0-100 SRBAI composite",
+      "availability": "row timestamps; scored before consuming the next observed value",
+      "missing": "unobserved days are not imputed as zero; next-observed endpoint",
+      "historicalReport": "docs/validation/evidence/automaticity-adaptive-holdout.json",
+      "rerunArtifact": "docs/validation/ai-native-v3/reruns/adaptive-automaticity.json",
+      "rerunCommand": "node --import tsx packages/core/scripts/validate-adaptive-automaticity.mjs <Edgren CSV> <Fiorella ZIP>",
+      "historicalVsRerun": "exact JSON equality",
+      "holdoutComparisons": {
+        "fixed": {
+          "improvement": -0.176903,
+          "ci95": [
+            -0.366393,
+            0.007279
+          ]
+        },
+        "tuned": {
+          "improvement": -0.174137,
+          "ci95": [
+            -0.309816,
+            -0.024094
+          ]
+        },
+        "shared": {
+          "improvement": 0.012998,
+          "ci95": [
+            -0.043069,
+            0.056209
+          ]
+        },
+        "personalized": {
+          "improvement": 0.055788,
+          "ci95": [
+            -0.253825,
+            0.417282
+          ]
+        },
+        "last": {
+          "improvement": 1.341859,
+          "ci95": [
+            0.264013,
+            2.422622
+          ]
+        },
+        "median": {
+          "improvement": 2.563729,
+          "ci95": [
+            0.565365,
+            4.844286
+          ]
+        },
+        "mean": {
+          "improvement": 5.588444,
+          "ci95": [
+            3.36995,
+            8.195264
+          ]
+        }
+      }
+    },
+    {
+      "name": "Fiorella et al. automaticity diary",
+      "source": "https://osf.io/zty5s/",
+      "doi": "10.1007/s10648-026-10235-3",
+      "access": "public OSF download",
+      "file": "OSF_review_package_revision2_FINAL/model_outputs/manuscript_mixed_models/automaticity_growth_model.csv",
+      "fileSha256": "4eb4b87fd50390fe095f4119add927ec7fe8195b5e05b091a30123058cbe4e09",
+      "fileLevelLicense": "not stated in the downloaded archive; public OSF project, redistribution not confirmed",
+      "licenseVerified": false,
+      "osfRevision": 3,
+      "observedRatings": null,
+      "missingRatings": null,
+      "coverage": null,
+      "coverageNote": "the pinned aggregate exposes held-out ratings but not the raw missing/observed counts",
+      "groups": [
+        {
+          "measure": "four_item_mean",
+          "participants": 76,
+          "heldOutRatings": 1384,
+          "fixedRmse": 6.348473,
+          "candidateRmse": 6.236309,
+          "improvement": 0.112164,
+          "ci95": [
+            0.051132,
+            0.189909
+          ]
+        },
+        {
+          "measure": "decide_perform_mean",
+          "participants": 52,
+          "heldOutRatings": 765,
+          "fixedRmse": 8.565297,
+          "candidateRmse": 8.510139,
+          "improvement": 0.055158,
+          "ci95": [
+            0.007379,
+            0.110365
+          ]
+        },
+        {
+          "measure": "decide_single_item",
+          "participants": 47,
+          "heldOutRatings": 759,
+          "fixedRmse": 10.535912,
+          "candidateRmse": 10.628389,
+          "improvement": -0.092477,
+          "ci95": [
+            -0.367869,
+            0.088344
+          ]
+        }
+      ],
+      "scale": "0-100 diary ratings; four-item mean, decide/perform mean and decide single item scored separately",
+      "availability": "semester and person ordering; no clock timestamps",
+      "missing": "within-person first 70% fits, remaining ratings held out",
+      "historicalReport": "docs/validation/evidence/automaticity-adaptive-holdout.json",
+      "rerunArtifact": "docs/validation/ai-native-v3/reruns/adaptive-automaticity.json",
+      "rerunCommand": "node --import tsx packages/core/scripts/validate-adaptive-automaticity.mjs <Edgren CSV> <Fiorella ZIP>",
+      "historicalVsRerun": "exact JSON equality"
+    },
+    {
+      "name": "HABIRUPT 2026 unhealthy-snacking reduction",
+      "source": "https://osf.io/z7tby/",
+      "access": "public OSF download through the existing script",
+      "file": "SRBAI_TS_2025-18-08.csv",
+      "fileSha256": "622c0f673ac2d260fd3b582a5921ab1f6d3ca3b10fa2b5869d38af6edcdc7543",
+      "fileLevelLicense": "not verified in this run; public OSF project",
+      "licenseVerified": false,
+      "possibleStudyDays": 26605,
+      "assignedParticipants": 313,
+      "observedRatings": 13922,
+      "missingRatings": 12683,
+      "coverage": 0.5232850967863184,
+      "perParticipantObservedDays": 55.911646586345384,
+      "scale": "0-100 converted; SRBAI composite and SRB_4 scored separately",
+      "availability": "daily rows with study day; randomized groups",
+      "missing": "possible study days minus observed ratings retained as missing",
+      "historicalReport": "docs/validation/evidence/habirupt-2026-forecast.json",
+      "rerunArtifact": "docs/validation/ai-native-v3/reruns/habirupt.json",
+      "rerunCommand": "python -B packages/core/scripts/evaluate-habirupt-forecasts.py",
+      "historicalVsRerun": "exact JSON equality",
+      "metrics": {
+        "SRBAI": {
+          "observed": 13922,
+          "participants": 249,
+          "heldOutRatings": 4213,
+          "improvement": 0.007454,
+          "ci95": [
+            -0.027226,
+            0.042474
+          ]
+        },
+        "SRB_4": {
+          "observed": 13922,
+          "participants": 249,
+          "heldOutRatings": 4213,
+          "improvement": -0.000854,
+          "ci95": [
+            -0.041615,
+            0.038693
+          ]
+        }
+      }
+    },
+    {
+      "name": "LEARNING BRAIN N-back repeated measurement fixture",
+      "source": "https://doi.org/10.18112/openneuro.ds007022.v1.1.0",
+      "access": "public OpenNeuro, CC0 per dataset_description.json (recorded in the fixture manifest)",
+      "file": "docs/research/datasets/longitudinal-habit-ability/learning-brain-nback.csv",
+      "fileSha256": "10b19ef217e9ec90847f6b756f3cbb9015cedf609f32a57cbf13056aec32a8f1",
+      "fileLevelLicense": "CC0 (OpenNeuro ds007022 v1.1.0), as recorded in the fixture manifest",
+      "licenseVerified": true,
+      "participants": 9,
+      "rows": 81,
+      "groups": [
+        "Braille",
+        "Control",
+        "Music"
+      ],
+      "sessions": [
+        0,
+        4,
+        5
+      ],
+      "nBack": [
+        1,
+        2,
+        3
+      ],
+      "trials": 4050,
+      "perParticipantRows": 9.0,
+      "fields": [
+        "participant",
+        "group",
+        "session",
+        "n_back",
+        "hit",
+        "miss",
+        "correct_rejection",
+        "false_alarm",
+        "unknown"
+      ],
+      "manifestParticipants": 0,
+      "scale": "counts of hit/miss/correct rejection/false alarm/unknown; misses and false alarms scored separately",
+      "availability": "session 0/4/5 only; no calendar dates",
+      "missing": "unknown retained and not scored as an error",
+      "historicalReport": "docs/research/datasets/longitudinal-habit-ability/README.md",
+      "rerunArtifact": "docs/validation/ai-native-v3/reruns/learning-brain.json",
+      "rerunCommand": "python -B packages/core/scripts/check-learning-brain-fixture.py",
+      "historicalVsRerun": "structure check reproduces 81 rows / 4050 trials",
+      "usableFor": "repeated-measurement parsing and arithmetic; no person-level daily habit dose, so not usable for B10"
+    }
+  ],
+  "unavailable": [
+    {
+      "item": "File-level redistribution licenses for Edgren, Fiorella and HABIRUPT",
+      "status": "unavailable",
+      "detail": "the downloaded archives do not state a license; public access is not a redistribution grant, so raw files stay outside the repository and outside external uploads"
+    },
+    {
+      "item": "Person-level daily habit or practice dose in Fiorella / LEARNING BRAIN",
+      "status": "unavailable",
+      "detail": "Fiorella has diary ratings without habit cues; LEARNING BRAIN has three sessions and no habit or practice dose, so neither can test B10"
+    },
+    {
+      "item": "HABIRUPT daily habit dose and independent ability outcome",
+      "status": "unavailable",
+      "detail": "HABIRUPT provides SRBAI self-report series only; no independent task-verified ability outcome, so B10 cannot be estimated from it"
+    },
+    {
+      "item": "HabitWalk (osf.io/58pbr) and Van de Vijver Figshare v4 raw files",
+      "status": "unavailable",
+      "detail": "not obtained in this run; no hash or file-level license check was possible"
+    }
+  ],
+  "checks": {
+    "adaptiveHistoricalEqualsRerun": true,
+    "habiruptHistoricalEqualsRerun": true,
+    "adaptiveAggregateSha256": "7ab14d0e9ec215b2e9fefecb447627e79db0a41cf50383c5cb2c403aa09be058",
+    "habiruptAggregateSha256": "4237e4e29ff00c580274739f821b5ac2d4e7393f555b68f8b72df5ca1895837d"
+  }
+}

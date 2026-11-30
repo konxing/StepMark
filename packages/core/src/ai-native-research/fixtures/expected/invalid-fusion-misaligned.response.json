@@ -1,0 +1,38 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-invalid-fusion-misaligned",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 8640000000,
+      "dataOrigin": "synthetic",
+      "engine": "rust",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 16,
+      "maxIterations": 1000,
+      "maxObservations": 1000,
+      "message": "target t05 does not share the same candidate set",
+      "requestedMaxThreads": 1,
+      "seed": 20261130,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-invalid-fusion-misaligned",
+    "metrics": {},
+    "mode": "fusion",
+    "modelCode": "stacking-time-v1",
+    "output": {},
+    "protocolVersion": 1,
+    "reasonCodes": [
+      "CANDIDATE_SET_MISMATCH"
+    ],
+    "schemaVersion": 2,
+    "stage": "select",
+    "status": "INVALID"
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-utility-no-action",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 1000,
+      "dataOrigin": "synthetic",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 16,
+      "maxIterations": 1000,
+      "maxObservations": 1000,
+      "reason": "NO_POSITIVE_NET_UTILITY",
+      "requestedMaxThreads": 1,
+      "seed": 20261130,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-evidence-utility-no-action",
+    "metrics": {
+      "priorEntropyNats": 0.6108643020548935
+    },
+    "mode": "utility",
+    "modelCode": "evidence-utility-v1",
+    "output": {
+      "adoptionAllowed": false,
+      "decision": "no_action",
+      "priorEntropyNats": 0.6108643020548935,
+      "questions": [
+        {
+          "informationGainNats": null,
+          "netUtility": null,
+          "questionKey": "blocked",
+          "reason": "NO_CONSENT",
+          "status": "REJECTED"
+        },
+        {
+          "expectedPosteriorEntropyNats": 0.6108643020548935,
+          "informationGainNats": 0,
+          "netUtility": 0,
+          "questionKey": "flat",
+          "reason": "UNINFORMATIVE",
+          "status": "ELIGIBLE"
+        }
+      ],
+      "reasonCode": "NO_POSITIVE_NET_UTILITY"
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [],
+    "schemaVersion": 2,
+    "stage": "decide",
+    "status": "OK"
+  }
+}

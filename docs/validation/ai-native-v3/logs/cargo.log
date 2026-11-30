@@ -1,0 +1,11 @@
+start=2026-11-30T17:25:07Z
+    Finished `release` profile [optimized] target(s) in 0.14s
+build_exit=0
+test models::volatility::tests::select_locks_q_independently_of_future_labels ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+test_exit=0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s
+clippy_exit=0
+end=2026-11-30T17:25:08Z

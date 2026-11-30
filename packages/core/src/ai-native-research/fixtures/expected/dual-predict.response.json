@@ -1,0 +1,75 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-dual-predict",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 5184000000,
+      "dataOrigin": "synthetic",
+      "dimensionsPredicted": 1,
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 16,
+      "maxIterations": 1000,
+      "maxObservations": 1000,
+      "requestedMaxThreads": 1,
+      "seed": 20261130,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-habit-dual-predict",
+    "metrics": {},
+    "mode": "dual",
+    "modelCode": "habit-dual-v1",
+    "output": {
+      "participantKey": "p1",
+      "predictions": {
+        "execution": {
+          "distribution": null,
+          "missingReason": "NO_LOCKED_DIMENSION",
+          "status": "INSUFFICIENT"
+        },
+        "initiation": {
+          "configHash": "abfe41c6a54bb2436410d9e29bf8f5fd67935244290794bd2f4e5d1376452e0a",
+          "diagnostics": {
+            "rowsDeleted": 0,
+            "rowsFutureExcluded": 0,
+            "rowsMissingValue": 0,
+            "rowsNonSelfReport": 0,
+            "rowsWrongTarget": 0
+          },
+          "distribution": [
+            0.11391734216722439,
+            0.18523509857668755,
+            0.2871408518622641,
+            0.2384272332445994,
+            0.17527947414922468
+          ],
+          "evidenceDays": 30,
+          "mean": 0.20944760235169096,
+          "missingReason": null,
+          "status": "OK",
+          "variance": 0.234561946074276
+        }
+      },
+      "separationPolicy": "a missing dimension is reported as missing, never imputed from the other dimension",
+      "seriesKey": "habit.main",
+      "target": {
+        "predictAtMs": 2678399999,
+        "scale": "ordinal_0_4",
+        "targetFromMs": 2678400000,
+        "targetKey": "habit-initiation-day-31",
+        "targetThroughMs": 2678400000
+      }
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [],
+    "schemaVersion": 2,
+    "stage": "predict",
+    "status": "OK"
+  }
+}

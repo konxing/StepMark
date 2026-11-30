@@ -1,0 +1,207 @@
+{
+  "study": "HABIRUPT 2026 randomized unhealthy-snacking reduction",
+  "source": "https://osf.io/z7tby/",
+  "file": "SRBAI_TS_2025-18-08.csv",
+  "sha256": "622c0f673ac2d260fd3b582a5921ab1f6d3ca3b10fa2b5869d38af6edcdc7543",
+  "possibleStudyDays": 26605,
+  "assignedParticipants": 313,
+  "scale": "0-100 converted; SRBAI composite and SRB_4 scored separately",
+  "config": {
+    "processVariance": 0.18,
+    "gapWeight": 0.25,
+    "outlierCutoff": 2.5
+  },
+  "tunedFixed": 0.3,
+  "metrics": {
+    "SRBAI": {
+      "observed": 13922,
+      "participants": 249,
+      "heldOutRatings": 4213,
+      "prefixFitRmse": {
+        "fixed": 12.652787036175758,
+        "adaptive": 12.764944115122209
+      },
+      "comparisons": {
+        "fixed": {
+          "participants": 249,
+          "baselineRmse": 10.059074,
+          "candidateRmse": 10.051621,
+          "improvement": 0.007454,
+          "ci95": {
+            "low": -0.027226,
+            "high": 0.042474
+          },
+          "bootstrapIterations": 2000,
+          "status": "descriptive"
+        },
+        "tuned": {
+          "participants": 249,
+          "baselineRmse": 10.029146,
+          "candidateRmse": 10.051621,
+          "improvement": -0.022475,
+          "ci95": {
+            "low": -0.084841,
+            "high": 0.033606
+          },
+          "bootstrapIterations": 2000,
+          "status": "descriptive"
+        },
+        "shared": {
+          "participants": 249,
+          "baselineRmse": 10.053117,
+          "candidateRmse": 10.051621,
+          "improvement": 0.001497,
+          "ci95": {
+            "low": -0.010498,
+            "high": 0.014622
+          },
+          "bootstrapIterations": 2000,
+          "status": "descriptive"
+        },
+        "personalized": {
+          "participants": 249,
+          "baselineRmse": 10.365554,
+          "candidateRmse": 10.051621,
+          "improvement": 0.313933,
+          "ci95": {
+            "low": 0.064442,
+            "high": 0.620695
+          },
+          "bootstrapIterations": 2000,
+          "status": "descriptive"
+        },
+        "last": {
+          "participants": 249,
+          "baselineRmse": 12.235088,
+          "candidateRmse": 10.051621,
+          "improvement": 2.183468,
+          "ci95": {
+            "low": 1.788241,
+            "high": 2.595487
+          },
+          "bootstrapIterations": 2000,
+          "status": "descriptive"
+        },
+        "median": {
+          "participants": 249,
+          "baselineRmse": 11.095972,
+          "candidateRmse": 10.051621,
+          "improvement": 1.044352,
+          "ci95": {
+            "low": 0.801976,
+            "high": 1.283491
+          },
+          "bootstrapIterations": 2000,
+          "status": "descriptive"
+        },
+        "mean": {
+          "participants": 249,
+          "baselineRmse": 14.340282,
+          "candidateRmse": 10.051621,
+          "improvement": 4.288662,
+          "ci95": {
+            "low": 3.271448,
+            "high": 5.320973
+          },
+          "bootstrapIterations": 2000,
+          "status": "descriptive"
+        }
+      }
+    },
+    "SRB_4": {
+      "observed": 13922,
+      "participants": 249,
+      "heldOutRatings": 4213,
+      "prefixFitRmse": {
+        "fixed": 15.594614173046052,
+        "adaptive": 15.705154530833063
+      },
+      "comparisons": {
+        "fixed": {
+          "participants": 249,
+          "baselineRmse": 13.020952,
+          "candidateRmse": 13.021805,
+          "improvement": -0.000854,
+          "ci95": {
+            "low": -0.041615,
+            "high": 0.038693
+          },
+          "bootstrapIterations": 2000,
+          "status": "descriptive"
+        },
+        "tuned": {
+          "participants": 249,
+          "baselineRmse": 12.927495,
+          "candidateRmse": 13.021805,
+          "improvement": -0.094311,
+          "ci95": {
+            "low": -0.158148,
+            "high": -0.03203
+          },
+          "bootstrapIterations": 2000,
+          "status": "descriptive"
+        },
+        "shared": {
+          "participants": 249,
+          "baselineRmse": 13.035962,
+          "candidateRmse": 13.021805,
+          "improvement": 0.014157,
+          "ci95": {
+            "low": 0.002075,
+            "high": 0.026297
+          },
+          "bootstrapIterations": 2000,
+          "status": "descriptive"
+        },
+        "personalized": {
+          "participants": 249,
+          "baselineRmse": 13.1236,
+          "candidateRmse": 13.021805,
+          "improvement": 0.101795,
+          "ci95": {
+            "low": -0.111188,
+            "high": 0.33241
+          },
+          "bootstrapIterations": 2000,
+          "status": "descriptive"
+        },
+        "last": {
+          "participants": 249,
+          "baselineRmse": 16.040389,
+          "candidateRmse": 13.021805,
+          "improvement": 3.018583,
+          "ci95": {
+            "low": 2.552226,
+            "high": 3.463353
+          },
+          "bootstrapIterations": 2000,
+          "status": "descriptive"
+        },
+        "median": {
+          "participants": 249,
+          "baselineRmse": 14.537927,
+          "candidateRmse": 13.021805,
+          "improvement": 1.516121,
+          "ci95": {
+            "low": 1.164049,
+            "high": 1.880525
+          },
+          "bootstrapIterations": 2000,
+          "status": "descriptive"
+        },
+        "mean": {
+          "participants": 249,
+          "baselineRmse": 16.07117,
+          "candidateRmse": 13.021805,
+          "improvement": 3.049364,
+          "ci95": {
+            "low": 2.136268,
+            "high": 3.982105
+          },
+          "bootstrapIterations": 2000,
+          "status": "descriptive"
+        }
+      }
+    }
+  }
+}

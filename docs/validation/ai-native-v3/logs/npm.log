@@ -1,0 +1,18 @@
+start=2026-11-30T17:22:48Z
+ℹ tests 256
+ℹ suites 0
+ℹ pass 256
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6155.2457
+npm_test_exit=0
+> tsc --project tsconfig.json
+
+
+> @stepmark/web@0.2.0 typecheck
+> tsc --noEmit
+
+typecheck_exit=0
+end=2026-11-30T17:23:05Z

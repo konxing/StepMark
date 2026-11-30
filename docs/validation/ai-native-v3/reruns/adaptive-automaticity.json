@@ -1,0 +1,402 @@
+{
+  "model": "robust-local-level-shrunk-v1",
+  "endpoint": "next observed 0–100 self-report, scored before consuming its value",
+  "training": {
+    "edgrenSha256": "a18c12c2d4208e6d5aa43f0e7f32617bfe92efffdb3016b1cbfa3f091fb36808",
+    "participants": 136,
+    "split": "Pinned pseudonym digest prefix mod 10 below 7 is calibration; within person first 70% fits individual weights",
+    "config": {
+      "processVariance": 0.18,
+      "gapWeight": 0.25,
+      "outlierCutoff": 2.5
+    },
+    "fixedWeight": 0.3,
+    "candidateRmse": 9.436767752628528,
+    "tunedFixedRmse": 9.586001714332355
+  },
+  "edgrenHoldout": {
+    "participants": 55,
+    "heldOutRatings": 1026,
+    "prefixFitRmse": {
+      "fixed": 12.635140030964669,
+      "adaptive": 12.752475370463214
+    },
+    "comparisons": {
+      "fixed": {
+        "participants": 55,
+        "baselineRmse": 10.95415,
+        "candidateRmse": 11.131054,
+        "improvement": -0.176903,
+        "ci95": {
+          "low": -0.366393,
+          "high": 0.007279
+        },
+        "bootstrapIterations": 2000,
+        "status": "descriptive"
+      },
+      "tuned": {
+        "participants": 55,
+        "baselineRmse": 10.956917,
+        "candidateRmse": 11.131054,
+        "improvement": -0.174137,
+        "ci95": {
+          "low": -0.309816,
+          "high": -0.024094
+        },
+        "bootstrapIterations": 2000,
+        "status": "descriptive"
+      },
+      "shared": {
+        "participants": 55,
+        "baselineRmse": 11.144052,
+        "candidateRmse": 11.131054,
+        "improvement": 0.012998,
+        "ci95": {
+          "low": -0.043069,
+          "high": 0.056209
+        },
+        "bootstrapIterations": 2000,
+        "status": "descriptive"
+      },
+      "personalized": {
+        "participants": 55,
+        "baselineRmse": 11.186842,
+        "candidateRmse": 11.131054,
+        "improvement": 0.055788,
+        "ci95": {
+          "low": -0.253825,
+          "high": 0.417282
+        },
+        "bootstrapIterations": 2000,
+        "status": "descriptive"
+      },
+      "last": {
+        "participants": 55,
+        "baselineRmse": 12.472913,
+        "candidateRmse": 11.131054,
+        "improvement": 1.341859,
+        "ci95": {
+          "low": 0.264013,
+          "high": 2.422622
+        },
+        "bootstrapIterations": 2000,
+        "status": "descriptive"
+      },
+      "median": {
+        "participants": 55,
+        "baselineRmse": 13.694783,
+        "candidateRmse": 11.131054,
+        "improvement": 2.563729,
+        "ci95": {
+          "low": 0.565365,
+          "high": 4.844286
+        },
+        "bootstrapIterations": 2000,
+        "status": "descriptive"
+      },
+      "mean": {
+        "participants": 55,
+        "baselineRmse": 16.719498,
+        "candidateRmse": 11.131054,
+        "improvement": 5.588444,
+        "ci95": {
+          "low": 3.36995,
+          "high": 8.195264
+        },
+        "bootstrapIterations": 2000,
+        "status": "descriptive"
+      }
+    }
+  },
+  "fiorella": {
+    "osfRevision": 3,
+    "archiveSha256": "4eb4b87fd50390fe095f4119add927ec7fe8195b5e05b091a30123058cbe4e09",
+    "groups": [
+      {
+        "measure": "four_item_mean",
+        "participants": 76,
+        "heldOutRatings": 1384,
+        "prefixFitRmse": {
+          "fixed": 7.767432714023855,
+          "adaptive": 7.5469155178367595
+        },
+        "comparisons": {
+          "fixed": {
+            "participants": 76,
+            "baselineRmse": 6.348473,
+            "candidateRmse": 6.236309,
+            "improvement": 0.112164,
+            "ci95": {
+              "low": 0.051132,
+              "high": 0.189909
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          },
+          "tuned": {
+            "participants": 76,
+            "baselineRmse": 6.583,
+            "candidateRmse": 6.236309,
+            "improvement": 0.346691,
+            "ci95": {
+              "low": 0.223277,
+              "high": 0.499124
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          },
+          "shared": {
+            "participants": 76,
+            "baselineRmse": 6.353282,
+            "candidateRmse": 6.236309,
+            "improvement": 0.116973,
+            "ci95": {
+              "low": 0.072825,
+              "high": 0.167657
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          },
+          "personalized": {
+            "participants": 76,
+            "baselineRmse": 6.194043,
+            "candidateRmse": 6.236309,
+            "improvement": -0.042266,
+            "ci95": {
+              "low": -0.296392,
+              "high": 0.186601
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          },
+          "last": {
+            "participants": 76,
+            "baselineRmse": 6.482617,
+            "candidateRmse": 6.236309,
+            "improvement": 0.246308,
+            "ci95": {
+              "low": -0.101587,
+              "high": 0.537124
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          },
+          "median": {
+            "participants": 76,
+            "baselineRmse": 7.392474,
+            "candidateRmse": 6.236309,
+            "improvement": 1.156165,
+            "ci95": {
+              "low": 0.831846,
+              "high": 1.480442
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          },
+          "mean": {
+            "participants": 76,
+            "baselineRmse": 23.119922,
+            "candidateRmse": 6.236309,
+            "improvement": 16.883613,
+            "ci95": {
+              "low": 13.526444,
+              "high": 20.28905
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          }
+        }
+      },
+      {
+        "measure": "decide_perform_mean",
+        "participants": 52,
+        "heldOutRatings": 765,
+        "prefixFitRmse": {
+          "fixed": 10.986256334737243,
+          "adaptive": 10.927871261822595
+        },
+        "comparisons": {
+          "fixed": {
+            "participants": 52,
+            "baselineRmse": 8.565297,
+            "candidateRmse": 8.510139,
+            "improvement": 0.055158,
+            "ci95": {
+              "low": 0.007379,
+              "high": 0.110365
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          },
+          "tuned": {
+            "participants": 52,
+            "baselineRmse": 8.676493,
+            "candidateRmse": 8.510139,
+            "improvement": 0.166354,
+            "ci95": {
+              "low": 0.044011,
+              "high": 0.309149
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          },
+          "shared": {
+            "participants": 52,
+            "baselineRmse": 8.533638,
+            "candidateRmse": 8.510139,
+            "improvement": 0.023499,
+            "ci95": {
+              "low": -0.003991,
+              "high": 0.056292
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          },
+          "personalized": {
+            "participants": 52,
+            "baselineRmse": 8.890933,
+            "candidateRmse": 8.510139,
+            "improvement": 0.380794,
+            "ci95": {
+              "low": -0.038406,
+              "high": 0.905582
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          },
+          "last": {
+            "participants": 52,
+            "baselineRmse": 9.699097,
+            "candidateRmse": 8.510139,
+            "improvement": 1.188957,
+            "ci95": {
+              "low": 0.617353,
+              "high": 1.765668
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          },
+          "median": {
+            "participants": 52,
+            "baselineRmse": 9.322525,
+            "candidateRmse": 8.510139,
+            "improvement": 0.812386,
+            "ci95": {
+              "low": 0.347319,
+              "high": 1.244493
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          },
+          "mean": {
+            "participants": 52,
+            "baselineRmse": 23.071159,
+            "candidateRmse": 8.510139,
+            "improvement": 14.56102,
+            "ci95": {
+              "low": 11.77426,
+              "high": 17.184768
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          }
+        }
+      },
+      {
+        "measure": "decide_single_item",
+        "participants": 47,
+        "heldOutRatings": 759,
+        "prefixFitRmse": {
+          "fixed": 13.168604600710111,
+          "adaptive": 13.283834916883967
+        },
+        "comparisons": {
+          "fixed": {
+            "participants": 47,
+            "baselineRmse": 10.535912,
+            "candidateRmse": 10.628389,
+            "improvement": -0.092477,
+            "ci95": {
+              "low": -0.367869,
+              "high": 0.088344
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          },
+          "tuned": {
+            "participants": 47,
+            "baselineRmse": 10.684422,
+            "candidateRmse": 10.628389,
+            "improvement": 0.056033,
+            "ci95": {
+              "low": -0.124114,
+              "high": 0.247181
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          },
+          "shared": {
+            "participants": 47,
+            "baselineRmse": 10.65295,
+            "candidateRmse": 10.628389,
+            "improvement": 0.024561,
+            "ci95": {
+              "low": 0.003503,
+              "high": 0.048591
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          },
+          "personalized": {
+            "participants": 47,
+            "baselineRmse": 11.564734,
+            "candidateRmse": 10.628389,
+            "improvement": 0.936345,
+            "ci95": {
+              "low": 0.108079,
+              "high": 2.205927
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          },
+          "last": {
+            "participants": 47,
+            "baselineRmse": 11.982579,
+            "candidateRmse": 10.628389,
+            "improvement": 1.35419,
+            "ci95": {
+              "low": -0.006208,
+              "high": 2.5439
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          },
+          "median": {
+            "participants": 47,
+            "baselineRmse": 11.760535,
+            "candidateRmse": 10.628389,
+            "improvement": 1.132146,
+            "ci95": {
+              "low": 0.536902,
+              "high": 1.73432
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          },
+          "mean": {
+            "participants": 47,
+            "baselineRmse": 24.957607,
+            "candidateRmse": 10.628389,
+            "improvement": 14.329218,
+            "ci95": {
+              "low": 11.194435,
+              "high": 17.582294
+            },
+            "bootstrapIterations": 2000,
+            "status": "descriptive"
+          }
+        }
+      }
+    ]
+  }
+}

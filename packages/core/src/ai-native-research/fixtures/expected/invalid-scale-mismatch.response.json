@@ -1,0 +1,38 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-invalid-scale-mismatch",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 864000000,
+      "dataOrigin": "synthetic",
+      "engine": "rust",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 16,
+      "maxIterations": 1000,
+      "maxObservations": 1000,
+      "message": "volatility requires ordinal_0_4 observations on one scale",
+      "requestedMaxThreads": 1,
+      "seed": 20261130,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-invalid-scale-mismatch",
+    "metrics": {},
+    "mode": "volatility",
+    "modelCode": "ability-irt-research-v1",
+    "output": {},
+    "protocolVersion": 1,
+    "reasonCodes": [
+      "SCALE_MISMATCH"
+    ],
+    "schemaVersion": 2,
+    "stage": "select",
+    "status": "INVALID"
+  }
+}

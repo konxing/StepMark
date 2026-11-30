@@ -1,0 +1,707 @@
+{
+  "reference": "NumPy 2.5.5 / SciPy 1.18.1 independent implementation",
+  "fixtures": [
+    "volatility-select",
+    "dual-select",
+    "lagged-select",
+    "fusion-select",
+    "utility-decide",
+    "measurement"
+  ],
+  "tolerance": {
+    "scalarRelative": 1e-09,
+    "fusionLogLoss": 1e-06,
+    "coefficients": 1e-07
+  },
+  "checks": [
+    {
+      "check": "volatility.selectedQ",
+      "passed": true,
+      "reference": 0.0005,
+      "engine": 0.0005
+    },
+    {
+      "check": "volatility.holdoutDays",
+      "passed": true,
+      "reference": 9,
+      "engine": 9
+    },
+    {
+      "check": "volatility.candidateLoss",
+      "passed": true,
+      "reference": 1.6894943128164503,
+      "engine": 1.6894943128164503
+    },
+    {
+      "check": "volatility.baselineLoss",
+      "passed": true,
+      "reference": 1.6930367270536122,
+      "engine": 1.693036727053612
+    },
+    {
+      "check": "volatility.innerValidationDays",
+      "passed": true,
+      "reference": 11,
+      "engine": 11
+    },
+    {
+      "check": "volatility.improvementLow",
+      "passed": true,
+      "reference": -0.004143849662928775,
+      "engine": -0.004143849662928783
+    },
+    {
+      "check": "volatility.improvementHigh",
+      "passed": true,
+      "reference": 0.014800015603483378,
+      "engine": 0.014800015603482831
+    },
+    {
+      "check": "volatility.usable",
+      "passed": true,
+      "reference": false,
+      "engine": false
+    },
+    {
+      "check": "volatility.inner[0.0005]",
+      "passed": true,
+      "reference": 1.7145534656767962,
+      "engine": 1.7145534656767962
+    },
+    {
+      "check": "volatility.inner[0.001]",
+      "passed": true,
+      "reference": 1.7155169862944661,
+      "engine": 1.7155169862944661
+    },
+    {
+      "check": "volatility.inner[0.01]",
+      "passed": true,
+      "reference": 1.7316611262349502,
+      "engine": 1.7316611262349502
+    },
+    {
+      "check": "volatility.inner[0.02]",
+      "passed": true,
+      "reference": 1.747431865156135,
+      "engine": 1.747431865156135
+    },
+    {
+      "check": "volatility.inner[0.04]",
+      "passed": true,
+      "reference": 1.7741772344952957,
+      "engine": 1.7741772344952957
+    },
+    {
+      "check": "volatility.inner[0.08]",
+      "passed": true,
+      "reference": 1.8158220938307743,
+      "engine": 1.8158220938307743
+    },
+    {
+      "check": "volatility.inner[0.16]",
+      "passed": true,
+      "reference": 1.8749763125999392,
+      "engine": 1.8749763125999392
+    },
+    {
+      "check": "dual.initiation.selectedRate",
+      "passed": true,
+      "reference": 0.02,
+      "engine": 0.02
+    },
+    {
+      "check": "dual.initiation.candidateLoss",
+      "passed": true,
+      "reference": 1.6930367270536122,
+      "engine": 1.693036727053612
+    },
+    {
+      "check": "dual.initiation.baselineLoss",
+      "passed": true,
+      "reference": 1.6981645962438263,
+      "engine": 1.6981645962438259
+    },
+    {
+      "check": "dual.execution.status",
+      "passed": true,
+      "reference": "INSUFFICIENT",
+      "engine": "INSUFFICIENT"
+    },
+    {
+      "check": "lagged.selectedLagDays",
+      "passed": true,
+      "reference": 3,
+      "engine": 3
+    },
+    {
+      "check": "lagged.trainingTargets",
+      "passed": true,
+      "reference": 58,
+      "engine": 58
+    },
+    {
+      "check": "lagged.baselineRmse",
+      "passed": true,
+      "reference": 1.2115411526737567,
+      "engine": 1.2115411526737567
+    },
+    {
+      "check": "lagged.enhancedRmse",
+      "passed": true,
+      "reference": 0.24000191681074343,
+      "engine": 0.2400019168107426
+    },
+    {
+      "check": "lagged.inner[0]",
+      "passed": true,
+      "reference": {
+        "lagDays": 0,
+        "innerValidationMse": 0.5463955351643921,
+        "targets": 17
+      },
+      "engine": {
+        "innerValidationMse": 0.5463955351643922,
+        "lagDays": 0,
+        "targets": 17
+      }
+    },
+    {
+      "check": "lagged.inner[1]",
+      "passed": true,
+      "reference": {
+        "lagDays": 1,
+        "innerValidationMse": 0.34273922234583815,
+        "targets": 17
+      },
+      "engine": {
+        "innerValidationMse": 0.34273922234583853,
+        "lagDays": 1,
+        "targets": 17
+      }
+    },
+    {
+      "check": "lagged.inner[2]",
+      "passed": true,
+      "reference": {
+        "lagDays": 2,
+        "innerValidationMse": 0.6107082535799908,
+        "targets": 17
+      },
+      "engine": {
+        "innerValidationMse": 0.610708253579991,
+        "lagDays": 2,
+        "targets": 17
+      }
+    },
+    {
+      "check": "lagged.inner[3]",
+      "passed": true,
+      "reference": {
+        "lagDays": 3,
+        "innerValidationMse": 0.0659879187899628,
+        "targets": 16
+      },
+      "engine": {
+        "innerValidationMse": 0.06598791878996355,
+        "lagDays": 3,
+        "targets": 16
+      }
+    },
+    {
+      "check": "lagged.inner[5]",
+      "passed": true,
+      "reference": {
+        "lagDays": 5,
+        "innerValidationMse": 0.17666527507252253,
+        "targets": 13
+      },
+      "engine": {
+        "innerValidationMse": 0.17666527507252264,
+        "lagDays": 5,
+        "targets": 13
+      }
+    },
+    {
+      "check": "lagged.inner[7]",
+      "passed": true,
+      "reference": {
+        "lagDays": 7,
+        "innerValidationMse": 0.21172230944519327,
+        "targets": 10
+      },
+      "engine": {
+        "innerValidationMse": 0.21172230944519294,
+        "lagDays": 7,
+        "targets": 10
+      }
+    },
+    {
+      "check": "lagged.coefficient[0]",
+      "passed": true,
+      "reference": 2.086206896515748,
+      "engine": 2.0862068965157476
+    },
+    {
+      "check": "lagged.coefficient[1]",
+      "passed": true,
+      "reference": -0.9349864334670145,
+      "engine": -0.9349864334670186
+    },
+    {
+      "check": "lagged.coefficient[2]",
+      "passed": true,
+      "reference": -0.3581268759801276,
+      "engine": -0.3581268759801195
+    },
+    {
+      "check": "lagged.coefficient[3]",
+      "passed": true,
+      "reference": 0.001959582690985956,
+      "engine": 0.0019595826909851732
+    },
+    {
+      "check": "lagged.coefficient[4]",
+      "passed": true,
+      "reference": 0.0,
+      "engine": 0
+    },
+    {
+      "check": "lagged.coefficient[5]",
+      "passed": true,
+      "reference": 0.14222523440133408,
+      "engine": 0.14222523440133328
+    },
+    {
+      "check": "lagged.coefficient[6]",
+      "passed": true,
+      "reference": -2.2258187833352685,
+      "engine": -2.2258187833352743
+    },
+    {
+      "check": "lagged.coefficient[7]",
+      "passed": true,
+      "reference": 2.027691930657846,
+      "engine": 2.0276919306578454
+    },
+    {
+      "check": "laggedScore.pairedTargets",
+      "passed": true,
+      "reference": 38,
+      "engine": 38
+    },
+    {
+      "check": "laggedScore.pairedParticipants",
+      "passed": true,
+      "reference": 5,
+      "engine": 5
+    },
+    {
+      "check": "laggedScore.baselineRmse",
+      "passed": true,
+      "reference": 1.084832070075931,
+      "engine": 1.0848320700759313
+    },
+    {
+      "check": "laggedScore.enhancedRmse",
+      "passed": true,
+      "reference": 0.21934488417787879,
+      "engine": 0.21934488417787876
+    },
+    {
+      "check": "laggedScore.improvement",
+      "passed": true,
+      "reference": 1.1287484420502227,
+      "engine": 1.1287484420502232
+    },
+    {
+      "check": "fusion.learnedLogLoss",
+      "passed": true,
+      "reference": 0.0,
+      "engine": 5.67320879324373e-10
+    },
+    {
+      "check": "fusion.equalWeightLogLoss",
+      "passed": true,
+      "reference": 0.5108256237659906,
+      "engine": 0.5108256237659906
+    },
+    {
+      "check": "fusion.weightsOneHot",
+      "passed": true,
+      "reference": [
+        1.0,
+        5.551115123125783e-17
+      ],
+      "engine": [
+        0.9999999992908488,
+        7.091511598167897e-10
+      ]
+    },
+    {
+      "check": "utility.priorEntropyNats",
+      "passed": true,
+      "reference": 0.6931471805599453,
+      "engine": 0.6931471805599453
+    },
+    {
+      "check": "utility.diagnostic.gain",
+      "passed": true,
+      "reference": 0.4946319372140727,
+      "engine": 0.4946319372140727
+    },
+    {
+      "check": "utility.diagnostic.net",
+      "passed": true,
+      "reference": 0.4546319372140727,
+      "engine": 0.4546319372140727
+    },
+    {
+      "check": "utility.irrelevant.gain",
+      "passed": true,
+      "reference": 0.0,
+      "engine": 0
+    },
+    {
+      "check": "utility.irrelevant.net",
+      "passed": true,
+      "reference": 0.0,
+      "engine": 0
+    },
+    {
+      "check": "utility.decision",
+      "passed": true,
+      "reference": "ask",
+      "engine": "ask"
+    },
+    {
+      "check": "measurement.thinking.level",
+      "passed": true,
+      "reference": 3.0,
+      "engine": 3
+    },
+    {
+      "check": "measurement.thinking.evidenceCount",
+      "passed": true,
+      "reference": 4,
+      "engine": 4
+    },
+    {
+      "check": "measurement.thinking.independentTaskCount",
+      "passed": true,
+      "reference": 4,
+      "engine": 4
+    },
+    {
+      "check": "measurement.thinking.mixedVersionCount",
+      "passed": true,
+      "reference": 0,
+      "engine": 0
+    },
+    {
+      "check": "measurement.expression.level",
+      "passed": true,
+      "reference": 2.5,
+      "engine": 2.5
+    },
+    {
+      "check": "measurement.expression.evidenceCount",
+      "passed": true,
+      "reference": 2,
+      "engine": 2
+    },
+    {
+      "check": "measurement.expression.independentTaskCount",
+      "passed": true,
+      "reference": 2,
+      "engine": 2
+    },
+    {
+      "check": "measurement.expression.mixedVersionCount",
+      "passed": true,
+      "reference": 0,
+      "engine": 0
+    },
+    {
+      "check": "measurement.observation.level",
+      "passed": true,
+      "reference": 2.5,
+      "engine": 2.5
+    },
+    {
+      "check": "measurement.observation.evidenceCount",
+      "passed": true,
+      "reference": 2,
+      "engine": 2
+    },
+    {
+      "check": "measurement.observation.independentTaskCount",
+      "passed": true,
+      "reference": 2,
+      "engine": 2
+    },
+    {
+      "check": "measurement.observation.mixedVersionCount",
+      "passed": true,
+      "reference": 1,
+      "engine": 1
+    },
+    {
+      "check": "measurement.prediction.level",
+      "passed": true,
+      "reference": 1.5,
+      "engine": 1.5
+    },
+    {
+      "check": "measurement.prediction.evidenceCount",
+      "passed": true,
+      "reference": 2,
+      "engine": 2
+    },
+    {
+      "check": "measurement.prediction.independentTaskCount",
+      "passed": true,
+      "reference": 2,
+      "engine": 2
+    },
+    {
+      "check": "measurement.prediction.mixedVersionCount",
+      "passed": true,
+      "reference": 0,
+      "engine": 0
+    }
+  ],
+  "passed": 67,
+  "total": 67,
+  "allPassed": true,
+  "lagged": {
+    "selectedLagDays": 3,
+    "candidates": [
+      {
+        "lagDays": 0,
+        "innerValidationMse": 0.5463955351643921,
+        "targets": 17
+      },
+      {
+        "lagDays": 1,
+        "innerValidationMse": 0.34273922234583815,
+        "targets": 17
+      },
+      {
+        "lagDays": 2,
+        "innerValidationMse": 0.6107082535799908,
+        "targets": 17
+      },
+      {
+        "lagDays": 3,
+        "innerValidationMse": 0.0659879187899628,
+        "targets": 16
+      },
+      {
+        "lagDays": 5,
+        "innerValidationMse": 0.17666527507252253,
+        "targets": 13
+      },
+      {
+        "lagDays": 7,
+        "innerValidationMse": 0.21172230944519327,
+        "targets": 10
+      }
+    ],
+    "trainingTargets": 58,
+    "baselineRmse": 1.2115411526737567,
+    "enhancedRmse": 0.24000191681074343,
+    "enhancedCoefficients": [
+      2.086206896515748,
+      -0.9349864334670145,
+      -0.3581268759801276,
+      0.001959582690985956,
+      0.0,
+      0.14222523440133408,
+      -2.2258187833352685,
+      2.027691930657846
+    ],
+    "engine": {
+      "selectedLagDays": 3,
+      "candidates": [
+        {
+          "innerValidationMse": 0.5463955351643922,
+          "lagDays": 0,
+          "targets": 17
+        },
+        {
+          "innerValidationMse": 0.34273922234583853,
+          "lagDays": 1,
+          "targets": 17
+        },
+        {
+          "innerValidationMse": 0.610708253579991,
+          "lagDays": 2,
+          "targets": 17
+        },
+        {
+          "innerValidationMse": 0.06598791878996355,
+          "lagDays": 3,
+          "targets": 16
+        },
+        {
+          "innerValidationMse": 0.17666527507252264,
+          "lagDays": 5,
+          "targets": 13
+        },
+        {
+          "innerValidationMse": 0.21172230944519294,
+          "lagDays": 7,
+          "targets": 10
+        }
+      ],
+      "trainingTargets": 58,
+      "baselineRmse": 1.2115411526737567,
+      "enhancedRmse": 0.2400019168107426,
+      "enhancedCoefficients": [
+        2.0862068965157476,
+        -0.9349864334670186,
+        -0.3581268759801195,
+        0.0019595826909851732,
+        0,
+        0.14222523440133328,
+        -2.2258187833352743,
+        2.0276919306578454
+      ]
+    }
+  },
+  "laggedScore": {
+    "pairedTargets": 38,
+    "pairedParticipants": 5,
+    "baselineRmse": 1.084832070075931,
+    "enhancedRmse": 0.21934488417787879,
+    "improvement": 1.1287484420502227,
+    "expected": {
+      "pairedTargets": 38,
+      "pairedParticipants": 5,
+      "baselineRmse": 1.0848320700759313,
+      "enhancedRmse": 0.21934488417787876,
+      "improvement": 1.1287484420502232
+    }
+  },
+  "laggedDiagnostics": {
+    "trainingRows": 58,
+    "maxHabitBaselineAbsCorrelation": 0.9354202481808513,
+    "designConditionNumber": 6.863033348525089e+17,
+    "halfSplitStability": {
+      "signAgreement": 1.0,
+      "unitCoefficientL1": 0.06408934508011901
+    },
+    "note": "descriptive diagnostics; high correlation or condition number weakens lag identifiability"
+  },
+  "fusion": {
+    "trainingTargets": 10,
+    "weights": [
+      1.0,
+      5.551115123125783e-17
+    ],
+    "learnedLogLoss": 0.0,
+    "equalWeightLogLoss": 0.5108256237659906,
+    "engineWeights": [
+      0.9999999992908488,
+      7.091511598167897e-10
+    ],
+    "engineLearnedLogLoss": 5.67320879324373e-10,
+    "engineEqualLogLoss": 0.5108256237659906
+  },
+  "utility": {
+    "priorEntropyNats": 0.6931471805599453,
+    "questions": [
+      {
+        "questionKey": "diagnostic",
+        "informationGainNats": 0.4946319372140727,
+        "netUtility": 0.4546319372140727,
+        "configured": true
+      },
+      {
+        "questionKey": "irrelevant",
+        "informationGainNats": 0.0,
+        "netUtility": 0.0,
+        "configured": true
+      }
+    ]
+  },
+  "measurement": {
+    "thinking": {
+      "level": 3.0,
+      "evidenceCount": 4,
+      "independentTaskCount": 4,
+      "mixedVersionCount": 0,
+      "dominantRubricVersion": "v2",
+      "comparison": {
+        "subdimension": "logic",
+        "difficulty": "moderate",
+        "assistance": "independent"
+      },
+      "engine": {
+        "level": 3,
+        "evidenceCount": 4,
+        "independentTaskCount": 4,
+        "mixedVersionCount": 0,
+        "dominantRubricVersion": "v2"
+      }
+    },
+    "expression": {
+      "level": 2.5,
+      "evidenceCount": 2,
+      "independentTaskCount": 2,
+      "mixedVersionCount": 0,
+      "dominantRubricVersion": "v2",
+      "comparison": {
+        "subdimension": "logic",
+        "difficulty": "moderate",
+        "assistance": "independent"
+      },
+      "engine": {
+        "level": 2.5,
+        "evidenceCount": 2,
+        "independentTaskCount": 2,
+        "mixedVersionCount": 0,
+        "dominantRubricVersion": "v2"
+      }
+    },
+    "observation": {
+      "level": 2.5,
+      "evidenceCount": 2,
+      "independentTaskCount": 2,
+      "mixedVersionCount": 1,
+      "dominantRubricVersion": "v1",
+      "comparison": {
+        "subdimension": "logic",
+        "difficulty": "moderate",
+        "assistance": "independent"
+      },
+      "engine": {
+        "level": 2.5,
+        "evidenceCount": 2,
+        "independentTaskCount": 2,
+        "mixedVersionCount": 1,
+        "dominantRubricVersion": "v1"
+      }
+    },
+    "prediction": {
+      "level": 1.5,
+      "evidenceCount": 2,
+      "independentTaskCount": 2,
+      "mixedVersionCount": 0,
+      "dominantRubricVersion": "v2",
+      "comparison": {
+        "subdimension": "logic",
+        "difficulty": "moderate",
+        "assistance": "independent"
+      },
+      "engine": {
+        "level": 1.5,
+        "evidenceCount": 2,
+        "independentTaskCount": 2,
+        "mixedVersionCount": 0,
+        "dominantRubricVersion": "v2"
+      }
+    }
+  }
+}

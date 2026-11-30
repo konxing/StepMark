@@ -1,0 +1,38 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-invalid-duplicate-target",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 10,
+      "dataOrigin": "synthetic",
+      "engine": "rust",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 16,
+      "maxIterations": 1000,
+      "maxObservations": 1000,
+      "message": "predictions contain duplicate targetKey",
+      "requestedMaxThreads": 1,
+      "seed": 20261130,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-invalid-duplicate-target",
+    "metrics": {},
+    "mode": "volatility",
+    "modelCode": "ability-irt-research-v1",
+    "output": {},
+    "protocolVersion": 1,
+    "reasonCodes": [
+      "DUPLICATE_TARGET"
+    ],
+    "schemaVersion": 2,
+    "stage": "score",
+    "status": "INVALID"
+  }
+}

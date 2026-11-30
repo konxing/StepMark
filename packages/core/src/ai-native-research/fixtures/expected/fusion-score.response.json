@@ -1,0 +1,61 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-fusion-score",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 8640000000,
+      "bootstrapIterations": 1000,
+      "dataOrigin": "synthetic",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 16,
+      "maxIterations": 1000,
+      "maxObservations": 1000,
+      "requestedMaxThreads": 1,
+      "seed": 20261130,
+      "singleThreaded": true,
+      "trainEndMs": 864000000
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-fusion-score",
+    "metrics": {
+      "bestSingleLogLoss": 0,
+      "equalWeightLogLoss": 0.5108256237659906,
+      "futureTargets": 10,
+      "improvementOverIncumbent": 1.6094379124341,
+      "improvesIncumbent": true,
+      "incumbentLogLoss": 1.6094379124341,
+      "learnedLogLoss": 0
+    },
+    "mode": "fusion",
+    "modelCode": "stacking-time-v1",
+    "output": {
+      "comparisonPolicy": "outer window compares the frozen learned mixture with the incumbent, the pre-selected best single model and an equal-weight blend",
+      "futureTargets": 10,
+      "improvementInterval95": [
+        1.6094379124341,
+        1.6094379124341
+      ],
+      "improvementOverIncumbent": 1.6094379124341,
+      "improvesIncumbent": true,
+      "outerMetrics": {
+        "bestSingleId": "perfect",
+        "bestSingleLogLoss": 0,
+        "equalWeightLogLoss": 0.5108256237659906,
+        "incumbentLogLoss": 1.6094379124341,
+        "learnedLogLoss": 0
+      },
+      "weightsFrozen": true
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [],
+    "schemaVersion": 2,
+    "stage": "score",
+    "status": "OK"
+  }
+}

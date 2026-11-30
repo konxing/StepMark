@@ -1,0 +1,8 @@
+{
+  "errorCode": "UNKNOWN_MODE",
+  "message": "mode not-a-mode is not implemented for model ability-irt-research-v1",
+  "ok": false,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-unknown-mode"
+}

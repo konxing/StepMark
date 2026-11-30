@@ -1,0 +1,83 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-volatility-predict",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 3456000000,
+      "dataOrigin": "synthetic",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "historyCutoffMs": 2159999999,
+      "maxCandidates": 16,
+      "maxIterations": 1000,
+      "maxObservations": 1000,
+      "predictedLevels": 5,
+      "requestedMaxThreads": 1,
+      "rowsAssistedExcluded": 0,
+      "rowsDeleted": 0,
+      "rowsFutureExcluded": 0,
+      "rowsMissingValue": 0,
+      "rowsNonOrdinal": 0,
+      "rowsUnconfirmedExcluded": 0,
+      "rowsWrongSeries": 0,
+      "seed": 20261130,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-ability-volatility-predict",
+    "metrics": {
+      "daysUsed": 24,
+      "distributionMass": 1,
+      "mean": -0.0246244537458744,
+      "observationsUsed": 24,
+      "variance": 0.22695354805111687
+    },
+    "mode": "volatility",
+    "modelCode": "ability-irt-research-v1",
+    "output": {
+      "configHash": "d6059e56965b169603cb5d8170af54b84980b8ab6947fb2ab0f54e441b0729b9",
+      "daysUsed": 24,
+      "distribution": [
+        0.14548629447858374,
+        0.2156465504707571,
+        0.29125442545496993,
+        0.20932076177712844,
+        0.1382919678185608
+      ],
+      "lastObservationAtMs": 2073600000,
+      "lockedParameters": {
+        "calibrated": true,
+        "discrimination": 1.2,
+        "q": 0.02,
+        "thresholds": [
+          -1.5,
+          -0.5,
+          0.5,
+          1.5
+        ]
+      },
+      "mean": -0.0246244537458744,
+      "observationsUsed": 24,
+      "participantKey": "p1",
+      "seriesKey": "ability.thinking",
+      "target": {
+        "predictAtMs": 2159999999,
+        "scale": "ordinal_0_4",
+        "targetFromMs": 2160000000,
+        "targetKey": "thinking-day-25",
+        "targetThroughMs": 2160000000
+      },
+      "variance": 0.22695354805111687
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [],
+    "schemaVersion": 2,
+    "stage": "predict",
+    "status": "OK"
+  }
+}

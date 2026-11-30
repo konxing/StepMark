@@ -1,0 +1,148 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-volatility-score",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 1728000000,
+      "dataOrigin": "synthetic",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "labels": 3,
+      "maxCandidates": 16,
+      "maxIterations": 1000,
+      "maxObservations": 1000,
+      "predictions": 3,
+      "probabilityTolerance": 0.000001,
+      "requestedMaxThreads": 1,
+      "seed": 20261130,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-ability-volatility-score",
+    "metrics": {
+      "baselineMeanOrdinalLogLoss": 1.6094379124341003,
+      "coverage": 1,
+      "improvement": 0.5527426922011772,
+      "improvementDefinition": "baseline loss minus candidate loss, positive favours the candidate",
+      "improvementInterval95": null,
+      "improvesBaseline": false,
+      "mae": 0,
+      "meanBrier": null,
+      "meanOrdinalLogLoss": 1.056695220232923,
+      "meanRps": 0.4383333333333333,
+      "perTarget": [
+        {
+          "absoluteError": 0,
+          "actual": 2,
+          "baselineLogLoss": 1.6094379124341003,
+          "brier": null,
+          "correctTop": true,
+          "logLoss": 1.2039728043259361,
+          "rps": 0.2824999999999999,
+          "squaredError": 0,
+          "targetKey": "t1",
+          "topCategory": 2
+        },
+        {
+          "absoluteError": 0,
+          "actual": 4,
+          "baselineLogLoss": 1.6094379124341003,
+          "brier": null,
+          "correctTop": true,
+          "logLoss": 1.0498221244986778,
+          "rps": 0.5700000000000001,
+          "squaredError": 0,
+          "targetKey": "t2",
+          "topCategory": 4
+        },
+        {
+          "absoluteError": 0,
+          "actual": 0,
+          "baselineLogLoss": 1.6094379124341003,
+          "brier": null,
+          "correctTop": true,
+          "logLoss": 0.916290731874155,
+          "rps": 0.4625,
+          "squaredError": 0,
+          "targetKey": "t3",
+          "topCategory": 0
+        }
+      ],
+      "rmse": 0,
+      "targetsScored": 3,
+      "top1Accuracy": 1,
+      "zeroProbabilityHandling": "clamp at f64 EPSILON before log"
+    },
+    "mode": "volatility",
+    "modelCode": "ability-irt-research-v1",
+    "output": {
+      "labelCount": 3,
+      "metrics": {
+        "baselineMeanOrdinalLogLoss": 1.6094379124341003,
+        "coverage": 1,
+        "improvement": 0.5527426922011772,
+        "improvementDefinition": "baseline loss minus candidate loss, positive favours the candidate",
+        "improvementInterval95": null,
+        "improvesBaseline": false,
+        "mae": 0,
+        "meanBrier": null,
+        "meanOrdinalLogLoss": 1.056695220232923,
+        "meanRps": 0.4383333333333333,
+        "perTarget": [
+          {
+            "absoluteError": 0,
+            "actual": 2,
+            "baselineLogLoss": 1.6094379124341003,
+            "brier": null,
+            "correctTop": true,
+            "logLoss": 1.2039728043259361,
+            "rps": 0.2824999999999999,
+            "squaredError": 0,
+            "targetKey": "t1",
+            "topCategory": 2
+          },
+          {
+            "absoluteError": 0,
+            "actual": 4,
+            "baselineLogLoss": 1.6094379124341003,
+            "brier": null,
+            "correctTop": true,
+            "logLoss": 1.0498221244986778,
+            "rps": 0.5700000000000001,
+            "squaredError": 0,
+            "targetKey": "t2",
+            "topCategory": 4
+          },
+          {
+            "absoluteError": 0,
+            "actual": 0,
+            "baselineLogLoss": 1.6094379124341003,
+            "brier": null,
+            "correctTop": true,
+            "logLoss": 0.916290731874155,
+            "rps": 0.4625,
+            "squaredError": 0,
+            "targetKey": "t3",
+            "topCategory": 0
+          }
+        ],
+        "rmse": 0,
+        "targetsScored": 3,
+        "top1Accuracy": 1,
+        "zeroProbabilityHandling": "clamp at f64 EPSILON before log"
+      },
+      "predictionCount": 3,
+      "stageIsolation": "frozen predictions only; labels must be revealed at or after targetFromMs and by asOfMs"
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [],
+    "schemaVersion": 2,
+    "stage": "score",
+    "status": "OK"
+  }
+}

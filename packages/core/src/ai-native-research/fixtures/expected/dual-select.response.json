@@ -1,0 +1,122 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-dual-select",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 5184000000,
+      "dataOrigin": "synthetic",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "execution": {
+        "rowsDeleted": 0,
+        "rowsFutureExcluded": 0,
+        "rowsMissingValue": 0,
+        "rowsNonSelfReport": 0,
+        "rowsWrongTarget": 30
+      },
+      "initiation": {
+        "rowsDeleted": 0,
+        "rowsFutureExcluded": 0,
+        "rowsMissingValue": 0,
+        "rowsNonSelfReport": 0,
+        "rowsWrongTarget": 0
+      },
+      "maxCandidates": 16,
+      "maxIterations": 1000,
+      "maxObservations": 1000,
+      "requestedMaxThreads": 1,
+      "sameDayPolicy": "one latest self-report per local date",
+      "seed": 20261130,
+      "singleThreaded": true,
+      "sourcePolicy": "self_report only"
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-habit-dual-select",
+    "metrics": {
+      "dimensionsUsable": 1,
+      "evidenceDaysTotal": 30
+    },
+    "mode": "dual",
+    "modelCode": "habit-dual-v1",
+    "output": {
+      "dimensions": {
+        "execution": {
+          "baselineLoss": null,
+          "baselineRate": 0.05,
+          "candidateLoss": null,
+          "configHash": null,
+          "dimension": "execution",
+          "evidenceDays": 0,
+          "holdoutDays": 0,
+          "improvement": null,
+          "innerValidationDays": 0,
+          "locked": null,
+          "missingReason": "INSUFFICIENT_EVIDENCE_DAYS",
+          "observations": 0,
+          "reason": "INSUFFICIENT_EVIDENCE_DAYS",
+          "selectedRate": null,
+          "status": "INSUFFICIENT",
+          "usable": false
+        },
+        "initiation": {
+          "baselineLoss": 1.6981645962438259,
+          "baselineRate": 0.05,
+          "candidateLoss": 1.693036727053612,
+          "configHash": "abfe41c6a54bb2436410d9e29bf8f5fd67935244290794bd2f4e5d1376452e0a",
+          "dimension": "initiation",
+          "evidenceDays": 30,
+          "holdoutDays": 9,
+          "improvement": [
+            -0.006234021812090932,
+            0.021517617121386074
+          ],
+          "innerValidationDays": 11,
+          "locked": {
+            "calibrated": true,
+            "discrimination": 1.2,
+            "rate": 0.02,
+            "thresholds": [
+              -1.5,
+              -0.5,
+              0.5,
+              1.5
+            ]
+          },
+          "missingReason": null,
+          "observations": 30,
+          "reason": "improvement_not_supported",
+          "selectedRate": 0.02,
+          "status": "OK",
+          "usable": false
+        }
+      },
+      "modelVersion": "habit-dual-research-0.1.0",
+      "participantKey": "p1",
+      "rateCandidates": [
+        0.02,
+        0.04,
+        0.08,
+        0.12,
+        0.16,
+        0.24,
+        0.35
+      ],
+      "rateRange": [
+        0.02,
+        0.35
+      ],
+      "separationPolicy": "initiation and execution are fitted and reported independently; a dimension without evidence stays missing",
+      "seriesKey": "habit.main"
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [],
+    "schemaVersion": 2,
+    "stage": "select",
+    "status": "OK"
+  }
+}

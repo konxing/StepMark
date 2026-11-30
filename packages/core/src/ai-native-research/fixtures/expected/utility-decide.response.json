@@ -1,0 +1,66 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-utility-decide",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 1000,
+      "dataOrigin": "synthetic",
+      "eligibleQuestions": 2,
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 16,
+      "maxIterations": 1000,
+      "maxObservations": 1000,
+      "requestedMaxThreads": 1,
+      "seed": 20261130,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-evidence-utility-decide",
+    "metrics": {
+      "informationGainNats": 0.4946319372140727,
+      "netUtility": 0.4546319372140727
+    },
+    "mode": "utility",
+    "modelCode": "evidence-utility-v1",
+    "output": {
+      "adoptionAllowed": false,
+      "combinedCost": 0.2,
+      "decision": "ask",
+      "expectedInformationGainBits": 0.7136030428840439,
+      "expectedInformationGainNats": 0.4946319372140727,
+      "netUtility": 0.4546319372140727,
+      "priorEntropyNats": 0.6931471805599453,
+      "questionKey": "diagnostic",
+      "questions": [
+        {
+          "expectedPosteriorEntropyNats": 0.1985152433458726,
+          "informationGainNats": 0.4946319372140727,
+          "netUtility": 0.4546319372140727,
+          "questionKey": "diagnostic",
+          "reason": "INFORMATIVE",
+          "status": "ELIGIBLE"
+        },
+        {
+          "expectedPosteriorEntropyNats": 0.6931471805599453,
+          "informationGainNats": 0,
+          "netUtility": 0,
+          "questionKey": "irrelevant",
+          "reason": "UNINFORMATIVE",
+          "status": "ELIGIBLE"
+        }
+      ],
+      "reasonCode": "POSITIVE_NET_UTILITY"
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [],
+    "schemaVersion": 2,
+    "stage": "decide",
+    "status": "OK"
+  }
+}

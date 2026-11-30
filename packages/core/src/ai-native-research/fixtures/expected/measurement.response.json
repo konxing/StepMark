@@ -1,0 +1,311 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-measurement",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 864000000,
+      "assistedExcluded": true,
+      "dataOrigin": "synthetic",
+      "deletedRevisionsExcluded": true,
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "evidenceAsOfMs": 864000000,
+      "maxCandidates": 16,
+      "maxIterations": 1000,
+      "maxObservations": 1000,
+      "requestedMaxThreads": 1,
+      "revisionsDeduplicated": true,
+      "seed": 20261130,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-ability-measurement",
+    "metrics": {
+      "abilities": 4,
+      "abilitiesWithEvidence": 4,
+      "totalComparableEvidence": 10,
+      "totalEvidenceRows": 14
+    },
+    "mode": "measurement",
+    "modelCode": "ability-irt-research-v1",
+    "output": {
+      "abilities": [
+        {
+          "abilityCode": "thinking",
+          "assistedCount": 0,
+          "calibrated": false,
+          "comparison": {
+            "assistance": "independent",
+            "difficulty": "moderate",
+            "subdimension": "logic"
+          },
+          "diagnostics": {
+            "groupCount": 1,
+            "rowsComparable": 4,
+            "rowsDeleted": 0,
+            "rowsFutureExcluded": 0,
+            "rowsKept": 4,
+            "rowsNonOrdinal": 0,
+            "rowsVerified": 4,
+            "selectedGroupTasks": 4
+          },
+          "dominantRubricVersion": "v2",
+          "evidenceCount": 4,
+          "independentTaskCount": 4,
+          "level": 3,
+          "median": 3,
+          "mixedVersionCount": 0,
+          "note": "有审核状态的行为证据，不是潜在能力分；缺失证据不等于 0 级；AI 辅助贡献与独立表现分开记录。",
+          "populationPercentile": null,
+          "provisionalCount": 0,
+          "ratingConsistency": {
+            "doubleRatedTasks": 0,
+            "exactAgreementRate": null,
+            "meanAbsoluteDifference": null
+          },
+          "reasons": [],
+          "researchEstimate": {
+            "calibrationStatus": "uncalibrated",
+            "interval95": [
+              2,
+              4
+            ],
+            "populationPercentile": null,
+            "reason": "NO_CALIBRATED_ITEMS",
+            "standardError": null,
+            "theta": null
+          },
+          "scale": {
+            "calibrationStatus": "uncalibrated",
+            "interval95": [
+              2,
+              4
+            ],
+            "scaleVersion": "behavior_ordinal_0_4"
+          },
+          "seriesKey": "ability.thinking",
+          "stale": false,
+          "status": "behavior_evidence",
+          "theta": null,
+          "title": "思维",
+          "trend": "unknown"
+        },
+        {
+          "abilityCode": "expression",
+          "assistedCount": 1,
+          "calibrated": false,
+          "comparison": {
+            "assistance": "independent",
+            "difficulty": "moderate",
+            "subdimension": "logic"
+          },
+          "diagnostics": {
+            "groupCount": 1,
+            "rowsComparable": 2,
+            "rowsDeleted": 0,
+            "rowsFutureExcluded": 0,
+            "rowsKept": 3,
+            "rowsNonOrdinal": 0,
+            "rowsVerified": 2,
+            "selectedGroupTasks": 2
+          },
+          "dominantRubricVersion": "v2",
+          "evidenceCount": 2,
+          "independentTaskCount": 2,
+          "level": 2.5,
+          "median": 2.5,
+          "mixedVersionCount": 0,
+          "note": "有审核状态的行为证据，不是潜在能力分；缺失证据不等于 0 级；AI 辅助贡献与独立表现分开记录。",
+          "populationPercentile": null,
+          "provisionalCount": 0,
+          "ratingConsistency": {
+            "doubleRatedTasks": 0,
+            "exactAgreementRate": null,
+            "meanAbsoluteDifference": null
+          },
+          "reasons": [
+            "LIMITED_EVIDENCE"
+          ],
+          "researchEstimate": {
+            "calibrationStatus": "uncalibrated",
+            "interval95": [
+              2,
+              3
+            ],
+            "populationPercentile": null,
+            "reason": "NO_CALIBRATED_ITEMS",
+            "standardError": null,
+            "theta": null
+          },
+          "scale": {
+            "calibrationStatus": "uncalibrated",
+            "interval95": [
+              2,
+              3
+            ],
+            "scaleVersion": "behavior_ordinal_0_4"
+          },
+          "seriesKey": "ability.expression",
+          "stale": false,
+          "status": "limited_evidence",
+          "theta": null,
+          "title": "语言表达",
+          "trend": "unknown"
+        },
+        {
+          "abilityCode": "observation",
+          "assistedCount": 0,
+          "calibrated": false,
+          "comparison": {
+            "assistance": "independent",
+            "difficulty": "moderate",
+            "subdimension": "logic"
+          },
+          "diagnostics": {
+            "groupCount": 2,
+            "rowsComparable": 3,
+            "rowsDeleted": 1,
+            "rowsFutureExcluded": 0,
+            "rowsKept": 3,
+            "rowsNonOrdinal": 0,
+            "rowsVerified": 3,
+            "selectedGroupTasks": 2
+          },
+          "dominantRubricVersion": "v1",
+          "evidenceCount": 2,
+          "independentTaskCount": 2,
+          "level": 2.5,
+          "median": 2.5,
+          "mixedVersionCount": 1,
+          "note": "有审核状态的行为证据，不是潜在能力分；缺失证据不等于 0 级；AI 辅助贡献与独立表现分开记录。",
+          "populationPercentile": null,
+          "provisionalCount": 0,
+          "ratingConsistency": {
+            "doubleRatedTasks": 0,
+            "exactAgreementRate": null,
+            "meanAbsoluteDifference": null
+          },
+          "reasons": [
+            "LIMITED_EVIDENCE",
+            "MIXED_RUBRIC_VERSIONS"
+          ],
+          "researchEstimate": {
+            "calibrationStatus": "uncalibrated",
+            "interval95": [
+              2,
+              3
+            ],
+            "populationPercentile": null,
+            "reason": "NO_CALIBRATED_ITEMS",
+            "standardError": null,
+            "theta": null
+          },
+          "scale": {
+            "calibrationStatus": "uncalibrated",
+            "interval95": [
+              2,
+              3
+            ],
+            "scaleVersion": "behavior_ordinal_0_4"
+          },
+          "seriesKey": "ability.observation",
+          "stale": false,
+          "status": "limited_evidence",
+          "theta": null,
+          "title": "观察",
+          "trend": "unknown"
+        },
+        {
+          "abilityCode": "prediction",
+          "assistedCount": 0,
+          "calibrated": false,
+          "comparison": {
+            "assistance": "independent",
+            "difficulty": "moderate",
+            "subdimension": "logic"
+          },
+          "diagnostics": {
+            "groupCount": 1,
+            "rowsComparable": 2,
+            "rowsDeleted": 0,
+            "rowsFutureExcluded": 0,
+            "rowsKept": 2,
+            "rowsNonOrdinal": 0,
+            "rowsVerified": 2,
+            "selectedGroupTasks": 2
+          },
+          "dominantRubricVersion": "v2",
+          "evidenceCount": 2,
+          "independentTaskCount": 2,
+          "level": 1.5,
+          "median": 1.5,
+          "mixedVersionCount": 0,
+          "note": "有审核状态的行为证据，不是潜在能力分；缺失证据不等于 0 级；AI 辅助贡献与独立表现分开记录。",
+          "populationPercentile": null,
+          "provisionalCount": 0,
+          "ratingConsistency": {
+            "doubleRatedTasks": 0,
+            "exactAgreementRate": null,
+            "meanAbsoluteDifference": null
+          },
+          "reasons": [
+            "LIMITED_EVIDENCE"
+          ],
+          "researchEstimate": {
+            "calibrationStatus": "uncalibrated",
+            "interval95": [
+              1,
+              2
+            ],
+            "populationPercentile": null,
+            "reason": "NO_CALIBRATED_ITEMS",
+            "standardError": null,
+            "theta": null
+          },
+          "scale": {
+            "calibrationStatus": "uncalibrated",
+            "interval95": [
+              1,
+              2
+            ],
+            "scaleVersion": "behavior_ordinal_0_4"
+          },
+          "seriesKey": "ability.prediction",
+          "stale": false,
+          "status": "limited_evidence",
+          "theta": null,
+          "title": "预测",
+          "trend": "unknown"
+        }
+      ],
+      "adoptionAllowed": false,
+      "asOfMs": 864000000,
+      "minimumIndependentTasks": 3,
+      "policyVersion": "measurement-evidence-research-v1",
+      "scale": {
+        "calibrationStatus": "uncalibrated",
+        "populationPercentileAvailable": false,
+        "scaleVersion": "behavior_ordinal_0_4",
+        "thetaAvailable": false
+      },
+      "sourcePolicy": {
+        "aiChatJudgements": "excluded_from_ability",
+        "assistedAnswers": "excluded_from_independent_performance",
+        "habitCheckins": "excluded_from_ability",
+        "practiceTasks": "excluded_from_ability",
+        "subjectiveState": "context_only",
+        "uncalibratedObjectiveTasks": "descriptive_only"
+      }
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [],
+    "schemaVersion": 2,
+    "stage": "select",
+    "status": "OK"
+  }
+}

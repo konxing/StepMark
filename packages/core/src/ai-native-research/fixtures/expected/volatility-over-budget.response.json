@@ -1,0 +1,38 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-volatility-over-budget",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 3456000000,
+      "dataOrigin": "synthetic",
+      "engine": "rust",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 16,
+      "maxIterations": 1000,
+      "maxObservations": 10,
+      "message": "30 observations exceed maxObservations 10",
+      "requestedMaxThreads": 1,
+      "seed": 20261130,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-ability-volatility-budget",
+    "metrics": {},
+    "mode": "volatility",
+    "modelCode": "ability-irt-research-v1",
+    "output": {},
+    "protocolVersion": 1,
+    "reasonCodes": [
+      "OBSERVATION_BUDGET_EXCEEDED"
+    ],
+    "schemaVersion": 2,
+    "stage": "select",
+    "status": "BUDGET_EXCEEDED"
+  }
+}
