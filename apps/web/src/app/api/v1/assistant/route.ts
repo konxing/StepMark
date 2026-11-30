@@ -19,7 +19,9 @@ import {
 } from "@/server/assistant-command";
 import { authorizeConversationalGoalAction } from "@/server/assistant-goal-command";
 import { executeAssistantCommand } from "@/server/assistant-execute";
+import { evaluateFollowUp, hasDurableAssistantReceipt } from "@/server/assistant-follow-up-gate";
 import { groundedWorkEvidence } from "@/server/work-evidence";
+import { groundedComBHypotheses } from "@/server/com-b-grounding";
 import { listAssistantGoals } from "@/server/goal-service";
 import { safeAiErrorCode } from "@/server/ai-network";
 export const runtime = "nodejs";
@@ -128,9 +130,36 @@ export async function POST(request: NextRequest) {
         workEvidence: body.recordGrowthEvidence
           ? groundedWorkEvidence(proposal.growthEvidence, body.message, principal.userId)
           : [],
+        comB: body.recordGrowthEvidence ? groundedComBHypotheses(proposal.comB, body.message) : [],
         goalAction: allowedGoal
       });
-      result = { ...executed, followUp: allowedGoal?.followUp ?? proposal.followUp ?? null };
+      // At most one optional clarifying question per day, only when the write
+      // produced a durable receipt that can carry the frequency flag.
+      const wrote = Boolean(
+        executed.change || executed.progress || executed.goal || executed.workEvidenceAdded
+      );
+      const durable = hasDurableAssistantReceipt({ intent: allowed.intent, wrote });
+      const since = new Date(Date.now() - 86_400_000);
+      const recentFollowUpCount = durable
+        ? await db.assistantAction.count({
+            where: { userId: principal.userId, followUpAsked: true, createdAt: { gte: since } }
+          })
+        : 0;
+      const gate = evaluateFollowUp({
+        followUp: allowedGoal?.followUp ?? proposal.followUp ?? null,
+        reply: executed.reply,
+        message: body.message,
+        intent: allowed.intent,
+        recentFollowUpCount,
+        durable
+      });
+      if (gate.allowed && gate.followUp) {
+        await db.assistantAction.updateMany({
+          where: { userId: principal.userId, requestId: body.requestId },
+          data: { followUpAsked: true }
+        });
+      }
+      result = { ...executed, followUp: gate.allowed ? gate.followUp : null };
     } catch (error) {
       if (error instanceof ApiError) throw error;
       const code = safeAiErrorCode(error);

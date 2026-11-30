@@ -60,7 +60,19 @@ test("adaptation uses only training aggregates and returns bounded fitted rates"
     };
     const outcome = await proposeHabitModelAdaptation({
       summary: summaryWithExtraFields,
-      availableModels: allowedModels
+      availableModels: allowedModels,
+      feedback: {
+        recent: [
+          {
+            decision: "REJECT",
+            reason: "not_better_than_last",
+            testThroughMs: 1_000,
+            candidateLoss: 1.2,
+            incumbentLoss: 1.1,
+            naiveLoss: 1.0
+          }
+        ]
+      }
     });
     // beta is not a fitted key and alpha's 0.14 stays inside the 0.02 radius.
     assert.deepEqual(outcome.rates, { alpha: 0.14 });
@@ -73,7 +85,19 @@ test("adaptation uses only training aggregates and returns bounded fitted rates"
     assert.ok(requestBody.messages[0].content.includes("JSON"));
     assert.deepEqual(JSON.parse(requestBody.messages[1].content), {
       summary: training,
-      allowedModels
+      allowedModels,
+      feedback: {
+        recent: [
+          {
+            decision: "REJECT",
+            reason: "not_better_than_last",
+            testThroughMs: 1_000,
+            candidateLoss: 1.2,
+            incumbentLoss: 1.1,
+            naiveLoss: 1.0
+          }
+        ]
+      }
     });
   } finally {
     globalThis.fetch = originalFetch;

@@ -1,6 +1,9 @@
 import {
   PERSONAL_HABIT_FIT_VERSION,
+  comparePredictionCandidates,
   type AdaptationVerdict,
+  type CompetitionCandidate,
+  type CompetitionResult,
   type HabitRateKey,
   type HabitStateParameters,
   type PersonalHabitFit
@@ -38,6 +41,13 @@ export type HabitAdaptationRecord = {
   promptVersion: string;
   durationMs: number;
   jobId?: string;
+  attempt?: number;
+  /** Numeric candidates the AI actually proposed before backend constraints. */
+  requestedRates?: Partial<Record<HabitRateKey, number>>;
+  /** Whether a suggested candidate model could actually be executed here. */
+  candidateModelStatus?: "requested_current" | "unsupported_not_executed" | null;
+  /** Input fingerprint so audits can tie a proposal to one exact dataset state. */
+  inputHash?: string;
 };
 
 export type WriteHabitFitInput = {
@@ -53,6 +63,8 @@ export type WriteHabitFitInput = {
   shadow?: HabitChatShadow;
   adaptation?: HabitAdaptationRecord;
   layers?: Partial<Record<HabitRateKey, HabitLayerSnapshot>>;
+  /** Forward forecast written before its target window is observed. */
+  prediction?: { targetAtMs: number; distribution: number[] };
 };
 
 function asDate(ms: number | null): Date | null {
@@ -89,6 +101,20 @@ export function planHabitFitPersistence(
   };
 }
 
+function sameWindowCompetition(result: PersonalHabitFit): CompetitionResult | null {
+  const baselinePredictions = result.baselinePredictions;
+  if (!baselinePredictions?.last || !baselinePredictions.incumbent) return null;
+  const candidates: CompetitionCandidate[] = [
+    { id: "candidate", predictions: result.predictions },
+    { id: "last", predictions: baselinePredictions.last },
+    { id: "incumbent", predictions: baselinePredictions.incumbent }
+  ];
+  if (baselinePredictions.math) {
+    candidates.push({ id: "math", predictions: baselinePredictions.math });
+  }
+  return comparePredictionCandidates(candidates, { incumbentId: "incumbent" });
+}
+
 /** Writes parameters, the validation record and—only on adoption—the shadow snapshot. */
 export async function writeHabitFit(
   tx: Pick<
@@ -99,6 +125,7 @@ export async function writeHabitFit(
     | "quantStateSnapshot"
     | "habitReflection"
     | "modelFitProposal"
+    | "predictionRecord"
   >,
   input: WriteHabitFitInput
 ) {
@@ -158,7 +185,8 @@ export async function writeHabitFit(
         aiStatus,
         estimates,
         incumbent: { alpha: incumbent.alpha, beta: incumbent.beta, rho: incumbent.rho },
-        layers: input.layers ?? null
+        layers: input.layers ?? null,
+        competition: sameWindowCompetition(result)
       },
       decision: result.validation.decision,
       reason: result.validation.reason,
@@ -170,6 +198,25 @@ export async function writeHabitFit(
       db: tx,
       userId: input.userId,
       habitId: input.habitId
+    });
+  }
+  if (input.prediction) {
+    await tx.predictionRecord.createMany({
+      data: [
+        {
+          userId: input.userId,
+          subjectType: "habit",
+          subjectId: input.habitId,
+          targetDefinition: "habit_initiation_next_day_ordinal",
+          modelCode: input.definition.code,
+          parameterVersion: `${input.definition.code}@${input.definition.version}`,
+          inputRevision: result.fit.evidenceCount,
+          targetFrom: new Date(input.prediction.targetAtMs),
+          targetThrough: new Date(input.prediction.targetAtMs + DAY - 1),
+          distribution: input.prediction.distribution,
+          status: "PENDING"
+        }
+      ]
     });
   }
   if (input.shadow) {
@@ -212,14 +259,28 @@ export async function writeHabitFit(
         subjectId: input.habitId,
         aiModelId: input.adaptation.modelId.slice(0, 100),
         promptVersion: input.adaptation.promptVersion.slice(0, 60),
-        request: input.adaptation.verdict.request as unknown as Prisma.InputJsonValue,
+        request: {
+          ...input.adaptation.verdict.request,
+          // Actual numeric suggestion and clamp reasons stay auditable.
+          requestedRates: input.adaptation.requestedRates ?? {},
+          filteredReasons: input.adaptation.verdict.reasons,
+          candidateModelStatus: input.adaptation.candidateModelStatus ?? null,
+          attempt: input.adaptation.attempt ?? null,
+          inputHash: input.adaptation.inputHash ?? null
+        } as unknown as Prisma.InputJsonValue,
         outcome: {
+          // `accepted` is the schema/clamp verdict, not mathematical adoption.
           accepted: input.adaptation.verdict.accepted,
-          reasons: input.adaptation.verdict.reasons,
           decision: result.validation.decision,
           reason: result.validation.reason,
           changedKeys: plan.changedKeys,
-          applied: plan.applied
+          applied: plan.applied,
+          effectiveRates: {
+            alpha: result.parameters.alpha,
+            beta: result.parameters.beta,
+            rho: result.parameters.rho
+          },
+          layers: input.layers ?? null
         },
         accepted: input.adaptation.verdict.accepted,
         durationMs: Math.max(0, Math.round(input.adaptation.durationMs))

@@ -41,13 +41,26 @@ const adaptationSchema = z
   })
   .loose();
 
+export type AdaptationFeedback = {
+  recent: readonly {
+    decision: string;
+    reason: string;
+    testThroughMs: number;
+    candidateLoss: number | null;
+    incumbentLoss: number | null;
+    naiveLoss: number | null;
+  }[];
+};
+
 /**
  * One AI call returns both bounded numeric candidates and a bounded adaptation
  * request. Every field passes through core clamping before use or storage.
+ * `feedback` carries aggregated results of already-closed windows only.
  */
 export async function proposeHabitModelAdaptation(input: {
   summary: HabitTrainingSummary;
   availableModels: readonly string[];
+  feedback?: AdaptationFeedback;
 }): Promise<{
   rates: HabitRateProposal;
   verdict: AdaptationVerdict;
@@ -93,7 +106,9 @@ backend; they never write parameters directly. Prefer null over guessing. No mar
               })
             )
           },
-          allowedModels: input.availableModels
+          allowedModels: input.availableModels,
+          // Closed-window diagnostics: no current holdout labels or raw text.
+          ...(input.feedback ? { feedback: input.feedback } : {})
         })
       }
     ]

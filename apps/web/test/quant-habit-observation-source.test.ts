@@ -1,8 +1,30 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deriveSourcedObservations } from "../src/server/quant-habit-observation-source";
+import {
+  deriveSourcedObservations,
+  pairedSourceConflict
+} from "../src/server/quant-habit-observation-source";
 
 const DAY = 86_400_000;
+
+test("same-day cross-source disagreement is measured on comparable pairs only", () => {
+  const derived = deriveSourcedObservations([
+    { id: "s1", atMs: 1 * DAY, level: 4, source: "self_rating" },
+    { id: "s2", atMs: 2 * DAY, level: 3, source: "self_rating" },
+    { id: "s3", atMs: 3 * DAY, level: 2, source: "self_rating" },
+    { id: "c1", atMs: 1 * DAY + 3_600_000, level: 2, source: "chat_coded" },
+    { id: "c2", atMs: 2 * DAY + 3_600_000, level: 3, source: "chat_coded" },
+    { id: "c4", atMs: 4 * DAY, level: 1, source: "chat_coded" }
+  ]);
+  const conflict = pairedSourceConflict(derived.self_rating, derived.chat_coded);
+  assert.equal(conflict.pairs, 2);
+  assert.equal(conflict.conflicts, 1);
+  assert.equal(conflict.ratio, 0.5);
+
+  const none = pairedSourceConflict(derived.self_rating, []);
+  assert.equal(none.pairs, 0);
+  assert.equal(none.ratio, 0);
+});
 
 test("self ratings and chat-coded statements stay separate observation series", () => {
   const derived = deriveSourcedObservations([

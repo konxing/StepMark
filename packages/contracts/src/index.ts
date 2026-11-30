@@ -17,6 +17,27 @@ export const evidenceReviewStatusSchema = z.enum([
   "rejected"
 ]);
 export const opportunityStateSchema = z.enum(["done", "missed", "no_cue", "unknown"]);
+export const comBDimensionSchema = z.enum([
+  "capability",
+  "opportunity",
+  "motivation",
+  "automaticity",
+  "context"
+]);
+export const comBHypothesisStateSchema = z.enum(["supports", "hinders", "unknown"]);
+export const comBHypothesisSourceSchema = z.enum(["self_report", "chat_coded", "objective"]);
+export const comBHypothesisSchema = z
+  .object({
+    dimension: comBDimensionSchema,
+    state: comBHypothesisStateSchema,
+    source: comBHypothesisSourceSchema,
+    /** Source record this hypothesis was grounded in, when one exists. */
+    evidenceRef: z.uuid().optional()
+  })
+  .strict();
+/** Hypotheses may coexist per dimension and may be explicitly unknown. */
+export const comBHypothesesSchema = z.array(comBHypothesisSchema).min(1).max(10);
+export type ComBHypothesis = z.infer<typeof comBHypothesisSchema>;
 export const assistantHistorySchema = z
   .array(
     z

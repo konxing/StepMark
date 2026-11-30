@@ -1,0 +1,77 @@
+{
+  "synthetic": true,
+  "note": "In-process resource measurement for the pure fitter only. Worker service start/stop and RSS caps are not verified; a long fit blocks its own event loop and must stay in a separate process.",
+  "generatedAt": "2026-11-29T19:49:24.187Z",
+  "environment": {
+    "node": "v24.14.1",
+    "platform": "win32",
+    "release": "10.0.26300",
+    "arch": "x64",
+    "cpuCount": 16,
+    "cpuModel": "AMD Ryzen 7 8845HS w/ Radeon 780M Graphics",
+    "totalMemMb": 30525,
+    "maxRssFromResourceUsageMb": 138
+  },
+  "workload": {
+    "observations": 500,
+    "repeatsPerGrid": 3
+  },
+  "samples": [
+    {
+      "grid": "coarse",
+      "iteration": 0,
+      "elapsedMs": 630,
+      "rssMb": 84,
+      "heapUsedMb": 16,
+      "externalMb": 5
+    },
+    {
+      "grid": "coarse",
+      "iteration": 1,
+      "elapsedMs": 573,
+      "rssMb": 95,
+      "heapUsedMb": 14,
+      "externalMb": 5
+    },
+    {
+      "grid": "coarse",
+      "iteration": 2,
+      "elapsedMs": 571,
+      "rssMb": 98,
+      "heapUsedMb": 14,
+      "externalMb": 5
+    },
+    {
+      "grid": "fine",
+      "iteration": 0,
+      "elapsedMs": 3442,
+      "rssMb": 105,
+      "heapUsedMb": 20,
+      "externalMb": 5
+    },
+    {
+      "grid": "fine",
+      "iteration": 1,
+      "elapsedMs": 3465,
+      "rssMb": 126,
+      "heapUsedMb": 25,
+      "externalMb": 5
+    },
+    {
+      "grid": "fine",
+      "iteration": 2,
+      "elapsedMs": 3482,
+      "rssMb": 138,
+      "heapUsedMb": 28,
+      "externalMb": 5
+    }
+  ],
+  "summary": {
+    "peakRssMb": 138,
+    "rssGrowthMbFirstToLast": 54,
+    "heapGrowthMbFirstToLast": 12,
+    "maxInProcessBlockingMs": 3482,
+    "cpuUserSeconds": 12.19,
+    "cpuSystemSeconds": 0.27
+  }
+}

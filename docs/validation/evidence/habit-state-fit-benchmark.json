@@ -1,0 +1,235 @@
+{
+  "synthetic": true,
+  "note": "Synthetic latency curve for engine budgeting only; not user validation and not a native-vs-TS comparison.",
+  "generatedAt": "2026-11-29T19:41:09.218Z",
+  "environment": {
+    "node": "v24.14.1",
+    "platform": "win32",
+    "release": "10.0.26300",
+    "arch": "x64",
+    "cpuCount": 16,
+    "cpuModel": "AMD Ryzen 7 8845HS w/ Radeon 780M Graphics"
+  },
+  "repeats": 30,
+  "warmup": 5,
+  "prior": {
+    "alpha": 0.1,
+    "beta": 0.08,
+    "rho": 0.12,
+    "hMax": 4,
+    "hMin": 0,
+    "q": 0.02,
+    "discrimination": 1.2,
+    "thresholds": [
+      -1.5,
+      -0.5,
+      0.5,
+      1.5
+    ]
+  },
+  "workloads": [
+    12,
+    50,
+    100,
+    500
+  ],
+  "results": [
+    {
+      "observations": 12,
+      "distinctDays": 12,
+      "grid": "coarse",
+      "deterministic": true,
+      "fit": {
+        "count": 30,
+        "minMs": 13,
+        "p50Ms": 14,
+        "p95Ms": 17,
+        "p99Ms": 18,
+        "maxMs": 18,
+        "meanMs": 15,
+        "totalMs": 440
+      }
+    },
+    {
+      "observations": 12,
+      "distinctDays": 12,
+      "grid": "fine",
+      "deterministic": true,
+      "fit": {
+        "count": 30,
+        "minMs": 80,
+        "p50Ms": 85,
+        "p95Ms": 91,
+        "p99Ms": 96,
+        "maxMs": 96,
+        "meanMs": 86,
+        "totalMs": 2576
+      }
+    },
+    {
+      "observations": 12,
+      "distinctDays": 12,
+      "grid": "assimilate-single-observation",
+      "deterministic": true,
+      "fit": {
+        "count": 360,
+        "minMs": 0,
+        "p50Ms": 0,
+        "p95Ms": 0,
+        "p99Ms": 0,
+        "maxMs": 0,
+        "meanMs": 0,
+        "totalMs": 4
+      }
+    },
+    {
+      "observations": 50,
+      "distinctDays": 50,
+      "grid": "coarse",
+      "deterministic": true,
+      "fit": {
+        "count": 30,
+        "minMs": 54,
+        "p50Ms": 58,
+        "p95Ms": 62,
+        "p99Ms": 63,
+        "maxMs": 63,
+        "meanMs": 58,
+        "totalMs": 1751
+      }
+    },
+    {
+      "observations": 50,
+      "distinctDays": 50,
+      "grid": "fine",
+      "deterministic": true,
+      "fit": {
+        "count": 30,
+        "minMs": 330,
+        "p50Ms": 357,
+        "p95Ms": 366,
+        "p99Ms": 367,
+        "maxMs": 367,
+        "meanMs": 356,
+        "totalMs": 10667
+      }
+    },
+    {
+      "observations": 50,
+      "distinctDays": 50,
+      "grid": "assimilate-single-observation",
+      "deterministic": true,
+      "fit": {
+        "count": 1500,
+        "minMs": 0,
+        "p50Ms": 0,
+        "p95Ms": 0,
+        "p99Ms": 0,
+        "maxMs": 1,
+        "meanMs": 0,
+        "totalMs": 11
+      }
+    },
+    {
+      "observations": 100,
+      "distinctDays": 100,
+      "grid": "coarse",
+      "deterministic": true,
+      "fit": {
+        "count": 30,
+        "minMs": 106,
+        "p50Ms": 116,
+        "p95Ms": 129,
+        "p99Ms": 136,
+        "maxMs": 136,
+        "meanMs": 116,
+        "totalMs": 3481
+      }
+    },
+    {
+      "observations": 100,
+      "distinctDays": 100,
+      "grid": "fine",
+      "deterministic": true,
+      "fit": {
+        "count": 30,
+        "minMs": 635,
+        "p50Ms": 692,
+        "p95Ms": 733,
+        "p99Ms": 734,
+        "maxMs": 734,
+        "meanMs": 692,
+        "totalMs": 20763
+      }
+    },
+    {
+      "observations": 100,
+      "distinctDays": 100,
+      "grid": "assimilate-single-observation",
+      "deterministic": true,
+      "fit": {
+        "count": 3000,
+        "minMs": 0,
+        "p50Ms": 0,
+        "p95Ms": 0,
+        "p99Ms": 0,
+        "maxMs": 0,
+        "meanMs": 0,
+        "totalMs": 18
+      }
+    },
+    {
+      "observations": 500,
+      "distinctDays": 500,
+      "grid": "coarse",
+      "deterministic": true,
+      "fit": {
+        "count": 30,
+        "minMs": 518,
+        "p50Ms": 574,
+        "p95Ms": 586,
+        "p99Ms": 609,
+        "maxMs": 609,
+        "meanMs": 563,
+        "totalMs": 16889
+      }
+    },
+    {
+      "observations": 500,
+      "distinctDays": 500,
+      "grid": "fine",
+      "deterministic": true,
+      "fit": {
+        "count": 30,
+        "minMs": 3228,
+        "p50Ms": 3340,
+        "p95Ms": 3481,
+        "p99Ms": 3494,
+        "maxMs": 3494,
+        "meanMs": 3352,
+        "totalMs": 100570
+      }
+    },
+    {
+      "observations": 500,
+      "distinctDays": 500,
+      "grid": "assimilate-single-observation",
+      "deterministic": true,
+      "fit": {
+        "count": 15000,
+        "minMs": 0,
+        "p50Ms": 0,
+        "p95Ms": 0,
+        "p99Ms": 0,
+        "maxMs": 1,
+        "meanMs": 0,
+        "totalMs": 94
+      }
+    }
+  ],
+  "thresholds": {
+    "singleStateUpdateP95Ms": 10,
+    "nativeMigrationP95GainRatio": 0.25,
+    "nativeComparisonPerformed": false
+  }
+}

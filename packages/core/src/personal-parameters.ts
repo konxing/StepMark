@@ -128,7 +128,7 @@ export function resolveShrinkagePrior(input: {
     ? Math.min(1, subjectEstimate.count / (subjectEstimate.count + k))
     : 0;
   // Allocate the non-global share by relative evidence; the global prior keeps
-  // at least 20% so sparse personal data cannot override a verified prior.
+  // at least 20% as a conservative policy floor, not an estimated empirical law.
   const personalShare = Math.min(0.8, rawUser + rawSubject);
   const scale = rawUser + rawSubject > 0 ? personalShare / (rawUser + rawSubject) : 0;
   const userWeight = rawUser * scale;

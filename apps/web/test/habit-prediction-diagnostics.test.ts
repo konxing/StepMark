@@ -1,0 +1,80 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readHabitPredictionDiagnostics } from "../src/server/habit-prediction-diagnostics";
+
+const userId = "00000000-0000-4000-8000-000000000001";
+const habitId = "00000000-0000-4000-8000-000000000002";
+const DAY = 86_400_000;
+
+function fakeDb(rows: any[], pending: number) {
+  return {
+    predictionRecord: {
+      findMany: async () => rows,
+      count: async () => pending
+    }
+  } as any;
+}
+
+test("aggregates settled forward predictions per model and ignores pending days in the mean", async () => {
+  const rows = [
+    {
+      modelCode: "habit-state-space-v1",
+      parameterVersion: "habit-state-space-v1@2",
+      ordinalLogLoss: 1,
+      realizedLevel: 3,
+      targetThrough: new Date(30 * DAY)
+    },
+    {
+      modelCode: "habit-state-space-v1",
+      parameterVersion: "habit-state-space-v1@2",
+      ordinalLogLoss: 2,
+      realizedLevel: 2,
+      targetThrough: new Date(29 * DAY)
+    },
+    {
+      modelCode: "habit-evidence-baseline-v1",
+      parameterVersion: "habit-evidence-baseline-v1@1",
+      ordinalLogLoss: 0.5,
+      realizedLevel: 4,
+      targetThrough: new Date(28 * DAY)
+    }
+  ];
+  const diagnostics = await readHabitPredictionDiagnostics(fakeDb(rows, 2), {
+    userId,
+    habitId
+  });
+
+  assert.equal(diagnostics.scoredCount, 3);
+  assert.equal(diagnostics.pendingCount, 2);
+  assert.equal(diagnostics.evaluable, false, "three scored days are below the diagnostic floor");
+  assert.equal(diagnostics.meanLogLoss, 3.5 / 3);
+  assert.equal(diagnostics.lastScoredThrough, new Date(30 * DAY).toISOString());
+  assert.deepEqual(
+    diagnostics.models.map((row) => [row.modelCode, row.scoredCount, row.meanLogLoss]),
+    [
+      ["habit-state-space-v1", 2, 1.5],
+      ["habit-evidence-baseline-v1", 1, 0.5]
+    ]
+  );
+});
+
+test("eight scored days make the history evaluable", async () => {
+  const rows = Array.from({ length: 8 }, (_, index) => ({
+    modelCode: "habit-state-space-v1",
+    parameterVersion: "habit-state-space-v1@2",
+    ordinalLogLoss: 1,
+    realizedLevel: 3,
+    targetThrough: new Date((20 + index) * DAY)
+  }));
+  const diagnostics = await readHabitPredictionDiagnostics(fakeDb(rows, 0), { userId, habitId });
+  assert.equal(diagnostics.evaluable, true);
+  assert.equal(diagnostics.meanLogLoss, 1);
+});
+
+test("no scored history yields a null mean instead of zero", async () => {
+  const diagnostics = await readHabitPredictionDiagnostics(fakeDb([], 0), { userId, habitId });
+  assert.equal(diagnostics.scoredCount, 0);
+  assert.equal(diagnostics.meanLogLoss, null);
+  assert.equal(diagnostics.lastScoredThrough, null);
+  assert.deepEqual(diagnostics.models, []);
+});

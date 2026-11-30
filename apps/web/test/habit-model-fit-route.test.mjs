@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 const root = join(import.meta.dirname, "..");
 
-test("the fit button has a registered server endpoint with mutation guards", () => {
+test("the fit endpoint enqueues work instead of fitting synchronously", () => {
   const panel = readFileSync(join(root, "src/app/dashboard/habit-model-fit-panel.tsx"), "utf8");
   assert.ok(panel.includes("/api/v1/quant/habits/"), "panel must name the habit fit API");
   const routePath = join(root, "src/app/api/v1/quant/habits/[id]/fit/route.ts");
@@ -15,12 +15,17 @@ test("the fit button has a registered server endpoint with mutation guards", () 
     assert.ok(route.includes(guard), `fit endpoint must use ${guard}`);
   }
   assert.ok(route.includes("export async function POST"), "fit endpoint must accept POST");
+  assert.ok(route.includes("export async function GET"), "status reads must be a GET endpoint");
+  // HTTP must only enqueue: no inline fit, no AI call, no grid/bootstrap work.
+  assert.ok(!route.includes("runHabitModelFit"), "route must not fit synchronously");
+  assert.ok(!route.includes("proposeHabitModelAdaptation"), "route must not call the AI");
+  assert.ok(route.includes("enqueueHabitFitCheck"), "route must enqueue a deferred job");
+  assert.ok(route.includes("status: 202"), "route must answer 202 with a job reference");
+  assert.ok(route.includes("status: true"), "status reads stay owner-scoped to one job");
 
-  // Guards must run before the fitting (and therefore AI) call is reached.
   const body = route.slice(route.indexOf("export async function POST"));
-  const fitCall = body.indexOf("runHabitModelFit");
-  assert.ok(fitCall > 0, "route must invoke the fit service");
+  const enqueueCall = body.indexOf("enqueueHabitFitCheck");
   for (const guard of ["principalFromRequest", "requireSameOrigin", "enforceRateLimit"]) {
-    assert.ok(body.indexOf(guard) < fitCall, `${guard} must run before runHabitModelFit`);
+    assert.ok(body.indexOf(guard) < enqueueCall, `${guard} must run before enqueue`);
   }
 });

@@ -13,6 +13,7 @@ import { saveAssistantWorkEvidence } from "./work-evidence-store";
 import { invalidateAllAbilitySnapshots, refreshHabitShadowSnapshot } from "./quant-snapshots";
 import { enqueueHabitFitCheck } from "./model-fit-queue";
 import { executeGoalAction } from "./goal-service";
+import { writeComBHypotheses, type SourcedComBHypothesis } from "./habit-com-b";
 
 export type AssistantResult = AssistantHabitResult & {
   workEvidenceAdded?: number;
@@ -28,6 +29,8 @@ type AssistantExecution = {
   model: string;
   workEvidence?: ReturnType<typeof groundedWorkEvidence>;
   goalAction?: SafeGoalAction | null;
+  /** Server-grounded COM-B hypotheses about the anchored habit behavior. */
+  comB?: SourcedComBHypothesis[];
 };
 
 async function readReceipt(
@@ -136,6 +139,13 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
         result.reply = result.change || result.progress ? result.reply + receipt : receipt;
       } else if (goalAction?.followUp && !result.change && !result.progress) {
         result.reply = goalAction.followUp;
+      }
+      if (args.comB?.length && result.change?.habitId) {
+        await writeComBHypotheses(tx, {
+          userId,
+          habitId: result.change.habitId,
+          hypotheses: args.comB
+        });
       }
       if (result.change?.habitId) {
         await refreshHabitShadowSnapshot({ db: tx, userId, habitId: result.change.habitId });

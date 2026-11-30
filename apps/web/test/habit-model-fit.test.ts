@@ -10,6 +10,7 @@ const habitId = "00000000-0000-4000-8000-000000000002";
 type ReflectionRow = { id: string; initiationLevel: number; observedAt: Date };
 type ParameterRow = {
   id: string;
+  scopeId?: string;
   parameterKey: string;
   value: number;
   posteriorSd?: number;
@@ -67,6 +68,21 @@ function fakeDatabase(
     previous?: { id: string; testThrough: Date } | null;
     chat?: ChatRow[];
     onReflectionRead?: (index: number, rows: ReflectionRow[]) => ReflectionRow[];
+    job?: {
+      id: string;
+      status: string;
+      leaseToken: string | null;
+      attempts: number;
+      claimExpiresAt: Date | null;
+      cancelRequestedAt: Date | null;
+    };
+    validationHistory?: {
+      id: string;
+      testThrough: Date;
+      decision: string;
+      reason: string;
+      metrics: unknown;
+    }[];
   } = {}
 ) {
   const queries = { parameters: [] as any[], validations: [] as any[] };
@@ -77,10 +93,39 @@ function fakeDatabase(
     proposals: [] as any[],
     snapshots: { invalidated: 0, created: [] as any[] }
   };
+  const jobState = options.job ? { ...options.job } : null;
   let reflectionReads = 0;
   const tx: any = {
     habit: {
       findFirst: async () => (options.owned === false ? null : { id: habitId })
+    },
+    modelFitJob: {
+      findFirst: async ({ where }: any) => {
+        if (!jobState) return null;
+        const matches =
+          jobState.id === where.id &&
+          (where.userId === undefined || where.userId === userId) &&
+          jobState.status === where.status &&
+          (where.leaseToken === undefined || jobState.leaseToken === where.leaseToken) &&
+          (where.attempts === undefined || jobState.attempts === where.attempts) &&
+          (where.cancelRequestedAt !== null || jobState.cancelRequestedAt === null) &&
+          (where.claimExpiresAt === undefined ||
+            (jobState.claimExpiresAt !== null &&
+              jobState.claimExpiresAt > where.claimExpiresAt.gt));
+        return matches ? { id: jobState.id } : null;
+      },
+      updateMany: async ({ where, data }: any) => {
+        if (
+          !jobState ||
+          jobState.id !== where.id ||
+          jobState.status !== where.status ||
+          jobState.leaseToken !== where.leaseToken ||
+          jobState.attempts !== where.attempts
+        )
+          return { count: 0 };
+        Object.assign(jobState, data);
+        return { count: 1 };
+      }
     },
     habitReflection: {
       findMany: async (query: any) => {
@@ -113,6 +158,7 @@ function fakeDatabase(
         queries.validations.push(query);
         return options.previous ?? null;
       },
+      findMany: async () => options.validationHistory ?? [],
       create: async ({ data }: any) => {
         writes.validations.push(data);
         return { id: "validation-1" };
@@ -145,7 +191,7 @@ function fakeDatabase(
     ...tx,
     $transaction: async (callback: (client: any) => Promise<unknown>) => callback(tx)
   };
-  return { db: db as PrismaClient, writes, queries };
+  return { db: db as PrismaClient, writes, queries, jobState };
 }
 
 test("AI candidate values rather than the math fit are persisted", async () => {
@@ -291,6 +337,9 @@ function adaptation(
     targetKeys: ("alpha" | "beta" | "rho")[];
     strategy: "coarse" | "fine";
     rates: Record<string, number>;
+    priorLayer: "global" | "user" | "subject";
+    evidenceWeight: "conservative" | "balanced" | "personal";
+    candidateModelCode: string | null;
   }> = {}
 ) {
   return {
@@ -301,11 +350,11 @@ function adaptation(
       request: {
         refit: overrides.refit ?? true,
         targetKeys: overrides.targetKeys ?? ["alpha"],
-        priorLayer: "global" as const,
-        evidenceWeight: "balanced" as const,
+        priorLayer: overrides.priorLayer ?? ("global" as const),
+        evidenceWeight: overrides.evidenceWeight ?? ("balanced" as const),
         searchRadius: 0.03,
         strategy: overrides.strategy ?? ("coarse" as const),
-        candidateModelCode: null,
+        candidateModelCode: overrides.candidateModelCode ?? null,
         rationale: "fixture"
       }
     },
@@ -378,7 +427,7 @@ test("a refused refit request ignores proposed rates but keeps the audit", async
   assert.ok(writes.parameters.every((row) => row.parameterKey !== "alpha" || row.value !== 0.23));
 });
 
-test("an adaptation failure falls back to math without writing a proposal", async () => {
+test("an adaptation failure falls back to math and records a bounded audit", async () => {
   const { db, writes } = fakeDatabase(reflections(40));
   const result = await runHabitModelFit(
     db,
@@ -392,7 +441,83 @@ test("an adaptation failure falls back to math without writing a proposal", asyn
 
   assert.equal(result.aiStatus, "unavailable");
   assert.equal(result.source, "math");
-  assert.equal(writes.proposals.length, 0);
+  assert.equal(writes.proposals.length, 1);
+  assert.equal(writes.proposals[0].outcome.reason, "ai_proposal_failed");
+  assert.equal(writes.proposals[0].request.errorCode, "error");
+});
+
+test("the layers recorded for validation are the ones the AI-adjusted candidate used", async () => {
+  const { db, writes } = fakeDatabase(reflections(40), {
+    active: [
+      {
+        id: "active-alpha",
+        parameterKey: "alpha",
+        value: 0.2,
+        posteriorSd: 0.02,
+        evidenceCount: 40
+      }
+    ]
+  });
+  await runHabitModelFit(
+    db,
+    { userId, habitId },
+    {
+      adapt: async () => adaptation({ priorLayer: "global" })
+    }
+  );
+
+  const layers = writes.validations[0].metrics.layers;
+  assert.ok(layers, "validation must record the layers actually used");
+  assert.equal(
+    layers.alpha.weights.subject,
+    0,
+    "a global-layer request must drop the subject layer"
+  );
+  const proposal = writes.proposals[0];
+  assert.equal(proposal.request.priorLayer, "global");
+  assert.ok(proposal.request.inputHash.length === 64);
+  assert.deepEqual(proposal.request.requestedRates, {});
+  assert.deepEqual(proposal.request.filteredReasons, []);
+  assert.equal(proposal.request.candidateModelStatus, null);
+});
+
+test("an unevaluable candidate model is audited as not executed, not as a switch", async () => {
+  const { db, writes } = fakeDatabase(reflections(40));
+  await runHabitModelFit(
+    db,
+    { userId, habitId },
+    {
+      adapt: async () => adaptation({ candidateModelCode: "habit-evidence-baseline-v1" })
+    }
+  );
+  assert.equal(writes.proposals[0].request.candidateModelStatus, "unsupported_not_executed");
+});
+
+test("the audit links its attempt, numeric suggestion and effective rates when leased", async () => {
+  const { db, writes, jobState } = fakeDatabase(reflections(40), { job: leasedJob() });
+  await runHabitModelFit(
+    db,
+    { userId, habitId },
+    {
+      adapt: async ({ rates }) =>
+        adaptation({
+          rates: { alpha: rates.find(({ key }) => key === "alpha")!.math + 0.02 }
+        })
+    },
+    { jobId: "job-1", leaseToken: "token-1", attempt: 1 }
+  );
+
+  const proposal = writes.proposals[0];
+  assert.equal(proposal.jobId, "job-1");
+  assert.equal(proposal.request.attempt, 1);
+  assert.equal(typeof proposal.request.requestedRates.alpha, "number");
+  assert.equal(typeof proposal.outcome.effectiveRates.alpha, "number");
+  assert.equal(
+    proposal.outcome.accepted,
+    proposal.accepted,
+    "accepted remains the clamp verdict, separate from adoption"
+  );
+  assert.equal(jobState!.status, "DONE");
 });
 
 test("the user's other habits feed the layered prior and are recorded per rate", async () => {
@@ -434,6 +559,80 @@ test("the user's other habits feed the layered prior and are recorded per rate",
   }
 });
 
+test("duplicate ACTIVE rows from one habit count once in the layered prior", async () => {
+  const { resolveShrinkagePrior } = await import("@stepmark/core");
+  const { db, writes } = fakeDatabase(reflections(40), {
+    userEstimates: [
+      {
+        scopeId: "habit-b",
+        parameterKey: "alpha",
+        value: 0.2,
+        posteriorSd: 0.04,
+        evidenceCount: 40,
+        createdAt: new Date(0)
+      },
+      {
+        scopeId: "habit-b",
+        parameterKey: "alpha",
+        value: 0.3,
+        posteriorSd: 0.04,
+        evidenceCount: 40,
+        createdAt: new Date(10 * DAY)
+      }
+    ]
+  });
+  await runHabitModelFit(db, { userId, habitId });
+
+  const layers = writes.validations[0].metrics.layers;
+  const expected = resolveShrinkagePrior({
+    globalPrior: { mean: 0.1, sd: 0.15 },
+    // Only the freshest row for that habit may inform the prior.
+    userEstimates: [{ mean: 0.3, sd: 0.04, count: 40 }],
+    subjectEstimate: null
+  });
+  assert.deepEqual(layers.alpha, expected);
+});
+
+test("closed validation history is fed back to the adaptation advisor without holdout labels", async () => {
+  const { db } = fakeDatabase(reflections(40), {
+    validationHistory: [
+      {
+        id: "v1",
+        testThrough: new Date(30 * DAY),
+        decision: "REJECT",
+        reason: "not_better_than_last",
+        metrics: {
+          candidate: { ordinalLogLoss: 1.2 },
+          baselines: { incumbent: { ordinalLogLoss: 1.1 }, last: { ordinalLogLoss: 1.0 } }
+        }
+      }
+    ]
+  });
+  const received: unknown[] = [];
+  await runHabitModelFit(
+    db,
+    { userId, habitId },
+    {
+      adapt: async (summary, feedback) => {
+        received.push({ summary, feedback });
+        return adaptation({ refit: false });
+      }
+    }
+  );
+  const [captured] = received as [{ summary: any; feedback: any }];
+  assert.ok(captured.summary, "training summary still comes first");
+  assert.equal(captured.feedback.recent.length, 1);
+  assert.deepEqual(captured.feedback.recent[0], {
+    decision: "REJECT",
+    reason: "not_better_than_last",
+    testThroughMs: 30 * DAY,
+    candidateLoss: 1.2,
+    incumbentLoss: 1.1,
+    naiveLoss: 1.0
+  });
+  assert.ok(!JSON.stringify(captured.feedback).includes("predictions"));
+});
+
 test("an unrelated habit is rejected before any AI call", async () => {
   const { db, writes } = fakeDatabase(reflections(40), { owned: false });
   let aiCalls = 0;
@@ -446,4 +645,116 @@ test("an unrelated habit is rejected before any AI call", async () => {
   );
   assert.equal(aiCalls, 0);
   assert.equal(writes.validations.length, 0);
+});
+
+function leasedJob(
+  overrides: Partial<{
+    leaseToken: string | null;
+    claimExpiresAt: Date | null;
+    cancelRequestedAt: Date | null;
+    status: string;
+    attempts: number;
+  }> = {}
+) {
+  return {
+    id: "job-1",
+    status: "CLAIMED",
+    leaseToken: "token-1",
+    attempts: 1,
+    claimExpiresAt: new Date(Date.now() + 60_000),
+    cancelRequestedAt: null,
+    ...overrides
+  };
+}
+
+test("a fit commits parameters and completes its job atomically under a valid lease", async () => {
+  const { db, writes, jobState } = fakeDatabase(reflections(40), { job: leasedJob() });
+  const result = await runHabitModelFit(db, { userId, habitId }, undefined, {
+    jobId: "job-1",
+    leaseToken: "token-1",
+    attempt: 1
+  });
+
+  assert.ok(writes.parameters.length > 0);
+  assert.equal(writes.validations.length, 1);
+  assert.equal(jobState!.status, "DONE");
+  assert.equal(jobState!.leaseToken, null);
+  assert.deepEqual(jobState!.result, result);
+});
+
+test("an expired or re-claimed attempt cannot write parameters", async () => {
+  const { db, writes, jobState } = fakeDatabase(reflections(40), {
+    job: leasedJob({ leaseToken: "newer-token" })
+  });
+  await assert.rejects(
+    runHabitModelFit(db, { userId, habitId }, undefined, {
+      jobId: "job-1",
+      leaseToken: "stale-token",
+      attempt: 1
+    }),
+    /JOB_LEASE_LOST/
+  );
+  assert.equal(writes.parameters.length, 0);
+  assert.equal(writes.validations.length, 0);
+  assert.equal(jobState!.status, "CLAIMED");
+});
+
+test("an expired lease window is rejected even with a matching token", async () => {
+  const { db, writes } = fakeDatabase(reflections(40), {
+    job: leasedJob({ claimExpiresAt: new Date(Date.now() - 1000) })
+  });
+  await assert.rejects(
+    runHabitModelFit(db, { userId, habitId }, undefined, {
+      jobId: "job-1",
+      leaseToken: "token-1",
+      attempt: 1
+    }),
+    /JOB_LEASE_LOST/
+  );
+  assert.equal(writes.parameters.length, 0);
+});
+
+test("owner cancellation between claim and commit blocks the parameter write", async () => {
+  const { db, writes } = fakeDatabase(reflections(40), {
+    job: leasedJob({ cancelRequestedAt: new Date() })
+  });
+  await assert.rejects(
+    runHabitModelFit(db, { userId, habitId }, undefined, {
+      jobId: "job-1",
+      leaseToken: "token-1",
+      attempt: 1
+    }),
+    /JOB_LEASE_LOST/
+  );
+  assert.equal(writes.parameters.length, 0);
+});
+
+test("a lease-held fit with insufficient evidence completes the job without consuming a holdout", async () => {
+  const { db, writes, jobState } = fakeDatabase(reflections(10), { job: leasedJob() });
+  const result = await runHabitModelFit(db, { userId, habitId }, undefined, {
+    jobId: "job-1",
+    leaseToken: "token-1",
+    attempt: 1
+  });
+  assert.equal(result.aiStatus, "insufficient_evidence");
+  assert.equal(writes.validations.length, 0);
+  assert.deepEqual(jobState!.result, result);
+});
+
+test("an AI proposer failure is audited with bounded fields and falls back to math", async () => {
+  const { db, writes } = fakeDatabase(reflections(40));
+  const result = await runHabitModelFit(db, { userId, habitId }, async () => {
+    throw Object.assign(new Error("provider timed out at 10.1.2.3"), { code: "ETIMEDOUT" });
+  });
+  assert.equal(result.aiStatus, "unavailable");
+  assert.ok(writes.validations.length > 0, "math fallback still evaluates and persists");
+  const failure = writes.proposals.find((row: any) => row.outcome?.reason === "ai_proposal_failed");
+  assert.ok(failure, "an AI failure must leave an audit row");
+  assert.equal(failure.accepted, false);
+  assert.equal(failure.jobId, null);
+  assert.equal(failure.request.errorCode, "timeout");
+  assert.equal(failure.request.attempt, null);
+  assert.ok(Number.isInteger(failure.durationMs) && failure.durationMs >= 0);
+  assert.ok(!JSON.stringify(failure).includes("10.1.2.3"), "raw error text stays out");
+  assert.ok(!JSON.stringify(failure).includes("provider timed out"));
 });

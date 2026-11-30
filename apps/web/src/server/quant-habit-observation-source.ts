@@ -10,6 +10,34 @@ export type SourcedObservationRow = {
   source: ObservationSource;
 };
 
+export type PairedSourceConflict = {
+  pairs: number;
+  conflicts: number;
+  ratio: number;
+};
+
+/**
+ * Compares the two independent series only on UTC days where both exist.
+ * Disagreement means a two-level gap; a missing day is neither agreement nor
+ * conflict, so pairs and conflicts stay explicit for audit.
+ */
+export function pairedSourceConflict(
+  selfRating: readonly HabitStateObservation[],
+  chatCoded: readonly HabitStateObservation[]
+): PairedSourceConflict {
+  const day = (atMs: number) => Math.floor(atMs / DAY);
+  const selfByDay = new Map(selfRating.map((row) => [day(row.atMs), row.level!]));
+  let pairs = 0;
+  let conflicts = 0;
+  for (const row of chatCoded) {
+    const counterpart = selfByDay.get(day(row.atMs));
+    if (counterpart === undefined) continue;
+    pairs += 1;
+    if (Math.abs(counterpart - row.level!) >= 2) conflicts += 1;
+  }
+  return { pairs, conflicts, ratio: pairs > 0 ? conflicts / pairs : 0 };
+}
+
 const DAY = 86_400_000;
 
 /**

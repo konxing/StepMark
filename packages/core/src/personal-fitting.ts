@@ -34,7 +34,7 @@ function median(values: readonly number[]): number {
 }
 
 type StandardBaseline = "last" | "median" | "mean" | "ewma" | "incumbent";
-type Baseline = StandardBaseline | "math";
+export type Baseline = StandardBaseline | "math";
 export type HabitRateProposal = Partial<Record<HabitRateKey, number>>;
 
 // v4 changed candidate semantics: at least 8 fresh holdout days, AI proposals only
@@ -75,6 +75,13 @@ export type PersonalHabitFit = {
     testThrough: number | null;
   };
   predictions: { atMs: number; actual: number; probabilities: number[] }[];
+  /**
+   * Per-day forecasts of every comparison baseline on the exact same holdout
+   * days, so same-window competition never has to guess the target days.
+   */
+  baselinePredictions?: Partial<
+    Record<Baseline, { atMs: number; actual: number; probabilities: number[] }[]>
+  >;
 };
 
 function splitHabitObservations(
@@ -244,35 +251,45 @@ function evaluatePreparedFit(
   }
   const history = train.map((row) => row.level!);
   let smoothed = history.reduce<number>((last, value) => 0.35 * value + 0.65 * last, history[0]!);
-  const rows: Record<StandardBaseline, { actual: number; probabilities: number[] }[]> = {
+  const rows: Record<
+    StandardBaseline,
+    { atMs: number; actual: number; probabilities: number[] }[]
+  > = {
     last: [],
     median: [],
     mean: [],
     ewma: [],
     incumbent: []
   };
-  const mathPredictions: { actual: number; probabilities: number[] }[] = [];
+  const mathPredictions: { atMs: number; actual: number; probabilities: number[] }[] = [];
   const predictions: PersonalHabitFit["predictions"] = [];
 
   for (const row of test) {
     const actual = row.level!;
+    const atMs = row.atMs;
     const center = (prior.hMax + prior.hMin) / 2;
-    rows.last.push({ actual, probabilities: probabilities(history.at(-1)! - center, prior) });
-    rows.median.push({ actual, probabilities: probabilities(median(history) - center, prior) });
+    rows.last.push({ atMs, actual, probabilities: probabilities(history.at(-1)! - center, prior) });
+    rows.median.push({
+      atMs,
+      actual,
+      probabilities: probabilities(median(history) - center, prior)
+    });
     const mean = history.reduce<number>((sum, value) => sum + value, 0) / history.length;
-    rows.mean.push({ actual, probabilities: probabilities(mean - center, prior) });
-    rows.ewma.push({ actual, probabilities: probabilities(smoothed - center, prior) });
+    rows.mean.push({ atMs, actual, probabilities: probabilities(mean - center, prior) });
+    rows.ewma.push({ atMs, actual, probabilities: probabilities(smoothed - center, prior) });
     rows.incumbent.push({
+      atMs,
       actual,
       probabilities: forecastHabitRating(incumbentState, incumbent, row.atMs)
     });
     predictions.push({
-      atMs: row.atMs,
+      atMs,
       actual,
       probabilities: forecastHabitRating(state, parameters, row.atMs)
     });
     if (source === "ai") {
       mathPredictions.push({
+        atMs,
         actual,
         probabilities: forecastHabitRating(mathState, mathParameters, row.atMs)
       });
@@ -349,6 +366,22 @@ function evaluatePreparedFit(
     validation,
     holdoutCount: test.length,
     window,
-    predictions
+    predictions,
+    baselinePredictions: mathPredictions.length
+      ? {
+          last: rows.last,
+          median: rows.median,
+          mean: rows.mean,
+          ewma: rows.ewma,
+          incumbent: rows.incumbent,
+          math: mathPredictions
+        }
+      : {
+          last: rows.last,
+          median: rows.median,
+          mean: rows.mean,
+          ewma: rows.ewma,
+          incumbent: rows.incumbent
+        }
   };
 }

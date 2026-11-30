@@ -14,7 +14,11 @@
     }
   },
   "scripts": {
-    "test": "tsx --test test/*.test.ts",
-    "typecheck": "tsc --project tsconfig.json"
+    "test": "tsx --test test/*.test.ts scripts/benchmark-stats.test.mjs",
+    "typecheck": "tsc --project tsconfig.json",
+    "bench:habit-fit": "tsx scripts/benchmark-habit-state-fit.mjs",
+    "compare:habit-fit-c": "tsx scripts/compare-habit-fit-c.mjs",
+    "measure:habit-fit-resources": "tsx scripts/measure-habit-fit-resources.mjs",
+    "test:scripts": "node --test scripts/*.test.mjs"
   }
 }

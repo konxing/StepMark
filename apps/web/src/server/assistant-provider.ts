@@ -14,13 +14,14 @@ export type AssistantProposal = {
   plan: ParsedAssistantCommand;
   model: string;
   growthEvidence: unknown;
+  comB: unknown;
   followUp: string | null;
   goalAction: ParsedGoalAction | null;
 };
 
 /** Parse the model payload. Missing goalAction is valid (backward compatible). */
 export function parseAssistantProposalPayload(parsed: unknown, model: string): AssistantProposal {
-  const { growthEvidence, followUp, goalAction, ...command } =
+  const { growthEvidence, comB, followUp, goalAction, ...command } =
     parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : {};
@@ -40,6 +41,7 @@ export function parseAssistantProposalPayload(parsed: unknown, model: string): A
     plan: action.data as ParsedAssistantCommand,
     model,
     growthEvidence,
+    comB,
     followUp: parsedFollowUp.data,
     goalAction: parsedGoal
   };
@@ -159,6 +161,12 @@ creation = used a tool to produce a useful artifact or delivered one; collaborat
 direction = chose between real alternatives using explicit criteria. A routine completion alone is insufficient.
 Use [] for plans, feelings only, questions, hypotheticals, quoted material, third-party work, and requests not to record.
 Do not label private identifiers, credentials, or other sensitive details. Do not pretend an outcome exists.
+Also include a comB array with 0 to 3 sourced hypotheses about why this specific behavior went as it did.
+Each object has exactly {"dimension":"capability|opportunity|motivation|automaticity|context",
+"state":"supports|hinders|unknown","quote":"exact short substring of the CURRENT message"}.
+These are hypotheses, never diagnoses or scores; a missing opportunity (for example overtime work)
+is opportunity context, not automaticity decline. Use "unknown" when the quote does not decide the direction.
+Do not repeat the same dimension and state. Use [] for questions, hypotheticals, third-party actions, or refusals.
 In ordinary chat give useful feedback on the task and, if helpful, one way to check the result. Do not claim records were saved.`
     : "Other capabilities are unavailable."
 }`

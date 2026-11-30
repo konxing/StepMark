@@ -110,6 +110,11 @@ model User {
   modelValidationRuns  ModelValidationRun[]
   modelFitJobs         ModelFitJob[]
   modelFitProposals    ModelFitProposal[]
+  predictionRecords    PredictionRecord[]
+  habitComBHypotheses  HabitComBHypothesis[]
+  personalModelAiConsentAt         DateTime?
+  personalModelAiConsentRevokedAt  DateTime?
+  personalModelAiConsentVersion    String?   @db.VarChar(20)
   goals                Goal[]
   goalProgressEvidence GoalProgressEvidence[]
 }
@@ -348,8 +353,26 @@ model Habit {
   checks        AutomaticityCheck[]
   reflections   HabitReflection[]
   associations  HabitAssociation[]
+  comBHypotheses HabitComBHypothesis[]
 
   @@index([userId, archivedAt, createdAt])
+}
+
+model HabitComBHypothesis {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  habitId     String   @db.Uuid
+  dimension   String   @db.VarChar(16)
+  state       String   @db.VarChar(16)
+  source      String   @db.VarChar(16)
+  evidenceRef String?  @db.VarChar(120)
+  quote       String?  @db.VarChar(200)
+  observedAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  habit       Habit    @relation(fields: [habitId], references: [id], onDelete: Cascade)
+
+  @@index([userId, habitId, observedAt])
 }
 
 model HabitEvent {
@@ -470,11 +493,13 @@ model AssistantAction {
   messageDigest String   @db.VarChar(64)
   intent        String   @db.VarChar(40)
   result        Json
+  followUpAsked Boolean  @default(false)
   createdAt     DateTime @default(now())
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, requestId])
   @@index([userId, createdAt])
+  @@index([userId, followUpAsked, createdAt])
 }
 
 model ModelVersion {
@@ -564,31 +589,64 @@ enum ModelFitJobStatus {
   DONE
   FAILED
   SKIPPED
+  CANCELLED
 }
 
 // Lightweight queue for deferred, de-duplicated personal model fitting.
 // Evidence writes only enqueue; a scheduled worker performs the expensive fit.
 model ModelFitJob {
-  id             String            @id @default(uuid()) @db.Uuid
-  userId         String            @db.Uuid
-  subjectType    String            @db.VarChar(16)
-  subjectId      String            @db.VarChar(80)
-  modelCode      String            @db.VarChar(40)
-  requestSource  String            @db.VarChar(24)
-  dedupeKey      String            @unique @db.VarChar(200)
-  status         ModelFitJobStatus @default(PENDING)
-  priority       Int               @default(0)
-  attempts       Int               @default(0)
-  claimExpiresAt DateTime?
-  lastError      String?           @db.VarChar(200)
-  result         Json?
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
-  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                  String            @id @default(uuid()) @db.Uuid
+  userId              String            @db.Uuid
+  subjectType         String            @db.VarChar(16)
+  subjectId           String            @db.VarChar(80)
+  modelCode           String            @db.VarChar(40)
+  requestSource       String            @db.VarChar(24)
+  jobType             String            @default("fit") @db.VarChar(24)
+  dedupeKey           String            @unique @db.VarChar(200)
+  status              ModelFitJobStatus @default(PENDING)
+  priority            Int               @default(0)
+  attempts            Int               @default(0)
+  claimExpiresAt      DateTime?
+  leaseToken          String?           @db.VarChar(64)
+  notBefore           DateTime?
+  cancelRequestedAt   DateTime?
+  requestedRevision   Int               @default(0)
+  consentScope        String?           @db.VarChar(24)
+  lastError           String?           @db.VarChar(200)
+  result              Json?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  user                User              @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([status, priority, createdAt])
+  @@index([status, notBefore, priority, createdAt])
+  @@index([claimExpiresAt])
   @@index([userId, status, updatedAt])
   @@index([subjectType, subjectId])
+}
+
+// Append-only forward forecasts made before their outcome is known.
+model PredictionRecord {
+  id                String   @id @default(uuid()) @db.Uuid
+  userId            String   @db.Uuid
+  subjectType       String   @db.VarChar(16)
+  subjectId         String   @db.VarChar(80)
+  targetDefinition  String   @db.VarChar(80)
+  modelCode         String   @db.VarChar(40)
+  parameterVersion  String   @db.VarChar(80)
+  inputRevision     Int      @default(0)
+  predictedAt       DateTime @default(now())
+  targetFrom        DateTime
+  targetThrough     DateTime
+  distribution      Json
+  status            String   @default("PENDING") @db.VarChar(16)
+  realizedLevel     Int?
+  ordinalLogLoss    Float?
+  outcomeEvidenceId String?  @db.VarChar(80)
+  createdAt         DateTime @default(now())
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, subjectType, subjectId, targetThrough])
+  @@index([status, targetThrough])
 }
 
 // Append-only audit of AI adaptation proposals and the backend's verdict.

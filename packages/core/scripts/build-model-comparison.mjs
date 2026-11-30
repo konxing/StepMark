@@ -82,9 +82,22 @@ function load(directory, name) {
   return { data: JSON.parse(bytes.toString("utf8")), sha256: hash(bytes) };
 }
 
+function writeGuarded(path, content, force) {
+  if (existsSync(path) && !force) {
+    const existing = readFileSync(path).toString("utf8");
+    if (existing !== content) {
+      throw new Error(
+        "REPORT_OVERWRITE_BLOCKED: existing report differs; pass --force only after reviewing the evidence"
+      );
+    }
+  }
+  writeFileSync(path, content);
+}
+
 function main() {
   const directory = process.argv[2] ?? "docs/validation/evidence";
   const outputDirectory = process.argv[3] ?? "docs/validation";
+  const force = process.argv.includes("--force");
   const rows = [];
   const grm = load(directory, "grm-recovery.json");
   if (grm) {
@@ -156,10 +169,11 @@ function main() {
   );
   const comparison = buildComparison(rows);
   mkdirSync(outputDirectory, { recursive: true });
-  writeFileSync(join(outputDirectory, "MODEL_COMPARISON_2026-11-29.md"), comparison.markdown);
-  writeFileSync(
+  writeGuarded(join(outputDirectory, "MODEL_COMPARISON_2026-11-29.md"), comparison.markdown, force);
+  writeGuarded(
     join(outputDirectory, "model-comparison-2026-11-29.json"),
-    JSON.stringify(comparison, null, 2) + "\n"
+    JSON.stringify(comparison, null, 2) + "\n",
+    force
   );
   console.log(
     JSON.stringify(

@@ -31,6 +31,59 @@ export type HabitStateObservation = {
 const DAY = 86_400_000;
 const GRID_SIZE = 81;
 
+// The grid depends only on (hMin, hMax); the fit loop rebuilds it thousands of
+// times per call otherwise (fine grid at 500 observations ≈ 10^8 allocations).
+let stateGridCache: { hMin: number; hMax: number; values: readonly number[] } | null = null;
+function stateGridValues(hMin: number, hMax: number): readonly number[] {
+  if (stateGridCache && stateGridCache.hMin === hMin && stateGridCache.hMax === hMax)
+    return stateGridCache.values;
+  const values = Object.freeze(
+    Array.from(
+      { length: GRID_SIZE },
+      (_, index) => hMin + ((hMax - hMin) * index) / (GRID_SIZE - 1)
+    )
+  );
+  stateGridCache = { hMin, hMax, values };
+  return values;
+}
+
+// Per-level log-likelihood over the grid depends only on the fixed shape
+// parameters, not on the changing latent mean, so one vector per level is
+// reused across every candidate-rate combination in a fit. Values are produced
+// by the original expression, preserving bit-identical output.
+const GRM_CACHE_LIMIT = 16;
+let grmCache = new Map<string, readonly Float64Array[]>();
+function grmLogLikelihoods(parameters: HabitStateParameters): readonly Float64Array[] {
+  const key = [
+    parameters.hMin,
+    parameters.hMax,
+    parameters.discrimination,
+    ...parameters.thresholds
+  ].join("|");
+  const cached = grmCache.get(key);
+  if (cached) return cached;
+  const grid = stateGridValues(parameters.hMin, parameters.hMax);
+  const center = (parameters.hMin + parameters.hMax) / 2;
+  const vectors = ([0, 1, 2, 3, 4] as const).map((level) =>
+    Float64Array.from(grid, (value) =>
+      Math.log(
+        Math.max(
+          gradedResponseProbability(
+            level,
+            value - center,
+            parameters.discrimination,
+            parameters.thresholds
+          ),
+          1e-300
+        )
+      )
+    )
+  );
+  if (grmCache.size >= GRM_CACHE_LIMIT) grmCache = new Map();
+  grmCache.set(key, vectors);
+  return vectors;
+}
+
 function validateParameters(parameters: HabitStateParameters): void {
   const rates = [parameters.alpha, parameters.beta, parameters.rho];
   if (
@@ -109,24 +162,9 @@ function stepHabitState(
   }
 
   const sd = Math.sqrt(Math.max(variance, 0.0025));
-  const grid = Array.from(
-    { length: GRID_SIZE },
-    (_, index) => parameters.hMin + ((parameters.hMax - parameters.hMin) * index) / (GRID_SIZE - 1)
-  );
+  const grid = stateGridValues(parameters.hMin, parameters.hMax);
   const logPrior = grid.map((value) => -0.5 * ((value - mean) / sd) ** 2);
-  const logLike = grid.map((value) =>
-    Math.log(
-      Math.max(
-        gradedResponseProbability(
-          observation.level!,
-          value - (parameters.hMin + parameters.hMax) / 2,
-          parameters.discrimination,
-          parameters.thresholds
-        ),
-        1e-300
-      )
-    )
-  );
+  const logLike = grmLogLikelihoods(parameters)[observation.level!]!;
   const logNormalizer = logSumExp(logPrior);
   const logWeights = logPrior.map((value, index) => value + logLike[index]! - logNormalizer);
   const posteriorNormalizer = logSumExp(logWeights);
@@ -239,6 +277,19 @@ export function fitHabitStateGrid(
   validateParameters(prior);
   validateParameters(incumbent);
   if (observations.length > 500) throw new RangeError("too many observations");
+  // Validate before any date arithmetic: NaN/Infinity timestamps and out-of-range
+  // levels otherwise surface as TypeError or silently fall back.
+  for (const row of observations) {
+    if (
+      !row ||
+      !Number.isFinite(row.atMs) ||
+      row.atMs < 0 ||
+      !["none", "reinforcement", "decline", "recovery"].includes(row.transition) ||
+      (row.level !== undefined &&
+        (!Number.isInteger(row.level) || row.level < 0 || row.level > 4))
+    )
+      throw new RangeError("invalid habit observation");
+  }
   const sorted = chronologicalHabitRatings(observations);
   const distinctDays = new Set(sorted.map((row) => new Date(row.atMs).toISOString().slice(0, 10)))
     .size;
@@ -338,4 +389,44 @@ export function fitHabitStateGrid(
     evidenceCount: sorted.length,
     distinctDays
   };
+}
+
+const FORWARD_DAY_MS = 86_400_000;
+
+export type HabitForwardForecast = {
+  targetAtMs: number;
+  distribution: number[];
+  expectedLevel: number;
+};
+
+/**
+ * Forward forecast for the next unobserved UTC day. Only observations at or
+ * before `nowMs` train the state; the initial state matches the personal fitter
+ * prior so the forecast stays on the same scale as the fitted model.
+ */
+export function forecastHabitNextDay(
+  observations: readonly HabitStateObservation[],
+  parameters: HabitStateParameters,
+  nowMs: number
+): HabitForwardForecast | null {
+  if (!Number.isFinite(nowMs)) throw new RangeError("invalid forecast time");
+  const usable = [...observations]
+    .filter((row) => Number.isFinite(row.atMs) && row.level !== undefined && row.atMs <= nowMs)
+    .sort((a, b) => a.atMs - b.atMs);
+  if (!usable.length) return null;
+  let state: HabitLatentState = {
+    mean: parameters.hMin + (parameters.hMax - parameters.hMin) * 0.25,
+    variance: 0.5,
+    lastEvidenceAtMs: null
+  };
+  for (const row of usable) state = assimilateHabitRating(state, parameters, row).state;
+  const lastDay = Math.floor(usable[usable.length - 1]!.atMs / FORWARD_DAY_MS);
+  const targetAtMs = (lastDay + 1) * FORWARD_DAY_MS;
+  const raw = forecastHabitRating(state, parameters, targetAtMs);
+  const total = raw.reduce((sum, value) => sum + value, 0);
+  if (!Number.isFinite(total) || total <= 0 || raw.some((value) => !Number.isFinite(value)))
+    throw new RangeError("invalid forecast distribution");
+  const distribution = raw.map((value) => value / total);
+  const expectedLevel = distribution.reduce((sum, value, level) => sum + value * level, 0);
+  return { targetAtMs, distribution, expectedLevel };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 type FitResult = {
   source: "ai" | "math";
@@ -11,6 +11,15 @@ type FitResult = {
   applied: boolean;
   changedKeys: string[];
 };
+type FitJob = {
+  id: string;
+  status: "PENDING" | "CLAIMED" | "DONE" | "FAILED" | "SKIPPED" | "CANCELLED";
+  attempts: number;
+  notBefore: string | null;
+  lastError: string | null;
+  result: FitResult | null;
+};
+type Consent = { granted: boolean; grantedAt: string | null; revokedAt: string | null };
 
 const aiLabels: Record<FitResult["aiStatus"], string> = {
   proposed: "AI 已提出候选参数。",
@@ -22,6 +31,13 @@ const decisionLabels: Record<FitResult["decision"], string> = {
   ADOPT: "候选参数通过了验证。",
   REJECT: "验证未支持更换参数。",
   INCONCLUSIVE: "目前还无法判断候选参数是否更合适。"
+};
+const jobLabels: Partial<Record<FitJob["status"], string>> = {
+  PENDING: "已加入后台队列，等待可用计算时段。",
+  CLAIMED: "后台正在拟合，可离开此页面。",
+  FAILED: "本次拟合失败，可稍后重试。",
+  SKIPPED: "本次拟合因队列限制未执行。",
+  CANCELLED: "拟合已取消。"
 };
 const reasonLabels: Record<string, string> = {
   no_unused_holdout: "还需要新的记录作为独立验证数据。",
@@ -38,6 +54,7 @@ const rateLabels: Record<string, string> = {
   beta: "衰退率（β）",
   rho: "恢复率（ρ）"
 };
+const TERMINAL = new Set<FitJob["status"]>(["DONE", "FAILED", "SKIPPED", "CANCELLED"]);
 
 function validationReason(reason: string): string | undefined {
   if (reason.startsWith("not_better_than_")) return "在后续记录上的预测没有优于对照模型。";
@@ -57,55 +74,114 @@ export default function HabitModelFitPanel({
   const descriptionId = useId();
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<FitResult | null>(null);
+  const [consent, setConsent] = useState<Consent | null>(null);
+  const [job, setJob] = useState<FitJob | null>(null);
   const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([
+      fetch("/api/v1/quant/model-ai-consent", { cache: "no-store" }),
+      fetch(`/api/v1/quant/habits/${encodeURIComponent(habitId)}/fit`, { cache: "no-store" })
+    ])
+      .then(async ([consentResponse, jobResponse]) => {
+        if (cancelled) return;
+        if (consentResponse.ok) setConsent((await consentResponse.json()) as Consent);
+        if (jobResponse.ok) {
+          const body = (await jobResponse.json()) as { job: FitJob | null };
+          if (body.job) setJob(body.job);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [habitId]);
+
+  const refreshJob = useCallback(async () => {
+    const response = await fetch(`/api/v1/quant/habits/${encodeURIComponent(habitId)}/fit`, {
+      cache: "no-store"
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { job: FitJob | null };
+    setJob(body.job);
+    return body.job;
+  }, [habitId]);
 
   async function fit() {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
-    setResult(null);
     setNotice("");
     try {
       const response = await fetch(`/api/v1/quant/habits/${encodeURIComponent(habitId)}/fit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ consentToAI: true })
+        body: JSON.stringify({})
       });
       if (response.status === 429) {
         setNotice("试算请求过于频繁，请稍后重试。");
         return;
       }
-      if (response.status === 409) {
-        setNotice("记录或参数刚有更新，请稍后重新试算。");
-        return;
-      }
       if (!response.ok) throw new Error("HABIT_FIT_FAILED");
-      const data = (await response.json()) as FitResult;
-      setResult(data);
-      if (data.applied) {
-        await onApplied().catch(() => setNotice("参数已应用，进度暂时无法刷新。"));
+      setNotice("已加入后台队列。");
+      // Bounded polling; status reads never call the AI or run the fit.
+      for (let attempt = 0; attempt < 40; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        const current = await refreshJob();
+        if (current && TERMINAL.has(current.status)) {
+          if (current.status === "DONE" && current.result?.applied) {
+            await onApplied().catch(() => setNotice("参数已应用，进度暂时无法刷新。"));
+          }
+          return;
+        }
       }
+      setNotice("仍在后台计算，稍后回到此页可查看结果。");
     } catch {
-      setNotice("暂时无法确认试算结果，请稍后重试。");
+      setNotice("暂时无法加入拟合队列，请稍后重试。");
     } finally {
       pending.current = false;
       setBusy(false);
     }
   }
 
-  const reason = result && validationReason(result.reason);
+  async function toggleConsent() {
+    if (!consent) return;
+    setBusy(true);
+    try {
+      const response = await fetch("/api/v1/quant/model-ai-consent", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ granted: !consent.granted })
+      });
+      if (!response.ok) throw new Error("CONSENT_FAILED");
+      setConsent((await response.json()) as Consent);
+    } catch {
+      setNotice("暂时无法更新授权，请稍后重试。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const result = job?.status === "DONE" ? job.result : null;
+  const reason = result && validationReason(result.reason) ? validationReason(result.reason) : null;
   return (
     <details className="habit-training">
-      <summary>可选：试算个性化习惯参数</summary>
+      <summary>可选：在后台试算个性化习惯参数</summary>
       <p id={descriptionId} className="progress-caveat">
-        点击同意后，系统只会向配置的第三方 AI
-        服务商发送汇总的训练次数和状态转变、当前参数率及训练指标。
-        汇总不含原始引文、账号标识或习惯标识。
+        试算会加入后台队列，由独立的限量任务完成，期间可以继续聊天、打卡和记录感受。
+        候选参数通过独立验证后才会应用。
       </p>
-      <p className="progress-caveat">
-        试算在影子模型中单独进行，日常打卡、感受记录和聊天可以照常使用。候选参数通过验证后才可应用。
-      </p>
+      <label className="progress-caveat">
+        <input
+          type="checkbox"
+          checked={consent?.granted ?? false}
+          disabled={busy || consent === null}
+          onChange={() => void toggleConsent()}
+        />
+        允许后台在拟合时向配置的第三方 AI 服务商发送汇总训练指标（不含原始引文、账号或习惯标识），
+        并持续提出参数候选。关闭即撤回授权，尚未提交的结果不会再应用。
+      </label>
       <button
         type="button"
         className="text-button"
@@ -113,9 +189,17 @@ export default function HabitModelFitPanel({
         disabled={busy}
         onClick={() => void fit()}
       >
-        {busy ? "正在试算…" : "同意并开始拟合"}
+        {busy ? "正在加入队列…" : "在后台试算"}
       </button>
       <div role="status">
+        {job && (
+          <p>
+            {job.status === "DONE"
+              ? "后台拟合已完成。"
+              : (jobLabels[job.status] ?? "等待后台处理。")}
+            {job.lastError && job.status !== "DONE" ? `（${job.lastError}）` : ""}
+          </p>
+        )}
         {result && (
           <>
             <p>

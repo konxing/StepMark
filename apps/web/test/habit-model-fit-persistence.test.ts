@@ -74,6 +74,7 @@ function fakeTx() {
     superseded: [] as any[],
     parameters: [] as any[],
     validations: [] as any[],
+    predictions: [] as any[],
     invalidated: 0,
     created: [] as any[]
   };
@@ -111,12 +112,23 @@ function fakeTx() {
         return { id: "snapshot-1" };
       }
     },
-    habitReflection: { findMany: async () => [] }
+    habitReflection: { findMany: async () => [] },
+    predictionRecord: {
+      createMany: async ({ data }: any) => {
+        writes.predictions.push(...data);
+        return { count: data.length };
+      }
+    }
   };
   return { tx, writes };
 }
 
-function write(tx: any, result: PersonalHabitFit, aiStatus: HabitFitAiStatus = "proposed") {
+function write(
+  tx: any,
+  result: PersonalHabitFit,
+  aiStatus: HabitFitAiStatus = "proposed",
+  prediction?: { targetAtMs: number; distribution: number[] }
+) {
   const plan = planHabitFitPersistence(result, prior);
   assert.ok(plan.persist, "fixture must produce a persistence plan");
   return writeHabitFit(tx, {
@@ -128,7 +140,8 @@ function write(tx: any, result: PersonalHabitFit, aiStatus: HabitFitAiStatus = "
     plan: plan.persist!,
     scoredDays: plan.scoredDays,
     aiStatus,
-    incumbent: prior
+    incumbent: prior,
+    ...(prediction ? { prediction } : {})
   });
 }
 
@@ -182,8 +195,48 @@ test("unproven candidates persist as CANDIDATE without superseding or refreshing
   assert.ok(writes.parameters.every((row) => row.status === "CANDIDATE"));
 });
 
+test("a forward prediction is stored with its target window and parameter version", async () => {
+  const result = fitResult({ decision: "ADOPT" });
+  const { tx, writes } = fakeTx();
+  const distribution = [0.1, 0.2, 0.4, 0.2, 0.1];
+  await write(tx, result, "proposed", { targetAtMs: 40 * DAY, distribution });
+
+  assert.equal(writes.predictions.length, 1);
+  const [row] = writes.predictions;
+  assert.equal(row.userId, userId);
+  assert.equal(row.subjectType, "habit");
+  assert.equal(row.subjectId, habitId);
+  assert.equal(row.targetDefinition, "habit_initiation_next_day_ordinal");
+  assert.equal(row.parameterVersion, "habit-state-space-v1@2");
+  assert.equal(row.inputRevision, 28);
+  assert.deepEqual(row.distribution, distribution);
+  assert.equal(row.status, "PENDING");
+  assert.equal(new Date(row.targetFrom).getTime(), 40 * DAY);
+  assert.equal(new Date(row.targetThrough).getTime(), 41 * DAY - 1);
+});
+
 test("fewer than eight scored holdout days yield no persistence plan", () => {
   const plan = planHabitFitPersistence(fitResult({ decision: "ADOPT", scoredDays: 7 }), prior);
   assert.equal(plan.scoredDays, 7);
   assert.equal(plan.persist, null);
+});
+
+test("the validation record carries a same-window competition verdict when baselines are present", async () => {
+  const result = fitResult({ decision: "ADOPT" });
+  // Tie every model to the candidate's own forecasts: equal loss, no fabricated gain.
+  const rows = result.predictions.map((row) => ({ ...row }));
+  result.baselinePredictions = { last: rows, incumbent: rows };
+  const { tx, writes } = fakeTx();
+  await write(tx, result);
+
+  assert.equal(writes.validations.length, 1);
+  const competition = writes.validations[0].metrics.competition;
+  assert.ok(competition);
+  assert.equal(competition.usable, true);
+  assert.equal(competition.windowDays, 12);
+  assert.equal(competition.improvesIncumbent, false);
+  assert.deepEqual(
+    competition.perModel.map((row: { id: string }) => row.id),
+    ["candidate", "last", "incumbent"]
+  );
 });

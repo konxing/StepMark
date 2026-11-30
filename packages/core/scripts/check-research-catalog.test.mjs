@@ -4,7 +4,13 @@ import { readFileSync } from "node:fs";
 import { normalizeCatalog } from "./check-research-catalog.mjs";
 
 const catalog = JSON.parse(
-  readFileSync("docs/research/datasets/open-dataset-catalog-2026-11-28.json", "utf8")
+  readFileSync(
+    new URL(
+      "../../../docs/research/datasets/open-dataset-catalog-2026-11-28.json",
+      import.meta.url
+    ),
+    "utf8"
+  )
 );
 
 test("catalog normalizes every dataset into explicit rights and acquisition status", () => {

@@ -7,6 +7,8 @@ import {
   processModelFitJobs
 } from "../src/server/model-fit-queue";
 import { runAbilityVolatilityResearch } from "../src/server/ability-research-service";
+import { readWorkerConfig } from "../src/server/model-fit-worker-config";
+import { resolveHabitPredictions } from "../src/server/prediction-record-service";
 
 /**
  * Server-only bounded worker. Run from the trusted scheduler, never from an HTTP
@@ -20,6 +22,18 @@ const db = new PrismaClient({
 });
 
 async function main() {
+  const config = readWorkerConfig();
+  if (!config.enabled) {
+    process.stdout.write(JSON.stringify({ enabled: false, skipped: true }) + "\n");
+    return;
+  }
+  let stopping = false;
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.once(signal, () => {
+      // Stop claiming new jobs; the current bounded batch is allowed to finish.
+      stopping = true;
+    });
+  }
   const withDrift = !process.argv.includes("--no-drift");
   const ability = process.argv
     .find((value) => value.startsWith("--ability="))
@@ -34,11 +48,30 @@ async function main() {
       abilityCode: ability
     });
   }
-  const driftQueued = withDrift ? await enqueueHabitDriftChecks(db) : 0;
+  const driftQueued = !stopping && withDrift ? await enqueueHabitDriftChecks(db) : 0;
+  const settled = await resolveHabitPredictions(db, { limit: 200 });
   const summary = await processModelFitJobs(db, {
+    limit: config.jobConcurrency,
+    maxQueueDepth: config.maxQueueDepth,
+    fitTimeoutMs: config.fitTimeoutMs,
+    shouldStop: () => stopping,
     runResearch: runAbilityVolatilityResearch
   });
-  process.stdout.write(JSON.stringify({ driftQueued, abilityQueued, ...summary }) + "\n");
+  process.stdout.write(
+    JSON.stringify({
+      config: {
+        jobConcurrency: config.jobConcurrency,
+        computeThreads: config.computeThreads,
+        maxQueueDepth: config.maxQueueDepth,
+        fitTimeoutMs: config.fitTimeoutMs,
+        memoryBudgetMb: config.memoryBudgetMb
+      },
+      driftQueued,
+      abilityQueued,
+      settled,
+      ...summary
+    }) + "\n"
+  );
 }
 
 main()
