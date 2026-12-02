@@ -4,7 +4,11 @@ import { habitReflectionCorrectionSchema } from "@stepmark/contracts";
 import type { Prisma } from "@/generated/prisma/client";
 import { getDb } from "@/server/db";
 import { refreshHabitShadowSnapshot } from "@/server/quant-snapshots";
-import { enqueueHabitFitCheck } from "@/server/model-fit-queue";
+import {
+  enqueueHabitEvidenceResearch,
+  enqueueHabitFitCheck
+} from "@/server/model-fit-queue";
+import { invalidateHabitPredictionEvidence } from "@/server/prediction-record-service";
 import {
   ApiError,
   boundedJson,
@@ -36,6 +40,8 @@ async function target(request: NextRequest, context: Context) {
       initiationLevel: true,
       executionLevel: true,
       timePrecision: true,
+      observedAt: true,
+      event: { select: { occurredAt: true } },
       reviewStatus: true
     }
   });
@@ -74,6 +80,11 @@ export async function POST(request: NextRequest, context: Context) {
         habitId: id,
         source: "new_evidence",
         scope: `rating:${reflectionId}`
+      });
+      await enqueueHabitEvidenceResearch(db, {
+        userId,
+        habitId: id,
+        source: "new_evidence"
       });
     }
     return NextResponse.json({ initiationLevel }, { headers: { "Cache-Control": "no-store" } });
@@ -130,12 +141,24 @@ export async function DELETE(request: NextRequest, context: Context) {
         where: { id: reflectionId, habitId: id, aiStatus: { not: "PROCESSING" } }
       });
       if (!result.count) throw new ApiError(409, "AI_REQUEST_ALREADY_IN_FLIGHT");
+      await invalidateHabitPredictionEvidence(tx, {
+        userId,
+        habitId: id,
+        evidenceId: reflectionId,
+        previousAtMs: (existing.event?.occurredAt ?? existing.observedAt)?.getTime() ?? null,
+        reason: "evidence_deleted"
+      });
       await refreshHabitShadowSnapshot({ db: tx, userId, habitId: id, invalidateParameters: true });
       await enqueueHabitFitCheck(tx, {
         userId,
         habitId: id,
         source: "correction",
         scope: `deleted:${reflectionId}`
+      });
+      await enqueueHabitEvidenceResearch(tx, {
+        userId,
+        habitId: id,
+        source: "correction"
       });
     });
     return NextResponse.json(
@@ -168,6 +191,7 @@ async function correctReflection(request: NextRequest, context: Context) {
           executionLevel: true,
           timePrecision: true,
           observedAt: true,
+          event: { select: { occurredAt: true } },
           reviewStatus: true
         }
       });
@@ -195,6 +219,19 @@ async function correctReflection(request: NextRequest, context: Context) {
         data
       });
       if (result.count !== 1) throw new ApiError(409, "STALE_REFLECTION_REVISION");
+      const nextObservedAt = input.observedAt === undefined
+        ? previous.observedAt
+        : input.observedAt
+          ? new Date(input.observedAt)
+          : null;
+      await invalidateHabitPredictionEvidence(tx, {
+        userId,
+        habitId: id,
+        evidenceId: reflectionId,
+        previousAtMs: (previous.event?.occurredAt ?? previous.observedAt)?.getTime() ?? null,
+        nextAtMs: (previous.event?.occurredAt ?? nextObservedAt)?.getTime() ?? null,
+        reason: "evidence_corrected"
+      });
       await tx.auditLog.create({
         data: {
           userId,
@@ -209,6 +246,11 @@ async function correctReflection(request: NextRequest, context: Context) {
         habitId: id,
         source: "correction",
         scope: `revision:${reflectionId}:${previous.revision + 1}`
+      });
+      await enqueueHabitEvidenceResearch(tx, {
+        userId,
+        habitId: id,
+        source: "correction"
       });
       return tx.habitReflection.findUniqueOrThrow({
         where: { id: reflectionId },

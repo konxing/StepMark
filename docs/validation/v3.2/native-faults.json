@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-01T16:31:06.963Z",
+  "status": "PASS",
+  "synthetic": true,
+  "platform": "win32",
+  "node": "v24.14.1",
+  "binarySha256": "58e74bf02fc5bbacc41dcb8bef089961cd5bddd37830b87784e4fc624d145d1f",
+  "cases": [
+    {
+      "name": "child_exit",
+      "expectedError": "NATIVE_PROCESS_EXIT",
+      "observedError": "NATIVE_PROCESS_EXIT",
+      "stopLatencyMs": null,
+      "wallMs": 199.5713
+    },
+    {
+      "name": "corrupt_output",
+      "expectedError": "NATIVE_INVALID_RESPONSE",
+      "observedError": "NATIVE_INVALID_RESPONSE",
+      "stopLatencyMs": null,
+      "wallMs": 160.7405
+    },
+    {
+      "name": "wrong_engine_version",
+      "expectedError": "NATIVE_ENGINE_VERSION_MISMATCH",
+      "observedError": "NATIVE_ENGINE_VERSION_MISMATCH",
+      "stopLatencyMs": null,
+      "wallMs": 162.57720000000006
+    },
+    {
+      "name": "timeout",
+      "expectedError": "NATIVE_TIMEOUT",
+      "observedError": "NATIVE_TIMEOUT",
+      "stopLatencyMs": 13.8901,
+      "wallMs": 244.87160000000006
+    },
+    {
+      "name": "rss_budget",
+      "expectedError": "NATIVE_MEMORY_BUDGET_EXCEEDED",
+      "observedError": "NATIVE_MEMORY_BUDGET_EXCEEDED",
+      "stopLatencyMs": 19.4848,
+      "wallMs": 434.56219999999996
+    },
+    {
+      "name": "in_flight_cancellation",
+      "expectedError": "NATIVE_CANCELLED",
+      "observedError": "NATIVE_CANCELLED",
+      "stopLatencyMs": 17.3838,
+      "wallMs": 181.54880000000003
+    }
+  ],
+  "healthyAfterFaults": {
+    "ok": true,
+    "requestHash": "ade4572d55f1bd82c2a3dcc9d3f875af844b6a7c9ed7256e67e62a49753a194f",
+    "responseHash": "9c6698d966a20c4477eb650067a1f82f2674bc92d23413ef5e4dcfc426d02894",
+    "engineSha256": "58e74bf02fc5bbacc41dcb8bef089961cd5bddd37830b87784e4fc624d145d1f"
+  },
+  "limitations": [
+    "The fixture child is Node.js; C17/Rust numerical results are covered by their own real-engine suites.",
+    "stopLatencyMs measures the native adapter's kill/abort callback to the child close event; pre-spawn failures have no stop latency.",
+    "Windows WorkingSet sampling is polling-based and not an OS-enforced address-space cap."
+  ],
+  "error": null
+}

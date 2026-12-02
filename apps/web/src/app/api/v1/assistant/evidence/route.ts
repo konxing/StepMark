@@ -18,6 +18,8 @@ import {
 } from "@/server/quant-snapshots";
 import { validateClientLocalDate } from "@/server/assistant-command";
 import { WORK_EVIDENCE_RUBRIC, workDomains, workEvidenceSelect } from "@/server/work-evidence";
+import { enqueueWorkEvidenceHabitAbilityResearch } from "@/server/work-evidence-store";
+import { enqueueAbilityEvidenceResearch } from "@/server/model-fit-queue";
 
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "private, no-store" };
@@ -197,7 +199,8 @@ export async function PATCH(request: NextRequest) {
       const previousSubject = previous.abilityCode ?? previous.domain;
       const nextSubject =
         input.abilityCode === undefined ? previousSubject : (input.abilityCode ?? previous.domain);
-      for (const subjectId of new Set([previousSubject, nextSubject])) {
+      const affectedSubjects = new Set([previousSubject, nextSubject]);
+      for (const subjectId of affectedSubjects) {
         await invalidateSubjectSnapshots({
           db: tx,
           userId: principal.userId,
@@ -212,6 +215,16 @@ export async function PATCH(request: NextRequest) {
           modelCode: "ability-dynamic-irt-v1"
         });
       }
+      await enqueueAbilityEvidenceResearch(tx, {
+        userId: principal.userId,
+        abilityCodes: [...affectedSubjects],
+        source: "correction"
+      });
+      await enqueueWorkEvidenceHabitAbilityResearch(tx, {
+        userId: principal.userId,
+        abilityCodes: [...affectedSubjects],
+        source: "correction"
+      });
       return tx.workEvidence.findUniqueOrThrow({
         where: { id: id.data },
         select: workEvidenceSelect
@@ -254,6 +267,16 @@ export async function DELETE(request: NextRequest) {
           subjectType: "ability",
           subjectId,
           modelCode: "ability-dynamic-irt-v1"
+        });
+        await enqueueAbilityEvidenceResearch(tx, {
+          userId: principal.userId,
+          abilityCodes: [subjectId],
+          source: "correction"
+        });
+        await enqueueWorkEvidenceHabitAbilityResearch(tx, {
+          userId: principal.userId,
+          abilityCodes: [subjectId],
+          source: "correction"
         });
       }
     });

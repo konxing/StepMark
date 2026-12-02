@@ -1,6 +1,6 @@
 {
   "binary": "packages/core/native-research/target/release/stepmark-research-engine.exe",
-  "binaryBytes": 2439605,
+  "binaryBytes": 2499416,
   "experiments": [
     {
       "experiment": "volatility q recovery",

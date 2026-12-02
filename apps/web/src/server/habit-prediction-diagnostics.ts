@@ -63,14 +63,18 @@ export async function readHabitPredictionDiagnostics(
       modelCode: string;
       parameterVersion: string;
       scoredCount: number;
+      targetDays: Set<string>;
       lossSum: number;
       lossCount: number;
     }
   >();
   let lossSum = 0;
   let lossCount = 0;
+  const scoredDays = new Set<string>();
   let lastScoredThrough: Date | null = null;
   for (const row of rows) {
+    const targetDay = row.targetThrough.toISOString().slice(0, 10);
+    scoredDays.add(targetDay);
     const loss = Number(row.ordinalLogLoss);
     if (Number.isFinite(loss)) {
       lossSum += loss;
@@ -84,10 +88,11 @@ export async function readHabitPredictionDiagnostics(
       modelCode: row.modelCode,
       parameterVersion: row.parameterVersion,
       scoredCount: 0,
+      targetDays: new Set<string>(),
       lossSum: 0,
       lossCount: 0
     };
-    accumulator.scoredCount += 1;
+    accumulator.targetDays.add(targetDay);
     if (Number.isFinite(loss)) {
       accumulator.lossSum += loss;
       accumulator.lossCount += 1;
@@ -98,17 +103,17 @@ export async function readHabitPredictionDiagnostics(
     models.push({
       modelCode: accumulator.modelCode,
       parameterVersion: accumulator.parameterVersion,
-      scoredCount: accumulator.scoredCount,
+      scoredCount: accumulator.targetDays.size,
       meanLogLoss: accumulator.lossCount > 0 ? accumulator.lossSum / accumulator.lossCount : null
     });
   }
 
   return {
-    scoredCount: rows.length,
+    scoredCount: scoredDays.size,
     pendingCount,
     meanLogLoss: lossCount > 0 ? lossSum / lossCount : null,
     lastScoredThrough: lastScoredThrough?.toISOString() ?? null,
-    evaluable: lossCount >= MIN_EVALUABLE_DAYS,
+    evaluable: models.some((model) => model.scoredCount >= MIN_EVALUABLE_DAYS),
     models
   };
 }

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb } from "@/server/db";
 import { findOwnHabit, listOwnEvents } from "@/server/habit-service";
 import { refreshHabitShadowSnapshot } from "@/server/quant-snapshots";
+import { enqueueHabitEvidenceResearch } from "@/server/model-fit-queue";
 import {
   ApiError,
   boundedJson,
@@ -105,6 +106,11 @@ export async function POST(request: NextRequest) {
       );
     }
     await refreshHabitShadowSnapshot({ db, userId: p.userId, habitId: own.id });
+    await enqueueHabitEvidenceResearch(db, {
+      userId: p.userId,
+      habitId: own.id,
+      source: "new_evidence"
+    });
     return NextResponse.json(
       { event, replayed: false },
       { status: 201, headers: { "Cache-Control": "no-store" } }

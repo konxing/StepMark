@@ -1,0 +1,689 @@
+{
+  "schemaVersion": 1,
+  "synthetic": true,
+  "generatedAt": "2026-12-01T17:03:33.823Z",
+  "command": [
+    "cd apps/web && node scripts/with-isolated-postgres.mjs --migrate --seed node --import tsx scripts/benchmark-model-fit-worker.ts"
+  ],
+  "environment": {
+    "node": "v24.14.1",
+    "platform": "win32",
+    "release": "10.0.26300",
+    "arch": "x64",
+    "cpuCount": 16,
+    "cpuModel": "AMD Ryzen 7 8845HS w/ Radeon 780M Graphics",
+    "totalMemMb": 30524.86328125,
+    "gcc": "gcc (Rev2, Built by MSYS2 project) 14.2.0"
+  },
+  "engine": {
+    "engineVersion": "stepmark-habit-fit-c17-v1",
+    "protocolVersion": 1,
+    "schemaVersion": 1,
+    "binarySha256": "de385ce27f116b6be8879551a7af9c203ed879c621daa5efc5e1cc7bd3e7900b"
+  },
+  "workload": {
+    "unit": "one fresh math-only habit-fit job: prepare plus evaluate",
+    "nativeCallsPerJob": 2,
+    "observations": 40,
+    "ratingPattern": [
+      4,
+      3,
+      1,
+      2,
+      3,
+      4
+    ],
+    "firstObservedAt": "2026-10-01T12:00:00.000Z",
+    "observationSpacingDays": 1,
+    "repeats": 100,
+    "warmupPerLayer": 3,
+    "serializationRepeatsPerPayload": 20,
+    "precision": {
+      "engine": "C17",
+      "fineGrid": false,
+      "maxThreads": 1,
+      "testedThrough": null,
+      "proposal": null,
+      "memoryBudgetMb": 128
+    },
+    "memoryBudgetMeaning": "adapter/Worker/pure-C production-session sampled-monitor termination threshold only; it is not an OS-enforced RSS hard limit",
+    "syntheticLimitations": [
+      "Deterministic synthetic ratings do not represent production workload or outcome distributions.",
+      "Sequential single-client measurements do not estimate concurrent throughput or saturation.",
+      "Each Worker+DB repeat uses a fresh user and habit so prior, incumbent and evidence stay identical."
+    ]
+  },
+  "percentilePolicy": {
+    "method": "nearest-rank on per-job samples",
+    "minimumSamples": {
+      "p50": 1,
+      "p95": 20,
+      "p99": 100
+    },
+    "insufficientSamples": null
+  },
+  "verification": {
+    "sameNativeRequestAcrossLayers": true,
+    "deterministicNativeResults": true,
+    "nativeCallsPerJob": 2,
+    "cTsNumericalComparison": {
+      "evidencePath": "docs/validation/evidence/habit-fit-engine-comparison.json",
+      "generatedAt": "2026-12-01T16:30:55.537Z",
+      "passed": true,
+      "binarySha256Matches": true,
+      "tolerance": 1e-9,
+      "maxAbsParameterDiff": 4.440892098500626e-15,
+      "maxAbsSdDiff": 4.121702978920894e-15,
+      "maxAbsPersonalDiff": 2.6645352591003757e-15,
+      "personalFitCases": 10,
+      "compareRepeats": 30,
+      "compareWarmup": 5,
+      "scope": "existing full C/TS compare evidence is reused; this performance script does not reimplement numerical formulas"
+    },
+    "workerBusinessResultsEquivalent": true,
+    "workerCompletedJobs": 100,
+    "workerFailedJobs": 0,
+    "workerJobStatusCounts": {
+      "DONE": 103
+    },
+    "tsWorkerCompletedJobs": 100,
+    "tsWorkerFailedJobs": 0,
+    "tsWorkerJobStatusCounts": {
+      "DONE": 103
+    },
+    "tsWorkerUsesDefaultTsRuntime": true,
+    "workerNativeTraceCountPerJob": 2,
+    "adapterObservation": "benchmark-only subclass delegates prepare/evaluate to CHabitFitAdapter and reads nativeTraces; no computation is replaced or mocked",
+    "workerTerminalResultMatchesPureC": true
+  },
+  "tsComparison": {
+    "performed": true,
+    "baselineLayer": "tsWorkerDb",
+    "candidateLayer": "workerDb",
+    "businessResultsEquivalent": true,
+    "reason": "Real default TS preparePersonalHabitFit and C17 runtime paths are measured through the same Worker+DB queue and precision.",
+    "numericalEquivalenceEvidence": "docs/validation/evidence/habit-fit-engine-comparison.json",
+    "numericalEquivalencePassed": true
+  },
+  "nativeEndToEndGate": {
+    "performed": true,
+    "status": "PASS",
+    "reason": "at least one same-precision Worker+DB metric reaches the 25% target",
+    "baselineLayer": "tsWorkerDb",
+    "candidateLayer": "workerDb",
+    "target": {
+      "minimumP95ReductionRatio": 0.25,
+      "minimumSequentialThroughputGainRatio": 0.25,
+      "combinator": "OR"
+    },
+    "businessResultsEquivalent": true,
+    "native": {
+      "sampleCount": 100,
+      "p95Ms": 55.534600019454956,
+      "sequentialJobsPerSecond": 21.493371025011886
+    },
+    "ts": {
+      "sampleCount": 100,
+      "p95Ms": 66.35119986534119,
+      "sequentialJobsPerSecond": 15.731557953868672
+    },
+    "p95": {
+      "minimumSampleCountPerLayer": 20,
+      "reductionRatio": 0.16302041060053718,
+      "status": "FAIL"
+    },
+    "sequentialThroughput": {
+      "minimumSampleCountPerLayer": 20,
+      "gainRatio": 0.3662582617716055,
+      "status": "PASS"
+    },
+    "scope": "real enqueueHabitFitCheck + processModelFitJobs on the same isolated PostgreSQL; pure C/IPC improvements are not end-to-end evidence"
+  },
+  "measurementOrder": [
+    "pureC",
+    "jsonIpc",
+    "workerDb",
+    "tsWorkerDb"
+  ],
+  "resourceSamplingLimitations": [
+    "Layers run sequentially in the recorded order without randomization or interleaving; cache, thermal and database-size drift remain possible.",
+    "Node maxRSS is a process-lifetime high-water mark and does not isolate one layer's peak.",
+    "Native child WorkingSet64 sampling can miss short-lived peaks and is not an OS-enforced memory limit.",
+    "PostgreSQL CPU/RSS deltas cover only postmaster descendants alive at both snapshots; exited backends and a simultaneous multi-process peak are unavailable."
+  ],
+  "layers": {
+    "pureC": {
+      "measurement": "two C17 personal-fit elapsedMs values summed per job in one persistent process; excludes spawn and JSON protocol handling",
+      "wallLatencyMs": {
+        "sampleCount": 100,
+        "minMs": 12.172500133514404,
+        "p50Ms": 13.227299928665161,
+        "p95Ms": 15.124000072479248,
+        "p99Ms": 15.724699974060059,
+        "maxMs": 16.562400102615356,
+        "meanMs": 13.400731999874115,
+        "totalMs": 1340.0731999874115,
+        "throughputPerSecond": 74.6227892632577
+      },
+      "overallWallMs": 1564.9167001247406,
+      "overallSequentialJobsPerSecond": 63.901164830069824,
+      "completedNativeCalls": 200,
+      "deterministic": true,
+      "cpu": {
+        "nativeChild": {
+          "available": true,
+          "scope": "persistent native C17 child; CPU delta excludes warmup, peak RSS includes process lifetime",
+          "totalCpuSeconds": 1.375,
+          "cpuUtilizationRatio": 0.87864101641346,
+          "peakRssMb": 5.16796875,
+          "currentRssMb": 5.16796875,
+          "note": "Windows Get-Process TotalProcessorTime and PeakWorkingSet64; no memoryBudgetMb-based RSS claim"
+        },
+        "benchmarkNode": {
+          "scope": "benchmark Node.js process; excludes child processes and PostgreSQL",
+          "userCpuSeconds": 0.14,
+          "systemCpuSeconds": 0.062,
+          "totalCpuSeconds": 0.202,
+          "cpuUtilizationRatio": 0.12908035295674106,
+          "lifetimeMaxRssMb": 118.1328125,
+          "note": "maxRSS is the Node process lifetime high-water mark, not a per-layer peak or an OS-enforced cap"
+        }
+      },
+      "serialization": {
+        "scope": "post-hoc benchmark-host timing on exact captured UTF-8 JSON payloads",
+        "sampleCount": 200,
+        "repeatsPerPayload": 20,
+        "requestBytes": 524104,
+        "responseBytes": 2734677,
+        "meanRequestBytes": 2620.52,
+        "meanResponseBytes": 13673.385,
+        "canonicalRequestMatches": true,
+        "requestCanonicalizationMs": {
+          "sampleCount": 4000,
+          "minMs": 0.013200044631958008,
+          "p50Ms": 0.01490020751953125,
+          "p95Ms": 0.03139996528625488,
+          "p99Ms": 0.05170011520385742,
+          "maxMs": 2.8106000423431396,
+          "meanMs": 0.019353776276111602,
+          "totalMs": 77.41510510444641,
+          "throughputPerSecond": 51669.50292973582
+        },
+        "responseParsingMs": {
+          "sampleCount": 4000,
+          "minMs": 0.031199932098388672,
+          "p50Ms": 0.0327000617980957,
+          "p95Ms": 0.05370020866394043,
+          "p99Ms": 0.08529996871948242,
+          "maxMs": 0.40400004386901855,
+          "meanMs": 0.036125949263572696,
+          "totalMs": 144.50379705429077,
+          "throughputPerSecond": 27680.93352244011
+        },
+        "excluded": "C JSON parser/writer cost is not separately instrumented; timings are not attributed to production queue wall latency"
+      },
+      "resultSha256": "eb901cf6c0ce2ef82a5c2c2eafa838dc5df31b198b19b28be6d47b33e90139b7"
+    },
+    "jsonIpc": {
+      "measurement": "real CHabitFitAdapter prepare + evaluate wall time on a bounded serial reusable C17 JSON Lines session",
+      "wallLatencyMs": {
+        "sampleCount": 100,
+        "minMs": 13.951800107955933,
+        "p50Ms": 15.47249984741211,
+        "p95Ms": 17.317399978637695,
+        "p99Ms": 18.09999990463257,
+        "maxMs": 18.177000045776367,
+        "meanMs": 15.582510988712311,
+        "totalMs": 1558.251098871231,
+        "throughputPerSecond": 64.17450953343668
+      },
+      "nativeInternalLatencyMs": {
+        "sampleCount": 100,
+        "minMs": 12.015100002288818,
+        "p50Ms": 13.167800188064575,
+        "p95Ms": 14.430500268936157,
+        "p99Ms": 15.752799987792969,
+        "maxMs": 15.871700048446655,
+        "meanMs": 13.254209027290344,
+        "totalMs": 1325.4209027290344,
+        "throughputPerSecond": 75.44773120304693
+      },
+      "sessionSerializationAndValidationOverheadMs": {
+        "sampleCount": 100,
+        "minMs": 1.7424004077911377,
+        "p50Ms": 2.2711000442504883,
+        "p95Ms": 3.1460001468658447,
+        "p99Ms": 3.877200126647949,
+        "maxMs": 4.048199653625488,
+        "meanMs": 2.3283019614219667,
+        "totalMs": 232.83019614219666,
+        "throughputPerSecond": 429.4975551149168
+      },
+      "overallWallMs": 1592.9368999004364,
+      "overallSequentialJobsPerSecond": 62.77712570174645,
+      "completedNativeCalls": 200,
+      "spawnedNativeProcesses": 1,
+      "nativeProcessIds": [
+        26356
+      ],
+      "processCountScope": "observed adapter lifetime, including warmup and measured calls",
+      "nativeProcessReusedAcrossPrepareEvaluateAndJobs": true,
+      "deterministic": true,
+      "cpu": {
+        "benchmarkNode": {
+          "scope": "benchmark Node.js process; excludes child processes and PostgreSQL",
+          "userCpuSeconds": 0.266,
+          "systemCpuSeconds": 0.031,
+          "totalCpuSeconds": 0.29700000000000004,
+          "cpuUtilizationRatio": 0.186448063334187,
+          "lifetimeMaxRssMb": 160.45703125,
+          "note": "maxRSS is the Node process lifetime high-water mark, not a per-layer peak or an OS-enforced cap"
+        },
+        "nativeChildren": {
+          "sampleCount": 200,
+          "rssSampleCount": 20,
+          "cpuSampleCount": 170,
+          "sources": [
+            "windows-powershell"
+          ],
+          "maxObservedSampledRssMb": 5.16796875,
+          "meanSampledRssMb": 5.16796875,
+          "sampledCpuSecondsSum": 1.390625,
+          "sampledCpuUtilizationRatio": null,
+          "completeCpuCoverage": false,
+          "note": "existing adapter monitor samples child WorkingSet64; max observed sample is not an OS PeakWorkingSet or hard RSS limit"
+        }
+      },
+      "memory": {
+        "nativeChildMaxObservedSampledRssMb": 5.16796875,
+        "note": "one persistent adapter monitor is partitioned at request boundaries; WorkingSet64 sampling can miss short peaks and is not an OS-enforced cap"
+      },
+      "serialization": {
+        "scope": "post-hoc benchmark-host timing on exact captured UTF-8 JSON payloads",
+        "sampleCount": 200,
+        "repeatsPerPayload": 20,
+        "requestBytes": 524104,
+        "responseBytes": 2734673,
+        "meanRequestBytes": 2620.52,
+        "meanResponseBytes": 13673.365,
+        "canonicalRequestMatches": true,
+        "requestCanonicalizationMs": {
+          "sampleCount": 4000,
+          "minMs": 0.013299942016601562,
+          "p50Ms": 0.014699935913085938,
+          "p95Ms": 0.025500059127807617,
+          "p99Ms": 0.039099931716918945,
+          "maxMs": 1.7188000679016113,
+          "meanMs": 0.017454075515270232,
+          "totalMs": 69.81630206108093,
+          "throughputPerSecond": 57293.20920636097
+        },
+        "responseParsingMs": {
+          "sampleCount": 4000,
+          "minMs": 0.03139996528625488,
+          "p50Ms": 0.03250002861022949,
+          "p95Ms": 0.05110001564025879,
+          "p99Ms": 0.06489992141723633,
+          "maxMs": 0.2953000068664551,
+          "meanMs": 0.03503290033340454,
+          "totalMs": 140.13160133361816,
+          "throughputPerSecond": 28544.59637892101
+        },
+        "excluded": "C JSON parser/writer cost is not separately instrumented; timings are not attributed to production queue wall latency"
+      },
+      "resultSha256": "3ba49f7a85d986538ce53fbb0602d55b80b9c7ad4a0d332b5be2ae6fc1dbae99"
+    },
+    "workerDb": {
+      "measurement": "real enqueueHabitFitCheck + processModelFitJobs wall time on loopback PostgreSQL with one bounded serial reusable C17 session per worker adapter; status/trace readback is outside per-job latency",
+      "wallLatencyMs": {
+        "sampleCount": 100,
+        "minMs": 38.599300146102905,
+        "p50Ms": 44.32850003242493,
+        "p95Ms": 55.534600019454956,
+        "p99Ms": 67.10630011558533,
+        "maxMs": 70.72449994087219,
+        "meanMs": 45.39710499048233,
+        "totalMs": 4539.710499048233,
+        "throughputPerSecond": 22.027836361143596
+      },
+      "terminalNativeCallLatencyMs": {
+        "sampleCount": 100,
+        "minMs": 5.958400011062622,
+        "p50Ms": 6.531999826431274,
+        "p95Ms": 7.4237000942230225,
+        "p99Ms": 7.984599828720093,
+        "maxMs": 8.541899919509888,
+        "meanMs": 6.601904001235962,
+        "totalMs": 660.1904001235962,
+        "throughputPerSecond": 151.47145426725186
+      },
+      "fullNativeInternalLatencyMs": {
+        "sampleCount": 100,
+        "minMs": 11.976499795913696,
+        "p50Ms": 12.910300016403198,
+        "p95Ms": 14.089100122451782,
+        "p99Ms": 14.505500078201294,
+        "maxMs": 15.696999788284302,
+        "meanMs": 13.005455982685088,
+        "totalMs": 1300.545598268509,
+        "throughputPerSecond": 76.89080654544965
+      },
+      "fullNativeInternalLatencyNote": "both elapsedMs values come from real nativeTraces captured by the delegating benchmark observer",
+      "overallWorkerLoopWallMs": 4652.597300052643,
+      "overallSequentialJobsPerSecond": 21.493371025011886,
+      "fixtureSetupWallMs": 923.1977999210358,
+      "completedJobs": 100,
+      "completedJobsIncludingWarmup": 103,
+      "failedJobs": 0,
+      "jobStatusCounts": {
+        "DONE": 103
+      },
+      "completedNativeCalls": 200,
+      "spawnedNativeProcesses": 1,
+      "nativeProcessIds": [
+        32480
+      ],
+      "processCountScope": "observed Worker adapter lifetime, including warmup and measured jobs; adapter closed before the TS layer",
+      "nativeProcessReusedAcrossJobs": true,
+      "nativeAdapterClosedAfterLayer": true,
+      "deterministic": true,
+      "cpu": {
+        "benchmarkNode": {
+          "scope": "benchmark Node.js process; excludes child processes and PostgreSQL",
+          "userCpuSeconds": 1.906,
+          "systemCpuSeconds": 0.313,
+          "totalCpuSeconds": 2.219,
+          "cpuUtilizationRatio": 0.4769379030450137,
+          "lifetimeMaxRssMb": 267.62109375,
+          "note": "maxRSS is the Node process lifetime high-water mark, not a per-layer peak or an OS-enforced cap"
+        },
+        "nativeChildren": {
+          "sampleCount": 200,
+          "rssSampleCount": 21,
+          "cpuSampleCount": 200,
+          "sources": [
+            "windows-powershell"
+          ],
+          "maxObservedSampledRssMb": 5.1640625,
+          "meanSampledRssMb": 5.1640625,
+          "sampledCpuSecondsSum": 0.453125,
+          "sampledCpuUtilizationRatio": 0.0973918374570851,
+          "completeCpuCoverage": true,
+          "note": "existing adapter monitor samples child WorkingSet64; max observed sample is not an OS PeakWorkingSet or hard RSS limit"
+        },
+        "postgres": {
+          "available": true,
+          "scope": "postmaster and descendants alive at both measurement snapshots",
+          "processIds": [
+            45920,
+            17800,
+            37324,
+            47596,
+            36072,
+            32228,
+            34212,
+            38264,
+            23588,
+            35508,
+            13100,
+            31856
+          ],
+          "totalCpuSeconds": 1.71875,
+          "cpuUtilizationRatio": 0.3694173144923918,
+          "sumOfLiveProcessPeakRssMb": 242.859375,
+          "currentRssMb": 242.01953125,
+          "perProcess": [
+            {
+              "pid": 45920,
+              "peakRssMb": 23.58203125,
+              "currentRssMb": 23.4453125
+            },
+            {
+              "pid": 17800,
+              "peakRssMb": 13.6484375,
+              "currentRssMb": 13.6484375
+            },
+            {
+              "pid": 37324,
+              "peakRssMb": 13.87890625,
+              "currentRssMb": 13.87890625
+            },
+            {
+              "pid": 47596,
+              "peakRssMb": 17.71484375,
+              "currentRssMb": 17.71484375
+            },
+            {
+              "pid": 36072,
+              "peakRssMb": 14.109375,
+              "currentRssMb": 14.109375
+            },
+            {
+              "pid": 32228,
+              "peakRssMb": 14.0859375,
+              "currentRssMb": 14.0859375
+            },
+            {
+              "pid": 34212,
+              "peakRssMb": 26.265625,
+              "currentRssMb": 26.0859375
+            },
+            {
+              "pid": 38264,
+              "peakRssMb": 23.53515625,
+              "currentRssMb": 23.4296875
+            },
+            {
+              "pid": 23588,
+              "peakRssMb": 23.6875,
+              "currentRssMb": 23.6015625
+            },
+            {
+              "pid": 35508,
+              "peakRssMb": 24.06640625,
+              "currentRssMb": 23.91015625
+            },
+            {
+              "pid": 13100,
+              "peakRssMb": 23.74609375,
+              "currentRssMb": 23.6484375
+            },
+            {
+              "pid": 31856,
+              "peakRssMb": 24.5390625,
+              "currentRssMb": 24.4609375
+            }
+          ],
+          "note": "CPU deltas and live-process PeakWorkingSet64 are observed values; exited backends and a simultaneous multi-process RSS peak are unavailable"
+        }
+      },
+      "serialization": {
+        "scope": "post-hoc benchmark-host timing on exact captured UTF-8 JSON payloads",
+        "sampleCount": 200,
+        "repeatsPerPayload": 20,
+        "requestBytes": 524104,
+        "responseBytes": 2734680,
+        "meanRequestBytes": 2620.52,
+        "meanResponseBytes": 13673.4,
+        "canonicalRequestMatches": true,
+        "requestCanonicalizationMs": {
+          "sampleCount": 4000,
+          "minMs": 0.013299942016601562,
+          "p50Ms": 0.014800071716308594,
+          "p95Ms": 0.02989983558654785,
+          "p99Ms": 0.048399925231933594,
+          "maxMs": 4.546600103378296,
+          "meanMs": 0.018693426132202148,
+          "totalMs": 74.7737045288086,
+          "throughputPerSecond": 53494.74156999794
+        },
+        "responseParsingMs": {
+          "sampleCount": 4000,
+          "minMs": 0.03139996528625488,
+          "p50Ms": 0.03279995918273926,
+          "p95Ms": 0.0504000186920166,
+          "p99Ms": 0.06710004806518555,
+          "maxMs": 2.2576000690460205,
+          "meanMs": 0.03581597328186035,
+          "totalMs": 143.2638931274414,
+          "throughputPerSecond": 27920.50329416758
+        },
+        "excluded": "C JSON parser/writer cost is not separately instrumented; timings are not attributed to production queue wall latency",
+        "traceCoverage": "both real native calls per job observed through the delegating adapter; the terminal trace also matches the persisted database text"
+      },
+      "terminalResultSha256": "eb901cf6c0ce2ef82a5c2c2eafa838dc5df31b198b19b28be6d47b33e90139b7",
+      "businessResultSha256": "7d335607487f7f0707f554b066435fdb320d48241dfc4521b0ff6fea72b3a7ab",
+      "businessResultText": "{\"aiStatus\":\"unavailable\",\"applied\":false,\"changedKeys\":[\"alpha\",\"rho\"],\"decision\":\"INCONCLUSIVE\",\"reason\":\"insufficient_evidence_or_unstable_parameters\",\"scoredDays\":12,\"source\":\"math\"}"
+    },
+    "tsWorkerDb": {
+      "measurement": "real enqueueHabitFitCheck + processModelFitJobs wall time using the default TS preparePersonalHabitFit path on the same loopback PostgreSQL; habitFitRuntime is not passed and status readback is outside per-job latency",
+      "runtime": "default TypeScript preparePersonalHabitFit; no native adapter or mathematical mock",
+      "wallLatencyMs": {
+        "sampleCount": 100,
+        "minMs": 58.128000020980835,
+        "p50Ms": 62.73740005493164,
+        "p95Ms": 66.35119986534119,
+        "p99Ms": 67.32920002937317,
+        "maxMs": 68.54380011558533,
+        "meanMs": 62.958172998428346,
+        "totalMs": 6295.8172998428345,
+        "throughputPerSecond": 15.883561297513564
+      },
+      "overallWorkerLoopWallMs": 6356.6494998931885,
+      "overallSequentialJobsPerSecond": 15.731557953868672,
+      "fixtureSetupWallMs": 840.424299955368,
+      "completedJobs": 100,
+      "completedJobsIncludingWarmup": 103,
+      "failedJobs": 0,
+      "jobStatusCounts": {
+        "DONE": 103
+      },
+      "completedNativeCalls": 0,
+      "deterministic": true,
+      "cpu": {
+        "benchmarkNode": {
+          "scope": "benchmark Node.js process; excludes child processes and PostgreSQL",
+          "userCpuSeconds": 5.156,
+          "systemCpuSeconds": 0.547,
+          "totalCpuSeconds": 5.702999999999999,
+          "cpuUtilizationRatio": 0.8971707501091302,
+          "lifetimeMaxRssMb": 386.60546875,
+          "note": "maxRSS is the Node process lifetime high-water mark, not a per-layer peak or an OS-enforced cap"
+        },
+        "postgres": {
+          "available": true,
+          "scope": "postmaster and descendants alive at both measurement snapshots",
+          "processIds": [
+            45920,
+            17800,
+            37324,
+            47596,
+            36072,
+            32228,
+            34212,
+            38264,
+            23588,
+            35508,
+            13100,
+            31856
+          ],
+          "totalCpuSeconds": 1.71875,
+          "cpuUtilizationRatio": 0.27038615233211777,
+          "sumOfLiveProcessPeakRssMb": 252.91796875,
+          "currentRssMb": 251.8046875,
+          "perProcess": [
+            {
+              "pid": 45920,
+              "peakRssMb": 23.58203125,
+              "currentRssMb": 23.4453125
+            },
+            {
+              "pid": 17800,
+              "peakRssMb": 13.6484375,
+              "currentRssMb": 13.6484375
+            },
+            {
+              "pid": 37324,
+              "peakRssMb": 13.95703125,
+              "currentRssMb": 13.95703125
+            },
+            {
+              "pid": 47596,
+              "peakRssMb": 17.71875,
+              "currentRssMb": 17.71875
+            },
+            {
+              "pid": 36072,
+              "peakRssMb": 14.109375,
+              "currentRssMb": 14.109375
+            },
+            {
+              "pid": 32228,
+              "peakRssMb": 14.0859375,
+              "currentRssMb": 14.0859375
+            },
+            {
+              "pid": 34212,
+              "peakRssMb": 27.1953125,
+              "currentRssMb": 27.1484375
+            },
+            {
+              "pid": 38264,
+              "peakRssMb": 25.02734375,
+              "currentRssMb": 24.87109375
+            },
+            {
+              "pid": 23588,
+              "peakRssMb": 25.03125,
+              "currentRssMb": 24.87109375
+            },
+            {
+              "pid": 35508,
+              "peakRssMb": 25.22265625,
+              "currentRssMb": 25.0703125
+            },
+            {
+              "pid": 13100,
+              "peakRssMb": 27.953125,
+              "currentRssMb": 27.78515625
+            },
+            {
+              "pid": 31856,
+              "peakRssMb": 25.38671875,
+              "currentRssMb": 25.09375
+            }
+          ],
+          "note": "CPU deltas and live-process PeakWorkingSet64 are observed values; exited backends and a simultaneous multi-process RSS peak are unavailable"
+        }
+      },
+      "businessResultSha256": "7d335607487f7f0707f554b066435fdb320d48241dfc4521b0ff6fea72b3a7ab",
+      "businessResultText": "{\"aiStatus\":\"unavailable\",\"applied\":false,\"changedKeys\":[\"alpha\",\"rho\"],\"decision\":\"INCONCLUSIVE\",\"reason\":\"insufficient_evidence_or_unstable_parameters\",\"scoredDays\":12,\"source\":\"math\"}"
+    }
+  },
+  "preSessionEvidence": {
+    "evidencePath": "docs/validation/evidence/habit-fit-ipc-performance.pre-session.json",
+    "generatedAt": "2026-12-01T09:49:43.878Z",
+    "gateStatus": "FAIL",
+    "reason": "neither same-precision Worker+DB metric reaches the 25% target",
+    "nativeWorkerDb": {
+      "p95Ms": 122.95059990882874,
+      "sequentialJobsPerSecond": 9.553139207711764
+    },
+    "tsWorkerDb": {
+      "p95Ms": 85.99559998512268,
+      "sequentialJobsPerSecond": 13.367783715919044
+    }
+  },
+  "optimization": {
+    "design": "CHabitFitAdapter owns a bounded, serial, closable C17 JSON Lines session reused across prepare/evaluate and sequential jobs",
+    "gateStatus": "PASS",
+    "gateReason": "at least one same-precision Worker+DB metric reaches the 25% target"
+  },
+  "isolation": {
+    "wrapper": "apps/web/scripts/with-isolated-postgres.mjs --migrate --seed",
+    "databaseHostname": "127.0.0.1",
+    "temporaryScratchRoot": true,
+    "automaticServerStopAndScratchCleanup": true,
+    "userDatabaseAccessed": false
+  }
+}

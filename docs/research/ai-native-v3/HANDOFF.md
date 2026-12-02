@@ -104,3 +104,17 @@ q 的 select / predict / score、缺校准、未来标签扰动、未知模式�
 4. **后续模型**：B03/B05/B07/B09 未实现，按 `describe` 的 pending 列表返回 `UNSUPPORTED`。
 5. **产品接入**：研究模式全部 `adoptionAllowed:false`，由 A 按已交付模式决定接入；本包不包含鉴权、持久化、超时/资源限制和数据库映射。
 6. **未提交**：按要求未 commit、未 push，文件保持工作树状态。
+
+---
+
+## 8. V3.2 A 侧接口复核（2026-12-01 追加）
+
+本节不修改上述 V3.1 科研结论，只记录本地 `E:\StepMark` 的独立工程复核。
+
+- `checksums.sha256` 的 94 个交接条目已重新执行 `sha256sum -c`，全部匹配。
+- crate 已提取 `src/lib.rs` 公共边界，`main.rs` 仅保留有界 UTF-8 JSON Lines CLI。独立复跑为 Rust 45/45、Clippy 零告警、release 构建成功、12 项契约检查/22 次真实执行、Python 67/67。当前 release SHA-256 为 `ddea94a3022dbd53e88474d2ddc470220004b7bab5b5115fb828d1789fcf8042`。新增一项仅调整 B10 score 的可配置参与者下限：显式 `minimumParticipants:1` 可计算本人误差，但跨参与者区间仍为 `null`；原多人公式及默认门槛未改。
+- 当前环境未安装 `rustfmt`，所以未执行 `cargo fmt --check`；这不是格式检查通过。
+- volatility、dual、fusion、lagged 的 locked config 保留算法边界并增加严格 SHA-256 一致性校验。键序、Unicode、整数/浮点身份、跨语言 JSON 往返、篡改配置和只篡改摘要均有定向测试；没有删除一致性检查来通过测试。
+- TS 侧使用固定路径、无 shell、真实二进制 hash、DTO 身份、预算、输入修订及精确 request/response 文本 hash。AI 只能从统一注册表与真实 `describe` 的交集提出有界选择；应用层重新验证，Provider 不写数据库或晋级状态。
+- B02/B04/B06/B08/B10 的真实 owner 输入 → 统一 Worker → Rust → fenced PostgreSQL → owner 读取均已接线并复跑；B02/B04/B06/B10 有实际研究 UI 投影，B08 复用 assistant 的现有追问门禁。B06 volatility 与 measurement 均有 owner GET/UI，读取层重算精确哈希并绑定 response.result，合法非 OK 与篡改结果不会显示为等待或 ready，聚焦 14/14；B02 canonical 修订包含 asOfMs，B02/B04 的非空 locked 缺 SHA-256 时在 select 后停止；B04 覆盖生产同 modelCode 双角色候选及 select-only INSUFFICIENT；B10 区分过程失败与证据不足。完整 Web 集成 **394/394**，生产构建通过；证据细节以 `docs/engineering/AI_NATIVE_INTEGRATION_REPORT.md` 与完成审计为准。
+- B03/B05/B07/B09 仍未实现并保留 pending/`UNSUPPORTED`；B02/B04/B06/B08/B10 全部继续 `adoptionAllowed:false`。合成夹具、真实 Provider 调用和真实原生计算分别记录，均不等于独立真实用户数据效度。

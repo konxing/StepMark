@@ -87,42 +87,58 @@ export async function invalidateAllAbilitySnapshots(input: {
 
 // Rank linked and standalone observations by their actual evidence dates before
 // applying the cap. An undated or belatedly entered note cannot evict newer evidence.
-async function readSelfRatingRows(
+export async function readHabitSelfRatings(
   db: Pick<QuantDb, "habitReflection">,
   userId: string,
   habitId: string,
-  limit: number
+  limit: number,
+  window?: { from: Date; through: Date }
 ) {
   const where = { habitId, habit: { userId }, initiationLevel: { not: null } };
+  const occurredAt = window ? { gte: window.from, lte: window.through } : undefined;
   const [linked, standalone] = await Promise.all([
     db.habitReflection.findMany({
-      where: { ...where, event: { is: { eligible: true, completed: true } } },
+      where: {
+        ...where,
+        event: { is: { eligible: true, completed: true, ...(occurredAt ? { occurredAt } : {}) } }
+      },
       orderBy: [{ event: { occurredAt: "desc" } }, { id: "desc" }],
       take: limit,
-      select: { id: true, initiationLevel: true, event: { select: { occurredAt: true } } }
+      select: {
+        id: true,
+        initiationLevel: true,
+        revision: true,
+        event: { select: { id: true, revision: true, occurredAt: true } }
+      }
     }),
     db.habitReflection.findMany({
       where: {
         ...where,
         eventId: null,
-        observedAt: { not: null },
+        observedAt: { not: null, ...(occurredAt ?? {}) },
         timePrecision: { in: ["day", "exact"] }
       },
       orderBy: [{ observedAt: "desc" }, { id: "desc" }],
       take: limit,
-      select: { id: true, initiationLevel: true, observedAt: true }
+      select: { id: true, initiationLevel: true, revision: true, observedAt: true }
     })
   ]);
   return [
     ...linked.map((row) => ({
       id: row.id,
       atMs: row.event!.occurredAt.getTime(),
-      level: row.initiationLevel
+      level: row.initiationLevel,
+      revision: row.revision,
+      eventId: row.event!.id,
+      eventRevision: row.event!.revision
     })),
     ...standalone.map((row) => ({
       id: row.id,
       atMs: row.observedAt!.getTime(),
-      level: row.initiationLevel
+      level: row.initiationLevel,
+      revision: row.revision,
+      eventId: null,
+      eventRevision: null
     }))
   ].sort((a, b) => a.atMs - b.atMs || a.id.localeCompare(b.id));
 }
@@ -133,14 +149,20 @@ export async function loadHabitStateObservations(
   habitId: string,
   limit: number
 ) {
-  return deriveHabitStateObservations((await readSelfRatingRows(db, userId, habitId, limit)).slice(-limit));
+  return deriveHabitStateObservations((await readHabitSelfRatings(db, userId, habitId, limit)).slice(-limit));
 }
 
-/**
- * Direct self ratings and grounded chat-coded statements as separate sources.
- * Chat statements are shadow evidence only until paired calibration data exists.
- */
-export async function loadSourcedHabitObservations(
+export type HabitEvidenceRevision = {
+  id: string;
+  revision: number;
+  source: "self_rating" | "chat_coded";
+  atMs: number;
+  eventId: string | null;
+  eventRevision: number | null;
+};
+
+/** Reads one immutable input snapshot together with its ordered evidence identity. */
+export async function readHabitObservationSnapshot(
   db: Pick<QuantDb, "habitReflection">,
   userId: string,
   habitId: string,
@@ -148,7 +170,7 @@ export async function loadSourcedHabitObservations(
   nowMs = Date.now()
 ) {
   const [selfRows, chatRows] = await Promise.all([
-    readSelfRatingRows(db, userId, habitId, limit),
+    readHabitSelfRatings(db, userId, habitId, limit),
     db.habitReflection.findMany({
       where: {
         habitId,
@@ -166,21 +188,55 @@ export async function loadSourcedHabitObservations(
       take: Math.min(limit, 48),
       select: {
         id: true,
+        revision: true,
         note: true,
         aiQuote: true,
         aiLevel: true,
-        event: { select: { occurredAt: true, opportunityKey: true } }
+        event: { select: { id: true, revision: true, occurredAt: true, opportunityKey: true } }
       }
     })
   ]);
+  const selfSourced = selfRows.slice(-limit).map((row) => ({
+    ...row,
+    source: "self_rating" as const
+  }));
   const chatSourced = chatRows.flatMap((row) => {
     const hit = groundedChatInitiation(row, nowMs);
-    return hit ? [{ id: row.id, atMs: hit.atMs, level: hit.level, source: "chat_coded" as const }] : [];
+    return hit
+      ? [{
+          id: row.id,
+          revision: row.revision,
+          atMs: hit.atMs,
+          level: hit.level,
+          source: "chat_coded" as const,
+          eventId: row.event?.id ?? null,
+          eventRevision: row.event?.revision ?? null
+        }]
+      : [];
   });
-  return deriveSourcedObservations([
-    ...selfRows.slice(-limit).map((row) => ({ ...row, source: "self_rating" as const })),
-    ...chatSourced
-  ]);
+  const evidence: HabitEvidenceRevision[] = [...selfSourced, ...chatSourced]
+    .map(({ id, revision, source, atMs, eventId, eventRevision }) => ({
+      id, revision, source, atMs, eventId, eventRevision
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id) || a.source.localeCompare(b.source));
+  return {
+    observations: deriveSourcedObservations([...selfSourced, ...chatSourced]),
+    evidence
+  };
+}
+
+/**
+ * Direct self ratings and grounded chat-coded statements as separate sources.
+ * Chat statements are shadow evidence only until paired calibration data exists.
+ */
+export async function loadSourcedHabitObservations(
+  db: Pick<QuantDb, "habitReflection">,
+  userId: string,
+  habitId: string,
+  limit: number,
+  nowMs = Date.now()
+) {
+  return (await readHabitObservationSnapshot(db, userId, habitId, limit, nowMs)).observations;
 }
 
 export async function refreshHabitShadowSnapshot(input: {

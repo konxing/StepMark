@@ -63,8 +63,6 @@ export type WriteHabitFitInput = {
   shadow?: HabitChatShadow;
   adaptation?: HabitAdaptationRecord;
   layers?: Partial<Record<HabitRateKey, HabitLayerSnapshot>>;
-  /** Forward forecast written before its target window is observed. */
-  prediction?: { targetAtMs: number; distribution: number[] };
 };
 
 function asDate(ms: number | null): Date | null {
@@ -125,7 +123,6 @@ export async function writeHabitFit(
     | "quantStateSnapshot"
     | "habitReflection"
     | "modelFitProposal"
-    | "predictionRecord"
   >,
   input: WriteHabitFitInput
 ) {
@@ -198,25 +195,6 @@ export async function writeHabitFit(
       db: tx,
       userId: input.userId,
       habitId: input.habitId
-    });
-  }
-  if (input.prediction) {
-    await tx.predictionRecord.createMany({
-      data: [
-        {
-          userId: input.userId,
-          subjectType: "habit",
-          subjectId: input.habitId,
-          targetDefinition: "habit_initiation_next_day_ordinal",
-          modelCode: input.definition.code,
-          parameterVersion: `${input.definition.code}@${input.definition.version}`,
-          inputRevision: result.fit.evidenceCount,
-          targetFrom: new Date(input.prediction.targetAtMs),
-          targetThrough: new Date(input.prediction.targetAtMs + DAY - 1),
-          distribution: input.prediction.distribution,
-          status: "PENDING"
-        }
-      ]
     });
   }
   if (input.shadow) {

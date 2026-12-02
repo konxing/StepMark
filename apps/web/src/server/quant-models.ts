@@ -1,9 +1,10 @@
 import type { Prisma } from "@/generated/prisma/client";
+import { DELIVERED_RESEARCH_MODELS } from "./research/research-job-definitions";
 
 export type QuantModelDefinition = {
   code: string;
   version: string;
-  kind: "habit" | "ability";
+  kind: "habit" | "ability" | "assistant";
   status: "RESEARCH" | "SHADOW" | "ACTIVE" | "RETIRED";
   config: Prisma.InputJsonValue;
 };
@@ -44,8 +45,27 @@ export const QUANT_MODELS: readonly QuantModelDefinition[] = [
     version: "1",
     kind: "ability",
     status: "RESEARCH",
-    config: { calibrated: false, q: 0.02, discrimination: 1.2, thresholds: [-1.5, -0.5, 0.5, 1.5] }
-  }
+    config: {
+      calibrated: false,
+      q: 0.02,
+      discrimination: 1.2,
+      thresholds: [-1.5, -0.5, 0.5, 1.5],
+      qCandidates: [0.0005, 0.001, 0.01, 0.02, 0.04, 0.08, 0.16],
+      researchModelCode: "ability-irt-research-v1",
+      researchModelVersion: "0.1.0"
+    }
+  },
+  ...DELIVERED_RESEARCH_MODELS.map((model) => ({
+    code: model.code,
+    version: model.version,
+    kind: model.kind,
+    status: model.status,
+    config: {
+      engine: model.engine,
+      adoptionAllowed: model.adoptionAllowed,
+      modes: model.researchModes.map((mode) => ({ mode: mode.mode, stages: [...mode.stages] }))
+    } as Prisma.InputJsonValue
+  }))
 ] as const;
 
 export function selectActiveModel(kind: string): QuantModelDefinition | null {

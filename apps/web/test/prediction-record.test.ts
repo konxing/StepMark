@@ -20,7 +20,14 @@ type Row = {
 
 function fakeDb(
   predictions: Row[],
-  reflections: { id: string; habitId: string; initiationLevel: number; observedAt: Date }[]
+  reflections: {
+    id: string;
+    habitId: string;
+    initiationLevel: number;
+    observedAt: Date;
+    revision: number;
+    timePrecision: string;
+  }[]
 ) {
   const updates: any[] = [];
   const db: any = {
@@ -38,7 +45,14 @@ function fakeDb(
       }
     },
     habitReflection: {
-      findMany: async () => reflections
+      findMany: async ({ where }: any) => {
+        if (where.event) return [];
+        const range = where.observedAt ?? {};
+        return reflections.filter((row) =>
+          (!range.gte || row.observedAt >= range.gte) &&
+          (!range.lte || row.observedAt <= range.lte)
+        );
+      }
     }
   };
   return { db: db as PrismaClient, updates };
@@ -60,7 +74,14 @@ function prediction(overrides: Partial<Row> = {}): Row {
 test("closed windows are scored against the realized day and never reopened", async () => {
   const { db, updates } = fakeDb(
     [prediction()],
-    [{ id: "r-40", habitId, initiationLevel: 2, observedAt: new Date(39 * DAY + 3600_000) }]
+    [{
+      id: "r-40",
+      habitId,
+      initiationLevel: 2,
+      observedAt: new Date(39 * DAY + 3600_000),
+      revision: 0,
+      timePrecision: "day"
+    }]
   );
   const summary = await resolveHabitPredictions(db, { now, limit: 10 });
 
@@ -86,13 +107,34 @@ test("future windows are not scored and predictions without an outcome stay pend
   assert.equal(updates.length, 0);
 });
 
-test("an invalid stored distribution is skipped instead of writing NaN", async () => {
+test("numeric strings are not silently coerced into a valid distribution", async () => {
   const { db, updates } = fakeDb(
-    [prediction({ distribution: [1, 0] })],
-    [{ id: "r-40", habitId, initiationLevel: 2, observedAt: new Date(39 * DAY + 3600_000) }]
+    [prediction({ distribution: ["0.1", "0.2", "0.4", "0.2", "0.1"] as unknown as number[] })],
+    []
   );
   const summary = await resolveHabitPredictions(db, { now, limit: 10 });
   assert.equal(summary.scored, 0);
   assert.equal(summary.invalid, 1);
-  assert.equal(updates.length, 0);
+  assert.equal(updates[0].data.statusReason, "invalid_distribution");
+});
+
+test("an invalid stored distribution becomes terminally invalid without writing NaN", async () => {
+  const { db, updates } = fakeDb(
+    [prediction({ distribution: [1, 0] })],
+    [{
+      id: "r-40",
+      habitId,
+      initiationLevel: 2,
+      observedAt: new Date(39 * DAY + 3600_000),
+      revision: 0,
+      timePrecision: "day"
+    }]
+  );
+  const summary = await resolveHabitPredictions(db, { now, limit: 10 });
+  assert.equal(summary.scored, 0);
+  assert.equal(summary.invalid, 1);
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].data.status, "INVALID");
+  assert.equal(updates[0].data.statusReason, "invalid_distribution");
+  assert.equal(updates[0].data.ordinalLogLoss, undefined);
 });

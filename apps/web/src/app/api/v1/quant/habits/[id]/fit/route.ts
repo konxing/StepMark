@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/server/db";
-import { enqueueHabitFitCheck } from "@/server/model-fit-queue";
+import { enqueueHabitFitCheck, ModelFitQueueFullError } from "@/server/model-fit-queue";
+import { readWorkerConfig } from "@/server/model-fit-worker-config";
 import { readPersonalModelAiConsent } from "@/server/personal-model-ai-consent";
 import { readHabitPredictionDiagnostics } from "@/server/habit-prediction-diagnostics";
 import {
@@ -29,38 +30,32 @@ export async function POST(request: NextRequest, context: Context) {
     const db = getDb();
     const consent = await readPersonalModelAiConsent(db, principal.userId);
     const consentScope = consent.granted ? "persistent" : body.consentToAI ? "one_shot" : null;
-    const queued = await enqueueHabitFitCheck(db, {
+    const receipt = await enqueueHabitFitCheck(db, {
       userId: principal.userId,
       habitId: id,
       source: "ai_request",
       scope: consentScope ?? "none",
-      consentScope
+      consentScope,
+      maxQueueDepth: readWorkerConfig().maxQueueDepth
     });
-    const existing = queued
-      ? null
-      : await db.modelFitJob.findFirst({
-          where: {
-            userId: principal.userId,
-            subjectType: "habit",
-            subjectId: id,
-            status: { in: ["PENDING", "CLAIMED"] }
-          },
-          orderBy: { createdAt: "desc" },
-          select: { id: true, status: true }
-        });
+    if (!receipt) throw new ApiError(404, "NOT_FOUND");
     // Fitting is deferred to the bounded worker; this request never calls the AI
     // or runs the grid/bootstrap computation.
     return NextResponse.json(
       {
         accepted: true,
-        queued,
-        jobId: existing?.id ?? null,
-        status: existing?.status ?? (queued ? "PENDING" : "DEDUPLICATED"),
-        consentScope
+        queued: !receipt.merged,
+        jobId: receipt.jobId,
+        status: receipt.status,
+        consentScope: receipt.consentScope,
+        merged: receipt.merged
       },
       { status: 202, headers }
     );
   } catch (error) {
+    if (error instanceof ModelFitQueueFullError) {
+      return errorResponse(new ApiError(429, "MODEL_FIT_QUEUE_FULL", 30));
+    }
     return errorResponse(error);
   }
 }
@@ -74,20 +69,48 @@ export async function GET(request: NextRequest, context: Context) {
     await enforceRateLimit("habit-model-fit-status", principal.userId, 120, 60 * 60 * 1000);
     // Status reads are owner-scoped and never trigger a fit or an AI call.
     const db = getDb();
-    const [job, prediction, diagnostics] = await Promise.all([
+    const jobSelection = {
+      id: true,
+      status: true,
+      attempts: true,
+      notBefore: true,
+      lastError: true,
+      result: true,
+      createdAt: true,
+      updatedAt: true
+    } as const;
+    const [job, dual, fusion, prediction, diagnostics] = await Promise.all([
       db.modelFitJob.findFirst({
-        where: { userId: principal.userId, subjectType: "habit", subjectId: id },
+        where: {
+          userId: principal.userId,
+          subjectType: "habit",
+          subjectId: id,
+          jobType: { in: ["habit_fit", "fit"] }
+        },
         orderBy: { createdAt: "desc" },
-        select: {
-          id: true,
-          status: true,
-          attempts: true,
-          notBefore: true,
-          lastError: true,
-          result: true,
-          createdAt: true,
-          updatedAt: true
-        }
+        select: jobSelection
+      }),
+      db.modelFitJob.findFirst({
+        where: {
+          userId: principal.userId,
+          subjectType: "habit",
+          subjectId: id,
+          modelCode: "habit-dual-v1",
+          jobType: "dual_habit_research"
+        },
+        orderBy: { updatedAt: "desc" },
+        select: jobSelection
+      }),
+      db.modelFitJob.findFirst({
+        where: {
+          userId: principal.userId,
+          subjectType: "habit",
+          subjectId: id,
+          modelCode: "stacking-time-v1",
+          jobType: "prediction_fusion"
+        },
+        orderBy: { updatedAt: "desc" },
+        select: jobSelection
       }),
       db.predictionRecord.findFirst({
         where: { userId: principal.userId, subjectType: "habit", subjectId: id },
@@ -106,7 +129,12 @@ export async function GET(request: NextRequest, context: Context) {
       }),
       readHabitPredictionDiagnostics(db, { userId: principal.userId, habitId: id })
     ]);
-    return NextResponse.json({ job, prediction, diagnostics }, { headers });
+    return NextResponse.json({
+      job,
+      researchJobs: { dual, fusion },
+      prediction,
+      diagnostics
+    }, { headers });
   } catch (error) {
     return errorResponse(error);
   }

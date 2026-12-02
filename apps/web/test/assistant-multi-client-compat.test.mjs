@@ -34,6 +34,15 @@ test("the assistant API keeps the request and response shape the mini-program co
   }
 });
 
+test("B08 persisted proposals use the existing gate without a second native/UI path", () => {
+  assert.match(route, /readEvidenceUtilityFollowUpDecision/);
+  assert.match(route, /evaluateEvidenceUtilityFollowUp/);
+  assert.match(route, /requestId: body\.requestId/);
+  assert.match(route, /recentFollowUpCount/);
+  assert.match(route, /durable/);
+  assert.doesNotMatch(route, /RustResearchAdapter|runEvidenceUtilityResearch/);
+});
+
 test("stopping or losing the background worker never blocks chat", () => {
   for (const source of [route, execute]) {
     assert.doesNotMatch(source, /runHabitModelFit/);

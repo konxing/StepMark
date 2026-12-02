@@ -7,7 +7,8 @@ use crate::models::common::{
 };
 use crate::protocol::{
     canonical_hash, optional_f64, parse_distribution, reject_unknown_fields,
-    require_array, require_i64, require_object, require_string, CommonPayload, ModelError, Status,
+    require_array, require_i64, require_object, require_string, verify_config_hash, CommonPayload,
+    ModelError, Status,
 };
 use crate::result::Outcome;
 use crate::stats::{block_bootstrap, mean, ordered_log_loss};
@@ -667,6 +668,23 @@ fn parse_locked(map: &Map<String, Value>) -> Result<LockedFusion, ModelError> {
         .map_err(|message| invalid("INVALID_LOCKED_CONFIG", message))?;
     let train_end_ms = require_i64(locked_map, "trainEndMs", "locked")
         .map_err(|message| invalid("INVALID_LOCKED_CONFIG", message))?;
+    let ridge_strength = crate::protocol::require_f64(locked_map, "ridgeStrength", "locked")
+        .map_err(|message| invalid("INVALID_LOCKED_CONFIG", message))?;
+    let train_fraction = crate::protocol::require_f64(locked_map, "trainFraction", "locked")
+        .map_err(|message| invalid("INVALID_LOCKED_CONFIG", message))?;
+    let method = require_string(locked_map, "method", "locked")
+        .map_err(|message| invalid("INVALID_LOCKED_CONFIG", message))?;
+    let locked_core = json!({
+        "candidateIds": ids,
+        "weights": weights,
+        "incumbentId": incumbent_id,
+        "bestSingleId": best_single_id,
+        "ridgeStrength": ridge_strength,
+        "trainFraction": train_fraction,
+        "trainEndMs": train_end_ms,
+        "method": method
+    });
+    verify_config_hash(locked_map, &locked_core)?;
     Ok((ids, weights, incumbent_id, best_single_id, train_end_ms))
 }
 

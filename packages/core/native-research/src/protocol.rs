@@ -45,6 +45,7 @@ impl Status {
 #[derive(Debug, Clone)]
 pub struct ModelError {
     pub status: Status,
+    pub error_code: Option<&'static str>,
     pub reason_codes: Vec<String>,
     pub message: String,
 }
@@ -53,6 +54,7 @@ impl ModelError {
     pub fn new(status: Status, reason: &str, message: impl Into<String>) -> Self {
         Self {
             status,
+            error_code: None,
             reason_codes: vec![reason.to_string()],
             message: message.into(),
         }
@@ -415,6 +417,51 @@ pub fn canonical_hash(value: &Value) -> String {
     let mut canonical = String::new();
     write_canonical(value, &mut canonical);
     sha256_hex(canonical.as_bytes())
+}
+
+pub const CONFIG_HASH_ALGORITHM: &str = "sha256";
+
+pub fn locked_config_core(lock: &Map<String, Value>) -> Value {
+    let mut core = lock.clone();
+    core.remove("configHash");
+    core.remove("configHashAlgorithm");
+    Value::Object(core)
+}
+
+fn locked_config_error(reason: &str, message: impl Into<String>) -> ModelError {
+    let mut error = ModelError::invalid(reason, message);
+    error.error_code = Some("INVALID_LOCKED_CONFIG");
+    error
+}
+
+/// Verify a supplied lock hash against the exact canonical core emitted by select.
+/// Missing hashes remain accepted for protocolVersion 1 fixture compatibility.
+pub fn verify_config_hash(lock: &Map<String, Value>, core: &Value) -> Result<(), ModelError> {
+    if let Some(algorithm) = lock.get("configHashAlgorithm") {
+        if algorithm.as_str() != Some(CONFIG_HASH_ALGORITHM) {
+            return Err(locked_config_error(
+                "UNSUPPORTED_CONFIG_HASH_ALGORITHM",
+                "configHashAlgorithm must be sha256",
+            ));
+        }
+    }
+    let Some(supplied) = lock.get("configHash") else {
+        return Ok(());
+    };
+    let Some(supplied) = supplied.as_str() else {
+        return Err(locked_config_error(
+            "CONFIG_HASH_MISMATCH",
+            "locked.configHash must be a SHA-256 hexadecimal string",
+        ));
+    };
+    let expected = canonical_hash(core);
+    if supplied != expected {
+        return Err(locked_config_error(
+            "CONFIG_HASH_MISMATCH",
+            "locked.configHash does not match the canonical locked core",
+        ));
+    }
+    Ok(())
 }
 
 /// Format-independent canonical form: sorted object keys and exact f64 bit

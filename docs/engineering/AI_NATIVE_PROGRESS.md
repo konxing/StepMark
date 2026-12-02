@@ -178,7 +178,7 @@
 ## Task T11 TS vs C 引擎对照（部分）
 
 - 状态：TESTED_OFFLINE（性能门槛通过；安全/构建/集成未完成）
-- 变更：新增单文件、静态内存、无网络/DB 的 C 参考实现 [habit_state_fit.c](file:///E:/StepMark/packages/core/native/habit_state_fit.c) 与对照脚本 [compare-habit-fit-c.mjs](file:///E:/StepMark/packages/core/scripts/compare-habit-fit-c.mjs)（`npm run compare:habit-fit-c`）。脚本先校验数值等价（参数与后验标准差，容差 1e-9），再在相同输入、相同网格、相同进程内预热后各测 30 次；任一数值不一致即失败。
+- 变更：最初新增单文件、静态内存、无网络/DB 的 C 参考实现 `packages/core/native/habit_state_fit.c` 与对照脚本 [compare-habit-fit-c.mjs](file:///E:/StepMark/packages/core/scripts/compare-habit-fit-c.mjs)。该旧单文件随后已由公共头文件、数值实现、严格协议、运行时和 CLI 的拆分实现取代并删除；下方 T11 数值是历史单文件对照，不能代表当前二进制。当前版本化构建、JSON Lines CLI、等价性与性能见 `packages/core/native/include/stepmark_habit_fit.h`、`packages/core/native/main.c` 和 `packages/core/scripts/build-habit-fit-c.mjs`；Worker/IPC 集成另行验收。
 - 实际运行：`npx tsx packages/core/scripts/compare-habit-fit-c.mjs` → 等价通过；报告落盘 [habit-fit-engine-comparison.json](file:///E:/StepMark/docs/validation/evidence/habit-fit-engine-comparison.json)。
 - 等价性：参数最大绝对差 4.44e-15，后验标准差最大绝对差 4.12e-15；8 个工况全部通过；编译 `gcc 14.2.0 -std=c11 -O2 -Wall -Wextra -Werror` 无警告。
 - 实测 P95（本机 Ryzen 7 8845HS / Win10.0.26300 / Node v24.14.1；合成输入；TS 已含本轮网格/GRM 缓存优化）：

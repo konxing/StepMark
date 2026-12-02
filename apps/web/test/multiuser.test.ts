@@ -137,6 +137,9 @@ test("per-user queries, CSRF rejection, idempotency and revocation",async()=>{
 
 test("WeChat code exchanges are single-use and bearer sessions isolate identities",async()=>{
   const oldFetch=globalThis.fetch;
+  const oldWechat={id:process.env.WECHAT_APP_ID,secret:process.env.WECHAT_APP_SECRET};
+  process.env.WECHAT_APP_ID="isolated-test-app";
+  process.env.WECHAT_APP_SECRET="isolated-test-secret";
   const subject="openid-"+randomUUID();
   globalThis.fetch=async(input:RequestInfo | URL)=>{
     const url=new URL(input.toString());
@@ -163,6 +166,10 @@ test("WeChat code exchanges are single-use and bearer sessions isolate identitie
     assert.deepEqual((await habits.json() as {habits:unknown[]}).habits,[]);
   }finally{
     globalThis.fetch=oldFetch;
+    if(oldWechat.id===undefined)delete process.env.WECHAT_APP_ID;
+    else process.env.WECHAT_APP_ID=oldWechat.id;
+    if(oldWechat.secret===undefined)delete process.env.WECHAT_APP_SECRET;
+    else process.env.WECHAT_APP_SECRET=oldWechat.secret;
     if(userId)await db.user.deleteMany({where:{id:userId}});
   }
 });
@@ -946,7 +953,8 @@ test("old private diary evidence survives expiry and is flagged stale, not erase
     const old=new Date(Date.now()-190*86400000);
     await db.habitEvent.create({data:{habitId:h.id,opportunityKey:"old:one",
       completed:true,eligible:true,occurredAt:old,source:"test"}});
-    await db.habitReflection.create({data:{habitId:h.id,createdAt:old,initiationLevel:4,aiConsent:false}});
+    await db.habitReflection.create({data:{habitId:h.id,createdAt:old,initiationLevel:4,aiConsent:false,
+      observedAt:old,timePrecision:"day"}});
     await db.habitReflection.create({data:{habitId:other.id,createdAt:old,initiationLevel:0,aiConsent:false}});
     const token=(await issueSession(a.id,"WECHAT")).token;
     const get=(id:string)=>habitProgressGET(req("/api/v1/habits/"+id+"/progress",
@@ -1015,7 +1023,7 @@ test("many newer unrated and AI diary rows cannot crowd out historical direct ra
     await db.habitEvent.create({data:{habitId:habit.id,opportunityKey:"old",eligible:true,
       completed:true,occurredAt:old,source:"test"}});
     await db.habitReflection.create({data:{habitId:habit.id,createdAt:old,
-      initiationLevel:4,aiConsent:false}});
+      initiationLevel:4,aiConsent:false,observedAt:old,timePrecision:"day"}});
     await db.habitReflection.createMany({data:Array.from({length:105},(_,i)=>({
       habitId:habit.id,createdAt:new Date(Date.now()-i*120000),
       initiationLevel:null,aiConsent:true,aiStatus:"COMPLETED" as const,

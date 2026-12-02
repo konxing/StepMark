@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { PrismaClient } from "../src/generated/prisma/client";
-import { loadSourcedHabitObservations } from "../src/server/quant-snapshots";
+import {
+  loadSourcedHabitObservations,
+  readHabitObservationSnapshot
+} from "../src/server/quant-snapshots";
 
 const DAY = 86_400_000;
 const userId = "00000000-0000-4000-8000-000000000001";
@@ -50,6 +53,7 @@ function fakeDb() {
         {
           id: "self-standalone",
           initiationLevel: 3,
+          revision: 2,
           observedAt: new Date(2 * DAY)
         }
       ];
@@ -58,7 +62,8 @@ function fakeDb() {
       {
         id: "self-linked",
         initiationLevel: 2,
-        event: { occurredAt: new Date(1 * DAY) }
+        revision: 7,
+        event: { id: "event-linked", revision: 4, occurredAt: new Date(1 * DAY) }
       }
     ];
   };
@@ -101,4 +106,13 @@ test("the chat query requires consent, completion, a grounded quote version and 
   assert.equal(chat.where.aiConsent, true);
   assert.equal(chat.where.aiPromptVersion, "conversation-intent-v1");
   assert.deepEqual(chat.where.event, { eligible: true, completed: true });
+});
+
+test("the evidence manifest includes linked event identity and revision", async () => {
+  const snapshot = await readHabitObservationSnapshot(fakeDb(), userId, habitId, 500, nowMs);
+  const linked = snapshot.evidence.find((row) => row.id === "self-linked");
+  assert.ok(linked);
+  assert.equal(linked.revision, 7);
+  assert.equal(linked.eventId, "event-linked");
+  assert.equal(linked.eventRevision, 4);
 });

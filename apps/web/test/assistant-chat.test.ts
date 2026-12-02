@@ -284,7 +284,7 @@ test("conversational check_progress agrees with dashboard even after AI-only not
     await db.habitEvent.create({data:{habitId:habit.id,opportunityKey:"past",eligible:true,
       completed:true,occurredAt:old,source:"test"}});
     await db.habitReflection.create({data:{habitId:habit.id,createdAt:old,
-      initiationLevel:4,aiConsent:false}});
+      initiationLevel:4,aiConsent:false,observedAt:old,timePrecision:"day"}});
     await db.habitReflection.createMany({data:Array.from({length:95},(_,i)=>({
       habitId:habit.id,createdAt:new Date(Date.now()-i*60000),
       aiConsent:true,aiStatus:"COMPLETED" as const,aiLevel:0,aiConfidence:1,

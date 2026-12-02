@@ -612,6 +612,19 @@ model ModelFitJob {
   cancelRequestedAt   DateTime?
   requestedRevision   Int               @default(0)
   consentScope        String?           @db.VarChar(24)
+  inputPayload        Json?
+  requestText         String?           @db.Text
+  responseText        String?           @db.Text
+  requestHash         String?           @db.VarChar(64)
+  responseHash        String?           @db.VarChar(64)
+  evidenceRevisionHash String?          @db.VarChar(64)
+  inputRevisionText   String?           @db.Text
+  modelVersion        String?           @db.VarChar(80)
+  parameterVersion    String?           @db.VarChar(80)
+  engineVersion       String?           @db.VarChar(80)
+  engineSha256        String?           @db.VarChar(64)
+  protocolVersion     Int?
+  schemaVersion       Int?
   lastError           String?           @db.VarChar(200)
   result              Json?
   createdAt           DateTime          @default(now())
@@ -626,27 +639,39 @@ model ModelFitJob {
 
 // Append-only forward forecasts made before their outcome is known.
 model PredictionRecord {
-  id                String   @id @default(uuid()) @db.Uuid
+  id                String   @id @default(uuid()) @db.Text
   userId            String   @db.Uuid
   subjectType       String   @db.VarChar(16)
   subjectId         String   @db.VarChar(80)
   targetDefinition  String   @db.VarChar(80)
   modelCode         String   @db.VarChar(40)
   parameterVersion  String   @db.VarChar(80)
+  modelVersion      String?  @db.VarChar(80)
+  engineVersion     String?  @db.VarChar(80)
+  predictionRole    String?  @db.VarChar(16)
+  issuanceKey       String?  @unique @db.VarChar(64)
+  jobId             String?  @db.Uuid
+  inputHash         String?  @db.VarChar(64)
+  configHash        String?  @db.VarChar(64)
   inputRevision     Int      @default(0)
+  inputRevisionText String?  @db.Text
   predictedAt       DateTime @default(now())
   targetFrom        DateTime
   targetThrough     DateTime
   distribution      Json
   status            String   @default("PENDING") @db.VarChar(16)
+  statusReason      String?  @db.VarChar(80)
+  resolvedAt        DateTime?
   realizedLevel     Int?
   ordinalLogLoss    Float?
   outcomeEvidenceId String?  @db.VarChar(80)
+  outcomeEvidenceRevision Int?
   createdAt         DateTime @default(now())
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, subjectType, subjectId, targetThrough])
   @@index([status, targetThrough])
+  @@index([outcomeEvidenceId])
 }
 
 // Append-only audit of AI adaptation proposals and the backend's verdict.

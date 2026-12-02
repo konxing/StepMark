@@ -407,11 +407,11 @@ export type HabitForwardForecast = {
 export function forecastHabitNextDay(
   observations: readonly HabitStateObservation[],
   parameters: HabitStateParameters,
-  nowMs: number
+  issuedAtMs: number
 ): HabitForwardForecast | null {
-  if (!Number.isFinite(nowMs)) throw new RangeError("invalid forecast time");
+  if (!Number.isFinite(issuedAtMs)) throw new RangeError("invalid forecast time");
   const usable = [...observations]
-    .filter((row) => Number.isFinite(row.atMs) && row.level !== undefined && row.atMs <= nowMs)
+    .filter((row) => Number.isFinite(row.atMs) && row.level !== undefined && row.atMs <= issuedAtMs)
     .sort((a, b) => a.atMs - b.atMs);
   if (!usable.length) return null;
   let state: HabitLatentState = {
@@ -420,8 +420,8 @@ export function forecastHabitNextDay(
     lastEvidenceAtMs: null
   };
   for (const row of usable) state = assimilateHabitRating(state, parameters, row).state;
-  const lastDay = Math.floor(usable[usable.length - 1]!.atMs / FORWARD_DAY_MS);
-  const targetAtMs = (lastDay + 1) * FORWARD_DAY_MS;
+  const targetAtMs = (Math.floor(issuedAtMs / FORWARD_DAY_MS) + 1) * FORWARD_DAY_MS;
+  if (!(issuedAtMs < targetAtMs)) throw new RangeError("invalid forecast target");
   const raw = forecastHabitRating(state, parameters, targetAtMs);
   const total = raw.reduce((sum, value) => sum + value, 0);
   if (!Number.isFinite(total) || total <= 0 || raw.some((value) => !Number.isFinite(value)))

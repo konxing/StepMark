@@ -3,6 +3,8 @@ import { z } from "zod";
 import { observationCorrectionSchema } from "@stepmark/contracts";
 import { getDb } from "@/server/db";
 import { refreshHabitShadowSnapshot } from "@/server/quant-snapshots";
+import { invalidateHabitPredictionEvidence } from "@/server/prediction-record-service";
+import { enqueueHabitEvidenceResearch } from "@/server/model-fit-queue";
 import {
   ApiError,
   boundedJson,
@@ -166,11 +168,23 @@ export async function PUT(request: NextRequest, ctx: Context) {
           source: principal.kind === "WEB" ? "web" : "wechat"
         }
       });
+      await invalidateHabitPredictionEvidence(tx, {
+        userId: principal.userId,
+        habitId: previous.habitId,
+        evidenceId: previous.reflection?.id ?? id,
+        previousAtMs: previous.occurredAt.getTime(),
+        reason: "evidence_corrected"
+      });
       await refreshHabitShadowSnapshot({
         db: tx,
         userId: principal.userId,
         habitId: previous.habitId,
         invalidateParameters: true
+      });
+      await enqueueHabitEvidenceResearch(tx, {
+        userId: principal.userId,
+        habitId: previous.habitId,
+        source: "correction"
       });
       return tx.habitEvent.findUniqueOrThrow({
         where: { id },

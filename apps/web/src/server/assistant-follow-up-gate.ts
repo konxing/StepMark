@@ -22,6 +22,15 @@ export type FollowUpGateResult = {
   followUp: string | null;
 };
 
+/** Research supplies a proposal only; it never records that a question was asked. */
+export type EvidenceUtilityFollowUpProposal = Readonly<{
+  modelCode: "evidence-utility-v1";
+  questionKey: string;
+  followUp: string;
+  inputRevision: string;
+  adoptionAllowed: false;
+}>;
+
 const DECLINE = /(?:不要|别|不用|不必)(?:再)?(?:问|追问)|不想说|不想回答|跳过/u;
 const SENSITIVE = /密码|口令|验证码|银行卡|身份证|api[\s_-]*key|token|secret|credential/iu;
 
@@ -60,4 +69,20 @@ export function evaluateFollowUp(input: FollowUpGateInput): FollowUpGateResult {
   if (normalize(followUp) === normalize(input.reply))
     return { allowed: false, reason: "duplicate_of_reply", followUp: null };
   return { allowed: true, reason: "allowed", followUp };
+}
+
+/** Routes B08 through the same receipt, daily-limit and rejection rules. */
+export function evaluateEvidenceUtilityFollowUp(
+  input: Omit<FollowUpGateInput, "followUp"> & {
+    proposal: EvidenceUtilityFollowUpProposal | null;
+  }
+): FollowUpGateResult {
+  const { proposal, ...gate } = input;
+  const valid = proposal === null || (
+    proposal.modelCode === "evidence-utility-v1" && proposal.adoptionAllowed === false
+  );
+  return evaluateFollowUp({
+    ...gate,
+    followUp: valid ? proposal?.followUp ?? null : null
+  });
 }

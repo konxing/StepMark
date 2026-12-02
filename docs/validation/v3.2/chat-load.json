@@ -1,0 +1,3569 @@
+{
+  "schemaVersion": 1,
+  "task": "V3.2 Task 11",
+  "acceptanceCriteria": [
+    "A06",
+    "A07"
+  ],
+  "generatedAt": "2026-12-01T17:04:26.417Z",
+  "routeLevelOnly": true,
+  "synthetic": true,
+  "providerMockedWithFixedDelay": true,
+  "execution": {
+    "command": "cd apps/web && node scripts/with-isolated-postgres.mjs --migrate --seed node --import tsx scripts/benchmark-chat-under-load.ts",
+    "route": "apps/web/src/app/api/v1/assistant/route.ts POST",
+    "requestType": "NextRequest with real WECHAT bearer sessions",
+    "realAuthenticationDbOwnerAuthorizationAndCommandGates": true,
+    "externalProviderFetchReplaced": true,
+    "providerTransport": "reserved .invalid URL; global fetch never delegates to the original fetch",
+    "fixedProviderDelayMs": 25,
+    "syntheticProviderModel": "fixed-synthetic-chat-v1",
+    "setupIncludedInRouteLatency": false,
+    "setupWallMs": 3878.410700082779,
+    "nodeVersion": "v24.14.1",
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "options": {
+    "warmup": 5,
+    "repeats": 100,
+    "backgroundOwners": 192,
+    "chatUsersPerGroup": 4,
+    "chatRateLimitPerUserPerHour": 30,
+    "idleRequestsPerUser": [
+      30,
+      30,
+      30,
+      15
+    ],
+    "loadedRequestsPerUser": [
+      30,
+      30,
+      30,
+      15
+    ],
+    "rateLimitBucketCount": 8,
+    "maximumObservedRateLimitHits": 30,
+    "jobsPerBackgroundOwner": 2,
+    "backgroundEvidenceRowsPerHabit": 40
+  },
+  "isolation": {
+    "wrapper": "apps/web/scripts/with-isolated-postgres.mjs --migrate --seed",
+    "databaseHostname": "127.0.0.1",
+    "directUrlExactlyMatchesDatabaseUrl": true,
+    "temporaryScratchRoot": true,
+    "automaticServerStopAndScratchCleanup": true,
+    "userDatabaseAccessed": false,
+    "httpServerStarted": false,
+    "productionDatabaseAccessed": false
+  },
+  "binary": {
+    "binaryPath": "E:\\stepmark\\packages\\core\\native\\bin\\stepmark-habit-fit-c17-v1.exe",
+    "manifestPath": "E:\\stepmark\\packages\\core\\native\\bin\\stepmark-habit-fit-c17-v1.exe.manifest.json",
+    "engineVersion": "stepmark-habit-fit-c17-v1",
+    "protocolVersion": 1,
+    "manifestSha256": "de385ce27f116b6be8879551a7af9c203ed879c621daa5efc5e1cc7bd3e7900b",
+    "actualSha256": "de385ce27f116b6be8879551a7af9c203ed879c621daa5efc5e1cc7bd3e7900b",
+    "hashMatches": true
+  },
+  "workerConfig": {
+    "independentNodeProcesses": 2,
+    "batchSize": 1,
+    "jobConcurrencyPerProcess": 1,
+    "computeThreads": 1,
+    "fitTimeoutMs": 30000,
+    "memoryBudgetMb": 128,
+    "maxQueueDepth": 1000,
+    "habitEngine": "c17",
+    "implementation": "real CHabitFitAdapter + processModelFitJobs; no C17 or DB mocks",
+    "queueObserverIntervalMs": 50,
+    "gracefulStopTimeoutMs": 40000,
+    "forcedKillTimeoutMs": 5000
+  },
+  "groups": {
+    "idle": {
+      "warmupCount": 5,
+      "measuredCount": 100,
+      "measuredStartedAtEpochMs": 1796144656131,
+      "measuredEndedAtEpochMs": 1796144660735,
+      "overallMeasuredWallMs": 4603.557100057602,
+      "warmup": {
+        "routeWallLatencyMs": {
+          "sampleCount": 5,
+          "minMs": 40.38389992713928,
+          "p50Ms": 46.687299966812134,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": 79.51760005950928,
+          "meanMs": 51.72749996185303,
+          "totalMs": 258.63749980926514
+        },
+        "fixedProviderDelayMs": 25,
+        "observedProviderFetchLatencyMs": {
+          "sampleCount": 5,
+          "minMs": 25.944500207901,
+          "p50Ms": 34.07599997520447,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": 36.87109994888306,
+          "meanMs": 31.929500007629393,
+          "totalMs": 159.64750003814697
+        },
+        "statusCodes": {
+          "200": 5
+        },
+        "validOrdinaryChatResponses": 5,
+        "samples": [
+          {
+            "index": 0,
+            "phase": "warmup",
+            "userSlot": 0,
+            "routeWallMs": 79.51760005950928,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 25.944500207901,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 1,
+            "phase": "warmup",
+            "userSlot": 0,
+            "routeWallMs": 40.38389992713928,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 28.155699968338013,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 2,
+            "phase": "warmup",
+            "userSlot": 0,
+            "routeWallMs": 46.687299966812134,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 34.600199937820435,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 3,
+            "phase": "warmup",
+            "userSlot": 0,
+            "routeWallMs": 44.98919987678528,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 34.07599997520447,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 4,
+            "phase": "warmup",
+            "userSlot": 0,
+            "routeWallMs": 47.059499979019165,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 36.87109994888306,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          }
+        ]
+      },
+      "measured": {
+        "routeWallLatencyMs": {
+          "sampleCount": 100,
+          "minMs": 32.014999866485596,
+          "p50Ms": 46.47469997406006,
+          "p95Ms": 49.040899991989136,
+          "p99Ms": 49.93239998817444,
+          "maxMs": 49.9957001209259,
+          "meanMs": 46.02877899169922,
+          "totalMs": 4602.877899169922
+        },
+        "fixedProviderDelayMs": 25,
+        "observedProviderFetchLatencyMs": {
+          "sampleCount": 100,
+          "minMs": 24.661400079727173,
+          "p50Ms": 38.28779983520508,
+          "p95Ms": 39.698099851608276,
+          "p99Ms": 40.26489996910095,
+          "maxMs": 40.37319993972778,
+          "meanMs": 37.77937798023224,
+          "totalMs": 3777.937798023224
+        },
+        "statusCodes": {
+          "200": 100
+        },
+        "validOrdinaryChatResponses": 100,
+        "samples": [
+          {
+            "index": 5,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 44.55340003967285,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.1363000869751,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 6,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 49.93239998817444,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.66330003738403,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 7,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 46.84839987754822,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 35.181299924850464,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 8,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 46.35470008850098,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.22119998931885,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 9,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 48.33879995346069,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.15820002555847,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 10,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 44.600199937820435,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 35.39779996871948,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 11,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 45.69770002365112,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 36.111899852752686,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 12,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 45.58120012283325,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.158300161361694,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 13,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 47.321799993515015,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.380800008773804,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 14,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 45.0233998298645,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.61339998245239,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 15,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 48.02810001373291,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.53860020637512,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 16,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 47.704999923706055,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.96930003166199,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 17,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 47.91170001029968,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.698099851608276,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 18,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 45.43350005149841,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.33430004119873,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 19,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 47.94779992103577,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.37459993362427,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 20,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 43.94120001792908,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 36.41249990463257,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 21,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 45.87949991226196,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.254600048065186,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 22,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 46.47469997406006,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.23970007896423,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 23,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 47.22690010070801,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.239399909973145,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 24,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 47.69720005989075,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.510599851608276,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 25,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 46.3921000957489,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 36.48079991340637,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 26,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 46.02689981460571,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.24909996986389,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 27,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 46.85109996795654,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.96900010108948,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 28,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 47.309200048446655,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 36.8921000957489,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 29,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 45.567100048065186,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.938299894332886,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 30,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 46.265899896621704,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.904500007629395,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 31,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 48.728700160980225,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.26869988441467,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 32,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 44.71020007133484,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.86710000038147,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 33,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 47.16009998321533,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.29550004005432,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 34,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 45.187400102615356,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 36.61680006980896,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 35,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 46.60450005531311,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.49119997024536,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 36,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 48.14450001716614,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.0518000125885,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 37,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 45.1532998085022,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.804800033569336,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 38,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 47.576600074768066,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.35540008544922,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 39,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 44.61669993400574,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.19369983673096,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 40,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 49.477699995040894,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.66980004310608,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 41,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 44.62470006942749,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.44280004501343,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 42,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 48.50180006027222,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 40.17779994010925,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 43,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 46.24149990081787,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.15109992027283,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 44,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 45.24739980697632,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.39389991760254,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 45,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 49.040899991989136,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 40.00830006599426,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 46,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 45.598999977111816,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 36.3193998336792,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 47,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 46.4653000831604,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.13389992713928,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 48,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 45.830599784851074,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 36.59969997406006,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 49,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 45.20159983634949,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.357199907302856,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 50,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 46.587599992752075,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.5832998752594,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 51,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 46.65139985084534,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.48839998245239,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 52,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 47.42700004577637,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.60820007324219,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 53,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 44.93710017204285,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.144999980926514,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 54,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 48.365400075912476,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.364699840545654,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 55,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 47.65899991989136,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.83489990234375,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 56,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 43.6110999584198,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.101799964904785,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 57,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 33.5139000415802,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 25.2771999835968,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 58,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 47.253000020980835,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.842000007629395,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 59,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 45.92289996147156,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.10069990158081,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 60,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 47.34660005569458,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.07410001754761,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 61,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 45.621399879455566,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.26290011405945,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 62,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 47.923799991607666,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 40.26489996910095,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 63,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 47.3150999546051,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.956599950790405,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 64,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 47.39339995384216,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.66849994659424,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 65,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 45.38330006599426,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.95700001716614,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 66,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 47.84469985961914,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.644400119781494,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 67,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 45.108699798583984,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.96950006484985,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 68,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 49.052300214767456,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.021399974823,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 69,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 45.70750021934509,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.66409993171692,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 70,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 44.64489984512329,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.6318998336792,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 71,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 32.75,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 24.661400079727173,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 72,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 44.549399852752686,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.98079991340637,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 73,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 47.04350018501282,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.34190011024475,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 74,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 44.96689987182617,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.65139985084534,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 75,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 49.70260000228882,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.49229979515076,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 76,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 46.597399950027466,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.246400117874146,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 77,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 48.173500061035156,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.64670014381409,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 78,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 44.646600008010864,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.45959997177124,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 79,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 48.81660008430481,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 40.37319993972778,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 80,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 44.92829990386963,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.9886999130249,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 81,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 32.014999866485596,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 24.860699892044067,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 82,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 46.70990014076233,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.014399766922,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 83,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 46.987200021743774,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.20810008049011,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 84,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 45.2418999671936,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 35.843300104141235,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 85,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 46.425699949264526,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.39040017127991,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 86,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 48.047800064086914,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.63379979133606,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 87,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 44.00539994239807,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 36.66470003128052,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 88,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 47.543999910354614,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.90429997444153,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 89,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 47.74869990348816,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.81869983673096,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 90,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 44.772899866104126,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.28779983520508,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 91,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 47.79349994659424,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.31730008125305,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 92,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 44.857199907302856,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.983399868011475,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 93,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 48.39240002632141,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.718299865722656,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 94,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 47.048099994659424,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.07220005989075,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 95,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 45.00559997558594,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.34130001068115,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 96,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 47.92770004272461,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.26519989967346,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 97,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 49.9957001209259,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.07879996299744,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 98,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 44.16160011291504,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.26829981803894,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 99,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 47.27489995956421,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.441500186920166,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 100,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 47.72909998893738,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.22940015792847,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 101,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 44.373300075531006,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.555099964141846,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 102,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 34.458199977874756,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 26.10920000076294,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 103,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 45.036800146102905,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.60960006713867,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 104,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 46.85800004005432,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.791199922561646,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          }
+        ]
+      },
+      "nodeCpu": {
+        "userCpuSeconds": 0.484,
+        "systemCpuSeconds": 0.141,
+        "totalCpuSeconds": 0.625,
+        "cpuUtilizationRatio": 0.13576458082646128,
+        "lifetimeMaxRssMb": 271.8515625,
+        "scope": "one Node.js process; child processes and PostgreSQL are excluded"
+      }
+    },
+    "loaded": {
+      "warmupCount": 5,
+      "measuredCount": 100,
+      "measuredStartedAtEpochMs": 1796144661885,
+      "measuredEndedAtEpochMs": 1796144666272,
+      "overallMeasuredWallMs": 4387.0453000068665,
+      "warmup": {
+        "routeWallLatencyMs": {
+          "sampleCount": 5,
+          "minMs": 40.1168999671936,
+          "p50Ms": 45.74839997291565,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": 49.60220003128052,
+          "meanMs": 45.67435998916626,
+          "totalMs": 228.3717999458313
+        },
+        "fixedProviderDelayMs": 25,
+        "observedProviderFetchLatencyMs": {
+          "sampleCount": 5,
+          "minMs": 28.118799924850464,
+          "p50Ms": 36.391900062561035,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": 39.301300048828125,
+          "meanMs": 35.36957998275757,
+          "totalMs": 176.84789991378784
+        },
+        "statusCodes": {
+          "200": 5
+        },
+        "validOrdinaryChatResponses": 5,
+        "samples": [
+          {
+            "index": 0,
+            "phase": "warmup",
+            "userSlot": 0,
+            "routeWallMs": 40.1168999671936,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 28.118799924850464,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 1,
+            "phase": "warmup",
+            "userSlot": 0,
+            "routeWallMs": 49.60220003128052,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.85329985618591,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 2,
+            "phase": "warmup",
+            "userSlot": 0,
+            "routeWallMs": 45.74839997291565,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 35.182600021362305,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 3,
+            "phase": "warmup",
+            "userSlot": 0,
+            "routeWallMs": 48.537400007247925,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.301300048828125,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 4,
+            "phase": "warmup",
+            "userSlot": 0,
+            "routeWallMs": 44.3668999671936,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 36.391900062561035,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          }
+        ]
+      },
+      "measured": {
+        "routeWallLatencyMs": {
+          "sampleCount": 100,
+          "minMs": 31.213200092315674,
+          "p50Ms": 45.3578999042511,
+          "p95Ms": 48.59879994392395,
+          "p99Ms": 58.91799998283386,
+          "maxMs": 138.87099981307983,
+          "meanMs": 43.864336988925935,
+          "totalMs": 4386.433698892593
+        },
+        "fixedProviderDelayMs": 25,
+        "observedProviderFetchLatencyMs": {
+          "sampleCount": 100,
+          "minMs": 24.388100147247314,
+          "p50Ms": 36.770100116729736,
+          "p95Ms": 39.76620006561279,
+          "p99Ms": 40.35030007362366,
+          "maxMs": 40.62310004234314,
+          "meanMs": 34.136790013313295,
+          "totalMs": 3413.6790013313293
+        },
+        "statusCodes": {
+          "200": 100
+        },
+        "validOrdinaryChatResponses": 100,
+        "samples": [
+          {
+            "index": 5,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 138.87099981307983,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 26.867500066757202,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 6,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 48.25419998168945,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 36.769999980926514,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 7,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 46.09439992904663,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 36.0139000415802,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 8,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 46.25939989089966,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 35.777300119400024,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 9,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 37.3983998298645,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 27.32540011405945,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 10,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 41.46410012245178,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 32.595200061798096,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 11,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 45.11719989776611,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 35.209399938583374,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 12,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 42.95830011367798,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 35.27050018310547,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 13,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 36.027600049972534,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 26.83370018005371,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 14,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 45.74400019645691,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.00390005111694,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 15,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 37.321799993515015,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 26.322999954223633,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 16,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 42.25750017166138,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 28.33680009841919,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 17,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 45.83330011367798,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 36.770100116729736,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 18,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 35.874900102615356,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 24.388100147247314,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 19,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 42.64460015296936,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 33.65790009498596,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 20,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 45.547200202941895,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.611600160598755,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 21,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 46.215100049972534,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 36.21019983291626,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 22,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 47.55769991874695,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.21189999580383,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 23,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 45.08650016784668,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 36.87319993972778,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 24,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 32.465399980545044,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 24.41040015220642,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 25,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 33.70639991760254,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 24.677299976348877,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 26,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 44.35249996185303,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.51239991188049,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 27,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 46.00670003890991,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.31019997596741,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 28,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 47.16219997406006,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.096400022506714,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 29,
+            "phase": "measured",
+            "userSlot": 0,
+            "routeWallMs": 45.3578999042511,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.3743999004364,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 30,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 48.56620001792908,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.03439998626709,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 31,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 44.55770015716553,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.40759992599487,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 32,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 47.6596999168396,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.09439992904663,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 33,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 45.73639988899231,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.084999799728394,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 34,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 46.35130000114441,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 36.42289996147156,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 35,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 46.73459982872009,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.19740009307861,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 36,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 46.13719987869263,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.9109001159668,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 37,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 32.750499963760376,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 25.557300090789795,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 38,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 35.81880021095276,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 28.54140019416809,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 39,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 33.41129994392395,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 25.148300170898438,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 40,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 39.82469987869263,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 30.662500143051147,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 41,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 48.182899951934814,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.760600090026855,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 42,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 44.93309998512268,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.82829999923706,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 43,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 47.505200147628784,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.76620006561279,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 44,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 48.204100131988525,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.863499879837036,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 45,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 44.204100131988525,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 36.10859990119934,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 46,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 48.678799867630005,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.784300088882446,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 47,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 45.88760018348694,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.25370001792908,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 48,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 47.03250002861023,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 36.18529987335205,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 49,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 47.00209999084473,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.480600118637085,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 50,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 46.21139979362488,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.82699990272522,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 51,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 46.614399909973145,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 34.864699840545654,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 52,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 53.696199893951416,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.09810018539429,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 53,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 38.83579993247986,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 29.733200073242188,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 54,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 45.65459990501404,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.55690002441406,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 55,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 36.18569993972778,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 25.297899961471558,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 56,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 42.47289991378784,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 34.518500089645386,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 57,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 58.91799998283386,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 40.35030007362366,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 58,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 34.365700006484985,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 26.699000120162964,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 59,
+            "phase": "measured",
+            "userSlot": 1,
+            "routeWallMs": 33.85909986495972,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 26.590699911117554,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 60,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 46.09819984436035,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 36.34240007400513,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 61,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 44.942100048065186,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.83310008049011,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 62,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 48.97099995613098,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 40.62310004234314,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 63,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 45.188299894332886,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.711299896240234,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 64,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 33.6489999294281,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 24.73040008544922,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 65,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 46.62700009346008,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 35.81970000267029,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 66,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 44.388100147247314,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.01859998703003,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 67,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 47.954999923706055,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 40.123600006103516,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 68,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 46.42809987068176,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.097100019454956,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 69,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 32.21280002593994,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 25.251699924468994,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 70,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 46.34630012512207,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.629300117492676,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 71,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 43.598299980163574,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.21560001373291,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 72,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 48.403899908065796,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.02849984169006,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 73,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 44.68179988861084,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.10890007019043,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 74,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 32.1104998588562,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 25.239800214767456,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 75,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 46.69089984893799,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.834100008010864,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 76,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 45.43540000915527,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.84479999542236,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 77,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 33.26040005683899,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 25.884399890899658,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 78,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 31.701200008392334,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 24.595100164413452,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 79,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 43.429200172424316,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 36.30550003051758,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 80,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 47.49219989776611,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 40.11680006980896,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 81,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 32.99849987030029,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 24.595099925994873,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 82,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 31.213200092315674,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 24.704999923706055,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 83,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 33.69319987297058,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 25.890300035476685,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 84,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 42.31289982795715,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 34.764999866485596,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 85,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 40.45989990234375,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 29.702199935913086,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 86,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 36.44790005683899,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 29.06879997253418,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 87,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 48.59879994392395,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 39.10170006752014,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 88,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 47.9514000415802,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.685100078582764,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 89,
+            "phase": "measured",
+            "userSlot": 2,
+            "routeWallMs": 44.973899841308594,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.34789991378784,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 90,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 48.379600048065186,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.34629988670349,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 91,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 44.80049991607666,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.56699991226196,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 92,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 46.732200145721436,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.40149998664856,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 93,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 45.41599988937378,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.876699924468994,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 94,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 31.999200105667114,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 24.41100001335144,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 95,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 47.22749996185303,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 37.71370005607605,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 96,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 46.145699977874756,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.807600021362305,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 97,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 33.01859998703003,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 25.08959984779358,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 98,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 31.94510006904602,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 24.908699989318848,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 99,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 42.37619996070862,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 33.821799993515015,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 100,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 47.488800048828125,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.93499994277954,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 101,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 46.20959997177124,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 34.6868999004364,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 102,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 45.98519992828369,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.775700092315674,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 103,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 33.091700077056885,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 26.013000011444092,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          },
+          {
+            "index": 104,
+            "phase": "measured",
+            "userSlot": 3,
+            "routeWallMs": 45.78750014305115,
+            "statusCode": 200,
+            "providerCalls": 1,
+            "providerDelayMs": 38.049399852752686,
+            "validOrdinaryChat": true,
+            "responseErrorCode": null
+          }
+        ]
+      },
+      "nodeCpu": {
+        "userCpuSeconds": 0.781,
+        "systemCpuSeconds": 0.094,
+        "totalCpuSeconds": 0.875,
+        "cpuUtilizationRatio": 0.199450869586104,
+        "lifetimeMaxRssMb": 277.75390625,
+        "scope": "one Node.js process; child processes and PostgreSQL are excluded"
+      }
+    }
+  },
+  "loadEvidence": {
+    "initialJobCounts": {
+      "PENDING": 384,
+      "CLAIMED": 0,
+      "DONE": 0,
+      "FAILED": 0,
+      "SKIPPED": 0,
+      "CANCELLED": 0
+    },
+    "loadedBefore": {
+      "PENDING": 382,
+      "CLAIMED": 2,
+      "DONE": 0,
+      "FAILED": 0,
+      "SKIPPED": 0,
+      "CANCELLED": 0
+    },
+    "loadedAfter": {
+      "PENDING": 240,
+      "CLAIMED": 2,
+      "DONE": 142,
+      "FAILED": 0,
+      "SKIPPED": 0,
+      "CANCELLED": 0
+    },
+    "finalJobCounts": {
+      "PENDING": 240,
+      "CLAIMED": 0,
+      "DONE": 144,
+      "FAILED": 0,
+      "SKIPPED": 0,
+      "CANCELLED": 0
+    },
+    "activeJobsDuringSampling": 242,
+    "queueRemainedActive": true,
+    "queueSnapshotsDuringSampling": [
+      {
+        "observedAtEpochMs": 1796144661887,
+        "counts": {
+          "PENDING": 382,
+          "CLAIMED": 2,
+          "DONE": 0,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144661944,
+        "counts": {
+          "PENDING": 382,
+          "CLAIMED": 2,
+          "DONE": 0,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144662016,
+        "counts": {
+          "PENDING": 382,
+          "CLAIMED": 2,
+          "DONE": 0,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144662070,
+        "counts": {
+          "PENDING": 382,
+          "CLAIMED": 1,
+          "DONE": 1,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144662119,
+        "counts": {
+          "PENDING": 381,
+          "CLAIMED": 2,
+          "DONE": 1,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144662168,
+        "counts": {
+          "PENDING": 380,
+          "CLAIMED": 2,
+          "DONE": 2,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144662226,
+        "counts": {
+          "PENDING": 378,
+          "CLAIMED": 2,
+          "DONE": 4,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144662284,
+        "counts": {
+          "PENDING": 377,
+          "CLAIMED": 2,
+          "DONE": 5,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144662334,
+        "counts": {
+          "PENDING": 377,
+          "CLAIMED": 1,
+          "DONE": 6,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144662392,
+        "counts": {
+          "PENDING": 375,
+          "CLAIMED": 1,
+          "DONE": 8,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144662446,
+        "counts": {
+          "PENDING": 373,
+          "CLAIMED": 1,
+          "DONE": 10,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144662494,
+        "counts": {
+          "PENDING": 372,
+          "CLAIMED": 2,
+          "DONE": 10,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144662544,
+        "counts": {
+          "PENDING": 370,
+          "CLAIMED": 2,
+          "DONE": 12,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144662600,
+        "counts": {
+          "PENDING": 368,
+          "CLAIMED": 2,
+          "DONE": 14,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144662661,
+        "counts": {
+          "PENDING": 366,
+          "CLAIMED": 1,
+          "DONE": 17,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144662709,
+        "counts": {
+          "PENDING": 364,
+          "CLAIMED": 2,
+          "DONE": 18,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144662759,
+        "counts": {
+          "PENDING": 362,
+          "CLAIMED": 2,
+          "DONE": 20,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144662812,
+        "counts": {
+          "PENDING": 360,
+          "CLAIMED": 1,
+          "DONE": 23,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144662864,
+        "counts": {
+          "PENDING": 358,
+          "CLAIMED": 1,
+          "DONE": 25,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144662914,
+        "counts": {
+          "PENDING": 356,
+          "CLAIMED": 1,
+          "DONE": 27,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144662964,
+        "counts": {
+          "PENDING": 353,
+          "CLAIMED": 1,
+          "DONE": 30,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144663017,
+        "counts": {
+          "PENDING": 351,
+          "CLAIMED": 2,
+          "DONE": 31,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144663081,
+        "counts": {
+          "PENDING": 350,
+          "CLAIMED": 2,
+          "DONE": 32,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144663141,
+        "counts": {
+          "PENDING": 349,
+          "CLAIMED": 2,
+          "DONE": 33,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144663191,
+        "counts": {
+          "PENDING": 347,
+          "CLAIMED": 2,
+          "DONE": 35,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144663241,
+        "counts": {
+          "PENDING": 346,
+          "CLAIMED": 1,
+          "DONE": 37,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144663293,
+        "counts": {
+          "PENDING": 345,
+          "CLAIMED": 0,
+          "DONE": 39,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144663344,
+        "counts": {
+          "PENDING": 342,
+          "CLAIMED": 1,
+          "DONE": 41,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144663408,
+        "counts": {
+          "PENDING": 339,
+          "CLAIMED": 2,
+          "DONE": 43,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144663469,
+        "counts": {
+          "PENDING": 337,
+          "CLAIMED": 2,
+          "DONE": 45,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144663519,
+        "counts": {
+          "PENDING": 336,
+          "CLAIMED": 2,
+          "DONE": 46,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144663569,
+        "counts": {
+          "PENDING": 335,
+          "CLAIMED": 1,
+          "DONE": 48,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144663619,
+        "counts": {
+          "PENDING": 335,
+          "CLAIMED": 0,
+          "DONE": 49,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144663673,
+        "counts": {
+          "PENDING": 333,
+          "CLAIMED": 1,
+          "DONE": 50,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144663734,
+        "counts": {
+          "PENDING": 331,
+          "CLAIMED": 2,
+          "DONE": 51,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144663798,
+        "counts": {
+          "PENDING": 330,
+          "CLAIMED": 2,
+          "DONE": 52,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144663850,
+        "counts": {
+          "PENDING": 329,
+          "CLAIMED": 1,
+          "DONE": 54,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144663907,
+        "counts": {
+          "PENDING": 327,
+          "CLAIMED": 1,
+          "DONE": 56,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144663968,
+        "counts": {
+          "PENDING": 325,
+          "CLAIMED": 2,
+          "DONE": 57,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144664031,
+        "counts": {
+          "PENDING": 324,
+          "CLAIMED": 2,
+          "DONE": 58,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144664089,
+        "counts": {
+          "PENDING": 324,
+          "CLAIMED": 1,
+          "DONE": 59,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144664139,
+        "counts": {
+          "PENDING": 322,
+          "CLAIMED": 1,
+          "DONE": 61,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144664201,
+        "counts": {
+          "PENDING": 319,
+          "CLAIMED": 2,
+          "DONE": 63,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144664250,
+        "counts": {
+          "PENDING": 317,
+          "CLAIMED": 2,
+          "DONE": 65,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144664309,
+        "counts": {
+          "PENDING": 315,
+          "CLAIMED": 1,
+          "DONE": 68,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144664375,
+        "counts": {
+          "PENDING": 312,
+          "CLAIMED": 2,
+          "DONE": 70,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144664423,
+        "counts": {
+          "PENDING": 311,
+          "CLAIMED": 2,
+          "DONE": 71,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144664473,
+        "counts": {
+          "PENDING": 309,
+          "CLAIMED": 2,
+          "DONE": 73,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144664529,
+        "counts": {
+          "PENDING": 307,
+          "CLAIMED": 1,
+          "DONE": 76,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144664593,
+        "counts": {
+          "PENDING": 303,
+          "CLAIMED": 2,
+          "DONE": 79,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144664643,
+        "counts": {
+          "PENDING": 301,
+          "CLAIMED": 2,
+          "DONE": 81,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144664700,
+        "counts": {
+          "PENDING": 299,
+          "CLAIMED": 1,
+          "DONE": 84,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144664750,
+        "counts": {
+          "PENDING": 297,
+          "CLAIMED": 1,
+          "DONE": 86,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144664810,
+        "counts": {
+          "PENDING": 295,
+          "CLAIMED": 2,
+          "DONE": 87,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144664860,
+        "counts": {
+          "PENDING": 294,
+          "CLAIMED": 2,
+          "DONE": 88,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144664917,
+        "counts": {
+          "PENDING": 292,
+          "CLAIMED": 2,
+          "DONE": 90,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144664971,
+        "counts": {
+          "PENDING": 290,
+          "CLAIMED": 1,
+          "DONE": 93,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144665025,
+        "counts": {
+          "PENDING": 287,
+          "CLAIMED": 2,
+          "DONE": 95,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144665076,
+        "counts": {
+          "PENDING": 286,
+          "CLAIMED": 2,
+          "DONE": 96,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144665126,
+        "counts": {
+          "PENDING": 285,
+          "CLAIMED": 2,
+          "DONE": 97,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144665183,
+        "counts": {
+          "PENDING": 283,
+          "CLAIMED": 2,
+          "DONE": 99,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144665232,
+        "counts": {
+          "PENDING": 281,
+          "CLAIMED": 2,
+          "DONE": 101,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144665283,
+        "counts": {
+          "PENDING": 279,
+          "CLAIMED": 1,
+          "DONE": 104,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144665337,
+        "counts": {
+          "PENDING": 276,
+          "CLAIMED": 2,
+          "DONE": 106,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144665400,
+        "counts": {
+          "PENDING": 274,
+          "CLAIMED": 2,
+          "DONE": 108,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144665454,
+        "counts": {
+          "PENDING": 272,
+          "CLAIMED": 1,
+          "DONE": 111,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144665507,
+        "counts": {
+          "PENDING": 270,
+          "CLAIMED": 1,
+          "DONE": 113,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144665560,
+        "counts": {
+          "PENDING": 267,
+          "CLAIMED": 1,
+          "DONE": 116,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144665618,
+        "counts": {
+          "PENDING": 264,
+          "CLAIMED": 2,
+          "DONE": 118,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144665683,
+        "counts": {
+          "PENDING": 263,
+          "CLAIMED": 2,
+          "DONE": 119,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144665732,
+        "counts": {
+          "PENDING": 261,
+          "CLAIMED": 1,
+          "DONE": 122,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144665789,
+        "counts": {
+          "PENDING": 259,
+          "CLAIMED": 1,
+          "DONE": 124,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144665851,
+        "counts": {
+          "PENDING": 256,
+          "CLAIMED": 2,
+          "DONE": 126,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144665900,
+        "counts": {
+          "PENDING": 254,
+          "CLAIMED": 2,
+          "DONE": 128,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144665950,
+        "counts": {
+          "PENDING": 252,
+          "CLAIMED": 2,
+          "DONE": 130,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144666004,
+        "counts": {
+          "PENDING": 250,
+          "CLAIMED": 2,
+          "DONE": 132,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144666054,
+        "counts": {
+          "PENDING": 248,
+          "CLAIMED": 1,
+          "DONE": 135,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144666106,
+        "counts": {
+          "PENDING": 246,
+          "CLAIMED": 1,
+          "DONE": 137,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144666161,
+        "counts": {
+          "PENDING": 243,
+          "CLAIMED": 1,
+          "DONE": 140,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      },
+      {
+        "observedAtEpochMs": 1796144666224,
+        "counts": {
+          "PENDING": 241,
+          "CLAIMED": 2,
+          "DONE": 141,
+          "FAILED": 0,
+          "SKIPPED": 0,
+          "CANCELLED": 0
+        }
+      }
+    ],
+    "claimedTransitionsFromWorkerReceiptsDuringSampling": 175,
+    "completedJobsFromWorkerReceiptsDuringSampling": 142,
+    "doneProgressDuringSampling": 142,
+    "twoWorkerPidsCompletedDuringSampling": true,
+    "nativeDoneRecordsWithMatchingHashAndTraces": 144,
+    "workerCompletionMatchesDatabase": true,
+    "perWorker": [
+      {
+        "workerId": "chat-load-c17-1",
+        "pid": 27972,
+        "completedJobs": 71,
+        "claimedJobs": 88,
+        "failedJobAttempts": 17,
+        "batches": 88,
+        "completedJobsDuringSampling": 70,
+        "claimedJobsDuringSampling": 87,
+        "nodeCpu": {
+          "userCpuSeconds": 2.891,
+          "systemCpuSeconds": 0.515,
+          "totalCpuSeconds": 3.406,
+          "cpuUtilizationRatio": 0.7261928928092548,
+          "lifetimeMaxRssMb": 279.95703125,
+          "scope": "one Node.js worker process; native children and PostgreSQL are excluded"
+        },
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "exitState": "EXITED_CLEANLY",
+        "forcedKill": false,
+        "reaped": true,
+        "stopLatencyMs": 43.34209990501404,
+        "spawnError": null,
+        "diagnostic": null
+      },
+      {
+        "workerId": "chat-load-c17-2",
+        "pid": 31092,
+        "completedJobs": 73,
+        "claimedJobs": 89,
+        "failedJobAttempts": 16,
+        "batches": 89,
+        "completedJobsDuringSampling": 72,
+        "claimedJobsDuringSampling": 88,
+        "nodeCpu": {
+          "userCpuSeconds": 2.969,
+          "systemCpuSeconds": 0.547,
+          "totalCpuSeconds": 3.516,
+          "cpuUtilizationRatio": 0.7492345437615365,
+          "lifetimeMaxRssMb": 278.37890625,
+          "scope": "one Node.js worker process; native children and PostgreSQL are excluded"
+        },
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "exitState": "EXITED_CLEANLY",
+        "forcedKill": false,
+        "reaped": true,
+        "stopLatencyMs": 51.395699977874756,
+        "spawnError": null,
+        "diagnostic": null
+      }
+    ]
+  },
+  "shutdown": {
+    "stopRequestedAfterMeasuredSamples": true,
+    "workerStopWallMs": 51.40089988708496,
+    "stopStartedMonotonicMs": 1715643836.6174,
+    "stoppedAtEpochMs": 1796144666327,
+    "allChildrenReaped": true,
+    "remainingJobsExplained": true,
+    "remainingJobsDisposition": "Bounded graceful stop leaves the classified synthetic PENDING jobs below. Retry rows retain their real queue backoff. No worker remains to claim them; the isolated wrapper stops PostgreSQL and recursively deletes the temporary database.",
+    "remainingActiveJobs": 240,
+    "remainingJobs": {
+      "total": 240,
+      "pendingNeverAttempted": 207,
+      "pendingRetryAfterFailedAttempt": 33,
+      "claimed": 0,
+      "deferredUntilNotBefore": 33,
+      "lastErrorCounts": {
+        "FIT_INPUTS_CHANGED_RETRY": 32,
+        "TransactionWriteConflict": 1
+      }
+    }
+  },
+  "ordinaryChatPersistence": {
+    "persistedAssistantActions": 0,
+    "chatHabitEvents": 0,
+    "chatGoals": 0,
+    "chatWorkEvidence": 0,
+    "noConversationTranscriptOrReceiptPersisted": true,
+    "note": "Synthetic users retain only their setup habit/session; ordinary chat creates no durable action, event, goal, or work evidence."
+  },
+  "gate": {
+    "status": "PASS",
+    "increaseRatio": -0.00901492525906749,
+    "increasePercent": -0.901492525906749,
+    "thresholdRatio": 0.2,
+    "formula": "(loadedP95Ms - idleP95Ms) / idleP95Ms <= 0.20",
+    "sampleRequirement": "each group warmup >=5 and measured repeats >=100; all measured samples valid",
+    "idleP95Ms": 49.040899991989136,
+    "loadedP95Ms": 48.59879994392395,
+    "evidenceReasons": []
+  },
+  "limitations": [
+    "Route-level only: POST is invoked directly with NextRequest; no HTTP listener, network hop, Next.js server runtime, or production deployment was measured.",
+    "The only assistant Provider fetch is replaced by a reserved .invalid synthetic response after a fixed 25 ms timer. This is not a real Provider or real-network acceptance test.",
+    "Real provider latency, token variance, TLS, proxy behavior, provider rate limits, and streaming are excluded; production network latency remains unverified.",
+    "Loaded means two continuously busy independent Node worker processes executing real C17 habit-fit jobs against the same isolated PostgreSQL, not a whole-machine CPU utilization guarantee."
+  ]
+}

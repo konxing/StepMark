@@ -7,6 +7,8 @@ import {
   writeHabitFit,
   type HabitFitAiStatus
 } from "../src/server/habit-model-fit-persistence";
+import { issueHabitPredictions } from "../src/server/prediction-record-service";
+import { sha256Text } from "../src/server/evidence-trace";
 
 const DAY = 86_400_000;
 const userId = "00000000-0000-4000-8000-000000000001";
@@ -117,7 +119,15 @@ function fakeTx() {
       createMany: async ({ data }: any) => {
         writes.predictions.push(...data);
         return { count: data.length };
-      }
+      },
+      findMany: async ({ where }: any) => writes.predictions
+        .filter((row) => where.issuanceKey.in.includes(row.issuanceKey))
+        .map((row) => ({
+          issuanceKey: row.issuanceKey,
+          distribution: row.distribution,
+          configHash: row.configHash,
+          engineVersion: row.engineVersion
+        }))
     }
   };
   return { tx, writes };
@@ -126,8 +136,7 @@ function fakeTx() {
 function write(
   tx: any,
   result: PersonalHabitFit,
-  aiStatus: HabitFitAiStatus = "proposed",
-  prediction?: { targetAtMs: number; distribution: number[] }
+  aiStatus: HabitFitAiStatus = "proposed"
 ) {
   const plan = planHabitFitPersistence(result, prior);
   assert.ok(plan.persist, "fixture must produce a persistence plan");
@@ -140,8 +149,7 @@ function write(
     plan: plan.persist!,
     scoredDays: plan.scoredDays,
     aiStatus,
-    incumbent: prior,
-    ...(prediction ? { prediction } : {})
+    incumbent: prior
   });
 }
 
@@ -195,11 +203,29 @@ test("unproven candidates persist as CANDIDATE without superseding or refreshing
   assert.ok(writes.parameters.every((row) => row.status === "CANDIDATE"));
 });
 
-test("a forward prediction is stored with its target window and parameter version", async () => {
-  const result = fitResult({ decision: "ADOPT" });
+test("a forward prediction is stored with its target window and trace versions", async () => {
   const { tx, writes } = fakeTx();
   const distribution = [0.1, 0.2, 0.4, 0.2, 0.1];
-  await write(tx, result, "proposed", { targetAtMs: 40 * DAY, distribution });
+  const targetAtMs = 40 * DAY;
+  const inputRevisionText = JSON.stringify([{ id: "evidence-1", revision: 3 }]);
+  await issueHabitPredictions(tx, {
+    userId,
+    habitId,
+    predictedAt: new Date(targetAtMs - 1000),
+    targetAtMs,
+    inputRevision: 28,
+    inputRevisionText,
+    inputHash: sha256Text(inputRevisionText),
+    predictions: [{
+      predictionRole: "CANDIDATE",
+      modelCode: definition.code,
+      modelVersion: definition.version,
+      parameterVersion: `sha256:${"b".repeat(64)}`,
+      configHash: "c".repeat(64),
+      engineVersion: "ts-habit-state-space-v1",
+      distribution
+    }]
+  });
 
   assert.equal(writes.predictions.length, 1);
   const [row] = writes.predictions;
@@ -207,11 +233,14 @@ test("a forward prediction is stored with its target window and parameter versio
   assert.equal(row.subjectType, "habit");
   assert.equal(row.subjectId, habitId);
   assert.equal(row.targetDefinition, "habit_initiation_next_day_ordinal");
-  assert.equal(row.parameterVersion, "habit-state-space-v1@2");
+  assert.equal(row.parameterVersion, `sha256:${"b".repeat(64)}`);
+  assert.equal(row.modelVersion, definition.version);
   assert.equal(row.inputRevision, 28);
+  assert.equal(row.inputRevisionText, inputRevisionText);
   assert.deepEqual(row.distribution, distribution);
   assert.equal(row.status, "PENDING");
-  assert.equal(new Date(row.targetFrom).getTime(), 40 * DAY);
+  assert.ok(row.predictedAt < row.targetFrom);
+  assert.equal(new Date(row.targetFrom).getTime(), targetAtMs);
   assert.equal(new Date(row.targetThrough).getTime(), 41 * DAY - 1);
 });
 

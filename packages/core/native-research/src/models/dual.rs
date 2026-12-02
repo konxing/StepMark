@@ -9,7 +9,8 @@ use crate::models::common::{
 };
 use crate::protocol::{
     canonical_hash, optional_f64, reject_unknown_fields, require_array,
-    require_bool, require_f64, require_object, require_string, CommonPayload, ModelError, Status,
+    require_bool, require_f64, require_object, require_string, verify_config_hash, CommonPayload,
+    ModelError, Status,
 };
 use crate::result::Outcome;
 use crate::stats::{
@@ -596,6 +597,7 @@ fn predict(payload: &CommonPayload) -> Result<Outcome, ModelError> {
             "thresholds": thresholds,
             "calibrated": calibrated
         });
+        verify_config_hash(locked, &core)?;
         let config_hash = canonical_hash(&core);
         if !calibrated {
             predictions.insert(

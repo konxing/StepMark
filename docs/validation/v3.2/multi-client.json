@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "task": "V3.2 A05 multi-client compatibility",
+  "generatedAt": "2026-12-01T10:39:02Z",
+  "workspace": "E:\\StepMark",
+  "results": [
+    {
+      "cwd": "apps/desktop",
+      "command": "node --test scripts/verify-desktop.test.mjs",
+      "tests": 6,
+      "passed": 6,
+      "failed": 0,
+      "coverage": [
+        "bundled local assets and restrictive webview/network boundary",
+        "native credential and token exposure guards",
+        "workbench draft/follow-up behavior with controlled native invoke",
+        "goal shared-backend contract",
+        "Windows preview configuration static checks"
+      ]
+    },
+    {
+      "cwd": "apps/wechat-miniapp",
+      "command": "node --test scripts/api-client.test.mjs scripts/verify-layout.test.mjs",
+      "tests": 9,
+      "passed": 9,
+      "failed": 0,
+      "coverage": [
+        "wx.request transport with mocked wx runtime",
+        "endpoint/path/session rejection",
+        "rate-limit, login-expiry and network errors",
+        "WXML/layout static checks",
+        "chat consent and same-account preference checks"
+      ]
+    },
+    {
+      "cwd": "apps/web",
+      "command": "node --import tsx --test test/desktop-auth-pkce.test.ts",
+      "tests": 4,
+      "passed": 4,
+      "failed": 0,
+      "coverage": [
+        "strict loopback redirect validation",
+        "malformed/duplicated PKCE parameter rejection",
+        "verifier/redirect/expiry/signature binding",
+        "keyed desktop session hash"
+      ]
+    },
+    {
+      "cwd": "apps/web",
+      "command": "RATE_LIMIT_SECRET=<test-only-value> node scripts/with-isolated-postgres.mjs --migrate --seed node --import tsx --test --test-concurrency=1 test/desktop-auth.test.ts",
+      "tests": 2,
+      "passed": 2,
+      "failed": 0,
+      "database": {
+        "kind": "temporary loopback PostgreSQL",
+        "host": "127.0.0.1",
+        "migrationsDeployed": 27,
+        "seeded": true,
+        "productionDatabaseUsed": false
+      },
+      "coverage": [
+        "browser consent and cross-origin rejection",
+        "one-time PKCE exchange and replay rejection",
+        "desktop/browser token scope separation",
+        "owner-scoped desktop reads and write/export denial",
+        "desktop logout without affecting the browser session"
+      ]
+    },
+    {
+      "cwd": "apps/web",
+      "command": "node --test test/assistant-multi-client-compat.test.mjs",
+      "tests": 2,
+      "passed": 2,
+      "failed": 0,
+      "coverage": [
+        "static source compatibility of assistant fields consumed by the mini-program",
+        "static guard that assistant route/executor do not synchronously invoke fit AI or the background Worker"
+      ]
+    }
+  ],
+  "additionalRuntimeEvidence": {
+    "report": "docs/validation/v3.2/chat-load.json",
+    "scope": "The idle chat group runs before either background Worker is started; all 100 idle route-level ordinary-chat responses were HTTP-equivalent route status 200. This is real route/DB behavior with a fixed-delay synthetic Provider, not a full HTTP-server or production offline test."
+  },
+  "notValidated": [
+    "real Windows desktop installation and interactive PKCE flow",
+    "WeChat Developer Tools or a physical/mobile device",
+    "real browser rendering and interaction",
+    "real external Provider behavior in these multi-client tests",
+    "production deployment or production Worker outage"
+  ],
+  "notes": [
+    "The desktop and mini-program suites use static checks and controlled/mocked runtime APIs where stated; their passing counts are not device acceptance.",
+    "A direct combined invocation that also included desktop-auth.test.ts without RATE_LIMIT_SECRET or an isolated DATABASE_URL was not a valid test run and is not counted here. The subsequent wrapper-based run deployed 27 migrations, used a test-only secret and passed both route-level tests."
+  ]
+}

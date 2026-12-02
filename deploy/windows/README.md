@@ -37,6 +37,19 @@
 - 从同一运行下载 `StepMark-Windows-Local-unsigned-preview`。个人客户端的「连接设置 → 测试连接」检查本机到 DeepSeek。网页 AI 的 API Key 与桌面端凭据分别配置。
 - 从普通 Windows PowerShell 在仓库目录执行 `npm.cmd run evaluate:measurement --workspace @stepmark/web -- --live --repeats 2`，可以复跑真实模型对照。脚本发送 49 条合成用例，每条测试两次。运行完成后可在项目缓存查看报告。参见[评测方法](../../docs/validation/ai-comparison-protocol-v2.md)和[实测结果](../../docs/validation/live-deepseek-comparison-2026-11-26.md)。
 
+## 后台模型 Worker
+
+网站进程不会在 HTTP 请求中执行网格拟合或 Rust 研究计算。需要后台拟合时，在独立 PowerShell 窗口从仓库根目录运行：
+
+```powershell
+Push-Location apps/web
+node --env-file=.env.local ../../node_modules/tsx/dist/cli.mjs --tsconfig tsconfig.json scripts/run-model-fit-jobs.ts --loop
+```
+
+`--loop` 默认每 5 秒执行一个有界批次，默认批大小 3、同时一个任务、每个任务一个计算线程。保持本机只运行一个 Worker。输入 `stop` 并回车或按 Ctrl+C 后，不再领取新任务，当前有界批次结束后退出；进程退出后重新执行同一命令即为重启。单次批处理仍使用原 `npm.cmd run fit:jobs --workspace @stepmark/web` 入口。
+
+Worker 使用现有 C17/Rust release 和固定哈希。二进制缺失或不匹配时会失败，不会静默改用 TS；重建与升级步骤见 [原生计算接口](../../docs/architecture/NATIVE_COMPUTE.md)。Linux/部署镜像不在本轮验收范围。
+
 本机模式监听 `127.0.0.1:8080`，只接收该地址的直接请求。公网部署使用现有的 HTTPS 入口和对应配置，参见 [公网部署](../README.md)。
 
 ## DeepSeek 网络配置

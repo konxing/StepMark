@@ -35,6 +35,15 @@ type Dynamics = {
   uncertainty: number;
   note: string;
 };
+type DualResearchProjection = {
+  modelCode: "habit-dual-v1";
+  status: string;
+  adoptionAllowed: false;
+  dimensions: {
+    initiation: { status: string; evidenceDays: number } | null;
+    execution: { status: string; evidenceDays: number } | null;
+  };
+};
 type Progress = {
   progress: number;
   repetitionSignal: number;
@@ -55,8 +64,46 @@ type Progress = {
   evidenceStale: boolean;
   lastRatingAt: string | null;
   dynamics?: Dynamics;
+  research?: { dual?: DualResearchProjection | null };
   legacyProgress?: Progress;
 };
+function record(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+function dualResearchFromJobResult(value: unknown): DualResearchProjection | null {
+  const batch = record(value);
+  if (
+    batch?.kind !== "native_research_batch" ||
+    batch.modelCode !== "habit-dual-v1" ||
+    batch.adoptionAllowed !== false ||
+    !Array.isArray(batch.executions)
+  ) return null;
+  const selected = batch.executions
+    .map(record)
+    .find((entry) => entry?.purpose === "select");
+  const nativeResult = record(selected?.result);
+  const dimensions = record(record(nativeResult?.output)?.dimensions);
+  if (!nativeResult || !dimensions) return null;
+  function dimension(name: "initiation" | "execution") {
+    const valueAtDimension = record(dimensions?.[name]);
+    return {
+      status: typeof valueAtDimension?.status === "string" ? valueAtDimension.status : "INSUFFICIENT",
+      evidenceDays: typeof valueAtDimension?.evidenceDays === "number"
+        ? valueAtDimension.evidenceDays
+        : 0
+    };
+  }
+  return {
+    modelCode: "habit-dual-v1",
+    status: typeof nativeResult.status === "string" ? nativeResult.status : "INSUFFICIENT",
+    adoptionAllowed: false,
+    dimensions: { initiation: dimension("initiation"), execution: dimension("execution") }
+  };
+}
+
 type Reflection = {
   id: string;
   eventId: string | null;
@@ -148,16 +195,29 @@ export default function HabitGrowthPanel({
     }
   }
   const load = useCallback(async () => {
-    const [progressResponse, historyResponse] = await Promise.all([
+    const [progressResponse, historyResponse, fitResponse] = await Promise.all([
       fetch("/api/v1/habits/" + habitId + "/progress", { cache: "no-store" }),
-      fetch("/api/v1/habits/" + habitId + "/reflections", { cache: "no-store" })
+      fetch("/api/v1/habits/" + habitId + "/reflections", { cache: "no-store" }),
+      fetch(`/api/v1/quant/habits/${encodeURIComponent(habitId)}/fit`, { cache: "no-store" })
+        .catch(() => null)
     ]);
     if (!progressResponse.ok || !historyResponse.ok) throw new Error("NO_PROGRESS");
     const [progressData, historyData] = await Promise.all([
       progressResponse.json() as Promise<Progress>,
       historyResponse.json() as Promise<{ reflections: Reflection[] }>
     ]);
-    setResult(progressData);
+    const fitData = fitResponse?.ok
+      ? await fitResponse.json().catch(() => null) as {
+          job: { result: unknown } | null;
+          researchJobs?: { dual?: { status: string; result: unknown } | null };
+        } | null
+      : null;
+    const dual = dualResearchFromJobResult(
+      fitData?.researchJobs?.dual?.status === "DONE" ? fitData?.researchJobs?.dual?.result : null
+    );
+    setResult(dual
+      ? { ...progressData, research: { ...progressData.research, dual } }
+      : progressData);
     setHistory(historyData.reflections.slice(0, 6));
   }, [habitId]);
   useEffect(() => {
@@ -363,6 +423,19 @@ export default function HabitGrowthPanel({
                 <div className="growth-fill" style={{ width: result.progress + "%" }} />
               </div>
             </>
+          )}
+          {result.research?.dual?.adoptionAllowed === false && (
+            <div className="progress-caveat" aria-label="双维习惯研究">
+              <p>启动与执行分别估计；缺少证据的一维保持空缺。研究结果不会直接替换当前参数。</p>
+              <p>
+                启动：{result.research.dual.dimensions.initiation?.status === "OK" ? "已估计" : "证据不足"}
+                · {result.research.dual.dimensions.initiation?.evidenceDays ?? 0} 个证据日
+              </p>
+              <p>
+                执行：{result.research.dual.dimensions.execution?.status === "OK" ? "已估计" : "证据不足"}
+                · {result.research.dual.dimensions.execution?.evidenceDays ?? 0} 个证据日
+              </p>
+            </div>
           )}
           {result.recentExecution?.inconsistent && (
             <p className="review-prompt">

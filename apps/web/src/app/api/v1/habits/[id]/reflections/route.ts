@@ -13,7 +13,10 @@ import {
 } from "@/server/security";
 import { isAiProviderConfigured } from "@/server/ai-gateway";
 import { refreshHabitShadowSnapshot } from "@/server/quant-snapshots";
-import { enqueueHabitFitCheck } from "@/server/model-fit-queue";
+import {
+  enqueueHabitEvidenceResearch,
+  enqueueHabitFitCheck
+} from "@/server/model-fit-queue";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ id: string }> };
@@ -106,7 +109,13 @@ export async function POST(request: NextRequest, ctx: Context) {
           aiConsent: body.aiConsent,
           aiStatus: status
         },
-        select: { id: true, initiationLevel: true, aiStatus: true, createdAt: true }
+        select: {
+          id: true,
+          initiationLevel: true,
+          executionLevel: true,
+          aiStatus: true,
+          createdAt: true
+        }
       });
     } catch (error) {
       if (body.eventId) {
@@ -129,6 +138,13 @@ export async function POST(request: NextRequest, ctx: Context) {
         habitId,
         source: "new_evidence",
         scope: `reflection:${row.id}`
+      });
+    }
+    if (dated && (row.initiationLevel !== null || row.executionLevel !== null)) {
+      await enqueueHabitEvidenceResearch(db, {
+        userId: p.userId,
+        habitId,
+        source: "new_evidence"
       });
     }
     return NextResponse.json(

@@ -6,9 +6,9 @@ use crate::models::common::{
     budget_exceeded, finite_or_null, insufficient, invalid, DAY_MS,
 };
 use crate::protocol::{
-    canonical_hash, optional_bool, optional_f64, optional_i64, optional_string,
+    canonical_hash, locked_config_core, optional_bool, optional_f64, optional_i64, optional_string,
     reject_unknown_fields, require_array, require_object, require_string, value_to_f64,
-    CommonPayload, ModelError, Status,
+    verify_config_hash, CommonPayload, ModelError, Status,
 };
 use crate::result::Outcome;
 use crate::stats::{cluster_bootstrap, mean, median};
@@ -902,6 +902,13 @@ fn score(payload: &CommonPayload) -> Result<Outcome, ModelError> {
     }
     let train_end_ms = crate::protocol::require_i64(locked_map, "trainEndMs", "locked")
         .map_err(|message| invalid("INVALID_LOCKED_CONFIG", message))?;
+    let ridge_strength = crate::protocol::require_f64(locked_map, "ridgeStrength", "locked")
+        .map_err(|message| invalid("INVALID_LOCKED_CONFIG", message))?;
+    let inner_train_fraction =
+        crate::protocol::require_f64(locked_map, "innerTrainFraction", "locked")
+            .map_err(|message| invalid("INVALID_LOCKED_CONFIG", message))?;
+    let train_fraction = crate::protocol::require_f64(locked_map, "trainFraction", "locked")
+        .map_err(|message| invalid("INVALID_LOCKED_CONFIG", message))?;
     let normalization = require_object(
         locked_map
             .get("normalization")
@@ -926,13 +933,37 @@ fn score(payload: &CommonPayload) -> Result<Outcome, ModelError> {
             "locked coefficient widths do not match the feature sets",
         ));
     }
+    let mut locked_core = locked_config_core(locked_map);
+    if let Some(core) = locked_core.as_object_mut() {
+        core.insert("ridgeStrength".to_string(), json!(ridge_strength));
+        core.insert(
+            "innerTrainFraction".to_string(),
+            json!(inner_train_fraction),
+        );
+        core.insert("trainFraction".to_string(), json!(train_fraction));
+        core.insert(
+            "normalization".to_string(),
+            json!({
+                "baseline": {"means": baseline.means.clone(), "sds": baseline.sds.clone()},
+                "enhanced": {"means": enhanced.means.clone(), "sds": enhanced.sds.clone()}
+            }),
+        );
+        core.insert(
+            "coefficients".to_string(),
+            json!({
+                "baseline": baseline.coefficients.clone(),
+                "enhanced": enhanced.coefficients.clone()
+            }),
+        );
+    }
+    verify_config_hash(locked_map, &locked_core)?;
     let minimum_test = optional_i64(map, "minimumTestTargets", "input")
         .map_err(|message| invalid("INVALID_INPUT", message))?
         .unwrap_or(8);
     let minimum_participants = optional_i64(map, "minimumParticipants", "input")
         .map_err(|message| invalid("INVALID_INPUT", message))?
         .unwrap_or(5);
-    if !(1..=1000).contains(&minimum_test) || !(2..=1000).contains(&minimum_participants) {
+    if !(1..=1000).contains(&minimum_test) || !(1..=1000).contains(&minimum_participants) {
         return Err(invalid(
             "INVALID_INPUT",
             "minimumTestTargets/participants out of range",
@@ -1190,6 +1221,55 @@ mod tests {
         assert_eq!(scored.status, Status::Ok);
         assert!(scored.output["improvement"].is_number());
         assert!(scored.output["improvementInterval95"].is_array());
+    }
+
+    #[test]
+    fn one_participant_reports_paired_errors_without_inventing_an_interval() {
+        let (observations, habit) = build_rows(true);
+        let observations = Value::Array(
+            observations
+                .as_array()
+                .expect("observations")
+                .iter()
+                .filter(|row| row["participantKey"] == "p0")
+                .cloned()
+                .collect(),
+        );
+        let habit = Value::Array(
+            habit
+                .as_array()
+                .expect("habit")
+                .iter()
+                .filter(|row| row["participantKey"] == "p0")
+                .cloned()
+                .collect(),
+        );
+        let mut input = json!({
+            "abilityCode": "thinking",
+            "habitIndicator": "initiation",
+            "observations": observations,
+            "habit": habit,
+            "split": {"trainFraction": 0.6, "windowDays": 3, "lagCandidatesDays": [0, 1, 2, 3]},
+            "ridgeStrength": 1.0,
+            "minimumTrainTargets": 7
+        });
+        let selected = select(&payload("select", input.clone())).unwrap();
+        assert_eq!(selected.status, Status::Ok);
+        input["locked"] = selected.output["locked"].clone();
+        input["minimumTestTargets"] = json!(1);
+        input["minimumParticipants"] = json!(0);
+        assert_eq!(
+            score(&payload("score", input.clone())).unwrap_err().status,
+            Status::Invalid
+        );
+        input["minimumParticipants"] = json!(1);
+        let scored = score(&payload("score", input)).unwrap();
+        assert_eq!(scored.status, Status::Ok);
+        assert_eq!(scored.output["pairedParticipants"], json!(1));
+        assert!(scored.output["baselineMetrics"]["rmse"].is_number());
+        assert!(scored.output["enhancedMetrics"]["rmse"].is_number());
+        assert_eq!(scored.output["improvementInterval95"], Value::Null);
+        assert_eq!(scored.output["interpretation"], json!("insufficient_evidence"));
     }
 
     #[test]

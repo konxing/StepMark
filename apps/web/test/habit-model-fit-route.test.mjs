@@ -29,3 +29,19 @@ test("the fit endpoint enqueues work instead of fitting synchronously", () => {
     assert.ok(body.indexOf(guard) < enqueueCall, `${guard} must run before enqueue`);
   }
 });
+
+test("fit and research reads stay separated and panels consume persisted job.result only", () => {
+  const route = readFileSync(join(root, "src/app/api/v1/quant/habits/[id]/fit/route.ts"), "utf8");
+  assert.match(route, /jobType: \{ in: \["habit_fit", "fit"\] \}/);
+  assert.match(route, /researchJobs/);
+  assert.match(route, /dual_habit_research/);
+  assert.match(route, /prediction_fusion/);
+  const growth = readFileSync(join(root, "src/app/dashboard/habit-growth-panel.tsx"), "utf8");
+  const fit = readFileSync(join(root, "src/app/dashboard/habit-model-fit-panel.tsx"), "utf8");
+  assert.match(growth, /researchJobs\?\.dual\?\.result/);
+  assert.match(fit, /const fusionJob = researchJobs\?\.fusion;/);
+  assert.match(fit, /fusionJob\?\.status === "DONE" \? fusionJob\.result : null/);
+  for (const panel of [growth, fit]) {
+    assert.doesNotMatch(panel, /RustResearchAdapter|runDualHabitResearch|runPredictionFusionResearch/);
+  }
+});

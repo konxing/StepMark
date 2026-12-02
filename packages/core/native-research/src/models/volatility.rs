@@ -8,8 +8,9 @@ use crate::models::common::{
     score_predictions, score_report_json, EvidenceRow, DAY_MS,
 };
 use crate::protocol::{
-    canonical_hash, optional_f64, reject_unknown_fields,
-    require_object, require_string, require_array, value_to_f64, CommonPayload, ModelError, Status,
+    canonical_hash, locked_config_core, optional_f64, reject_unknown_fields,
+    require_object, require_string, require_array, value_to_f64, verify_config_hash, CommonPayload,
+    ModelError, Status,
 };
 use crate::result::Outcome;
 use crate::stats::{
@@ -702,8 +703,9 @@ fn predict(payload: &CommonPayload) -> Result<Outcome, ModelError> {
         "locked",
     )
     .map_err(|message| invalid("INVALID_LOCKED_CONFIG", message))?;
+    let locked_input = locked_config_core(locked_map);
     let (q, discrimination, thresholds, calibrated) =
-        parse_parameter_object(&Value::Object(locked_map.clone()), "locked")
+        parse_parameter_object(&locked_input, "locked")
             .map_err(|message| invalid("INVALID_LOCKED_CONFIG", message))?;
     let parameters = StateParameters {
         q,
@@ -720,6 +722,7 @@ fn predict(payload: &CommonPayload) -> Result<Outcome, ModelError> {
         "thresholds": thresholds,
         "calibrated": calibrated
     });
+    verify_config_hash(locked_map, &locked_core)?;
     let config_hash = canonical_hash(&locked_core);
     if !calibrated {
         return Err(insufficient(

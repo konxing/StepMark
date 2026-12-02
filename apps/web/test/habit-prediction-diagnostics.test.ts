@@ -71,6 +71,20 @@ test("eight scored days make the history evaluable", async () => {
   assert.equal(diagnostics.meanLogLoss, 1);
 });
 
+test("multiple model records for one target day count as one diagnostic day", async () => {
+  const rows = Array.from({ length: 8 }, (_, index) => ({
+    modelCode: index % 2 === 0 ? "habit-state-space-v1" : "habit-evidence-baseline-v1",
+    parameterVersion: `parameter-${index}`,
+    ordinalLogLoss: 1,
+    realizedLevel: 3,
+    targetThrough: new Date(30 * DAY)
+  }));
+  const diagnostics = await readHabitPredictionDiagnostics(fakeDb(rows, 0), { userId, habitId });
+  assert.equal(diagnostics.scoredCount, 1);
+  assert.equal(diagnostics.evaluable, false);
+  assert.ok(diagnostics.models.every((row) => row.scoredCount === 1));
+});
+
 test("no scored history yields a null mean instead of zero", async () => {
   const diagnostics = await readHabitPredictionDiagnostics(fakeDb([], 0), { userId, habitId });
   assert.equal(diagnostics.scoredCount, 0);

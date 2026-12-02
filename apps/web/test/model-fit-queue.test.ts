@@ -4,6 +4,9 @@ import type { PrismaClient } from "../src/generated/prisma/client";
 import {
   enqueueHabitFitCheck,
   enqueueHabitDriftChecks,
+  enqueueHabitEvidenceResearch,
+  enqueueHabitAbilityResearch,
+  enqueueEvidenceUtilityResearch,
   habitFitDedupeKey,
   processModelFitJobs
 } from "../src/server/model-fit-queue";
@@ -19,6 +22,9 @@ type JobRow = {
   userId: string;
   subjectType: string;
   subjectId: string;
+  jobType: string;
+  modelCode: string;
+  inputPayload: unknown;
   status: string;
   priority: number;
   attempts: number;
@@ -26,6 +32,9 @@ type JobRow = {
   leaseToken: string | null;
   notBefore: Date | null;
   cancelRequestedAt: Date | null;
+  consentScope: string | null;
+  requestedRevision: number;
+  dedupeKey: string;
   lastError: string | null;
   result: unknown;
   createdAt: Date;
@@ -39,6 +48,9 @@ function jobStore(initial: Partial<JobRow>[] = []) {
     userId,
     subjectType: "habit",
     subjectId: habitId,
+    jobType: "habit_fit",
+    modelCode: "habit-state-space-v1",
+    inputPayload: null,
     status: "PENDING",
     priority: 0,
     attempts: 0,
@@ -46,6 +58,9 @@ function jobStore(initial: Partial<JobRow>[] = []) {
     leaseToken: null,
     notBefore: null,
     cancelRequestedAt: null,
+    consentScope: null,
+    requestedRevision: 0,
+    dedupeKey: `dedupe-${row.id ?? `job-${index + 1}`}`,
     lastError: null,
     result: null,
     createdAt: new Date(index * 1000),
@@ -53,10 +68,14 @@ function jobStore(initial: Partial<JobRow>[] = []) {
     ...row
   }));
   const matches = (row: JobRow, where: any = {}): boolean => {
-    if (where.id?.not && row.id === where.id.not) return false;
     for (const [key, value] of Object.entries(where)) {
       if (key === "OR") {
         if (!(value as any[]).some((branch) => matches(row, branch))) return false;
+        continue;
+      }
+      if (key === "user") {
+        const none = (value as any).modelFitJobs?.none;
+        if (none && jobs.some((other) => other.userId === row.userId && matches(other, none))) return false;
         continue;
       }
       if (value === null) {
@@ -66,9 +85,13 @@ function jobStore(initial: Partial<JobRow>[] = []) {
       if (value && typeof value === "object") {
         const range = value as any;
         const current = (row as any)[key] as any;
-        if (range.lt && !(current && current < range.lt)) return false;
-        if (range.gt && !(current && current > range.gt)) return false;
-        if (range.lte && !(current && current <= range.lte)) return false;
+        if (range.in && !range.in.includes(current)) return false;
+        if (range.notIn && range.notIn.includes(current)) return false;
+        if (range.not !== undefined && current === range.not) return false;
+        if (range.lt !== undefined && !(current !== null && current < range.lt)) return false;
+        if (range.gt !== undefined && !(current !== null && current > range.gt)) return false;
+        if (range.gte !== undefined && !(current !== null && current >= range.gte)) return false;
+        if (range.lte !== undefined && !(current !== null && current <= range.lte)) return false;
         continue;
       }
       if ((row as any)[key] !== value) return false;
@@ -77,9 +100,9 @@ function jobStore(initial: Partial<JobRow>[] = []) {
   };
   const apply = (row: JobRow, data: any) => {
     for (const [key, value] of Object.entries(data)) {
-      if (key === "attempts" && value && typeof value === "object") {
-        if ((value as any).increment) row.attempts += (value as any).increment;
-        if ((value as any).decrement) row.attempts -= (value as any).decrement;
+      if ((key === "attempts" || key === "requestedRevision") && value && typeof value === "object") {
+        if ((value as any).increment) (row as any)[key] += (value as any).increment;
+        if ((value as any).decrement) (row as any)[key] -= (value as any).decrement;
         continue;
       }
       (row as any)[key] = value;
@@ -87,12 +110,46 @@ function jobStore(initial: Partial<JobRow>[] = []) {
     row.updatedAt = now;
   };
   const db: any = {
+    $queryRaw: async () => [],
+    habit: {
+      findFirst: async ({ where }: any) => where.userId === otherUserId ? null : { id: where.id }
+    },
     modelFitJob: {
       findFirst: async ({ where }: any) => {
         const rows = jobs
           .filter((row) => matches(row, where))
           .sort((a, b) => b.priority - a.priority || a.createdAt.getTime() - b.createdAt.getTime());
         return rows[0] ? { ...rows[0] } : null;
+      },
+      createMany: async ({ data, skipDuplicates }: any) => {
+        assert.equal(skipDuplicates, true);
+        if (jobs.some((row) => row.dedupeKey === data.dedupeKey)) return { count: 0 };
+        const id = `job-${jobs.length + 1}`;
+        jobs.push({
+          id,
+          userId,
+          subjectType: "habit",
+          subjectId: habitId,
+          jobType: "habit_fit",
+          modelCode: "habit-state-space-v1",
+          inputPayload: null,
+          status: "PENDING",
+          priority: 0,
+          attempts: 0,
+          claimExpiresAt: null,
+          leaseToken: null,
+          notBefore: null,
+          cancelRequestedAt: null,
+          consentScope: null,
+          requestedRevision: 0,
+          dedupeKey: `dedupe-${id}`,
+          lastError: null,
+          result: null,
+          createdAt: new Date(jobs.length * 1000),
+          updatedAt: new Date(jobs.length * 1000),
+          ...data
+        });
+        return { count: 1 };
       },
       updateMany: async ({ where, data }: any) => {
         const rows = jobs.filter((row) => matches(row, where));
@@ -102,6 +159,7 @@ function jobStore(initial: Partial<JobRow>[] = []) {
       count: async ({ where }: any) => jobs.filter((row) => matches(row, where)).length
     }
   };
+  db.$transaction = async (callback: (tx: any) => unknown) => callback(db);
   return { db: db as PrismaClient, jobs };
 }
 
@@ -112,21 +170,8 @@ test("dedupe keys merge trigger sources per habit, model family and UTC day", ()
   );
 });
 
-test("enqueue only queues owned habits and skips duplicate keys", async () => {
-  const created: any[] = [];
-  const db: any = {
-    habit: {
-      findFirst: async ({ where }: any) => (where.userId === userId ? { id: habitId } : null)
-    },
-    modelFitJob: {
-      createMany: async ({ data, skipDuplicates }: any) => {
-        assert.equal(skipDuplicates, true);
-        if (created.some((row) => row.dedupeKey === data.dedupeKey)) return { count: 0 };
-        created.push(data);
-        return { count: 1 };
-      }
-    }
-  };
+test("enqueue returns real receipts for new and merged owned jobs", async () => {
+  const { db, jobs } = jobStore();
   const input = {
     userId,
     habitId,
@@ -134,58 +179,46 @@ test("enqueue only queues owned habits and skips duplicate keys", async () => {
     scope: "day:2026-11-29",
     dayKey: "2026-11-29"
   };
-  assert.equal(await enqueueHabitFitCheck(db, input), true);
-  assert.equal(await enqueueHabitFitCheck(db, input), false);
-  assert.equal(
-    await enqueueHabitFitCheck(db, { ...input, userId: otherUserId }),
-    false,
-    "foreign habit must not enqueue"
-  );
+  const first = await enqueueHabitFitCheck(db, input);
+  assert.equal(first?.jobId, "job-1");
+  assert.equal(first?.status, "PENDING");
+  assert.equal(first?.merged, false);
+  const second = await enqueueHabitFitCheck(db, input);
+  assert.equal(second?.jobId, first?.jobId);
+  assert.equal(second?.merged, true);
+  assert.equal(jobs[0]!.requestedRevision, 2);
+  assert.equal(await enqueueHabitFitCheck(db, { ...input, userId: otherUserId }), null);
 });
 
 test("different request sources on the same UTC day merge into one pending job", async () => {
-  const created: any[] = [];
-  const db: any = {
-    habit: { findFirst: async () => ({ id: habitId }) },
-    modelFitJob: {
-      createMany: async ({ data }: any) => {
-        if (created.some((row) => row.dedupeKey === data.dedupeKey)) return { count: 0 };
-        created.push(data);
-        return { count: 1 };
-      }
-    }
-  };
+  const { db, jobs } = jobStore();
   const base = { userId, habitId, dayKey: "2026-11-29" };
-  assert.equal(
-    await enqueueHabitFitCheck(db, { ...base, source: "new_evidence", scope: "a" }),
-    true
-  );
-  assert.equal(
-    await enqueueHabitFitCheck(db, { ...base, source: "ai_request", scope: "b" }),
-    false
-  );
-  assert.equal(created.length, 1);
+  const first = await enqueueHabitFitCheck(db, { ...base, source: "new_evidence", scope: "a" });
+  const second = await enqueueHabitFitCheck(db, {
+    ...base,
+    source: "ai_request",
+    scope: "b",
+    consentScope: "one_shot"
+  });
+  assert.equal(second?.jobId, first?.jobId);
+  assert.equal(second?.merged, true);
+  assert.equal(second?.consentScope, "one_shot");
+  assert.equal(jobs.length, 1);
+  assert.equal((jobs[0] as any).requestSource, "ai_request");
+  assert.equal(jobs[0]!.requestedRevision, 2);
 });
 
 test("drift checks queue only ACTIVE parameters that lag newer evidence and drifted", async () => {
-  const created: any[] = [];
-  const db: any = {
-    personalModelParameter: {
-      findMany: async () => [
-        { id: "p1", userId, scopeId: habitId, fittedThrough: new Date(10 * DAY) },
-        { id: "p2", userId, scopeId: "00000000-0000-4000-8000-000000000003", fittedThrough: null }
-      ]
-    },
-    habitReflection: {
-      findFirst: async ({ where }: any) => (where.habitId === habitId ? { id: "r1" } : null)
-    },
-    habit: { findFirst: async () => ({ id: habitId }) },
-    modelFitJob: {
-      createMany: async ({ data }: any) => {
-        created.push(data);
-        return { count: 1 };
-      }
-    }
+  const store = jobStore();
+  const db: any = store.db;
+  db.personalModelParameter = {
+    findMany: async () => [
+      { id: "p1", userId, scopeId: habitId, fittedThrough: new Date(10 * DAY) },
+      { id: "p2", userId, scopeId: "00000000-0000-4000-8000-000000000003", fittedThrough: null }
+    ]
+  };
+  db.habitReflection = {
+    findFirst: async ({ where }: any) => (where.habitId === habitId ? { id: "r1" } : null)
   };
   const seen: string[] = [];
   const queued = await enqueueHabitDriftChecks(db, {
@@ -196,7 +229,7 @@ test("drift checks queue only ACTIVE parameters that lag newer evidence and drif
   });
   assert.equal(queued, 1);
   assert.deepEqual(seen, [habitId], "only habits with newer evidence are evaluated");
-  assert.equal(created[0].requestSource, "error_drift");
+  assert.equal((store.jobs[0] as any).requestSource, "error_drift");
 });
 
 test("new evidence without prediction drift does not enqueue a drift job", async () => {
@@ -221,13 +254,92 @@ test("new evidence without prediction drift does not enqueue a drift job", async
   assert.equal(queued, 0);
 });
 
+test("habit evidence enqueue keeps B02/B04 and all four independent B10 jobs mergeable", async () => {
+  const { db, jobs } = jobStore();
+  const first = await enqueueHabitEvidenceResearch(db, {
+    userId,
+    habitId,
+    source: "new_evidence"
+  });
+  assert.equal(first.length, 6);
+  assert.equal(jobs.length, 6);
+  assert.deepEqual(
+    jobs.map((job) => job.jobType).sort(),
+    [
+      "dual_habit_research",
+      "habit_ability_research",
+      "habit_ability_research",
+      "habit_ability_research",
+      "habit_ability_research",
+      "prediction_fusion"
+    ].sort()
+  );
+  for (const job of jobs.filter((row) => row.jobType === "habit_ability_research")) {
+    const payload = job.inputPayload as any;
+    assert.equal(payload.schemaVersion, 1);
+    assert.ok(["thinking", "expression", "observation", "prediction"].includes(payload.abilityCode));
+    assert.equal(payload.habitIndicator, "practice_volume");
+  }
+  const second = await enqueueHabitEvidenceResearch(db, {
+    userId,
+    habitId,
+    source: "correction"
+  });
+  assert.equal(second.length, 6);
+  assert.ok(second.every((receipt) => receipt.merged));
+  assert.equal(jobs.length, 6);
+  assert.ok(jobs.every((job) => job.requestedRevision === 2));
+  assert.equal((await enqueueHabitAbilityResearch(db, {
+    userId: otherUserId,
+    habitId,
+    abilityCode: "thinking"
+  })), null);
+  await assert.rejects(() => enqueueHabitAbilityResearch(db, {
+    userId,
+    habitId,
+    abilityCode: "all"
+  } as any), /RESEARCH_INPUT_INVALID/);
+});
+
+test("B08 enqueue deduplicates per owner/request and retains the complete input DTO", async () => {
+  const { db, jobs } = jobStore();
+  const requestId = "00000000-0000-4000-8000-000000000101";
+  const input = {
+    states: [{ stateKey: "unknown", posterior: 1 }],
+    questions: [],
+    utility: { informationWeight: 1 },
+    posteriorSupported: false,
+    questionTextByKey: {},
+    dataOrigin: "authorized_product_sample" as const
+  };
+  const first = await enqueueEvidenceUtilityResearch(db, { userId, requestId, input });
+  assert.equal(first.merged, false);
+  assert.equal(jobs[0]!.subjectType, "assistant");
+  assert.equal(jobs[0]!.subjectId, "follow-up");
+  assert.equal(jobs[0]!.modelCode, "evidence-utility-v1");
+  assert.equal(jobs[0]!.jobType, "evidence_utility");
+  assert.deepEqual(jobs[0]!.inputPayload, { schemaVersion: 1, ...input });
+  const second = await enqueueEvidenceUtilityResearch(db, { userId, requestId, input });
+  assert.equal(second.jobId, first.jobId);
+  assert.equal(second.merged, true);
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0]!.requestedRevision, 2);
+  await enqueueEvidenceUtilityResearch(db, {
+    userId,
+    requestId: "00000000-0000-4000-8000-000000000102",
+    input
+  });
+  assert.equal(jobs.length, 2, "a new assistant request must not consume an old proposal");
+});
+
 test("the worker claims with an attempt-scoped lease token and completes a bounded job", async () => {
   const { db, jobs } = jobStore([{ id: "job-a" }]);
   const calls: any[] = [];
   const fences: any[] = [];
   const summary = await processModelFitJobs(db, {
     now,
-    limit: 1,
+    batchSize: 1,
+    computeThreads: 99,
     runFit: async (_db, input, fence) => {
       calls.push(input);
       fences.push(fence);
@@ -239,6 +351,7 @@ test("the worker claims with an attempt-scoped lease token and completes a bound
   assert.deepEqual(calls[0], { userId, habitId });
   assert.equal(fences[0].jobId, "job-a");
   assert.equal(fences[0].attempt, 1);
+  assert.equal(fences[0].computeThreads, 8);
   assert.equal(typeof fences[0].leaseToken, "string");
   assert.ok(fences[0].leaseToken.length > 0);
   assert.equal(jobs[0]!.status, "DONE");
@@ -251,7 +364,7 @@ test("claimed jobs carry their consent scope to the runner", async () => {
   let scope: unknown;
   await processModelFitJobs(db, {
     now,
-    limit: 1,
+    batchSize: 1,
     runFit: async (_db, _input, fence) => {
       scope = fence?.consentScope;
       return { source: "math" } as any;
@@ -265,7 +378,7 @@ test("stale claims are recovered before processing", async () => {
   const { db, jobs } = jobStore([{ id: "job-a", status: "CLAIMED", claimExpiresAt: stale }]);
   const summary = await processModelFitJobs(db, {
     now,
-    limit: 1,
+    batchSize: 1,
     runFit: async () => ({ source: "math" }) as any
   });
   assert.equal(summary.recovered, 1);
@@ -273,26 +386,80 @@ test("stale claims are recovered before processing", async () => {
   assert.equal(jobs[0]!.status, "DONE");
 });
 
-test("an expired worker cannot complete a job reclaimed by another worker", async () => {
+test("a running job renews its fenced lease and stops the heartbeat when settled", async () => {
+  const { db, jobs } = jobStore([{ id: "job-renew" }]);
+  let initialExpiry: Date | null = null;
+  let renewedExpiry: Date | null = null;
+  let renewalWrites = 0;
+  const originalUpdateMany = db.modelFitJob.updateMany;
+  db.modelFitJob.updateMany = (async (args: any) => {
+    if (args.data.claimExpiresAt && args.data.status === undefined) renewalWrites++;
+    return originalUpdateMany(args);
+  }) as any;
+  const summary = await processModelFitJobs(db, {
+    now: new Date(),
+    batchSize: 1,
+    leaseRenewIntervalMs: 5,
+    runFit: async () => {
+      initialExpiry = jobs[0]!.claimExpiresAt;
+      await new Promise((resolve) => setTimeout(resolve, 35));
+      renewedExpiry = jobs[0]!.claimExpiresAt;
+      return { source: "renewed" } as any;
+    }
+  } as any);
+  assert.equal(summary.completed, 1);
+  assert.ok(initialExpiry && renewedExpiry);
+  assert.ok(renewedExpiry.getTime() > initialExpiry.getTime());
+  assert.ok(renewalWrites > 0);
+  const writesAtSettle = renewalWrites;
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(renewalWrites, writesAtSettle);
+  assert.equal(jobs[0]!.claimExpiresAt, null);
+});
+
+test("a renewed lease never extends a replacement worker's token", async () => {
+  const { db, jobs } = jobStore([{ id: "job-stale-renew" }]);
+  const replacementExpiry = new Date(Date.now() + 60_000);
+  let observedExpiry: Date | null = null;
+  const summary = await processModelFitJobs(db, {
+    now: new Date(),
+    batchSize: 1,
+    leaseRenewIntervalMs: 5,
+    runFit: async () => {
+      jobs[0]!.leaseToken = "replacement-token";
+      jobs[0]!.attempts++;
+      jobs[0]!.claimExpiresAt = replacementExpiry;
+      await new Promise((resolve) => setTimeout(resolve, 35));
+      observedExpiry = jobs[0]!.claimExpiresAt;
+      return { source: "stale" } as any;
+    }
+  } as any);
+  assert.equal(summary.completed, 0);
+  assert.equal(jobs[0]!.leaseToken, "replacement-token");
+  assert.equal(observedExpiry, replacementExpiry);
+  assert.equal(jobs[0]!.result, null);
+});
+
+test("an expired worker cannot overwrite a reclaimed job and observes its DONE completion", async () => {
   const { db, jobs } = jobStore([{ id: "job-a" }]);
   const summary = await processModelFitJobs(db, {
     now,
-    limit: 1,
+    batchSize: 1,
     runFit: async () => {
       const renewed = await processModelFitJobs(db, {
         now: new Date(now.getTime() + DAY),
-        limit: 1,
+        batchSize: 1,
         runFit: async () => ({ source: "renewed" }) as any
       });
       assert.equal(renewed.completed, 1);
       return { source: "expired" } as any;
     }
   });
-  assert.equal(summary.completed, 0);
+  assert.equal(summary.completed, 1);
   assert.deepEqual(jobs[0]!.result, { source: "renewed" });
 });
 
-test("a second in-flight job for the same user is deferred, not run", async () => {
+test("a second in-flight job for the same user is not claimed or run", async () => {
   const { db, jobs } = jobStore([
     { id: "job-a", status: "CLAIMED", claimExpiresAt: new Date(now.getTime() + DAY) },
     { id: "job-b" }
@@ -300,7 +467,7 @@ test("a second in-flight job for the same user is deferred, not run", async () =
   let runs = 0;
   const summary = await processModelFitJobs(db, {
     now,
-    limit: 1,
+    batchSize: 1,
     runFit: async () => {
       runs++;
       return { source: "math" } as any;
@@ -309,7 +476,7 @@ test("a second in-flight job for the same user is deferred, not run", async () =
   assert.equal(runs, 0);
   assert.equal(jobs[1]!.status, "PENDING");
   assert.equal(jobs[1]!.attempts, 0);
-  assert.equal(summary.claimed, 1);
+  assert.equal(summary.claimed, 0);
 });
 
 test("the per-user daily fit cap defers the job instead of dropping it", async () => {
@@ -321,7 +488,7 @@ test("the per-user daily fit cap defers the job instead of dropping it", async (
   let runs = 0;
   const summary = await processModelFitJobs(db, {
     now,
-    limit: 1,
+    batchSize: 1,
     runFit: async () => {
       runs++;
       return { source: "math" } as any;
@@ -343,7 +510,7 @@ test("a cancelled job is not claimed or run", async () => {
   let runs = 0;
   const summary = await processModelFitJobs(db, {
     now,
-    limit: 1,
+    batchSize: 1,
     runFit: async () => {
       runs++;
       return { source: "math" } as any;
@@ -358,7 +525,7 @@ test("failures retry with a notBefore backoff up to three attempts", async () =>
   const first = jobStore([{ id: "job-d", attempts: 0 }]);
   const firstSummary = await processModelFitJobs(first.db, {
     now,
-    limit: 1,
+    batchSize: 1,
     runFit: async () => {
       throw new Error("AI_TIMEOUT");
     }
@@ -370,7 +537,7 @@ test("failures retry with a notBefore backoff up to three attempts", async () =>
   // The retry is not claimed before its backoff expiry.
   const tooSoon = await processModelFitJobs(first.db, {
     now,
-    limit: 1,
+    batchSize: 1,
     runFit: async () => ({ source: "early" }) as any
   });
   assert.equal(tooSoon.claimed, 0);
@@ -378,7 +545,7 @@ test("failures retry with a notBefore backoff up to three attempts", async () =>
   const last = jobStore([{ id: "job-e", attempts: 2 }]);
   await processModelFitJobs(last.db, {
     now,
-    limit: 1,
+    batchSize: 1,
     runFit: async () => {
       throw new Error("AI_TIMEOUT");
     }
@@ -387,27 +554,60 @@ test("failures retry with a notBefore backoff up to three attempts", async () =>
   assert.equal(last.jobs[0]!.attempts, 3);
 });
 
-test("queue backpressure stops claiming when the due backlog is too deep", async () => {
-  const { db } = jobStore([{ id: "p1" }, { id: "p2" }]);
-  let runs = 0;
+test("accepted due jobs drain at and above the admission watermark", async () => {
+  for (const rows of [
+    [{ id: "p1", userId: "user-1" }, { id: "p2", userId: "user-2" }],
+    [{ id: "p1", userId: "user-1" }, { id: "p2", userId: "user-2" }, { id: "p3", userId: "user-3" }]
+  ]) {
+    const { db, jobs } = jobStore(rows);
+    let runs = 0;
+    const options = {
+      now,
+      batchSize: 2,
+      jobConcurrency: 1,
+      maxQueueDepth: 2,
+      runFit: async () => {
+        runs++;
+        return { source: "math" } as any;
+      }
+    } as any;
+    const first = await processModelFitJobs(db, options);
+    const second = await processModelFitJobs(db, options);
+    assert.equal(first.claimed + second.claimed, rows.length);
+    assert.equal(runs, rows.length);
+    assert.ok(jobs.every((row) => row.status === "DONE"));
+  }
+});
+
+test("a stale selection does not consume the bounded worker's job budget", async () => {
+  const { db, jobs } = jobStore([
+    { id: "stale", userId, subjectId: "habit-a" },
+    { id: "available", userId: otherUserId, subjectId: "habit-b" }
+  ]);
+  const originalFindFirst = db.modelFitJob.findFirst;
+  let staleSelection = true;
+  db.modelFitJob.findFirst = (async (args: any) => {
+    if (staleSelection && args.where.id === "stale") {
+      staleSelection = false;
+      return null;
+    }
+    return originalFindFirst(args);
+  }) as any;
   const summary = await processModelFitJobs(db, {
     now,
-    limit: 2,
-    maxQueueDepth: 2,
-    runFit: async () => {
-      runs++;
-      return { source: "math" } as any;
-    }
+    batchSize: 2,
+    jobConcurrency: 1,
+    runFit: async () => ({ source: "math" }) as any
   });
-  assert.equal(runs, 0);
-  assert.equal(summary.claimed, 0);
+  assert.equal(summary.completed, 2);
+  assert.ok(jobs.every((job) => job.status === "DONE"));
 });
 
 test("a stop signal halts claiming before the next job", async () => {
   const { db } = jobStore([{ id: "p1" }, { id: "p2" }]);
   const summary = await processModelFitJobs(db, {
     now,
-    limit: 2,
+    batchSize: 2,
     shouldStop: () => true,
     runFit: async () => ({ source: "math" }) as any
   });
@@ -418,7 +618,7 @@ test("a fit timeout is recorded as a retryable failure", async () => {
   const { db, jobs } = jobStore([{ id: "slow" }]);
   const summary = await processModelFitJobs(db, {
     now,
-    limit: 1,
+    batchSize: 1,
     fitTimeoutMs: 5,
     runFit: async () => {
       await new Promise((resolve) => setTimeout(resolve, 40));
@@ -433,11 +633,17 @@ test("a fit timeout is recorded as a retryable failure", async () => {
 
 test("ability research jobs run through the research runner and persist only a report", async () => {
   const { db, jobs } = jobStore([
-    { id: "research-1", subjectType: "ability", subjectId: "thinking" }
+    {
+      id: "research-1",
+      subjectType: "ability",
+      subjectId: "thinking",
+      jobType: "ability_research",
+      modelCode: "ability-dynamic-irt-v1"
+    }
   ]);
   const summary = await processModelFitJobs(db, {
     now,
-    limit: 1,
+    batchSize: 1,
     runResearch: async (_db, input) => {
       assert.equal(input.abilityCode, "thinking");
       return { usable: false, reason: "insufficient_or_uncalibrated_evidence" };
@@ -453,9 +659,135 @@ test("ability research jobs run through the research runner and persist only a r
 
 test("ability jobs are skipped when no research runner is configured", async () => {
   const { db, jobs } = jobStore([
-    { id: "research-2", subjectType: "ability", subjectId: "thinking" }
+    {
+      id: "research-2",
+      subjectType: "ability",
+      subjectId: "thinking",
+      jobType: "ability_research",
+      modelCode: "ability-dynamic-irt-v1"
+    }
   ]);
-  const summary = await processModelFitJobs(db, { now, limit: 1 });
+  const summary = await processModelFitJobs(db, { now, batchSize: 1 });
   assert.equal(summary.skipped, 1);
   assert.equal(jobs[0]!.lastError, "unsupported_subject");
+});
+
+test("habit research dispatches by jobType with its strict stored input, never to personal fit", async () => {
+  const inputPayload = {
+    schemaVersion: 1,
+    abilityCode: "thinking",
+    habitIndicator: "practice_volume"
+  };
+  const { db, jobs } = jobStore([
+    {
+      id: "lagged-research",
+      subjectType: "habit",
+      subjectId: habitId,
+      jobType: "habit_ability_research",
+      modelCode: "habit-ability-lag-v1",
+      inputPayload
+    }
+  ]);
+  let fitRuns = 0;
+  const summary = await processModelFitJobs(db, {
+    now,
+    batchSize: 1,
+    runFit: async () => {
+      fitRuns++;
+      throw new Error("PERSONAL_FIT_MUST_NOT_RUN");
+    },
+    runResearch: async (_db, rawInput) => {
+      const input = rawInput as any;
+      assert.equal(input.jobType, "habit_ability_research");
+      assert.equal(input.modelCode, "habit-ability-lag-v1");
+      assert.equal(input.subjectId, habitId);
+      assert.deepEqual(input.inputPayload, inputPayload);
+      return { usable: false, reason: "insufficient" };
+    }
+  });
+  assert.equal(fitRuns, 0);
+  assert.equal(summary.completed, 0);
+  assert.equal(summary.failed, 1, "a fabricated non-native B10 envelope must fail closed");
+  assert.equal(jobs[0]!.status, "PENDING");
+  assert.equal(jobs[0]!.lastError, "HABIT_ABILITY_RESEARCH_ENVELOPE_INVALID");
+});
+
+test("research jobs are not starved by the personal-fit daily quota", async () => {
+  const { db, jobs } = jobStore([
+    { id: "fit-done-1", status: "DONE", jobType: "habit_fit", updatedAt: new Date(now) },
+    { id: "fit-done-2", status: "DONE", jobType: "fit", updatedAt: new Date(now) },
+    {
+      id: "research-after-quota",
+      subjectType: "ability",
+      subjectId: "thinking",
+      jobType: "ability_research",
+      modelCode: "ability-dynamic-irt-v1"
+    }
+  ]);
+  let researchRuns = 0;
+  const summary = await processModelFitJobs(db, {
+    now,
+    batchSize: 1,
+    runResearch: async () => {
+      researchRuns++;
+      return { usable: false };
+    }
+  });
+  assert.equal(researchRuns, 1);
+  assert.equal(summary.skipped, 0);
+  assert.equal(summary.completed, 1);
+  assert.equal(jobs[2]!.status, "DONE");
+  assert.notEqual(jobs[2]!.lastError, "user_daily_limit");
+});
+
+test("registered native-batch jobs reject malformed outcomes instead of writing DONE JSON", async () => {
+  const { db, jobs } = jobStore([
+    {
+      id: "malformed-batch",
+      subjectType: "habit",
+      subjectId: habitId,
+      jobType: "dual_habit_research",
+      modelCode: "habit-dual-v1",
+      inputPayload: { schemaVersion: 1 }
+    }
+  ]);
+  const summary = await processModelFitJobs(db, {
+    now,
+    batchSize: 1,
+    runResearch: async () => ({ kind: "native_research_batch", executions: [] })
+  });
+  assert.equal(summary.completed, 0);
+  assert.equal(summary.failed, 1);
+  assert.equal(jobs[0]!.status, "PENDING");
+  assert.equal(jobs[0]!.result, null);
+  assert.equal(jobs[0]!.lastError, "NATIVE_RESEARCH_OUTCOME_INVALID");
+});
+
+test("pending or unknown research jobTypes fail closed without entering either runner", async () => {
+  const { db, jobs } = jobStore([
+    {
+      id: "pending-b03",
+      subjectType: "habit",
+      subjectId: habitId,
+      jobType: "habit_hier_map",
+      modelCode: "habit-hier-map-v1"
+    }
+  ]);
+  let runs = 0;
+  const summary = await processModelFitJobs(db, {
+    now,
+    batchSize: 1,
+    runFit: async () => {
+      runs++;
+      return { source: "invalid" } as any;
+    },
+    runResearch: async () => {
+      runs++;
+      return { usable: false };
+    }
+  });
+  assert.equal(runs, 0);
+  assert.equal(summary.skipped, 1);
+  assert.equal(jobs[0]!.status, "SKIPPED");
+  assert.equal(jobs[0]!.lastError, "unsupported_job");
 });

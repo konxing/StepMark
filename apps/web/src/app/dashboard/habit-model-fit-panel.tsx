@@ -11,13 +11,22 @@ type FitResult = {
   applied: boolean;
   changedKeys: string[];
 };
+type FusionResearchProjection = {
+  modelCode: "stacking-time-v1";
+  status: string;
+  adoptionAllowed: false;
+  futureTargets: number | null;
+  improvementOverIncumbent: number | null;
+  improvementInterval95: [number, number] | null;
+  reasonCodes: string[];
+};
 type FitJob = {
   id: string;
   status: "PENDING" | "CLAIMED" | "DONE" | "FAILED" | "SKIPPED" | "CANCELLED";
   attempts: number;
   notBefore: string | null;
   lastError: string | null;
-  result: FitResult | null;
+  result: unknown;
 };
 type Consent = { granted: boolean; grantedAt: string | null; revokedAt: string | null };
 
@@ -56,6 +65,76 @@ const rateLabels: Record<string, string> = {
 };
 const TERMINAL = new Set<FitJob["status"]>(["DONE", "FAILED", "SKIPPED", "CANCELLED"]);
 
+function record(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+function isFitResult(value: unknown): value is FitResult {
+  const result = record(value);
+  return result !== null &&
+    (result.source === "ai" || result.source === "math") &&
+    typeof result.aiStatus === "string" &&
+    typeof result.decision === "string" &&
+    typeof result.reason === "string" &&
+    typeof result.scoredDays === "number" &&
+    typeof result.applied === "boolean" &&
+    Array.isArray(result.changedKeys);
+}
+
+export function fusionResearchFromJobResult(value: unknown): FusionResearchProjection | null {
+  const batch = record(value);
+  if (
+    batch?.kind !== "native_research_batch" ||
+    batch.modelCode !== "stacking-time-v1" ||
+    batch.adoptionAllowed !== false ||
+    !Array.isArray(batch.executions)
+  ) return null;
+  const executions = batch.executions.map(record);
+  const selected = executions.find((entry) => entry?.purpose === "select");
+  const scored = executions.find((entry) => entry?.purpose === "score");
+  const nativeResult = record(scored?.result ?? selected?.result);
+  const reasonCodes = nativeResult?.reasonCodes;
+  if (
+    !selected ||
+    typeof nativeResult?.status !== "string" ||
+    !Array.isArray(reasonCodes) ||
+    reasonCodes.some((code) => typeof code !== "string")
+  ) return null;
+  if (!scored) {
+    if (nativeResult.status === "OK") return null;
+    return {
+      modelCode: "stacking-time-v1",
+      status: nativeResult.status,
+      adoptionAllowed: false,
+      futureTargets: null,
+      improvementOverIncumbent: null,
+      improvementInterval95: null,
+      reasonCodes
+    };
+  }
+  const output = record(nativeResult.output);
+  const improvement = output?.improvementOverIncumbent;
+  const interval = output?.improvementInterval95;
+  if (
+    typeof output?.futureTargets !== "number" ||
+    (improvement !== null && typeof improvement !== "number") ||
+    !Array.isArray(interval) && interval !== null
+  ) return null;
+  const validInterval = Array.isArray(interval) && interval.length === 2 &&
+    interval.every((entry) => typeof entry === "number" && Number.isFinite(entry));
+  return {
+    modelCode: "stacking-time-v1",
+    status: nativeResult.status,
+    adoptionAllowed: false,
+    futureTargets: output.futureTargets,
+    improvementOverIncumbent: improvement,
+    improvementInterval95: validInterval ? interval as [number, number] : null,
+    reasonCodes
+  };
+}
+
 function validationReason(reason: string): string | undefined {
   if (reason.startsWith("not_better_than_")) return "在后续记录上的预测没有优于对照模型。";
   if (reason.startsWith("beats_") && reason.endsWith("_with_supported_holdout_improvement")) {
@@ -76,6 +155,7 @@ export default function HabitModelFitPanel({
   const [busy, setBusy] = useState(false);
   const [consent, setConsent] = useState<Consent | null>(null);
   const [job, setJob] = useState<FitJob | null>(null);
+  const [researchJobs, setResearchJobs] = useState<{ fusion?: FitJob | null } | null>(null);
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
@@ -88,8 +168,12 @@ export default function HabitModelFitPanel({
         if (cancelled) return;
         if (consentResponse.ok) setConsent((await consentResponse.json()) as Consent);
         if (jobResponse.ok) {
-          const body = (await jobResponse.json()) as { job: FitJob | null };
-          if (body.job) setJob(body.job);
+          const body = (await jobResponse.json()) as {
+            job: FitJob | null;
+            researchJobs?: { fusion?: FitJob | null };
+          };
+          setJob(body.job);
+          setResearchJobs(body.researchJobs ?? null);
         }
       })
       .catch(() => undefined);
@@ -103,8 +187,12 @@ export default function HabitModelFitPanel({
       cache: "no-store"
     });
     if (!response.ok) return null;
-    const body = (await response.json()) as { job: FitJob | null };
+    const body = (await response.json()) as {
+      job: FitJob | null;
+      researchJobs?: { fusion?: FitJob | null };
+    };
     setJob(body.job);
+    setResearchJobs(body.researchJobs ?? null);
     return body.job;
   }, [habitId]);
 
@@ -130,7 +218,7 @@ export default function HabitModelFitPanel({
         await new Promise((resolve) => setTimeout(resolve, 3000));
         const current = await refreshJob();
         if (current && TERMINAL.has(current.status)) {
-          if (current.status === "DONE" && current.result?.applied) {
+          if (current.status === "DONE" && isFitResult(current.result) && current.result.applied) {
             await onApplied().catch(() => setNotice("参数已应用，进度暂时无法刷新。"));
           }
           return;
@@ -163,7 +251,10 @@ export default function HabitModelFitPanel({
     }
   }
 
-  const result = job?.status === "DONE" ? job.result : null;
+  const storedResult = job?.status === "DONE" ? job.result : null;
+  const result = isFitResult(storedResult) ? storedResult : null;
+  const fusionJob = researchJobs?.fusion;
+  const fusion = fusionResearchFromJobResult(fusionJob?.status === "DONE" ? fusionJob.result : null);
   const reason = result && validationReason(result.reason) ? validationReason(result.reason) : null;
   return (
     <details className="habit-training">
@@ -222,6 +313,38 @@ export default function HabitModelFitPanel({
               </p>
             )}
           </>
+        )}
+        {fusionJob?.status === "FAILED" && (
+          <div className="progress-caveat" aria-label="模型融合研究">
+            <p>
+              融合研究处理失败，可稍后重试。
+              {fusionJob.lastError ? `（${fusionJob.lastError}）` : ""}
+            </p>
+          </div>
+        )}
+        {fusion && (
+          <div className="progress-caveat" aria-label="模型融合研究">
+            <p>融合结果仅作研究对照，不会自动晋级或替换正式模型。</p>
+            {fusion.status === "INSUFFICIENT" && <p>融合研究证据不足，暂无法比较。</p>}
+            {fusion.status !== "OK" && fusion.status !== "INSUFFICIENT" && (
+              <p>融合研究未完成（{fusion.status}）。</p>
+            )}
+            {fusion.futureTargets !== null && (
+              <>
+                <p>样本外目标：{fusion.futureTargets} 个。</p>
+                <p>
+                  相对在用模型的对数损失改善：
+                  {fusion.improvementOverIncumbent === null
+                    ? "暂不可比较"
+                    : fusion.improvementOverIncumbent.toFixed(4)}
+                  {fusion.improvementInterval95
+                    ? `（95% 区间 ${fusion.improvementInterval95[0].toFixed(4)} 至 ${fusion.improvementInterval95[1].toFixed(4)}）`
+                    : ""}
+                </p>
+              </>
+            )}
+            {fusion.reasonCodes.length > 0 && <p>原因代码：{fusion.reasonCodes.join("、")}</p>}
+          </div>
         )}
         {notice && <p>{notice}</p>}
       </div>

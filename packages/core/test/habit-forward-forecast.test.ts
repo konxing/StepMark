@@ -45,6 +45,14 @@ test("observations after the forecast time never influence the forecast", () => 
   assert.deepEqual(withFuture, base);
 });
 
+test("an old-only history still targets the day after actual issuance", () => {
+  const issuedAtMs = 10 * DAY + 1000;
+  const forecast = forecastHabitNextDay(observations(1), parameters, issuedAtMs);
+  assert.ok(forecast);
+  assert.equal(forecast.targetAtMs, 11 * DAY);
+  assert.ok(issuedAtMs < forecast.targetAtMs);
+});
+
 test("an empty history cannot produce a forward forecast", () => {
   assert.equal(forecastHabitNextDay([], parameters, DAY), null);
 });

@@ -11,14 +11,19 @@
     "./research": {
       "types": "./src/research-index.ts",
       "default": "./src/research-index.ts"
+    },
+    "./ai-native": {
+      "types": "./src/ai-native-research/index.ts",
+      "default": "./src/ai-native-research/index.ts"
     }
   },
   "scripts": {
     "test": "tsx --test test/*.test.ts scripts/benchmark-stats.test.mjs",
     "typecheck": "tsc --project tsconfig.json",
     "bench:habit-fit": "tsx scripts/benchmark-habit-state-fit.mjs",
+    "build:habit-fit-c": "node scripts/build-habit-fit-c.mjs --test",
     "compare:habit-fit-c": "tsx scripts/compare-habit-fit-c.mjs",
     "measure:habit-fit-resources": "tsx scripts/measure-habit-fit-resources.mjs",
-    "test:scripts": "node --test scripts/*.test.mjs"
+    "test:scripts": "tsx --test scripts/*.test.mjs"
   }
 }

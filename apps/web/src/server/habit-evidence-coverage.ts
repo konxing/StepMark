@@ -1,12 +1,12 @@
 import {
+  chronologicalHabitRatings,
   personalHabitTrainingThrough,
   scoreEvidenceGap,
-  type HabitStateObservation,
-  type HabitStateParameters
+  supportedHabitRates,
+  type HabitRateKey,
+  type HabitStateObservation
 } from "@stepmark/core";
 import type { PrismaClient } from "@/generated/prisma/client";
-import { QUANT_MODELS } from "./quant-models";
-import { prepareHabitModelFit } from "./habit-fit-engine";
 import { pairedSourceConflict } from "./quant-habit-observation-source";
 import { loadSourcedHabitObservations } from "./quant-snapshots";
 
@@ -32,15 +32,20 @@ export async function readHabitEvidenceCoverage(
     select: { id: true }
   });
   if (!owned) return null;
-  const definition = QUANT_MODELS.find((model) => model.code === "habit-state-space-v1");
-  if (!definition) throw new Error("MODEL_DEFINITION_NOT_FOUND");
   const observations = await loadSourcedHabitObservations(db, input.userId, input.habitId, 500);
-  const prepared = prepareHabitModelFit(
-    observations.self_rating,
-    definition.config as unknown as HabitStateParameters,
-    { testedThrough: personalHabitTrainingThrough(observations.self_rating, null) }
-  );
-  if (!prepared.canPropose) {
+  const sorted = chronologicalHabitRatings(observations.self_rating);
+  const trainingThrough = personalHabitTrainingThrough(sorted, null);
+  const train = sorted.filter((row) => row.atMs <= (trainingThrough ?? -Infinity));
+  const test = sorted.slice(train.length);
+  const observationDays = new Set(train.map((row) => Math.floor(row.atMs / 86_400_000))).size;
+  const fittedKeys = supportedHabitRates(train, 2);
+  const usable =
+    train.length >= 12 &&
+    observationDays >= 8 &&
+    fittedKeys.length > 0 &&
+    train.every((row) => row.level !== undefined) &&
+    new Set(test.map((row) => Math.floor(row.atMs / 86_400_000))).size >= 8;
+  if (!usable) {
     return {
       usable: false,
       reason: "insufficient_or_unidentifiable_evidence",
@@ -53,11 +58,23 @@ export async function readHabitEvidenceCoverage(
       gap: null
     };
   }
-  const summary = prepared.trainingSummary();
-  const comparableRatings = summary.rates.reduce(
-    (sum, rate) => sum + rate.comparableNextRatings,
-    0
-  );
+  const transitionByRate = {
+    alpha: "reinforcement",
+    beta: "decline",
+    rho: "recovery"
+  } as const;
+  const comparableRatings = fittedKeys.reduce((total, key: HabitRateKey) => {
+    const days = new Set<number>();
+    let nextDayRating: HabitStateObservation | undefined;
+    for (let index = train.length - 1; index >= 0; index--) {
+      const row = train[index]!;
+      const day = Math.floor(row.atMs / 86_400_000);
+      const next = train[index + 1];
+      if (next && Math.floor(next.atMs / 86_400_000) > day) nextDayRating = next;
+      if (nextDayRating && row.transition === transitionByRate[key]) days.add(day);
+    }
+    return total + days.size;
+  }, 0);
   const lastPrompt = await db.assistantAction.findFirst({
     where: { userId: input.userId, followUpAsked: true },
     orderBy: { createdAt: "desc" },
@@ -71,7 +88,7 @@ export async function readHabitEvidenceCoverage(
   const unknownRate = opportunityCount > 0 ? unknownOpportunities / opportunityCount : 0;
   const gap = scoreEvidenceGap(
     {
-      observedDays: summary.observationDays,
+      observedDays: observationDays,
       targetDays: 12,
       comparableRatings,
       expectedRatings: 12,
@@ -85,7 +102,7 @@ export async function readHabitEvidenceCoverage(
   );
   return {
     usable: true,
-    observedDays: summary.observationDays,
+    observedDays: observationDays,
     comparableRatings,
     evidenceRates: {
       conflictPairs: conflict.pairs,

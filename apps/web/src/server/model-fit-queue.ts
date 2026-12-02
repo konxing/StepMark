@@ -1,9 +1,32 @@
 import { randomUUID } from "node:crypto";
-import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { type HabitStateObservation, type HabitStateParameters } from "@stepmark/core";
+import { validateRunResult } from "@stepmark/core/ai-native";
+import type { NativeResearchOutcome } from "./ability-research-service";
+import { prepareNativeResearchOutcomePersistence } from "./research/native-research-outcome";
+import { prepareHabitAbilityResearchPersistence } from "./research/habit-ability-research-service";
+import { canonicalJsonText, sha256Text } from "./evidence-trace";
+import {
+  isAbilityCode,
+  requiredCapabilityForJob
+} from "./research/research-capabilities";
+import {
+  RESEARCH_ABILITY_CODES,
+  RESEARCH_JOB_DEFINITIONS,
+  researchDefinitionForJob,
+  type ResearchJobDefinition,
+  type ResearchJobType
+} from "./research/research-job-definitions";
+import {
+  parseEvidenceUtilityInputPayload,
+  parseHabitAbilityInputPayload,
+  parseVersionedResearchInputPayload,
+  type EvidenceUtilityInputPayload
+} from "./research/research-job-input";
 import {
   runHabitModelFit,
   type FitJobFence,
+  type HabitFitRuntime,
   type HabitModelFitResult
 } from "./habit-model-fit-service";
 import { proposeHabitModelAdaptation } from "./habit-model-fit-ai";
@@ -29,10 +52,36 @@ export type FitRunner = (
   input: { userId: string; habitId: string },
   fence?: FitJobFence
 ) => Promise<HabitModelFitResult>;
+export type ResearchJobInput = {
+  userId: string;
+  subjectType: string;
+  subjectId: string;
+  /** Transitional alias consumed by the existing B06 service. */
+  abilityCode: string;
+  jobType: string;
+  modelCode: string;
+  jobId: string;
+  asOfMs: number;
+  requestedRevision: number;
+  inputPayload: unknown;
+};
+export type AbilityResearchJobInput = ResearchJobInput;
 export type ResearchRunner = (
   db: PrismaClient,
-  input: { userId: string; abilityCode: string }
-) => Promise<{ usable: boolean } & Record<string, unknown>>;
+  input: ResearchJobInput,
+  fence: FitJobFence
+) => Promise<unknown>;
+
+const PERSONAL_FIT_JOB_TYPES = ["habit_fit", "fit"] as const;
+function isPersonalFitJob(candidate: {
+  subjectType: string;
+  jobType: string;
+  modelCode: string;
+}): boolean {
+  return candidate.subjectType === "habit" &&
+    (PERSONAL_FIT_JOB_TYPES as readonly string[]).includes(candidate.jobType) &&
+    candidate.modelCode === HABIT_MODEL_CODE;
+}
 
 function utcDayKey(at: Date) {
   return at.toISOString().slice(0, 10);
@@ -47,6 +96,18 @@ export function habitFitDedupeKey(input: { habitId: string; dayKey: string }) {
 }
 
 type EnqueueDb = Pick<Prisma.TransactionClient, "habit" | "modelFitJob">;
+export class ModelFitQueueFullError extends Error {
+  constructor() {
+    super("MODEL_FIT_QUEUE_FULL");
+  }
+}
+
+const receiptSelection = {
+  id: true,
+  status: true,
+  consentScope: true,
+  requestedRevision: true
+} as const;
 
 /**
  * Cheap write-path check: only verify ownership and enqueue a de-duplicated job.
@@ -62,13 +123,23 @@ export async function enqueueHabitFitCheck(
     dayKey?: string;
     priority?: number;
     consentScope?: "persistent" | "one_shot" | null;
+    maxQueueDepth?: number;
   }
 ) {
   const owned = await db.habit.findFirst({
     where: { id: input.habitId, userId: input.userId, archivedAt: null },
     select: { id: true }
   });
-  if (!owned) return false;
+  if (!owned) return null;
+  if (input.maxQueueDepth !== undefined) {
+    const depth = Math.max(1, Math.trunc(input.maxQueueDepth));
+    const pending = await db.modelFitJob.count({ where: { status: { in: ["PENDING", "CLAIMED"] } } });
+    if (pending >= depth) throw new ModelFitQueueFullError();
+  }
+  const dedupeKey = habitFitDedupeKey({
+    habitId: input.habitId,
+    dayKey: input.dayKey ?? utcDayKey(new Date())
+  });
   const created = await db.modelFitJob.createMany({
     skipDuplicates: true,
     data: {
@@ -79,14 +150,75 @@ export async function enqueueHabitFitCheck(
       requestSource: input.source,
       jobType: "habit_fit",
       consentScope: input.consentScope ?? null,
-      dedupeKey: habitFitDedupeKey({
-        habitId: input.habitId,
-        dayKey: input.dayKey ?? utcDayKey(new Date())
-      }),
+      requestedRevision: 1,
+      dedupeKey,
       priority: input.priority ?? 0
     }
   });
-  return created.count > 0;
+  if (created.count === 1) {
+    const stored = await db.modelFitJob.findFirst({
+      where: { dedupeKey, userId: input.userId },
+      select: receiptSelection
+    });
+    if (!stored) throw new Error("MODEL_FIT_JOB_RECEIPT_MISSING");
+    return {
+      jobId: stored.id,
+      status: stored.status,
+      consentScope: stored.consentScope as "persistent" | "one_shot" | null,
+      merged: false
+    };
+  }
+
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const existing = await db.modelFitJob.findFirst({
+      where: { dedupeKey, userId: input.userId },
+      select: receiptSelection
+    });
+    if (!existing) throw new Error("MODEL_FIT_JOB_RECEIPT_MISSING");
+    const active = existing.status === "PENDING" || existing.status === "CLAIMED";
+    const consentScope = input.consentScope ??
+      (active && existing.consentScope === "persistent" ? "persistent" : null);
+    const updated = await db.modelFitJob.updateMany({
+      where: {
+        id: existing.id,
+        userId: input.userId,
+        status: existing.status,
+        requestedRevision: existing.requestedRevision
+      },
+      data: active
+        ? {
+            requestSource: input.source,
+            consentScope,
+            requestedRevision: { increment: 1 }
+          }
+        : {
+            requestSource: input.source,
+            status: "PENDING",
+            consentScope,
+            requestedRevision: { increment: 1 },
+            attempts: 0,
+            claimExpiresAt: null,
+            leaseToken: null,
+            notBefore: null,
+            cancelRequestedAt: null,
+            lastError: null,
+            result: Prisma.DbNull
+          }
+    });
+    if (updated.count !== 1) continue;
+    const stored = await db.modelFitJob.findFirst({
+      where: { id: existing.id, userId: input.userId },
+      select: receiptSelection
+    });
+    if (!stored) throw new Error("MODEL_FIT_JOB_RECEIPT_MISSING");
+    return {
+      jobId: stored.id,
+      status: stored.status,
+      consentScope: stored.consentScope as "persistent" | "one_shot" | null,
+      merged: true
+    };
+  }
+  throw new Error("MODEL_FIT_ENQUEUE_CONFLICT");
 }
 
 export type DriftEvaluation = {
@@ -104,7 +236,8 @@ type DriftEvaluator = (input: { userId: string; habitId: string }) => Promise<Dr
  */
 async function evaluateHabitPredictionDrift(
   db: PrismaClient,
-  input: { userId: string; habitId: string }
+  input: { userId: string; habitId: string },
+  runtime?: HabitFitRuntime
 ): Promise<DriftEvaluation> {
   const definition = QUANT_MODELS.find((model) => model.code === HABIT_MODEL_CODE);
   if (!definition) return { drifted: false, scoredDays: 0, incumbentLoss: null, naiveLoss: null };
@@ -115,13 +248,16 @@ async function evaluateHabitPredictionDrift(
     input.habitId,
     500
   );
-  const prepared = prepareHabitModelFit(observations, incumbent, {
+  const prepared = await prepareHabitModelFit(
+    observations,
     incumbent,
-    testedThrough: null
-  });
+    { incumbent, testedThrough: null },
+    runtime?.native,
+    runtime?.control
+  );
   if (!prepared.canPropose)
     return { drifted: false, scoredDays: 0, incumbentLoss: null, naiveLoss: null };
-  const result = prepared.evaluate();
+  const result = await prepared.evaluate();
   const incumbentLoss = result.baselines.incumbent?.ordinalLogLoss ?? null;
   const naiveLoss = result.baselines.last?.ordinalLogLoss ?? null;
   const scoredDays = new Set(result.predictions.map((row) => Math.floor(row.atMs / 86_400_000)))
@@ -141,7 +277,7 @@ async function evaluateHabitPredictionDrift(
  */
 export async function enqueueHabitDriftChecks(
   db: Pick<PrismaClient, "personalModelParameter" | "habitReflection" | "habit" | "modelFitJob">,
-  options: { limit?: number; evaluateDrift?: DriftEvaluator } = {}
+  options: { limit?: number; evaluateDrift?: DriftEvaluator; runtime?: HabitFitRuntime } = {}
 ) {
   const parameters = await db.personalModelParameter.findMany({
     where: {
@@ -155,7 +291,7 @@ export async function enqueueHabitDriftChecks(
   });
   const evaluate =
     options.evaluateDrift ??
-    ((input) => evaluateHabitPredictionDrift(db as unknown as PrismaClient, input));
+    ((input) => evaluateHabitPredictionDrift(db as unknown as PrismaClient, input, options.runtime));
   let queued = 0;
   for (const parameter of parameters) {
     const since = parameter.fittedThrough ?? new Date(0);
@@ -177,31 +313,329 @@ export async function enqueueHabitDriftChecks(
   return queued;
 }
 
-/**
- * Enqueue one ability research job (research output only, never ACTIVE parameters).
- * Ownership is enforced by the worker's reselection of evidence for this user.
- */
+const clearedResearchTrace = {
+  claimExpiresAt: null,
+  leaseToken: null,
+  notBefore: null,
+  cancelRequestedAt: null,
+  lastError: null,
+  result: Prisma.DbNull,
+  requestText: null,
+  responseText: null,
+  requestHash: null,
+  responseHash: null,
+  evidenceRevisionHash: null,
+  inputRevisionText: null,
+  modelVersion: null,
+  parameterVersion: null,
+  engineVersion: null,
+  engineSha256: null,
+  protocolVersion: null,
+  schemaVersion: null
+} as const;
+
+export type ResearchJobReceipt = Readonly<{
+  jobId: string;
+  status: string;
+  merged: boolean;
+}>;
+
+const researchReceiptSelection = {
+  id: true,
+  status: true,
+  requestedRevision: true,
+  jobType: true,
+  modelCode: true,
+  subjectType: true,
+  subjectId: true
+} as const;
+
+/** Shared create/merge/reopen state machine for every registered research job. */
+async function enqueueRegisteredResearchJob(
+  db: Pick<Prisma.TransactionClient, "modelFitJob">,
+  input: {
+    userId: string;
+    subjectId: string;
+    source: FitRequestSource;
+    dedupeKey: string;
+    inputPayload: Prisma.InputJsonValue;
+    jobType: ResearchJobType;
+  }
+): Promise<ResearchJobReceipt> {
+  const registered = RESEARCH_JOB_DEFINITIONS.find((candidate) => candidate.jobType === input.jobType);
+  const definition = researchDefinitionForJob({
+    jobType: input.jobType,
+    modelCode: registered?.jobModelCode ?? "",
+    subjectType: registered?.subjectType ?? "",
+    subjectId: input.subjectId
+  });
+  if (!definition) throw new Error("RESEARCH_JOB_MISMATCH");
+  const data = {
+    userId: input.userId,
+    subjectType: definition.subjectType,
+    subjectId: input.subjectId,
+    modelCode: definition.jobModelCode,
+    requestSource: input.source,
+    jobType: definition.jobType,
+    dedupeKey: input.dedupeKey.slice(0, 200),
+    inputPayload: input.inputPayload,
+    requestedRevision: 1
+  };
+  const created = await db.modelFitJob.createMany({ skipDuplicates: true, data });
+  if (created.count === 1) {
+    const stored = await db.modelFitJob.findFirst({
+      where: { dedupeKey: data.dedupeKey, userId: input.userId },
+      select: researchReceiptSelection
+    });
+    if (!stored) throw new Error("MODEL_FIT_JOB_RECEIPT_MISSING");
+    return { jobId: stored.id, status: stored.status, merged: false };
+  }
+
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const existing = await db.modelFitJob.findFirst({
+      where: { dedupeKey: data.dedupeKey, userId: input.userId },
+      select: researchReceiptSelection
+    });
+    if (!existing) throw new Error("MODEL_FIT_JOB_RECEIPT_MISSING");
+    if (
+      existing.jobType !== definition.jobType ||
+      existing.modelCode !== definition.jobModelCode ||
+      existing.subjectType !== definition.subjectType ||
+      existing.subjectId !== input.subjectId
+    ) throw new Error("RESEARCH_JOB_MISMATCH");
+    const active = existing.status === "PENDING" || existing.status === "CLAIMED";
+    const updated = await db.modelFitJob.updateMany({
+      where: {
+        id: existing.id,
+        userId: input.userId,
+        subjectType: definition.subjectType,
+        subjectId: input.subjectId,
+        modelCode: definition.jobModelCode,
+        jobType: definition.jobType,
+        status: existing.status,
+        requestedRevision: existing.requestedRevision
+      },
+      data: active
+        ? {
+            requestSource: input.source,
+            inputPayload: input.inputPayload,
+            requestedRevision: { increment: 1 },
+            lastError: null
+          }
+        : {
+            ...clearedResearchTrace,
+            requestSource: input.source,
+            inputPayload: input.inputPayload,
+            status: "PENDING",
+            requestedRevision: { increment: 1 },
+            attempts: 0
+          }
+    });
+    if (updated.count !== 1) continue;
+    const stored = await db.modelFitJob.findFirst({
+      where: { id: existing.id, userId: input.userId },
+      select: researchReceiptSelection
+    });
+    if (!stored) throw new Error("MODEL_FIT_JOB_RECEIPT_MISSING");
+    return { jobId: stored.id, status: stored.status, merged: true };
+  }
+  throw new Error("MODEL_FIT_ENQUEUE_CONFLICT");
+}
+
+type EnqueueHabitResearchDb = Pick<Prisma.TransactionClient, "habit" | "modelFitJob">;
+async function ownedHabitForResearch(
+  db: EnqueueHabitResearchDb,
+  userId: string,
+  habitId: string
+): Promise<boolean> {
+  return Boolean(await db.habit.findFirst({
+    where: { id: habitId, userId, archivedAt: null },
+    select: { id: true }
+  }));
+}
+
+export async function enqueueDualHabitResearch(
+  db: EnqueueHabitResearchDb,
+  input: { userId: string; habitId: string; source?: FitRequestSource }
+): Promise<ResearchJobReceipt | null> {
+  if (!await ownedHabitForResearch(db, input.userId, input.habitId)) return null;
+  return enqueueRegisteredResearchJob(db, {
+    userId: input.userId,
+    subjectId: input.habitId,
+    source: input.source ?? "new_evidence",
+    dedupeKey: `research:${input.userId}:${input.habitId}:dual_habit_research`,
+    inputPayload: parseVersionedResearchInputPayload({ schemaVersion: 1 }),
+    jobType: "dual_habit_research"
+  });
+}
+
+export async function enqueuePredictionFusionResearch(
+  db: EnqueueHabitResearchDb,
+  input: { userId: string; habitId: string; source?: FitRequestSource }
+): Promise<ResearchJobReceipt | null> {
+  if (!await ownedHabitForResearch(db, input.userId, input.habitId)) return null;
+  return enqueueRegisteredResearchJob(db, {
+    userId: input.userId,
+    subjectId: input.habitId,
+    source: input.source ?? "new_evidence",
+    dedupeKey: `research:${input.userId}:${input.habitId}:prediction_fusion`,
+    inputPayload: parseVersionedResearchInputPayload({ schemaVersion: 1 }),
+    jobType: "prediction_fusion"
+  });
+}
+
+export async function enqueueHabitAbilityResearch(
+  db: EnqueueHabitResearchDb,
+  input: {
+    userId: string;
+    habitId: string;
+    abilityCode: string;
+    habitIndicator?: "initiation" | "execution" | "practice_volume";
+    source?: FitRequestSource;
+  }
+): Promise<ResearchJobReceipt | null> {
+  const inputPayload = parseHabitAbilityInputPayload({
+    schemaVersion: 1,
+    abilityCode: input.abilityCode,
+    habitIndicator: input.habitIndicator ?? "practice_volume"
+  });
+  if (!await ownedHabitForResearch(db, input.userId, input.habitId)) return null;
+  return enqueueRegisteredResearchJob(db, {
+    userId: input.userId,
+    subjectId: input.habitId,
+    source: input.source ?? "new_evidence",
+    dedupeKey: `research:${input.userId}:${input.habitId}:habit_ability_research:${inputPayload.abilityCode}`,
+    inputPayload,
+    jobType: "habit_ability_research"
+  });
+}
+
+/** Evidence writes refresh both habit studies and four independently fenced B10 series. */
+export async function enqueueHabitEvidenceResearch(
+  db: EnqueueHabitResearchDb,
+  input: { userId: string; habitId: string; source?: FitRequestSource }
+): Promise<ResearchJobReceipt[]> {
+  const dual = await enqueueDualHabitResearch(db, input);
+  if (!dual) return [];
+  const receipts: ResearchJobReceipt[] = [dual];
+  const fusion = await enqueuePredictionFusionResearch(db, input);
+  if (!fusion) throw new Error("MODEL_FIT_JOB_RECEIPT_MISSING");
+  receipts.push(fusion);
+  for (const abilityCode of RESEARCH_ABILITY_CODES) {
+    const receipt = await enqueueHabitAbilityResearch(db, { ...input, abilityCode });
+    if (!receipt) throw new Error("MODEL_FIT_JOB_RECEIPT_MISSING");
+    receipts.push(receipt);
+  }
+  return receipts;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
+export async function enqueueEvidenceUtilityResearch(
+  db: Pick<Prisma.TransactionClient, "modelFitJob">,
+  input: {
+    userId: string;
+    requestId: string;
+    input: Omit<EvidenceUtilityInputPayload, "schemaVersion">;
+    source?: FitRequestSource;
+  }
+): Promise<ResearchJobReceipt> {
+  if (!UUID.test(input.requestId)) throw new Error("RESEARCH_INPUT_INVALID");
+  const inputPayload = parseEvidenceUtilityInputPayload({ schemaVersion: 1, ...input.input });
+  return enqueueRegisteredResearchJob(db, {
+    userId: input.userId,
+    subjectId: "follow-up",
+    source: input.source ?? "ai_request",
+    dedupeKey: `research:${input.userId}:evidence_utility:${input.requestId}`,
+    inputPayload,
+    jobType: "evidence_utility"
+  });
+}
+
+/** Merge active work or reopen completed work for one real owner and Rust mode. */
 export async function enqueueAbilityResearchCheck(
   db: Pick<PrismaClient, "modelFitJob">,
-  input: { userId: string; abilityCode: string; scope?: string }
+  input: {
+    userId: string;
+    abilityCode: string;
+    scope?: string;
+    mode?: "volatility" | "measurement";
+    source?: FitRequestSource;
+  }
 ) {
+  const mode = input.mode ?? (input.abilityCode === "all" ? "measurement" : "volatility");
+  const subjectId = mode === "measurement" ? "all" : input.abilityCode.slice(0, 80);
+  if (mode === "volatility" && !isAbilityCode(subjectId)) return false;
+  if (mode === "measurement" && input.abilityCode !== "all") return false;
+  const jobType = mode === "measurement" ? "ability_measurement" : "ability_research";
+  const dedupeKey = `ability:${input.userId}:${mode}:${subjectId}`.slice(0, 200);
+  const requestSource = input.source ?? "ai_request";
   const created = await db.modelFitJob.createMany({
     skipDuplicates: true,
     data: {
       userId: input.userId,
       subjectType: "ability",
-      subjectId: input.abilityCode.slice(0, 80),
+      subjectId,
       modelCode: "ability-dynamic-irt-v1",
-      requestSource: "ai_request",
-      jobType: "ability_research",
-      dedupeKey:
-        `ability:${input.userId}:${input.abilityCode}:${input.scope ?? utcDayKey(new Date())}`.slice(
-          0,
-          200
-        )
+      requestSource,
+      jobType,
+      dedupeKey,
+      requestedRevision: 1
     }
   });
-  return created.count > 0;
+  if (created.count === 1) return true;
+
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const existing = await db.modelFitJob.findFirst({
+      where: { dedupeKey, userId: input.userId },
+      select: { id: true, status: true, requestedRevision: true, jobType: true, modelCode: true }
+    });
+    if (!existing) throw new Error("MODEL_FIT_JOB_RECEIPT_MISSING");
+    if (existing.jobType !== jobType || existing.modelCode !== "ability-dynamic-irt-v1") {
+      throw new Error("RESEARCH_JOB_MISMATCH");
+    }
+    const active = existing.status === "PENDING" || existing.status === "CLAIMED";
+    const updated = await db.modelFitJob.updateMany({
+      where: {
+        id: existing.id,
+        userId: input.userId,
+        status: existing.status,
+        requestedRevision: existing.requestedRevision
+      },
+      data: active
+        ? { requestSource, requestedRevision: { increment: 1 }, lastError: null }
+        : {
+            ...clearedResearchTrace,
+            requestSource,
+            status: "PENDING",
+            requestedRevision: { increment: 1 },
+            attempts: 0
+          }
+    });
+    if (updated.count === 1) return true;
+  }
+  throw new Error("MODEL_FIT_ENQUEUE_CONFLICT");
+}
+
+/** Evidence mutations always refresh measurement(all), plus affected volatility series. */
+export async function enqueueAbilityEvidenceResearch(
+  db: Pick<PrismaClient, "modelFitJob">,
+  input: { userId: string; abilityCodes?: readonly string[]; source?: FitRequestSource }
+) {
+  await enqueueAbilityResearchCheck(db, {
+    userId: input.userId,
+    abilityCode: "all",
+    mode: "measurement",
+    source: input.source ?? "new_evidence"
+  });
+  for (const abilityCode of new Set(input.abilityCodes ?? [])) {
+    if (!isAbilityCode(abilityCode)) continue;
+    await enqueueAbilityResearchCheck(db, {
+      userId: input.userId,
+      abilityCode,
+      mode: "volatility",
+      source: input.source ?? "new_evidence"
+    });
+  }
 }
 
 /** Marks pending work for an owner as cancelled; a running job re-checks on commit. */
@@ -252,6 +686,147 @@ function withTimeout<T>(work: Promise<T>, timeoutMs: number): Promise<T> {
   });
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
+  const actual = Object.keys(value).sort();
+  return actual.length === keys.length && actual.every((key, index) => key === [...keys].sort()[index]);
+}
+
+function isNativeExecutionTrace(value: unknown): value is NativeResearchOutcome["trace"] {
+  if (!isRecord(value)) return false;
+  const required = [
+    "requestText", "requestHash", "responseText", "responseHash", "engineVersion",
+    "engineSha256", "protocolVersion", "schemaVersion", "startedAt", "finishedAt"
+  ];
+  const keys = Object.keys(value);
+  if (!required.every((key) => Object.hasOwn(value, key)) ||
+      !keys.every((key) => [...required, "resourceUsage"].includes(key)) ||
+      (value.resourceUsage !== undefined && !isRecord(value.resourceUsage))) return false;
+  return [
+    "requestText", "requestHash", "responseText", "responseHash", "engineVersion",
+    "engineSha256", "startedAt", "finishedAt"
+  ].every((key) => typeof value[key] === "string") &&
+    value.protocolVersion === 1 && value.schemaVersion === 2;
+}
+
+/** Convert only a strict native outcome into trace columns; legacy mocks stay plain JSON. */
+function researchPersistence(
+  value: unknown,
+  candidate: {
+    id: string;
+    userId: string;
+    subjectType: string;
+    subjectId: string;
+    jobType: string;
+    modelCode: string;
+    requestedRevision: number;
+    inputPayload: unknown;
+  },
+  definition: ResearchJobDefinition,
+  fence: FitJobFence,
+  now: Date
+): Prisma.ModelFitJobUpdateManyMutationInput {
+  if (definition.persistence === "habit_ability_envelope") {
+    const inputPayload = parseHabitAbilityInputPayload(candidate.inputPayload);
+    return prepareHabitAbilityResearchPersistence({
+      userId: candidate.userId,
+      habitId: candidate.subjectId,
+      abilityCode: inputPayload.abilityCode
+    }, value, {
+      jobId: candidate.id,
+      leaseToken: fence.leaseToken,
+      attempt: fence.attempt,
+      requestedRevision: candidate.requestedRevision
+    }, now).data;
+  }
+  if (definition.persistence === "native_research_batch") {
+    return prepareNativeResearchOutcomePersistence({
+      userId: candidate.userId,
+      subjectType: candidate.subjectType,
+      subjectId: candidate.subjectId,
+      jobType: candidate.jobType,
+      fence: {
+        jobId: candidate.id,
+        leaseToken: fence.leaseToken,
+        attempt: fence.attempt,
+        requestedRevision: candidate.requestedRevision
+      }
+    }, value).data;
+  }
+  if (!isRecord(value) || value.kind !== "native_research_outcome") {
+    if (definition.persistence !== "run_result") {
+      throw new Error("NATIVE_RESEARCH_OUTCOME_INVALID");
+    }
+    return { result: value as Prisma.InputJsonValue };
+  }
+  if (!hasExactKeys(value, ["kind", "result", "trace", "inputRevisionText", "modelVersion"])) {
+    throw new Error("NATIVE_RESEARCH_OUTCOME_INVALID");
+  }
+  const validated = validateRunResult(value.result);
+  if (!validated.ok || !isNativeExecutionTrace(value.trace) ||
+      typeof value.inputRevisionText !== "string" || typeof value.modelVersion !== "string") {
+    throw new Error("NATIVE_RESEARCH_OUTCOME_INVALID");
+  }
+  const result = validated.value;
+  const trace = value.trace;
+  const capability = requiredCapabilityForJob({
+    jobType: candidate.jobType ?? "",
+    modelCode: candidate.modelCode ?? "",
+    abilityCode: candidate.subjectId
+  });
+  const evidenceRevisionHash = sha256Text(value.inputRevisionText);
+  const modelVersion = `${result.modelCode}@${capability.modelVersion}`;
+  if (
+    result.jobKey !== candidate.id ||
+    result.modelCode !== capability.modelCode ||
+    result.mode !== capability.mode ||
+    result.stage !== "select" ||
+    result.inputRevision !== `sha256:${evidenceRevisionHash}` ||
+    result.adoptionAllowed !== false ||
+    value.modelVersion !== modelVersion ||
+    trace.requestHash !== sha256Text(trace.requestText) ||
+    trace.responseHash !== sha256Text(trace.responseText) ||
+    trace.engineVersion !== result.engineVersion ||
+    !/^[0-9a-f]{64}$/u.test(trace.engineSha256)
+  ) {
+    throw new Error("NATIVE_RESEARCH_OUTCOME_INVALID");
+  }
+  try {
+    const request: unknown = JSON.parse(trace.requestText);
+    const response: unknown = JSON.parse(trace.responseText);
+    const payload = isRecord(request) && isRecord(request.payload) ? request.payload : null;
+    if (!isRecord(request) || request.protocolVersion !== 1 || request.op !== "run" ||
+        !isRecord(response) || response.protocolVersion !== 1 || response.op !== "run" ||
+        response.ok !== true || response.requestId !== request.requestId ||
+        !payload || payload.jobKey !== result.jobKey || payload.modelCode !== result.modelCode ||
+        payload.mode !== result.mode || payload.stage !== result.stage ||
+        payload.inputRevision !== result.inputRevision ||
+        canonicalJsonText(response.result) !== canonicalJsonText(result)) {
+      throw new Error("NATIVE_RESEARCH_OUTCOME_INVALID");
+    }
+  } catch {
+    throw new Error("NATIVE_RESEARCH_OUTCOME_INVALID");
+  }
+  return {
+    result: result as unknown as Prisma.InputJsonValue,
+    requestText: trace.requestText,
+    responseText: trace.responseText,
+    requestHash: trace.requestHash,
+    responseHash: trace.responseHash,
+    evidenceRevisionHash,
+    inputRevisionText: value.inputRevisionText,
+    modelVersion,
+    parameterVersion: null,
+    engineVersion: trace.engineVersion,
+    engineSha256: trace.engineSha256,
+    protocolVersion: 1,
+    schemaVersion: 2
+  };
+}
+
 /**
  * Bounded worker body. Claims at most `limit` due jobs per invocation with an
  * attempt-scoped lease token, keeps one in-flight job per user, defers over-quota
@@ -262,18 +837,24 @@ export async function processModelFitJobs(
   db: PrismaClient,
   options: {
     now?: Date;
-    limit?: number;
+    batchSize?: number;
+    jobConcurrency?: number;
+    computeThreads?: number;
     runFit?: FitRunner;
     runResearch?: ResearchRunner;
-    maxQueueDepth?: number;
     fitTimeoutMs?: number;
+    leaseRenewIntervalMs?: number;
+    habitFitRuntime?: HabitFitRuntime;
     shouldStop?: () => boolean;
   } = {}
 ): Promise<ProcessJobsSummary> {
   const now = options.now ?? new Date();
-  const limit = Math.max(1, Math.min(5, options.limit ?? 3));
-  const maxQueueDepth = Math.max(1, options.maxQueueDepth ?? 200);
+  const limit = Math.max(1, Math.min(100, options.batchSize ?? 3));
   const fitTimeoutMs = Math.max(1, options.fitTimeoutMs ?? 120_000);
+  const leaseRenewIntervalMs = Math.max(
+    1,
+    Math.min(CLAIM_LEASE_MS / 2, Math.trunc(options.leaseRenewIntervalMs ?? 30_000))
+  );
   const shouldStop = options.shouldStop ?? (() => false);
   const runFit: FitRunner =
     options.runFit ??
@@ -297,7 +878,8 @@ export async function processModelFitJobs(
                 })
             }
           : undefined,
-        fence
+        fence,
+        options.habitFitRuntime
       );
     });
   const dayStart = new Date(now);
@@ -317,158 +899,325 @@ export async function processModelFitJobs(
   summary.recovered = recovered.count;
 
   if (shouldStop()) return summary;
-  const dueBacklog = await db.modelFitJob.count({
-    where: { status: "PENDING", OR: [{ notBefore: null }, { notBefore: { lte: now } }] }
-  });
-  if (dueBacklog >= maxQueueDepth) return summary;
+  const batchSize = limit;
+  const jobConcurrency = Math.max(1, Math.min(5, options.jobConcurrency ?? 1));
+  const computeThreads = Math.max(1, Math.min(8, Math.trunc(options.computeThreads ?? 1)));
+  const claimSelection = {
+    id: true,
+    userId: true,
+    subjectType: true,
+    subjectId: true,
+    jobType: true,
+    modelCode: true,
+    attempts: true,
+    requestedRevision: true,
+    cancelRequestedAt: true,
+    consentScope: true,
+    inputPayload: true
+  } as const;
+  let reserved = 0;
 
-  for (let index = 0; index < limit; index++) {
-    if (shouldStop()) break;
-    const candidate = await db.modelFitJob.findFirst({
-      where: {
-        status: "PENDING",
-        OR: [{ notBefore: null }, { notBefore: { lte: now } }]
-      },
-      orderBy: [{ priority: "desc" }, { createdAt: "asc" }],
-      select: {
-        id: true,
-        userId: true,
-        subjectType: true,
-        subjectId: true,
-        attempts: true,
-        cancelRequestedAt: true,
-        consentScope: true
-      }
-    });
-    if (!candidate) break;
-    if (candidate.cancelRequestedAt) {
-      const cancelled = await db.modelFitJob.updateMany({
-        where: { id: candidate.id, status: "PENDING" },
-        data: { status: "CANCELLED", notBefore: null, lastError: "cancelled_by_owner" }
+  async function workLane(): Promise<void> {
+    while (reserved < batchSize) {
+      if (shouldStop()) return;
+      reserved++;
+      const selected = await db.modelFitJob.findFirst({
+        where: {
+          status: "PENDING",
+          OR: [{ notBefore: null }, { notBefore: { lte: now } }],
+          user: { modelFitJobs: { none: { status: "CLAIMED" } } }
+        },
+        orderBy: [{ priority: "desc" }, { createdAt: "asc" }],
+        select: claimSelection
       });
-      summary.skipped += cancelled.count;
-      continue;
-    }
-    const attempts = candidate.attempts + 1;
-    const leaseToken = randomUUID();
-    const claimed = await db.modelFitJob.updateMany({
-      where: { id: candidate.id, status: "PENDING", attempts: candidate.attempts },
-      data: {
-        status: "CLAIMED",
-        claimExpiresAt: new Date(now.getTime() + CLAIM_LEASE_MS),
+      if (!selected) return;
+      const claimed = await db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${selected.userId}::uuid FOR UPDATE`;
+        const candidate = await tx.modelFitJob.findFirst({
+          where: {
+            id: selected.id,
+            status: "PENDING",
+            attempts: selected.attempts,
+            OR: [{ notBefore: null }, { notBefore: { lte: now } }]
+          },
+          select: claimSelection
+        });
+        if (!candidate) {
+          reserved--;
+          return null;
+        }
+        if (candidate.cancelRequestedAt) {
+          const cancelled = await tx.modelFitJob.updateMany({
+            where: { id: candidate.id, status: "PENDING" },
+            data: { status: "CANCELLED", notBefore: null, lastError: "cancelled_by_owner" }
+          });
+          summary.skipped += cancelled.count;
+          return null;
+        }
+        const attempts = candidate.attempts + 1;
+        const leaseToken = randomUUID();
+        const claim = await tx.modelFitJob.updateMany({
+          where: { id: candidate.id, status: "PENDING", attempts: candidate.attempts },
+          data: {
+            status: "CLAIMED",
+            claimExpiresAt: new Date(now.getTime() + CLAIM_LEASE_MS),
+            leaseToken,
+            attempts: { increment: 1 }
+          }
+        });
+        if (claim.count !== 1) {
+          reserved--;
+          return null;
+        }
+        summary.claimed++;
+        const lease = { id: candidate.id, status: "CLAIMED" as const, attempts, leaseToken };
+        const otherClaims = await tx.modelFitJob.count({
+          where: { userId: candidate.userId, status: "CLAIMED", id: { not: candidate.id } }
+        });
+        if (otherClaims > 0) {
+          await tx.modelFitJob.updateMany({
+            where: lease,
+            data: {
+              status: "PENDING",
+              claimExpiresAt: null,
+              leaseToken: null,
+              notBefore: now,
+              attempts: { decrement: 1 }
+            }
+          });
+          return null;
+        }
+        const completedToday = isPersonalFitJob(candidate)
+          ? await tx.modelFitJob.count({
+              where: {
+                userId: candidate.userId,
+                status: "DONE",
+                jobType: { in: [...PERSONAL_FIT_JOB_TYPES] },
+                updatedAt: { gte: dayStart }
+              }
+            })
+          : 0;
+        if (isPersonalFitJob(candidate) && completedToday >= DAILY_FIT_LIMIT) {
+          const deferred = await tx.modelFitJob.updateMany({
+            where: lease,
+            data: {
+              status: "PENDING",
+              claimExpiresAt: null,
+              leaseToken: null,
+              notBefore: nextDay,
+              attempts: { decrement: 1 },
+              lastError: "user_daily_limit"
+            }
+          });
+          summary.skipped += deferred.count;
+          return null;
+        }
+        return { candidate, lease, leaseToken, attempts };
+      });
+      if (!claimed) continue;
+      const { candidate, lease, leaseToken, attempts } = claimed;
+      const personalFit = isPersonalFitJob(candidate);
+      const researchDefinition: ResearchJobDefinition | null = researchDefinitionForJob(candidate);
+      if ((!personalFit && !researchDefinition) || (researchDefinition && !options.runResearch)) {
+        const skipped = await db.modelFitJob.updateMany({
+          where: lease,
+          data: {
+            status: "SKIPPED",
+            claimExpiresAt: null,
+            leaseToken: null,
+            lastError: researchDefinition ? "unsupported_subject" : "unsupported_job"
+          }
+        });
+        summary.skipped += skipped.count;
+        continue;
+      }
+
+      const fence: FitJobFence = {
+        jobId: candidate.id,
         leaseToken,
-        attempts: { increment: 1 }
-      }
-    });
-    if (claimed.count !== 1) continue;
-    summary.claimed++;
-    const lease = { id: candidate.id, status: "CLAIMED" as const, attempts, leaseToken };
-
-    const otherClaims = await db.modelFitJob.count({
-      where: { userId: candidate.userId, status: "CLAIMED", id: { not: candidate.id } }
-    });
-    if (otherClaims > 0) {
-      await db.modelFitJob.updateMany({
-        where: lease,
-        data: {
-          status: "PENDING",
-          claimExpiresAt: null,
-          leaseToken: null,
-          notBefore: now,
-          attempts: { decrement: 1 }
-        }
-      });
-      continue;
-    }
-    const completedToday = await db.modelFitJob.count({
-      where: { userId: candidate.userId, status: "DONE", updatedAt: { gte: dayStart } }
-    });
-    if (completedToday >= DAILY_FIT_LIMIT) {
-      const deferred = await db.modelFitJob.updateMany({
-        where: lease,
-        data: {
-          status: "PENDING",
-          claimExpiresAt: null,
-          leaseToken: null,
-          notBefore: nextDay,
-          attempts: { decrement: 1 },
-          lastError: "user_daily_limit"
-        }
-      });
-      summary.skipped += deferred.count;
-      continue;
-    }
-    if (
-      candidate.subjectType !== "habit" &&
-      (candidate.subjectType !== "ability" || !options.runResearch)
-    ) {
-      const skipped = await db.modelFitJob.updateMany({
-        where: lease,
-        data: {
-          status: "SKIPPED",
-          claimExpiresAt: null,
-          leaseToken: null,
-          lastError: "unsupported_subject"
-        }
-      });
-      summary.skipped += skipped.count;
-      continue;
-    }
-
-    const fence: FitJobFence = {
-      jobId: candidate.id,
-      leaseToken,
-      attempt: attempts,
-      consentScope: (candidate.consentScope as "persistent" | "one_shot" | null) ?? null
-    };
-    try {
-      const work: Promise<unknown> =
-        candidate.subjectType === "habit"
+        attempt: attempts,
+        requestedRevision: candidate.requestedRevision,
+        computeThreads,
+        consentScope: (candidate.consentScope as "persistent" | "one_shot" | null) ?? null
+      };
+      try {
+        const work: Promise<unknown> = personalFit
           ? runFit(db, { userId: candidate.userId, habitId: candidate.subjectId }, fence)
           : options.runResearch!(db, {
               userId: candidate.userId,
-              abilityCode: candidate.subjectId
-            });
-      const result = await withTimeout(work, fitTimeoutMs);
-      const completed = await db.modelFitJob.updateMany({
-        where: lease,
-        data: {
-          status: "DONE",
-          claimExpiresAt: null,
-          leaseToken: null,
-          notBefore: null,
-          lastError: null,
-          result: result as unknown as Prisma.InputJsonValue
+              subjectType: candidate.subjectType,
+              subjectId: candidate.subjectId,
+              abilityCode: candidate.subjectId,
+              jobType: candidate.jobType,
+              modelCode: candidate.modelCode,
+              jobId: candidate.id,
+              asOfMs: now.getTime(),
+              requestedRevision: candidate.requestedRevision,
+              inputPayload: candidate.inputPayload
+            }, fence);
+        let renewal: Promise<void> | null = null;
+        let heartbeatStopped = false;
+        const renewLease = () => {
+          if (heartbeatStopped || renewal) return;
+          renewal = db.modelFitJob.updateMany({
+            where: {
+              ...lease,
+              requestedRevision: candidate.requestedRevision,
+              cancelRequestedAt: null
+            },
+            data: { claimExpiresAt: new Date(Date.now() + CLAIM_LEASE_MS) }
+          }).then(() => undefined).catch(() => undefined).finally(() => {
+            renewal = null;
+          });
+        };
+        const heartbeat = setInterval(renewLease, leaseRenewIntervalMs);
+        heartbeat.unref();
+        let result: unknown;
+        try {
+          result = await withTimeout(work, fitTimeoutMs);
+        } finally {
+          heartbeatStopped = true;
+          clearInterval(heartbeat);
+          if (renewal) await renewal;
         }
-      });
-      if (completed.count === 1) summary.completed++;
-      else {
-        // The fit transaction may have committed DONE together with its parameters.
-        // Only count it when the persisted result is this attempt's own outcome.
+        const persistence = researchDefinition
+          ? researchPersistence(result, candidate, researchDefinition, fence, now)
+          : { result: result as Prisma.InputJsonValue };
+        const completed = await db.modelFitJob.updateMany({
+          where: {
+            ...lease,
+            ...(researchDefinition ? {
+              userId: candidate.userId,
+              subjectType: candidate.subjectType,
+              subjectId: candidate.subjectId,
+              modelCode: candidate.modelCode,
+              jobType: candidate.jobType
+            } : {}),
+            ...(researchDefinition?.persistence === "habit_ability_envelope"
+              ? { claimExpiresAt: { gt: now } }
+              : {}),
+            requestedRevision: candidate.requestedRevision,
+            cancelRequestedAt: null
+          },
+          data: {
+            status: "DONE",
+            claimExpiresAt: null,
+            leaseToken: null,
+            notBefore: null,
+            lastError: null,
+            ...persistence
+          }
+        });
+        if (completed.count === 1) {
+          summary.completed++;
+          continue;
+        }
         const current = await db.modelFitJob.findFirst({
           where: { id: candidate.id },
-          select: { status: true, result: true }
+          select: {
+            status: true,
+            result: true,
+            requestedRevision: true,
+            cancelRequestedAt: true
+          }
         });
-        if (current?.status === "DONE" && JSON.stringify(current.result) === JSON.stringify(result))
+        if (current?.cancelRequestedAt) {
+          const cancelled = await db.modelFitJob.updateMany({
+            where: { id: candidate.id, status: { in: ["CLAIMED", "DONE"] } },
+            data: {
+              status: "CANCELLED",
+              claimExpiresAt: null,
+              leaseToken: null,
+              notBefore: null,
+              lastError: "cancelled_by_owner"
+            }
+          });
+          summary.skipped += cancelled.count;
+          continue;
+        }
+        if (current?.status === "DONE" && current.requestedRevision === candidate.requestedRevision) {
           summary.completed++;
+          continue;
+        }
+        if (current && current.requestedRevision > candidate.requestedRevision) {
+          const requeued = await db.modelFitJob.updateMany({
+            where: {
+              ...lease,
+              requestedRevision: { gt: candidate.requestedRevision }
+            },
+            data: researchDefinition
+              ? {
+                  ...clearedResearchTrace,
+                  status: "PENDING",
+                  attempts: 0
+                }
+              : {
+                  status: "PENDING",
+                  claimExpiresAt: null,
+                  leaseToken: null,
+                  notBefore: null,
+                  attempts: 0,
+                  lastError: null,
+                  result: persistence.result ?? Prisma.DbNull
+                }
+          });
+          if (requeued.count === 1) {
+            summary.completed++;
+            continue;
+          }
+        }
+        if (current?.status === "DONE" && JSON.stringify(current.result) === JSON.stringify(persistence.result)) {
+          summary.completed++;
+        }
+      } catch (error) {
+        const message = (error instanceof Error ? error.message : "FIT_FAILED").slice(0, 200);
+        const current = await db.modelFitJob.findFirst({
+          where: { id: candidate.id },
+          select: { status: true, requestedRevision: true, cancelRequestedAt: true }
+        });
+        if (current?.cancelRequestedAt) {
+          const cancelled = await db.modelFitJob.updateMany({
+            where: { id: candidate.id, status: { in: ["CLAIMED", "DONE"] } },
+            data: {
+              status: "CANCELLED",
+              claimExpiresAt: null,
+              leaseToken: null,
+              notBefore: null,
+              lastError: "cancelled_by_owner"
+            }
+          });
+          summary.skipped += cancelled.count;
+          continue;
+        }
+        const failed = await db.modelFitJob.updateMany({
+          where: lease,
+          data:
+            current && current.requestedRevision > candidate.requestedRevision
+              ? {
+                  status: "PENDING",
+                  claimExpiresAt: null,
+                  leaseToken: null,
+                  notBefore: null,
+                  attempts: 0,
+                  lastError: message
+                }
+              : attempts >= 3
+                ? { status: "FAILED", claimExpiresAt: null, leaseToken: null, lastError: message }
+                : {
+                    status: "PENDING",
+                    claimExpiresAt: null,
+                    leaseToken: null,
+                    notBefore: new Date(now.getTime() + retryDelayMs(attempts)),
+                    lastError: message
+                  }
+        });
+        summary.failed += failed.count;
       }
-    } catch (error) {
-      const message = (error instanceof Error ? error.message : "FIT_FAILED").slice(0, 200);
-      const failed = await db.modelFitJob.updateMany({
-        where: lease,
-        data:
-          attempts >= 3
-            ? { status: "FAILED", claimExpiresAt: null, leaseToken: null, lastError: message }
-            : {
-                status: "PENDING",
-                claimExpiresAt: null,
-                leaseToken: null,
-                notBefore: new Date(now.getTime() + retryDelayMs(attempts)),
-                lastError: message
-              }
-      });
-      summary.failed += failed.count;
     }
   }
+
+  await Promise.all(
+    Array.from({ length: Math.min(jobConcurrency, batchSize) }, () => workLane())
+  );
   return summary;
 }

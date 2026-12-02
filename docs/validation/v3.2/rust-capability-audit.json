@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-01T17:36:24.224Z",
+  "command": "printf '%s\n' '{\"protocolVersion\":1,\"requestId\":\"v32-final-capability-audit\",\"op\":\"describe\"}' | packages/core/native-research/target/release/stepmark-research-engine.exe",
+  "binarySha256Command": "sha256sum packages/core/native-research/target/release/stepmark-research-engine.exe",
+  "binarySha256": "ddea94a3022dbd53e88474d2ddc470220004b7bab5b5115fb828d1789fcf8042",
+  "observed": {
+    "ok": true,
+    "op": "describe",
+    "protocolVersion": 1,
+    "requestId": "v32-final-capability-audit",
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "schemaVersion": 2,
+    "adoptionAllowed": false,
+    "implementedModelCount": 5,
+    "pendingModelCount": 4
+  },
+  "implementedModels": [
+    {
+      "modelCode": "ability-irt-research-v1",
+      "modelVersion": "0.1.0",
+      "researchStatus": "RESEARCH",
+      "modes": {
+        "volatility": [
+          "select",
+          "predict",
+          "score"
+        ],
+        "measurement": [
+          "select"
+        ]
+      }
+    },
+    {
+      "modelCode": "habit-dual-v1",
+      "modelVersion": "0.1.0",
+      "researchStatus": "RESEARCH",
+      "modes": {
+        "dual": [
+          "select",
+          "predict",
+          "score"
+        ]
+      }
+    },
+    {
+      "modelCode": "stacking-time-v1",
+      "modelVersion": "0.1.0",
+      "researchStatus": "RESEARCH",
+      "modes": {
+        "fusion": [
+          "select",
+          "predict",
+          "score"
+        ]
+      }
+    },
+    {
+      "modelCode": "evidence-utility-v1",
+      "modelVersion": "0.1.0",
+      "researchStatus": "RESEARCH",
+      "modes": {
+        "utility": [
+          "decide",
+          "score"
+        ]
+      }
+    },
+    {
+      "modelCode": "habit-ability-lag-v1",
+      "modelVersion": "0.1.0",
+      "researchStatus": "RESEARCH",
+      "modes": {
+        "lagged": [
+          "select",
+          "score"
+        ]
+      }
+    }
+  ],
+  "pendingModels": [
+    {
+      "task": "B03",
+      "adoptionAllowed": false,
+      "modelCode": "habit-hier-map-v1",
+      "modelVersion": "0.1.0",
+      "researchStatus": "PENDING",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "task": "B05",
+      "adoptionAllowed": false,
+      "modelCode": "ability-context-v1",
+      "modelVersion": "0.1.0",
+      "researchStatus": "PENDING",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "task": "B07",
+      "adoptionAllowed": false,
+      "modelCode": "learning-dual-v1",
+      "modelVersion": "0.1.0",
+      "researchStatus": "PENDING",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "task": "B09",
+      "adoptionAllowed": false,
+      "modelCode": "intervention-rule-v1",
+      "modelVersion": "0.1.0",
+      "researchStatus": "PENDING",
+      "status": "NOT_IMPLEMENTED"
+    }
+  ],
+  "pendingExecutions": [
+    {
+      "modelCode": "habit-hier-map-v1",
+      "status": "UNSUPPORTED",
+      "reasonCodes": [
+        "MODEL_NOT_IMPLEMENTED"
+      ],
+      "implemented": false,
+      "adoptionAllowed": false
+    },
+    {
+      "modelCode": "ability-context-v1",
+      "status": "UNSUPPORTED",
+      "reasonCodes": [
+        "MODEL_NOT_IMPLEMENTED"
+      ],
+      "implemented": false,
+      "adoptionAllowed": false
+    },
+    {
+      "modelCode": "learning-dual-v1",
+      "status": "UNSUPPORTED",
+      "reasonCodes": [
+        "MODEL_NOT_IMPLEMENTED"
+      ],
+      "implemented": false,
+      "adoptionAllowed": false
+    },
+    {
+      "modelCode": "intervention-rule-v1",
+      "status": "UNSUPPORTED",
+      "reasonCodes": [
+        "MODEL_NOT_IMPLEMENTED"
+      ],
+      "implemented": false,
+      "adoptionAllowed": false
+    }
+  ],
+  "scope": "Real release-binary describe output, binary identity and one real UNSUPPORTED execution per pending model. It does not prove application Worker/DB/UI integration, real-user validity, or adoption permission for any research model."
+}

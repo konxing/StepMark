@@ -1,13 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { PrismaClient } from "../src/generated/prisma/client";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { runHabitModelFit, type HabitRateProposal } from "../src/server/habit-model-fit-service";
+import { CHabitFitAdapter } from "../src/server/native/c-habit-fit-adapter";
 
 const DAY = 86_400_000;
 const userId = "00000000-0000-4000-8000-000000000001";
 const habitId = "00000000-0000-4000-8000-000000000002";
 
-type ReflectionRow = { id: string; initiationLevel: number; observedAt: Date };
+type ReflectionRow = { id: string; initiationLevel: number; observedAt: Date; revision: number };
 type ParameterRow = {
   id: string;
   scopeId?: string;
@@ -22,6 +26,7 @@ type ChatRow = {
   note: string;
   aiQuote: string;
   aiLevel: number;
+  revision: number;
   event: { occurredAt: Date; opportunityKey: string };
 };
 
@@ -30,7 +35,8 @@ function reflections(days: number, spacing = DAY): ReflectionRow[] {
   return Array.from({ length: days }, (_, index) => ({
     id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
     initiationLevel: levels[index % levels.length]!,
-    observedAt: new Date((index + 1) * spacing)
+    observedAt: new Date((index + 1) * spacing),
+    revision: 0
   }));
 }
 
@@ -50,6 +56,7 @@ function chatReflections(days: number): ChatRow[] {
       note: sample.note,
       aiQuote: sample.quote,
       aiLevel: sample.level,
+      revision: 0,
       event: { occurredAt: new Date(atMs), opportunityKey: `daily:${day}` }
     };
   });
@@ -75,6 +82,12 @@ function fakeDatabase(
       attempts: number;
       claimExpiresAt: Date | null;
       cancelRequestedAt: Date | null;
+      requestedRevision?: number;
+      userId?: string;
+      subjectType?: string;
+      subjectId?: string;
+      modelCode?: string;
+      jobType?: string;
     };
     validationHistory?: {
       id: string;
@@ -91,7 +104,8 @@ function fakeDatabase(
     validations: [] as any[],
     superseded: [] as any[],
     proposals: [] as any[],
-    snapshots: { invalidated: 0, created: [] as any[] }
+    snapshots: { invalidated: 0, created: [] as any[] },
+    predictions: [] as any[]
   };
   const jobState = options.job ? { ...options.job } : null;
   let reflectionReads = 0;
@@ -108,6 +122,12 @@ function fakeDatabase(
           jobState.status === where.status &&
           (where.leaseToken === undefined || jobState.leaseToken === where.leaseToken) &&
           (where.attempts === undefined || jobState.attempts === where.attempts) &&
+          (where.requestedRevision === undefined || jobState.requestedRevision === where.requestedRevision) &&
+          (where.subjectType === undefined || jobState.subjectType === where.subjectType) &&
+          (where.subjectId === undefined || jobState.subjectId === where.subjectId) &&
+          (where.modelCode === undefined || jobState.modelCode === where.modelCode) &&
+          (where.jobType === undefined ||
+            (Array.isArray(where.jobType?.in) && where.jobType.in.includes(jobState.jobType))) &&
           (where.cancelRequestedAt !== null || jobState.cancelRequestedAt === null) &&
           (where.claimExpiresAt === undefined ||
             (jobState.claimExpiresAt !== null &&
@@ -185,6 +205,20 @@ function fakeDatabase(
         writes.snapshots.created.push(data);
         return { id: "snapshot-1" };
       }
+    },
+    predictionRecord: {
+      createMany: async ({ data }: any) => {
+        writes.predictions.push(...data);
+        return { count: data.length };
+      },
+      findMany: async ({ where }: any) => writes.predictions
+        .filter((row) => where.issuanceKey.in.includes(row.issuanceKey))
+        .map((row) => ({
+          issuanceKey: row.issuanceKey,
+          distribution: row.distribution,
+          configHash: row.configHash,
+          engineVersion: row.engineVersion
+        }))
     }
   };
   const db: any = {
@@ -215,6 +249,39 @@ test("AI candidate values rather than the math fit are persisted", async () => {
       (estimate: { value: number }) => estimate.value === proposedValue
     )
   );
+});
+
+test("an explicit dry-run evaluates without writing parameters, validations or predictions", async () => {
+  const { db, writes } = fakeDatabase(reflections(40));
+  const result = await runHabitModelFit(db, { userId, habitId, persist: false });
+  assert.ok(result.scoredDays >= 8);
+  assert.equal(result.applied, false);
+  assert.equal(writes.parameters.length, 0);
+  assert.equal(writes.validations.length, 0);
+  assert.equal(writes.predictions.length, 0);
+});
+
+test("fit stores incumbent and candidate predictions for the day after actual issuance", async () => {
+  const { db, writes } = fakeDatabase(reflections(40));
+  const issuedAtMs = 60 * DAY + 1234;
+  await runHabitModelFit(db, { userId, habitId, issuedAtMs });
+
+  assert.equal(writes.predictions.length, 2);
+  assert.deepEqual(
+    writes.predictions.map((row) => row.predictionRole).sort(),
+    ["CANDIDATE", "INCUMBENT"]
+  );
+  for (const row of writes.predictions) {
+    assert.equal(new Date(row.predictedAt).getTime(), issuedAtMs);
+    assert.equal(new Date(row.targetFrom).getTime(), 61 * DAY);
+    assert.ok(new Date(row.predictedAt) < new Date(row.targetFrom));
+    assert.equal(row.modelVersion, "2");
+    assert.match(row.parameterVersion, /^sha256:[0-9a-f]{64}$/);
+    assert.match(row.inputHash, /^[0-9a-f]{64}$/);
+    assert.match(row.issuanceKey, /^[0-9a-f]{64}$/);
+    assert.ok(row.inputRevisionText.includes('"revision"'));
+  }
+  assert.notEqual(writes.predictions[0].parameterVersion, writes.predictions[1].parameterVersion);
 });
 
 test("active parameters and prior windows are scoped to the exact model version", async () => {
@@ -652,6 +719,7 @@ function leasedJob(
     leaseToken: string | null;
     claimExpiresAt: Date | null;
     cancelRequestedAt: Date | null;
+    requestedRevision: number;
     status: string;
     attempts: number;
   }> = {}
@@ -663,6 +731,12 @@ function leasedJob(
     attempts: 1,
     claimExpiresAt: new Date(Date.now() + 60_000),
     cancelRequestedAt: null,
+    requestedRevision: 1,
+    userId,
+    subjectType: "habit",
+    subjectId: habitId,
+    modelCode: "habit-state-space-v1",
+    jobType: "habit_fit",
     ...overrides
   };
 }
@@ -680,6 +754,25 @@ test("a fit commits parameters and completes its job atomically under a valid le
   assert.equal(jobState!.status, "DONE");
   assert.equal(jobState!.leaseToken, null);
   assert.deepEqual(jobState!.result, result);
+});
+
+test("a superseded requestedRevision cannot complete or write personal parameters", async () => {
+  const { db, writes, jobState } = fakeDatabase(reflections(40), {
+    job: leasedJob({ requestedRevision: 2 })
+  });
+  await assert.rejects(
+    runHabitModelFit(db, { userId, habitId }, undefined, {
+      jobId: "job-1",
+      leaseToken: "token-1",
+      attempt: 1,
+      requestedRevision: 1
+    }),
+    /JOB_LEASE_LOST/
+  );
+  assert.equal(writes.parameters.length, 0);
+  assert.equal(writes.validations.length, 0);
+  assert.equal(jobState!.status, "CLAIMED");
+  assert.equal(jobState!.requestedRevision, 2);
 });
 
 test("an expired or re-claimed attempt cannot write parameters", async () => {
@@ -757,4 +850,50 @@ test("an AI proposer failure is audited with bounded fields and falls back to ma
   assert.ok(Number.isInteger(failure.durationMs) && failure.durationMs >= 0);
   assert.ok(!JSON.stringify(failure).includes("10.1.2.3"), "raw error text stays out");
   assert.ok(!JSON.stringify(failure).includes("provider timed out"));
+});
+
+test("real C17 Worker execution persists exact native trace and evidence identity under its lease", async () => {
+  const coreRoot = resolve(import.meta.dirname, "../../../packages/core");
+  const binaryPath = resolve(
+    coreRoot,
+    "native/bin",
+    process.platform === "win32" ? "stepmark-habit-fit-c17-v1.exe" : "stepmark-habit-fit-c17-v1"
+  );
+  const manifest = JSON.parse(readFileSync(`${binaryPath}.manifest.json`, "utf8"));
+  const native = new CHabitFitAdapter({ binaryPath, expectedSha256: manifest.binarySha256 });
+  const { db, jobState } = fakeDatabase(reflections(40), { job: leasedJob() });
+  const result = await runHabitModelFit(
+    db,
+    { userId, habitId },
+    undefined,
+    { jobId: "job-1", leaseToken: "token-1", attempt: 1, computeThreads: 1 },
+    {
+      native,
+      control: { timeoutMs: 30_000, maxThreads: 1, memoryBudgetMb: 256 }
+    }
+  );
+  assert.equal(result.nativeTraceCount, 2);
+  assert.equal(jobState!.status, "DONE");
+  assert.equal(jobState!.engineVersion, "stepmark-habit-fit-c17-v1");
+  assert.equal(jobState!.engineSha256, manifest.binarySha256);
+  assert.equal(jobState!.protocolVersion, 1);
+  assert.equal(jobState!.schemaVersion, 1);
+  assert.equal(jobState!.modelVersion, "habit-state-space-v1@2");
+  assert.match(jobState!.parameterVersion, /^sha256:[0-9a-f]{64}$/);
+  assert.equal(JSON.parse(jobState!.requestText).operation, "personal-fit");
+  assert.equal(JSON.parse(jobState!.responseText).ok, true);
+  assert.equal(
+    jobState!.requestHash,
+    createHash("sha256").update(jobState!.requestText, "utf8").digest("hex")
+  );
+  assert.equal(
+    jobState!.responseHash,
+    createHash("sha256").update(jobState!.responseText, "utf8").digest("hex")
+  );
+  assert.equal(
+    jobState!.evidenceRevisionHash,
+    createHash("sha256").update(jobState!.inputRevisionText, "utf8").digest("hex")
+  );
+  assert.equal(JSON.parse(jobState!.inputRevisionText).length, 40);
+  assert.deepEqual(jobState!.result, result);
 });

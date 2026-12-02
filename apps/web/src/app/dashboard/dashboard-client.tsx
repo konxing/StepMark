@@ -14,6 +14,7 @@ import HabitOpportunityHistory, {
   type OpportunityKind
 } from "./habit-opportunity-history";
 import MeasurementEvidencePanel from "./measurement-evidence-panel";
+import HabitAbilityResearchPanel from "./habit-ability-research-panel";
 
 type Habit = {
   id: string;
@@ -310,6 +311,7 @@ export default function DashboardClient({ email }: { email: string }) {
               onViewHabit={(id) => void detail(id)}
             />
             <MeasurementEvidencePanel />
+            <HabitAbilityResearchPanel />
           </>
         )}
       </details>

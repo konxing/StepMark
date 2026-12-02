@@ -15,8 +15,11 @@ import {
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { ApiError } from "./security";
 import { QUANT_MODELS } from "./quant-models";
-import { prepareHabitModelFit } from "./habit-fit-engine";
-import { loadSourcedHabitObservations } from "./quant-snapshots";
+import { prepareHabitModelFit, type HabitFitNativeEngine } from "./habit-fit-engine";
+import type { NativeExecutionControl } from "./native/native-compute-port";
+import { readHabitObservationSnapshot } from "./quant-snapshots";
+import { canonicalJsonText, sha256Text } from "./evidence-trace";
+import { issueHabitPredictions } from "./prediction-record-service";
 import {
   planHabitFitPersistence,
   writeHabitFit,
@@ -35,9 +38,10 @@ export type HabitModelFitResult = {
   scoredDays: number;
   applied: boolean;
   changedKeys: string[];
+  nativeTraceCount?: number;
 };
 
-type HabitFitInput = { userId: string; habitId: string };
+type HabitFitInput = { userId: string; habitId: string; issuedAtMs?: number; persist?: boolean };
 export type FitFeedbackEntry = {
   decision: string;
   reason: string;
@@ -72,8 +76,15 @@ export type FitJobFence = {
   jobId: string;
   leaseToken: string;
   attempt: number;
+  /** Present for every claimed queue execution; optional for legacy direct callers. */
+  requestedRevision?: number;
+  computeThreads?: number;
   consentScope?: "persistent" | "one_shot" | null;
 };
+export type HabitFitRuntime = Readonly<{
+  native: HabitFitNativeEngine;
+  control: NativeExecutionControl;
+}>;
 type ReadClient = Pick<
   Prisma.TransactionClient,
   "habit" | "habitReflection" | "personalModelParameter" | "modelValidationRun"
@@ -91,12 +102,12 @@ const RATE_KEYS: readonly HabitRateKey[] = ["alpha", "beta", "rho"];
 const GLOBAL_RATE_SD: Record<HabitRateKey, number> = { alpha: 0.15, beta: 0.15, rho: 0.15 };
 
 async function readInputs(db: ReadClient, input: HabitFitInput, model: ModelRef) {
-  const [owned, sourced, active, userEstimates, previous, recentValidations] = await Promise.all([
+  const [owned, snapshot, active, userEstimates, previous, recentValidations] = await Promise.all([
     db.habit.findFirst({
       where: { id: input.habitId, userId: input.userId, archivedAt: null },
       select: { id: true }
     }),
-    loadSourcedHabitObservations(db, input.userId, input.habitId, 500),
+    readHabitObservationSnapshot(db, input.userId, input.habitId, 500),
     db.personalModelParameter.findMany({
       where: {
         userId: input.userId,
@@ -157,8 +168,9 @@ async function readInputs(db: ReadClient, input: HabitFitInput, model: ModelRef)
   ]);
   if (!owned) throw new ApiError(404, "NOT_FOUND");
   return {
-    observations: sourced.self_rating,
-    chatObservations: sourced.chat_coded,
+    observations: snapshot.observations.self_rating,
+    chatObservations: snapshot.observations.chat_coded,
+    evidence: snapshot.evidence,
     active,
     userEstimates,
     previous,
@@ -253,7 +265,8 @@ export async function runHabitModelFit(
   db: PrismaClient,
   input: HabitFitInput,
   proposer?: FitProposer,
-  fence?: FitJobFence
+  fence?: FitJobFence,
+  runtime?: HabitFitRuntime
 ): Promise<HabitModelFitResult> {
   const definition = QUANT_MODELS.find((model) => model.code === "habit-state-space-v1");
   const baseline = QUANT_MODELS.find((model) => model.code === "habit-evidence-baseline-v1");
@@ -272,10 +285,13 @@ export async function runHabitModelFit(
       incumbent[row.parameterKey] = row.value;
     }
   }
-  const prepared = prepareHabitModelFit(initial.observations, initialLayers.fitPrior, {
-    incumbent,
-    testedThrough
-  });
+  const prepared = await prepareHabitModelFit(
+    initial.observations,
+    initialLayers.fitPrior,
+    { incumbent, testedThrough },
+    runtime?.native,
+    runtime?.control
+  );
 
   let aiStatus: HabitFitAiStatus = "insufficient_evidence";
   let proposal: HabitRateProposal | undefined;
@@ -335,13 +351,17 @@ export async function runHabitModelFit(
               usedLayers = adjusted.layers;
               usedFitPrior = adjusted.fitPrior;
             }
-            const recalculated = recalculate
-              ? prepareHabitModelFit(initial.observations, usedFitPrior, {
-                  incumbent,
-                  testedThrough,
-                  fitOptions: { fineGrid: fine }
-                }).trainingSummary().rates
-              : [];
+            let recalculated: HabitTrainingSummary["rates"] = [];
+            if (recalculate) {
+              const adjusted = await prepareHabitModelFit(
+                initial.observations,
+                usedFitPrior,
+                { incumbent, testedThrough, fitOptions: { fineGrid: fine } },
+                runtime?.native,
+                runtime?.control
+              );
+              recalculated = adjusted.trainingSummary().rates;
+            }
             const mathRates = Object.fromEntries(
               training.rates.map(({ key, math }) => [key, math])
             );
@@ -388,38 +408,50 @@ export async function runHabitModelFit(
 
   let result;
   try {
-    result = prepared.evaluate(proposal);
+    result = await prepared.evaluate(proposal);
   } catch (error) {
     if (!proposal || !(error instanceof RangeError)) throw error;
-    result = prepared.evaluate();
+    result = await prepared.evaluate();
     aiStatus = "unavailable";
   }
   if (result.source === "ai") aiStatus = "proposed";
   const plan = planHabitFitPersistence(result, incumbent);
-  const persist = plan.persist;
+  const persist = input.persist === false ? null : plan.persist;
   // Use an independent series and the registry prior for the chat-only benchmark.
-  const chatPrepared = persist ? prepareHabitModelFit(initial.chatObservations, prior) : null;
-  const chatShadow = chatPrepared?.canPropose
-    ? (() => {
-        const shadowResult = chatPrepared.evaluate();
-        const scoredDays = new Set(
-          shadowResult.predictions.map((row) => Math.floor(row.atMs / 86_400_000))
-        ).size;
-        return scoredDays >= 8 ? { result: shadowResult, scoredDays } : null;
-      })()
+  const chatPrepared = persist && initial.chatObservations.length > 0
+    ? await prepareHabitModelFit(
+        initial.chatObservations,
+        prior,
+        {},
+        runtime?.native,
+        runtime?.control
+      )
     : null;
+  let chatShadow = null;
+  if (chatPrepared?.canPropose) {
+    const shadowResult = await chatPrepared.evaluate();
+    const scoredDays = new Set(
+      shadowResult.predictions.map((row) => Math.floor(row.atMs / 86_400_000))
+    ).size;
+    chatShadow = scoredDays >= 8 ? { result: shadowResult, scoredDays } : null;
+  }
+  const primaryTrace = prepared.nativeTraces().at(-1) ?? null;
+  const nativeTraceCount =
+    prepared.nativeTraces().length + (chatPrepared?.nativeTraces().length ?? 0);
+  const inputRevisionText = canonicalJsonText(initial.evidence);
   const resultSummary: HabitModelFitResult = {
     source: result.source,
     aiStatus,
     decision: result.validation.decision,
     reason: result.validation.reason,
     scoredDays: plan.scoredDays,
-    applied: plan.persist?.applied ?? false,
+    applied: persist?.applied ?? false,
     changedKeys:
-      plan.persist?.changedKeys ??
+      persist?.changedKeys ??
       result.candidateKeys.filter(
         (key) => Math.abs(result.parameters[key] - incumbent[key]) >= 0.005
-      )
+      ),
+    ...(runtime ? { nativeTraceCount } : {})
   };
   const inputHash = createHash("sha256")
     .update(
@@ -437,18 +469,51 @@ export async function runHabitModelFit(
         inputHash
       }
     : undefined;
-  // Forward forecasts are recorded only for parameters that actually go live,
-  // and only from observations available now (never the scored holdout labels).
-  const prediction =
-    persist?.applied && initial.observations.length
-      ? forecastHabitNextDay(
-          initial.observations,
-          result.parameters,
-          Math.max(...initial.observations.map((row) => row.atMs)) + 1
-        )
-      : null;
+  // Both candidates use the same actual issuance and evidence snapshot. Rejected
+  // or unproven candidates remain useful as prospective comparisons, never as ACTIVE parameters.
+  const issuedAtMs = input.issuedAtMs ?? Date.now();
+  const predictionInput = persist && initial.observations.length
+    ? (() => {
+        const incumbentForecast = forecastHabitNextDay(initial.observations, incumbent, issuedAtMs);
+        const candidateForecast = forecastHabitNextDay(initial.observations, result.parameters, issuedAtMs);
+        if (!incumbentForecast || !candidateForecast) return null;
+        const configHash = sha256Text(canonicalJsonText(definition.config));
+        const parameterVersion = (parameters: HabitStateParameters) =>
+          `sha256:${sha256Text(canonicalJsonText(parameters))}`;
+        return {
+          userId: input.userId,
+          habitId: input.habitId,
+          jobId: fence?.jobId ?? null,
+          predictedAt: new Date(issuedAtMs),
+          targetAtMs: candidateForecast.targetAtMs,
+          inputRevision: result.fit.evidenceCount,
+          inputRevisionText,
+          inputHash: sha256Text(inputRevisionText),
+          predictions: [
+            {
+              predictionRole: "INCUMBENT" as const,
+              modelCode: definition.code,
+              modelVersion: definition.version,
+              parameterVersion: parameterVersion(incumbent),
+              configHash,
+              engineVersion: "ts-habit-state-space-v1",
+              distribution: incumbentForecast.distribution
+            },
+            {
+              predictionRole: "CANDIDATE" as const,
+              modelCode: definition.code,
+              modelVersion: definition.version,
+              parameterVersion: parameterVersion(result.parameters),
+              configHash,
+              engineVersion: "ts-habit-state-space-v1",
+              distribution: candidateForecast.distribution
+            }
+          ]
+        };
+      })()
+    : null;
 
-  if (persist || fence) {
+  if (persist || fence || predictionInput) {
     await db
       .$transaction(
         async (tx) => {
@@ -460,8 +525,15 @@ export async function runHabitModelFit(
                 id: fence.jobId,
                 userId: input.userId,
                 status: "CLAIMED",
+                subjectType: "habit",
+                subjectId: input.habitId,
+                modelCode: definition.code,
+                jobType: { in: ["habit_fit", "fit"] },
                 leaseToken: fence.leaseToken,
                 attempts: fence.attempt,
+                ...(fence.requestedRevision !== undefined
+                  ? { requestedRevision: fence.requestedRevision }
+                  : {}),
                 claimExpiresAt: { gt: new Date() },
                 cancelRequestedAt: null
               },
@@ -486,23 +558,45 @@ export async function runHabitModelFit(
               incumbent,
               ...(chatShadow ? { shadow: chatShadow } : {}),
               ...(adaptationRecord ? { adaptation: adaptationRecord } : {}),
-              ...(prediction ? { prediction } : {}),
               layers: usedLayers
             });
           }
+          if (predictionInput) await issueHabitPredictions(tx, predictionInput);
           if (fence) {
             await tx.modelFitJob.updateMany({
               where: {
                 id: fence.jobId,
+                userId: input.userId,
                 status: "CLAIMED",
+                subjectType: "habit",
+                subjectId: input.habitId,
+                modelCode: definition.code,
+                jobType: { in: ["habit_fit", "fit"] },
                 leaseToken: fence.leaseToken,
-                attempts: fence.attempt
+                attempts: fence.attempt,
+                ...(fence.requestedRevision !== undefined
+                  ? { requestedRevision: fence.requestedRevision }
+                  : {}),
+                claimExpiresAt: { gt: new Date() },
+                cancelRequestedAt: null
               },
               data: {
                 status: "DONE",
                 claimExpiresAt: null,
                 leaseToken: null,
                 lastError: null,
+                requestText: primaryTrace?.requestText ?? null,
+                responseText: primaryTrace?.responseText ?? null,
+                requestHash: primaryTrace?.requestHash ?? null,
+                responseHash: primaryTrace?.responseHash ?? null,
+                evidenceRevisionHash: sha256Text(inputRevisionText),
+                inputRevisionText,
+                modelVersion: `${definition.code}@${definition.version}`,
+                parameterVersion: `sha256:${sha256Text(canonicalJsonText(result.parameters))}`,
+                engineVersion: primaryTrace?.engineVersion ?? "ts-habit-state-space-v1",
+                engineSha256: primaryTrace?.engineSha256 ?? null,
+                protocolVersion: primaryTrace?.protocolVersion ?? null,
+                schemaVersion: primaryTrace?.schemaVersion ?? null,
                 result: resultSummary as unknown as Prisma.InputJsonValue
               }
             });
@@ -517,7 +611,7 @@ export async function runHabitModelFit(
       });
   }
 
-  if (aiFailure) {
+  if (aiFailure && input.persist !== false) {
     await db.modelFitProposal.create({
       data: {
         userId: input.userId,

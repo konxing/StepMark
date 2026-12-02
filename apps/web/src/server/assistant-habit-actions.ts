@@ -6,7 +6,7 @@ import {
   type SafeAssistantCommand
 } from "./assistant-command";
 import { readChatAutomaticity } from "./chat-automaticity";
-import { enqueueHabitFitCheck } from "./model-fit-queue";
+import { enqueueHabitEvidenceResearch, enqueueHabitFitCheck } from "./model-fit-queue";
 import {
   habitSelfRatingEvidence,
   MAX_ACTIVE_HABITS,
@@ -166,6 +166,13 @@ async function recordOpportunity(
     });
   }
 
+  if (!existing || change?.kind === "reflection_recorded") {
+    await enqueueHabitEvidenceResearch(tx, {
+      userId,
+      habitId: habit.id,
+      source: "new_evidence"
+    });
+  }
   const state = completed ? "已执行" : eligible ? "有机会但未执行" : "没有出现触发情境";
   return {
     reply: `已记录「${habit.title}」在 ${day} 的状态：${state}。这是行为记录，不会直接改变能力分数。`,
@@ -220,6 +227,11 @@ async function recordReflection(
       habitId: habit.id,
       source: "new_evidence",
       scope: `reflection:${created.id}`
+    });
+    await enqueueHabitEvidenceResearch(tx, {
+      userId,
+      habitId: habit.id,
+      source: "new_evidence"
     });
   }
 

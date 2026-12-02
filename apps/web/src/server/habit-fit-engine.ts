@@ -1,21 +1,65 @@
-import { preparePersonalHabitFit } from "@stepmark/core";
+import {
+  preparePersonalHabitFit,
+  type HabitRateProposal,
+  type HabitStateObservation,
+  type HabitStateParameters,
+  type HabitTrainingSummary,
+  type PersonalHabitFit
+} from "@stepmark/core";
 import { HABIT_FITTER_CODE, modelEngineByCode } from "./model-engines";
+import type { NativeExecutionControl, NativeExecutionTrace } from "./native/native-compute-port";
 
-type PrepareArgs = Parameters<typeof preparePersonalHabitFit>;
+export type HabitFitPrepareOptions = NonNullable<Parameters<typeof preparePersonalHabitFit>[2]>;
 
-/**
- * Single execution adapter for personal habit fitting. Only a registered
- * executable fitter may run; comparison baselines and research models fail
- * loudly instead of being silently fitted.
- */
-export function prepareExecutableHabitFit(code: string, ...args: PrepareArgs) {
+export type PreparedExecutableHabitFit = Readonly<{
+  canPropose: boolean;
+  trainingSummary: () => HabitTrainingSummary;
+  evaluate: (proposal?: HabitRateProposal) => Promise<PersonalHabitFit>;
+  nativeTraces: () => readonly NativeExecutionTrace[];
+}>;
+
+export interface HabitFitNativeEngine {
+  readonly engineVersion: string;
+  prepare(
+    observations: readonly HabitStateObservation[],
+    prior: HabitStateParameters,
+    options: HabitFitPrepareOptions,
+    control: NativeExecutionControl
+  ): Promise<PreparedExecutableHabitFit>;
+  close?(): Promise<void>;
+}
+
+export async function prepareExecutableHabitFit(
+  code: string,
+  observations: readonly HabitStateObservation[],
+  prior: HabitStateParameters,
+  options: HabitFitPrepareOptions = {},
+  native?: HabitFitNativeEngine,
+  control?: NativeExecutionControl
+): Promise<PreparedExecutableHabitFit> {
   const engine = modelEngineByCode(code);
   if (!engine || engine.kind !== "habit" || engine.role !== "fitter" || !engine.executable) {
     throw new Error(`MODEL_NOT_EXECUTABLE:${code}`);
   }
-  return preparePersonalHabitFit(...args);
+  if (native) {
+    if (!control) throw new Error("NATIVE_INVALID_REQUEST");
+    return native.prepare(observations, prior, options, control);
+  }
+  const prepared = preparePersonalHabitFit(observations, prior, options);
+  return {
+    canPropose: prepared.canPropose,
+    trainingSummary: prepared.trainingSummary,
+    evaluate: async (proposal) => prepared.evaluate(proposal),
+    nativeTraces: () => []
+  };
 }
 
-export function prepareHabitModelFit(...args: PrepareArgs) {
-  return prepareExecutableHabitFit(HABIT_FITTER_CODE, ...args);
+export function prepareHabitModelFit(
+  observations: readonly HabitStateObservation[],
+  prior: HabitStateParameters,
+  options: HabitFitPrepareOptions = {},
+  native?: HabitFitNativeEngine,
+  control?: NativeExecutionControl
+) {
+  return prepareExecutableHabitFit(HABIT_FITTER_CODE, observations, prior, options, native, control);
 }

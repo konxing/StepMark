@@ -17,6 +17,7 @@ private-banks/
 .idea/
 .vscode/
 apps/web/src/generated/
+packages/core/native/bin/
 
 # Native Windows desktop build output (never commit local credentials)
 apps/desktop/src-tauri/target/

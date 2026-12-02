@@ -5,12 +5,12 @@ ALTER TABLE "HabitEvent"
   ADD COLUMN "contextTag" VARCHAR(80);
 
 UPDATE "HabitEvent"
-SET "outcomeState" = CASE
+SET "outcomeState" = (CASE
   WHEN "eligible" AND "completed" THEN 'DONE'
   WHEN "eligible" AND NOT "completed" THEN 'MISSED'
   WHEN NOT "eligible" AND NOT "completed" THEN 'NO_CUE'
   ELSE 'UNKNOWN'
-END;
+END)::"OpportunityState";
 
 CREATE INDEX "HabitEvent_habitId_outcomeState_occurredAt_idx"
   ON "HabitEvent"("habitId", "outcomeState", "occurredAt");

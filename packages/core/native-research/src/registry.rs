@@ -22,9 +22,20 @@ const PENDING_MODELS: &[&str] = &[
 const STAGES: &[&str] = &["select", "predict", "score", "decide"];
 
 pub fn describe() -> Outcome {
+    let mut output = describe_result();
+    output["pendingModels"] = json!(PENDING_MODELS
+        .iter()
+        .map(|code| json!({
+            "modelCode": code,
+            "modelVersion": env!("CARGO_PKG_VERSION"),
+            "researchStatus": "PENDING",
+            "status": "NOT_IMPLEMENTED",
+            "adoptionAllowed": false
+        }))
+        .collect::<Vec<_>>());
     Outcome::new(
         Status::Ok,
-        describe_result(),
+        output,
         json!({}),
         json!({"mode": "describe", "implementedModels": 5, "pendingModels": PENDING_MODELS.len()}),
     )

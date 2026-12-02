@@ -5,6 +5,7 @@ use crate::protocol::{CommonPayload, ModelError, Status, PROTOCOL_VERSION, SCHEM
 #[derive(Debug)]
 pub struct Outcome {
     pub status: Status,
+    pub error_code: Option<&'static str>,
     pub reason_codes: Vec<String>,
     pub output: Value,
     pub metrics: Value,
@@ -15,6 +16,7 @@ impl Outcome {
     pub fn new(status: Status, output: Value, metrics: Value, diagnostics: Value) -> Self {
         Self {
             status,
+            error_code: None,
             reason_codes: Vec::new(),
             output,
             metrics,
@@ -31,6 +33,7 @@ impl Outcome {
 pub fn outcome_from_error(error: ModelError) -> Outcome {
     Outcome {
         status: error.status,
+        error_code: error.error_code,
         reason_codes: error.reason_codes,
         output: json!({}),
         metrics: json!({}),
@@ -43,7 +46,8 @@ pub fn outcome_from_error(error: ModelError) -> Outcome {
 }
 
 pub fn build_run_result(payload: &CommonPayload, outcome: Outcome) -> Value {
-    json!({
+    let error_code = outcome.error_code;
+    let mut result = json!({
         "schemaVersion": SCHEMA_VERSION,
         "jobKey": payload.job_key,
         "modelCode": payload.model_code,
@@ -59,7 +63,11 @@ pub fn build_run_result(payload: &CommonPayload, outcome: Outcome) -> Value {
         "metrics": outcome.metrics,
         "diagnostics": merge_diagnostics(payload, outcome.diagnostics),
         "adoptionAllowed": false
-    })
+    });
+    if let (Some(error_code), Some(object)) = (error_code, result.as_object_mut()) {
+        object.insert("errorCode".to_string(), json!(error_code));
+    }
+    result
 }
 
 fn merge_diagnostics(payload: &CommonPayload, diagnostics: Value) -> Value {

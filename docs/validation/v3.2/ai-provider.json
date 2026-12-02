@@ -1,0 +1,127 @@
+{
+  "generatedAt": "2026-12-01T17:15:56.174Z",
+  "status": "PASS",
+  "dataOrigin": "synthetic",
+  "providerCalls": 4,
+  "providerModel": "deepseek-flash",
+  "promptVersion": "habit-adaptation-v2",
+  "networkMode": "environment_proxy",
+  "providerCallBudget": {
+    "researchSelection": 1,
+    "optimizationProposal": 1,
+    "predictionErrorAnalysis": 2,
+    "total": 4
+  },
+  "researchSelections": [
+    {
+      "modelCode": "ability-irt-research-v1",
+      "mode": "measurement",
+      "stage": "select",
+      "rationale": "Job type is ability_measurement, so the measurement-mode capability of ability-irt-research-v1 is the matching allowed pair; it is advertised for the select stage and remains research-only with no adoption requested.",
+      "adoptionAllowed": false,
+      "providerModel": "deepseek-flash",
+      "promptVersion": "research-plan-v1",
+      "durationMs": 791,
+      "engineVersion": "0.1.0",
+      "binarySha256": "ddea94a3022dbd53e88474d2ddc470220004b7bab5b5115fb828d1789fcf8042",
+      "advertisedModels": [
+        "ability-irt-research-v1",
+        "habit-dual-v1",
+        "stacking-time-v1",
+        "evidence-utility-v1",
+        "habit-ability-lag-v1"
+      ],
+      "pendingModels": [
+        "habit-hier-map-v1",
+        "ability-context-v1",
+        "learning-dual-v1",
+        "intervention-rule-v1"
+      ]
+    }
+  ],
+  "proposals": [
+    {
+      "kind": "optimization_without_error_feedback",
+      "rates": {},
+      "request": {
+        "refit": false,
+        "targetKeys": [
+          "alpha",
+          "beta"
+        ],
+        "priorLayer": "global",
+        "evidenceWeight": "conservative",
+        "searchRadius": 0.03,
+        "strategy": "coarse",
+        "candidateModelCode": null,
+        "rationale": "58 observation days with only 14 comparable decline transitions is thin evidence; current rates sit far below math values and mean changes are small and inconsistent, so no refit is requested."
+      },
+      "clampedReasons": [
+        "no_refit_requested"
+      ],
+      "durationMs": 746,
+      "decision": "ADOPT",
+      "reason": "beats_last_with_supported_holdout_improvement"
+    },
+    {
+      "kind": "prediction_error_analysis_initial",
+      "rates": {},
+      "request": {
+        "refit": false,
+        "targetKeys": [
+          "alpha",
+          "beta"
+        ],
+        "priorLayer": "global",
+        "evidenceWeight": "conservative",
+        "searchRadius": 0.02,
+        "strategy": "coarse",
+        "candidateModelCode": null,
+        "rationale": "Recent adaptation attempts were rejected or inconclusive, and beta has only 14 comparable transitions. Evidence is thin and inconsistent, so no refit is requested."
+      },
+      "clampedReasons": [
+        "no_refit_requested"
+      ],
+      "durationMs": 743,
+      "decision": "ADOPT",
+      "reason": "beats_last_with_supported_holdout_improvement"
+    },
+    {
+      "kind": "prediction_error_analysis_followup",
+      "rates": {},
+      "request": {
+        "refit": false,
+        "targetKeys": [
+          "alpha",
+          "beta"
+        ],
+        "priorLayer": "global",
+        "evidenceWeight": "conservative",
+        "searchRadius": 0.02,
+        "strategy": "coarse",
+        "candidateModelCode": null,
+        "rationale": "Recent adaptation attempts were rejected or inconclusive with candidate loss above incumbent and naive baselines; evidence is inconsistent, so no refit is requested."
+      },
+      "clampedReasons": [
+        "no_refit_requested"
+      ],
+      "durationMs": 907,
+      "decision": "ADOPT",
+      "reason": "beats_last_with_supported_holdout_improvement"
+    }
+  ],
+  "deterministicGates": {
+    "malformedRateRejected": true,
+    "unknownCandidateExcluded": true,
+    "candidateEvaluatedWithoutAutomaticAdoption": true,
+    "researchSelectionFromDescribe": true,
+    "feedbackChangedProposal": true,
+    "subsequentFeedbackChangedProposal": true
+  },
+  "limitations": [
+    "One research selection comes from the real Rust describe intersection; two habit calls analyze closed synthetic prediction errors.",
+    "Synthetic aggregates are not private user evidence or independent real-data validation.",
+    "Provider output never writes ACTIVE parameters or research adoption state in this acceptance script."
+  ],
+  "error": null
+}

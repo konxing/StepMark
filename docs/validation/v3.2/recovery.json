@@ -1,0 +1,114 @@
+{
+  "generatedAt": "2026-12-01T17:02:32.439Z",
+  "status": "PASS",
+  "isolation": {
+    "hostname": "127.0.0.1",
+    "sourceDatabase": "postgres",
+    "recoveryDatabase": "stepmark_recovery_48096"
+  },
+  "source": {
+    "migrations": 28,
+    "tables": {
+      "construct": {
+        "count": 1,
+        "sha256": "697e84d0a63b4ad516f5b1c5213063df6caf1fcea028127bc52420821a2554d3"
+      },
+      "task": {
+        "count": 16,
+        "sha256": "50394390af40ccdc530cc6fddd453317c86e3edf44959f10e55e65e11a3206fe"
+      },
+      "user": {
+        "count": 1,
+        "sha256": "0f89d1b612517609c1cd4e6939be9f008f3ae6944ecdd3f00e24e72b00015906"
+      },
+      "habit": {
+        "count": 1,
+        "sha256": "457e92413cad28c7206efdb17aab3c212f47ea9b0fc0c57ac16e49d6fe8e35f6"
+      },
+      "habitReflection": {
+        "count": 40,
+        "sha256": "3cf4be05688b0af46f8ffcc2a271bc16b728f1e07d129173c1bec1b143f4d09e"
+      },
+      "modelVersion": {
+        "count": 2,
+        "sha256": "4b10faae3e6d46c72f0e5709ce18d139ffe93a569007b843a723b7d2dd59dfc6"
+      },
+      "personalModelParameter": {
+        "count": 2,
+        "sha256": "1e16888d6e53d56a24b8a75bdcd21d470eb56bf7ba6cfb259ba372b15782288f"
+      },
+      "modelValidationRun": {
+        "count": 1,
+        "sha256": "573122d33bdb58f81cc9606f0c1de4cca8e35b0bad8be89a624f49d94fd7561e"
+      },
+      "modelFitProposal": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "modelFitJob": {
+        "count": 1,
+        "sha256": "b7700744ba3966721a836a6f7ccf82d07e2e93c6002548adc1fcce679289941e"
+      },
+      "predictionRecord": {
+        "count": 2,
+        "sha256": "8d658d189db41c209500f8eb95a3c5f948f7c63c90a86ee5908572872d4f4cb0"
+      }
+    }
+  },
+  "recovery": {
+    "migrations": 28,
+    "tables": {
+      "construct": {
+        "count": 1,
+        "sha256": "697e84d0a63b4ad516f5b1c5213063df6caf1fcea028127bc52420821a2554d3"
+      },
+      "task": {
+        "count": 16,
+        "sha256": "50394390af40ccdc530cc6fddd453317c86e3edf44959f10e55e65e11a3206fe"
+      },
+      "user": {
+        "count": 1,
+        "sha256": "0f89d1b612517609c1cd4e6939be9f008f3ae6944ecdd3f00e24e72b00015906"
+      },
+      "habit": {
+        "count": 1,
+        "sha256": "457e92413cad28c7206efdb17aab3c212f47ea9b0fc0c57ac16e49d6fe8e35f6"
+      },
+      "habitReflection": {
+        "count": 40,
+        "sha256": "3cf4be05688b0af46f8ffcc2a271bc16b728f1e07d129173c1bec1b143f4d09e"
+      },
+      "modelVersion": {
+        "count": 2,
+        "sha256": "4b10faae3e6d46c72f0e5709ce18d139ffe93a569007b843a723b7d2dd59dfc6"
+      },
+      "personalModelParameter": {
+        "count": 2,
+        "sha256": "1e16888d6e53d56a24b8a75bdcd21d470eb56bf7ba6cfb259ba372b15782288f"
+      },
+      "modelValidationRun": {
+        "count": 1,
+        "sha256": "573122d33bdb58f81cc9606f0c1de4cca8e35b0bad8be89a624f49d94fd7561e"
+      },
+      "modelFitProposal": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "modelFitJob": {
+        "count": 1,
+        "sha256": "b7700744ba3966721a836a6f7ccf82d07e2e93c6002548adc1fcce679289941e"
+      },
+      "predictionRecord": {
+        "count": 2,
+        "sha256": "8d658d189db41c209500f8eb95a3c5f948f7c63c90a86ee5908572872d4f4cb0"
+      }
+    }
+  },
+  "error": null,
+  "fixture": {
+    "userId": "a87f3310-766c-421e-b89e-399244d37694",
+    "habitId": "fcea9cf1-4103-4365-99cb-f8a364be3cc1",
+    "jobId": "35a5c471-45df-4e57-9e94-140bfbfb6516",
+    "engineSha256": "de385ce27f116b6be8879551a7af9c203ed879c621daa5efc5e1cc7bd3e7900b"
+  }
+}

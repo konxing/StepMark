@@ -16,6 +16,34 @@ type AbilityEvidence = {
   calibrated: false;
   note: string;
 };
+type ResearchAbility = {
+  abilityCode: string;
+  title: string;
+  independentTaskCount: number;
+  evidenceCount: number;
+  scale: {
+    scaleVersion: string;
+    calibrationStatus: string;
+    interval95: [number, number] | null;
+  };
+  researchEstimate: { theta: number | null; calibrationStatus: string };
+};
+type ResearchProjection = {
+  status: "pending" | "insufficient" | "ready" | "failed";
+  lastError?: string;
+  output?: { abilities: ResearchAbility[] };
+};
+type VolatilityResearchProjection = {
+  abilityCode: string;
+  status: "pending" | "insufficient" | "ready" | "failed";
+  reasonCodes?: string[];
+  lastError?: string;
+  output?: {
+    lockedParameters?: { q?: number };
+    distinctDays?: number;
+    improvement?: [number, number] | null;
+  };
+};
 type Evidence = {
   evidenceGrade: "E0";
   evidenceGradeLabel: string;
@@ -25,6 +53,8 @@ type Evidence = {
   change: { status: "insufficient_evidence"; message: string };
   abilities?: AbilityEvidence[];
   abilityModelVersion?: string;
+  research?: ResearchProjection;
+  volatilityResearch?: VolatilityResearchProjection[];
 };
 const trendLabels: Record<string, string> = {
   improving: "改善",
@@ -37,6 +67,12 @@ const statusLabels: Record<string, string> = {
   limited_evidence: "有限证据",
   behavior_evidence: "行为证据",
   observed_decline: "已观察到下降"
+};
+const abilityLabels: Record<string, string> = {
+  thinking: "思考",
+  expression: "表达",
+  observation: "观察",
+  prediction: "预测"
 };
 /** A compact, user-scoped evidence summary. No answer keys or item content. */
 export default function MeasurementEvidencePanel() {
@@ -128,6 +164,71 @@ export default function MeasurementEvidencePanel() {
                 </article>
               ))}
             </div>
+          )}
+          {data.research && (
+            <section aria-label="研究估计（不替代正式等级）">
+              <h3>研究估计（不替代正式等级）</h3>
+              {data.research.status === "ready" && data.research.output ? (
+                <div className="ability-evidence-grid">
+                  {data.research.output.abilities.map((item) => (
+                    <article key={item.abilityCode} className="ability-evidence-card">
+                      <h4>{item.title}</h4>
+                      <p>
+                        尺度 {item.scale.scaleVersion} · {item.scale.calibrationStatus === "uncalibrated"
+                          ? "未校准，仅作行为顺序尺度研究描述"
+                          : `校准状态 ${item.scale.calibrationStatus}`}
+                      </p>
+                      <p>
+                        95% 区间：{item.scale.interval95
+                          ? `[${item.scale.interval95[0]}, ${item.scale.interval95[1]}]`
+                          : "证据不足，无法形成区间"}
+                      </p>
+                      <small>
+                        {item.independentTaskCount} 个有效独立任务 · {item.evidenceCount} 条有效证据
+                      </small>
+                      {item.researchEstimate.theta === null && (
+                        <small>不提供潜在能力 theta 或人口百分位。</small>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              ) : data.research.status === "failed" ? (
+                <p>研究计算失败；保留正式行为证据，不显示研究估计。</p>
+              ) : data.research.status === "insufficient" ? (
+                <p>研究证据不足；缺失能力保持缺失，不按 0 级处理。</p>
+              ) : (
+                <p>研究估计等待后台计算，正式行为等级不受影响。</p>
+              )}
+            </section>
+          )}
+          {data.volatilityResearch && (
+            <section aria-label="能力波动研究（不替代正式等级）">
+              <h3>能力波动研究（不替代正式等级）</h3>
+              <p className="progress-caveat">波动参数只描述既有证据序列，不是能力分数，也不改变正式评分。</p>
+              <div className="ability-evidence-grid">
+                {data.volatilityResearch.map((item) => (
+                  <article key={item.abilityCode} className="ability-evidence-card">
+                    <h4>{abilityLabels[item.abilityCode] ?? item.abilityCode}</h4>
+                    {item.status === "ready" && item.output ? (
+                      <>
+                        <p>有效证据日：{item.output.distinctDays ?? 0}；研究波动率 q：{item.output.lockedParameters?.q ?? "未形成"}</p>
+                        <small>
+                          相对基线损失改善区间：{item.output.improvement
+                            ? `[${item.output.improvement[0]}, ${item.output.improvement[1]}]`
+                            : "证据不足"}
+                        </small>
+                      </>
+                    ) : item.status === "failed" ? (
+                      <p>研究过程失败：{item.lastError ?? "RESEARCH_FAILED"}</p>
+                    ) : item.status === "insufficient" ? (
+                      <p>研究证据不足：{item.reasonCodes?.join("、") ?? "NO_EVIDENCE"}</p>
+                    ) : (
+                      <p>等待后台研究计算。</p>
+                    )}
+                  </article>
+                ))}
+              </div>
+            </section>
           )}
           <p>
             <a href="/assess">查看原始答题证据与解释</a>

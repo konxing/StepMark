@@ -19,7 +19,17 @@ import {
 } from "@/server/assistant-command";
 import { authorizeConversationalGoalAction } from "@/server/assistant-goal-command";
 import { executeAssistantCommand } from "@/server/assistant-execute";
-import { evaluateFollowUp, hasDurableAssistantReceipt } from "@/server/assistant-follow-up-gate";
+import {
+  buildAssistantEvidenceUtilityInput,
+  persistAssistantFollowUpResult
+} from "@/server/assistant-evidence-utility";
+import { enqueueEvidenceUtilityResearch } from "@/server/model-fit-queue";
+import {
+  evaluateEvidenceUtilityFollowUp,
+  evaluateFollowUp,
+  hasDurableAssistantReceipt
+} from "@/server/assistant-follow-up-gate";
+import { readEvidenceUtilityFollowUpDecision } from "@/server/research/evidence-utility-read";
 import { groundedWorkEvidence } from "@/server/work-evidence";
 import { groundedComBHypotheses } from "@/server/com-b-grounding";
 import { listAssistantGoals } from "@/server/goal-service";
@@ -49,8 +59,19 @@ export async function GET(request: NextRequest) {
     } catch {
       // Manual recording remains available when the server has no AI provider.
     }
+    const requestId = request.nextUrl.searchParams.get("requestId") ?? undefined;
+    if (requestId !== undefined && !z.uuid().safeParse(requestId).success) {
+      throw new ApiError(400, "INVALID_REQUEST_ID");
+    }
+    const evidenceUtility = requestId
+      ? await readEvidenceUtilityFollowUpDecision(getDb(), { userId, requestId })
+      : undefined;
     return NextResponse.json(
-      { configured, userId },
+      {
+        configured,
+        userId,
+        ...(requestId ? { evidenceUtility } : {})
+      },
       {
         headers: { "Cache-Control": "private, no-store" }
       }
@@ -145,21 +166,53 @@ export async function POST(request: NextRequest) {
             where: { userId: principal.userId, followUpAsked: true, createdAt: { gte: since } }
           })
         : 0;
-      const gate = evaluateFollowUp({
-        followUp: allowedGoal?.followUp ?? proposal.followUp ?? null,
+      const fallbackFollowUp = allowedGoal?.followUp ?? proposal.followUp ?? null;
+      const utilityDedupeKey = `research:${principal.userId}:evidence_utility:${body.requestId}`;
+      const existingUtilityJob = await db.modelFitJob.findFirst({
+        where: { userId: principal.userId, dedupeKey: utilityDedupeKey },
+        select: { id: true }
+      });
+      if (!existingUtilityJob) {
+        await enqueueEvidenceUtilityResearch(db, {
+          userId: principal.userId,
+          requestId: body.requestId,
+          input: buildAssistantEvidenceUtilityInput({
+            followUp: fallbackFollowUp,
+            cooldownActive: recentFollowUpCount >= 1
+          })
+        });
+      }
+      const utilityDecision = await readEvidenceUtilityFollowUpDecision(db, {
+        userId: principal.userId,
+        requestId: body.requestId
+      });
+      const gateInput = {
         reply: executed.reply,
         message: body.message,
         intent: allowed.intent,
         recentFollowUpCount,
         durable
-      });
-      if (gate.allowed && gate.followUp) {
-        await db.assistantAction.updateMany({
-          where: { userId: principal.userId, requestId: body.requestId },
-          data: { followUpAsked: true }
+      };
+      const gate = utilityDecision
+        ? evaluateEvidenceUtilityFollowUp({
+            ...gateInput,
+            proposal: utilityDecision.decision === "ask" ? utilityDecision.proposal : null
+          })
+        : evaluateFollowUp({
+            ...gateInput,
+            followUp: fallbackFollowUp
+          });
+      result = { ...executed, followUp: gate.allowed ? gate.followUp : null };
+      if (durable) {
+        result = await persistAssistantFollowUpResult(db, {
+          userId: principal.userId,
+          requestId: body.requestId,
+          messageDigest: digest,
+          intent: allowed.intent,
+          followUpAsked: gate.allowed && Boolean(gate.followUp),
+          result
         });
       }
-      result = { ...executed, followUp: gate.allowed ? gate.followUp : null };
     } catch (error) {
       if (error instanceof ApiError) throw error;
       const code = safeAiErrorCode(error);
