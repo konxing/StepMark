@@ -93,8 +93,9 @@ crate：`packages/core/native-research/`。`src/lib.rs` 暴露：
 | `stacking-time-v1` | `fusion` | select/predict/score |
 | `evidence-utility-v1` | `utility` | decide/score |
 | `habit-ability-lag-v1` | `lagged` | select/score |
+| `habit-hier-map-v1` | `hierarchical` | select/predict/score |
 
-`habit-hier-map-v1`（B03）、`ability-context-v1`（B05）、`learning-dual-v1`（B07）、`intervention-rule-v1`（B09）只在 `pendingModels` 中出现，执行为 `UNSUPPORTED`。所有研究响应保持 `adoptionAllowed:false`。B10 score 允许调用方显式设置 `minimumParticipants:1`；这不改变多人 bootstrap，单 owner 在 cluster 不足时返回空区间和 `insufficient_evidence`，`minimumParticipants:0` 仍为 INVALID。
+`ability-context-v1`（B05）、`learning-dual-v1`（B07）和 `intervention-rule-v1`（B09）已由原生引擎公布，应用 Worker 尚未接入。B03 的 `predict` 使用同一引擎的真实 `select` 锁定对象，并保留原始 JSON 数值 token 以通过原生哈希验证。所有研究响应保持 `adoptionAllowed:false`。B10 score 允许调用方显式设置 `minimumParticipants:1`；这不改变多人 bootstrap，单 owner 在 cluster 不足时返回空区间和 `insufficient_evidence`，`minimumParticipants:0` 仍为 INVALID。
 
 ## 5. 配置哈希和输入修订
 

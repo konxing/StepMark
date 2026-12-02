@@ -11,7 +11,10 @@ import {
   principalFromRequest,
   requireSameOrigin
 } from "@/server/security";
-import { assistantProviderConfig, proposeAssistantCommand } from "@/server/assistant-provider";
+import { assistantProviderConfig, parseAssistantProposalPayload, proposeAssistantCommand } from "@/server/assistant-provider";
+import {
+  executeAssistantDecision, prepareAssistantDecision, readAssistantDecisionReceipt, readAssistantResearchCatalog
+} from "@/server/assistant-decision-application";
 import {
   authorizeAssistantCommand,
   validateClientLocalDate,
@@ -41,6 +44,7 @@ const requestSchema = z
     requestId: z.uuid(),
     localDate: z.iso.date(),
     consentToAI: z.literal(true),
+    consentToResearch: z.boolean().optional(),
     includeGoalContext: z.boolean().optional(),
     selectedGoalId: z.uuid().optional(),
     consentUserId: z.uuid().optional(),
@@ -66,11 +70,13 @@ export async function GET(request: NextRequest) {
     const evidenceUtility = requestId
       ? await readEvidenceUtilityFollowUpDecision(getDb(), { userId, requestId })
       : undefined;
+    const decision = requestId ? await readAssistantDecisionReceipt(getDb(), userId, requestId) : null;
     return NextResponse.json(
       {
         configured,
         userId,
-        ...(requestId ? { evidenceUtility } : {})
+        ...(requestId ? { evidenceUtility } : {}),
+        ...(decision ? { decision } : {})
       },
       {
         headers: { "Cache-Control": "private, no-store" }
@@ -126,13 +132,26 @@ export async function POST(request: NextRequest) {
       : [];
     let result;
     try {
+      const decision = body.consentToResearch ? await prepareAssistantDecision(db, {
+        ownerId: principal.userId, message: body.message, habits, goals,
+        selectedGoalId: body.includeGoalContext ? body.selectedGoalId : undefined
+      }) : undefined;
+      let decisionError: string | undefined;
       const proposal = await proposeAssistantCommand(
         body.message,
         habits,
         body.recordGrowthEvidence,
         history,
-        goals
-      );
+        goals,
+        decision
+      ).catch((error: unknown) => {
+        if (!decision) throw error;
+        decisionError = safeAiErrorCode(error) ?? "ASSISTANT_PROPOSAL_UNAVAILABLE";
+        return parseAssistantProposalPayload({
+          intent: "chat", habitId: null, title: null, action: null, cue: null, status: null,
+          when: null, initiationLevel: null, confidence: 0, quote: null, reply: "本次分析暂不可用。"
+        }, assistantProviderConfig().model);
+      });
       const allowed = authorizeAssistantCommand(proposal.plan, body.message, habits, history);
       const allowedGoal = authorizeConversationalGoalAction(
         proposal.goalAction,
@@ -141,6 +160,12 @@ export async function POST(request: NextRequest) {
         history,
         body.localDate
       );
+      const currentCapabilities = decision && proposal.decision.actions.some((action) => action.kind === "request_research")
+        ? (await readAssistantResearchCatalog()).filter((row) => row.available).map((row) => row.capability)
+        : [];
+      if (decision && /(?:已(?:经)?(?:排队|入队|提交研究|安排后台)|(?:研究|分析)已完成)/u.test(allowed.reply)) {
+        allowed.reply = "研究请求状态见本次回执。";
+      }
       const executed = await executeAssistantCommand({
         userId: principal.userId,
         requestId: body.requestId,
@@ -152,8 +177,20 @@ export async function POST(request: NextRequest) {
           ? groundedWorkEvidence(proposal.growthEvidence, body.message, principal.userId)
           : [],
         comB: body.recordGrowthEvidence ? groundedComBHypotheses(proposal.comB, body.message) : [],
-        goalAction: allowedGoal
+        goalAction: allowedGoal,
+        ...(decision ? {
+          decide: (tx, executed) => executeAssistantDecision(tx, {
+            ownerId: principal.userId, request: decision, proposal: proposal.decision,
+            capabilities: currentCapabilities, model: decisionError ? null : proposal.model,
+            errorCode: decisionError, reply: executed.reply, message: body.message, intent: allowed.intent,
+            wrote: Boolean(executed.change || executed.progress || executed.goal || executed.workEvidenceAdded),
+            followUp: allowedGoal?.followUp ?? proposal.followUp ?? null
+          })
+        } : {})
       });
+      if (decision) {
+        return NextResponse.json(executed, { headers: { "Cache-Control": "private, no-store" } });
+      }
       // At most one optional clarifying question per day, only when the write
       // produced a durable receipt that can carry the frequency flag.
       const wrote = Boolean(

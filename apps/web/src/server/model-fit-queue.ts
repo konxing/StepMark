@@ -11,6 +11,7 @@ import {
   requiredCapabilityForJob
 } from "./research/research-capabilities";
 import {
+  HIERARCHICAL_HABIT_MODEL,
   RESEARCH_ABILITY_CODES,
   RESEARCH_JOB_DEFINITIONS,
   researchDefinitionForJob,
@@ -21,8 +22,11 @@ import {
   parseEvidenceUtilityInputPayload,
   parseHabitAbilityInputPayload,
   parseVersionedResearchInputPayload,
+  type AssistantResearchGrant,
   type EvidenceUtilityInputPayload
 } from "./research/research-job-input";
+import { parseHierarchicalHabitJob, type HierarchicalHabitJob } from "./research/hierarchical-habit-input";
+import { HierarchicalHabitUnavailable } from "./research/hierarchical-habit-repository";
 import {
   runHabitModelFit,
   type FitJobFence,
@@ -30,6 +34,7 @@ import {
   type HabitModelFitResult
 } from "./habit-model-fit-service";
 import { proposeHabitModelAdaptation } from "./habit-model-fit-ai";
+import { assistantResearchOwnerWhere, isAssistantResearchAuthorized } from "./research/assistant-research-authorization";
 import { readPersonalModelAiConsent, resolveExecutionAiAllowed } from "./personal-model-ai-consent";
 import { executableFitterCodes, HABIT_FITTER_CODE } from "./model-engines";
 import { prepareHabitModelFit } from "./habit-fit-engine";
@@ -46,7 +51,8 @@ const MIN_DRIFT_DAYS = 8;
 /** Predeclared margin (nats) by which the incumbent must trail the naive baseline. */
 const DRIFT_LOG_LOSS_MARGIN = 0.05;
 
-export type FitRequestSource = "new_evidence" | "correction" | "ai_request" | "error_drift";
+export type FitRequestSource =
+  | "new_evidence" | "correction" | "ai_request" | "error_drift" | "assistant_decision" | "hierarchical_request";
 export type FitRunner = (
   db: PrismaClient,
   input: { userId: string; habitId: string },
@@ -64,6 +70,7 @@ export type ResearchJobInput = {
   asOfMs: number;
   requestedRevision: number;
   inputPayload: unknown;
+  requestSource?: string;
 };
 export type AbilityResearchJobInput = ResearchJobInput;
 export type ResearchRunner = (
@@ -338,6 +345,8 @@ export type ResearchJobReceipt = Readonly<{
   jobId: string;
   status: string;
   merged: boolean;
+  jobRevision: number;
+  deduplicated?: true;
 }>;
 
 const researchReceiptSelection = {
@@ -347,7 +356,8 @@ const researchReceiptSelection = {
   jobType: true,
   modelCode: true,
   subjectType: true,
-  subjectId: true
+  subjectId: true,
+  inputPayload: true
 } as const;
 
 /** Shared create/merge/reopen state machine for every registered research job. */
@@ -358,8 +368,10 @@ async function enqueueRegisteredResearchJob(
     subjectId: string;
     source: FitRequestSource;
     dedupeKey: string;
-    inputPayload: Prisma.InputJsonValue;
+    inputPayload: Prisma.InputJsonValue | typeof Prisma.DbNull;
     jobType: ResearchJobType;
+    assistantDecision?: AssistantResearchGrant | undefined;
+    immutable?: boolean;
   }
 ): Promise<ResearchJobReceipt> {
   const registered = RESEARCH_JOB_DEFINITIONS.find((candidate) => candidate.jobType === input.jobType);
@@ -388,7 +400,7 @@ async function enqueueRegisteredResearchJob(
       select: researchReceiptSelection
     });
     if (!stored) throw new Error("MODEL_FIT_JOB_RECEIPT_MISSING");
-    return { jobId: stored.id, status: stored.status, merged: false };
+    return { jobId: stored.id, status: stored.status, jobRevision: stored.requestedRevision, merged: false };
   }
 
   for (let attempt = 0; attempt < 8; attempt++) {
@@ -404,6 +416,15 @@ async function enqueueRegisteredResearchJob(
       existing.subjectId !== input.subjectId
     ) throw new Error("RESEARCH_JOB_MISMATCH");
     const active = existing.status === "PENDING" || existing.status === "CLAIMED";
+    if (input.immutable || (input.assistantDecision && (active || (
+      isRecord(existing.inputPayload) && isRecord(existing.inputPayload.assistantDecision) &&
+      existing.inputPayload.assistantDecision.triggerRevision === input.assistantDecision.triggerRevision
+    )))) {
+      return {
+        jobId: existing.id, status: existing.status, jobRevision: existing.requestedRevision,
+        merged: true, deduplicated: true
+      };
+    }
     const updated = await db.modelFitJob.updateMany({
       where: {
         id: existing.id,
@@ -437,7 +458,7 @@ async function enqueueRegisteredResearchJob(
       select: researchReceiptSelection
     });
     if (!stored) throw new Error("MODEL_FIT_JOB_RECEIPT_MISSING");
-    return { jobId: stored.id, status: stored.status, merged: true };
+    return { jobId: stored.id, status: stored.status, jobRevision: stored.requestedRevision, merged: true };
   }
   throw new Error("MODEL_FIT_ENQUEUE_CONFLICT");
 }
@@ -456,16 +477,38 @@ async function ownedHabitForResearch(
 
 export async function enqueueDualHabitResearch(
   db: EnqueueHabitResearchDb,
-  input: { userId: string; habitId: string; source?: FitRequestSource }
+  input: { userId: string; habitId: string; source?: FitRequestSource; assistantDecision?: AssistantResearchGrant }
 ): Promise<ResearchJobReceipt | null> {
   if (!await ownedHabitForResearch(db, input.userId, input.habitId)) return null;
   return enqueueRegisteredResearchJob(db, {
     userId: input.userId,
     subjectId: input.habitId,
-    source: input.source ?? "new_evidence",
+    source: input.assistantDecision ? "assistant_decision" : input.source ?? "new_evidence",
     dedupeKey: `research:${input.userId}:${input.habitId}:dual_habit_research`,
-    inputPayload: parseVersionedResearchInputPayload({ schemaVersion: 1 }),
+    inputPayload: parseVersionedResearchInputPayload({
+      schemaVersion: 1, ...(input.assistantDecision ? { assistantDecision: input.assistantDecision } : {})
+    }),
+    assistantDecision: input.assistantDecision,
     jobType: "dual_habit_research"
+  });
+}
+
+export async function enqueueHierarchicalHabitResearch(
+  db: EnqueueHabitResearchDb,
+  input: { userId: string; habitId: string; job: HierarchicalHabitJob }
+): Promise<ResearchJobReceipt | null> {
+  if (!await ownedHabitForResearch(db, input.userId, input.habitId)) return null;
+  const job = parseHierarchicalHabitJob(input.job);
+  const { authorizedAtMs: _authorizedAtMs, ...identity } = job;
+  const fingerprint = job.stage === "forecast"
+    ? sha256Text(canonicalJsonText({
+      dimension: job.dimension, target: job.target, calibrationDigest: job.calibrationDigest, evidenceDigest: job.evidenceDigest
+    }))
+    : sha256Text(canonicalJsonText(identity));
+  return enqueueRegisteredResearchJob(db, {
+    userId: input.userId, subjectId: input.habitId, source: "hierarchical_request",
+    dedupeKey: `hierarchical:${input.userId}:${input.habitId}:${fingerprint}`,
+    inputPayload: job, jobType: HIERARCHICAL_HABIT_MODEL.jobType, immutable: true
   });
 }
 
@@ -551,69 +594,43 @@ export async function enqueueEvidenceUtilityResearch(
   });
 }
 
-/** Merge active work or reopen completed work for one real owner and Rust mode. */
-export async function enqueueAbilityResearchCheck(
+type EnqueueAbilityResearchInput = {
+  userId: string;
+  abilityCode: string;
+  scope?: string;
+  mode?: "volatility" | "measurement";
+  source?: FitRequestSource;
+  assistantDecision?: AssistantResearchGrant;
+};
+
+export async function enqueueAbilityResearchJob(
   db: Pick<PrismaClient, "modelFitJob">,
-  input: {
-    userId: string;
-    abilityCode: string;
-    scope?: string;
-    mode?: "volatility" | "measurement";
-    source?: FitRequestSource;
-  }
-) {
+  input: EnqueueAbilityResearchInput
+): Promise<ResearchJobReceipt | null> {
   const mode = input.mode ?? (input.abilityCode === "all" ? "measurement" : "volatility");
   const subjectId = mode === "measurement" ? "all" : input.abilityCode.slice(0, 80);
-  if (mode === "volatility" && !isAbilityCode(subjectId)) return false;
-  if (mode === "measurement" && input.abilityCode !== "all") return false;
+  if (mode === "volatility" && (!isAbilityCode(subjectId) || input.assistantDecision)) return null;
+  if (mode === "measurement" && input.abilityCode !== "all") return null;
   const jobType = mode === "measurement" ? "ability_measurement" : "ability_research";
-  const dedupeKey = `ability:${input.userId}:${mode}:${subjectId}`.slice(0, 200);
-  const requestSource = input.source ?? "ai_request";
-  const created = await db.modelFitJob.createMany({
-    skipDuplicates: true,
-    data: {
-      userId: input.userId,
-      subjectType: "ability",
-      subjectId,
-      modelCode: "ability-dynamic-irt-v1",
-      requestSource,
-      jobType,
-      dedupeKey,
-      requestedRevision: 1
-    }
+  return enqueueRegisteredResearchJob(db, {
+    userId: input.userId,
+    subjectId,
+    source: input.assistantDecision ? "assistant_decision" : input.source ?? "ai_request",
+    jobType,
+    dedupeKey: `ability:${input.userId}:${mode}:${subjectId}`,
+    inputPayload: input.assistantDecision
+      ? parseVersionedResearchInputPayload({ schemaVersion: 1, assistantDecision: input.assistantDecision })
+      : Prisma.DbNull,
+    assistantDecision: input.assistantDecision
   });
-  if (created.count === 1) return true;
+}
 
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const existing = await db.modelFitJob.findFirst({
-      where: { dedupeKey, userId: input.userId },
-      select: { id: true, status: true, requestedRevision: true, jobType: true, modelCode: true }
-    });
-    if (!existing) throw new Error("MODEL_FIT_JOB_RECEIPT_MISSING");
-    if (existing.jobType !== jobType || existing.modelCode !== "ability-dynamic-irt-v1") {
-      throw new Error("RESEARCH_JOB_MISMATCH");
-    }
-    const active = existing.status === "PENDING" || existing.status === "CLAIMED";
-    const updated = await db.modelFitJob.updateMany({
-      where: {
-        id: existing.id,
-        userId: input.userId,
-        status: existing.status,
-        requestedRevision: existing.requestedRevision
-      },
-      data: active
-        ? { requestSource, requestedRevision: { increment: 1 }, lastError: null }
-        : {
-            ...clearedResearchTrace,
-            requestSource,
-            status: "PENDING",
-            requestedRevision: { increment: 1 },
-            attempts: 0
-          }
-    });
-    if (updated.count === 1) return true;
-  }
-  throw new Error("MODEL_FIT_ENQUEUE_CONFLICT");
+/** Preserve the boolean receipt used by existing owner routes and schedulers. */
+export async function enqueueAbilityResearchCheck(
+  db: Pick<PrismaClient, "modelFitJob">,
+  input: Omit<EnqueueAbilityResearchInput, "assistantDecision">
+) {
+  return Boolean(await enqueueAbilityResearchJob(db, input));
 }
 
 /** Evidence mutations always refresh measurement(all), plus affected volatility series. */
@@ -748,6 +765,7 @@ function researchPersistence(
       subjectType: candidate.subjectType,
       subjectId: candidate.subjectId,
       jobType: candidate.jobType,
+      inputPayload: candidate.inputPayload,
       fence: {
         jobId: candidate.id,
         leaseToken: fence.leaseToken,
@@ -913,7 +931,8 @@ export async function processModelFitJobs(
     requestedRevision: true,
     cancelRequestedAt: true,
     consentScope: true,
-    inputPayload: true
+    inputPayload: true,
+    requestSource: true
   } as const;
   let reserved = 0;
 
@@ -1041,6 +1060,22 @@ export async function processModelFitJobs(
         consentScope: (candidate.consentScope as "persistent" | "one_shot" | null) ?? null
       };
       try {
+        const decision = candidate.requestSource === "assistant_decision"
+          ? parseVersionedResearchInputPayload(candidate.inputPayload).assistantDecision
+          : undefined;
+        if (candidate.requestSource === "assistant_decision" && (!researchDefinition?.assistant || !decision)) {
+          throw new Error("RESEARCH_INPUT_INVALID");
+        }
+        const hierarchical = researchDefinition?.jobType === HIERARCHICAL_HABIT_MODEL.jobType
+          ? parseHierarchicalHabitJob(candidate.inputPayload)
+          : undefined;
+        if (hierarchical && candidate.requestSource !== "hierarchical_request") throw new Error("HIERARCHICAL_INPUT_INVALID");
+        const authorization = decision ?? (hierarchical
+          ? { authorizedAtMs: hierarchical.authorizedAtMs, goalRevisions: [] }
+          : undefined);
+        if (authorization && !await isAssistantResearchAuthorized(db, candidate.userId, authorization)) {
+          throw new Error("ASSISTANT_RESEARCH_REVOKED");
+        }
         const work: Promise<unknown> = personalFit
           ? runFit(db, { userId: candidate.userId, habitId: candidate.subjectId }, fence)
           : options.runResearch!(db, {
@@ -1053,7 +1088,8 @@ export async function processModelFitJobs(
               jobId: candidate.id,
               asOfMs: now.getTime(),
               requestedRevision: candidate.requestedRevision,
-              inputPayload: candidate.inputPayload
+              inputPayload: candidate.inputPayload,
+              requestSource: candidate.requestSource
             }, fence);
         let renewal: Promise<void> | null = null;
         let heartbeatStopped = false;
@@ -1096,6 +1132,10 @@ export async function processModelFitJobs(
             ...(researchDefinition?.persistence === "habit_ability_envelope"
               ? { claimExpiresAt: { gt: now } }
               : {}),
+            ...(authorization ? {
+              claimExpiresAt: { gt: new Date() },
+              user: assistantResearchOwnerWhere(authorization)
+            } : {}),
             requestedRevision: candidate.requestedRevision,
             cancelRequestedAt: null
           },
@@ -1111,6 +1151,9 @@ export async function processModelFitJobs(
         if (completed.count === 1) {
           summary.completed++;
           continue;
+        }
+        if (authorization && !await isAssistantResearchAuthorized(db, candidate.userId, authorization)) {
+          throw new Error("ASSISTANT_RESEARCH_REVOKED");
         }
         const current = await db.modelFitJob.findFirst({
           where: { id: candidate.id },
@@ -1171,6 +1214,22 @@ export async function processModelFitJobs(
         }
       } catch (error) {
         const message = (error instanceof Error ? error.message : "FIT_FAILED").slice(0, 200);
+        if (
+          message === "ASSISTANT_RESEARCH_REVOKED" || message === "ASSISTANT_RESEARCH_STALE" ||
+          error instanceof HierarchicalHabitUnavailable
+        ) {
+          const terminal = await db.modelFitJob.updateMany({
+            where: { ...lease, requestedRevision: candidate.requestedRevision },
+            data: {
+              status: message === "ASSISTANT_RESEARCH_REVOKED" ? "CANCELLED" : "SKIPPED",
+              claimExpiresAt: null, leaseToken: null, notBefore: null, lastError: message
+            }
+          });
+          if (terminal.count === 1) {
+            summary.skipped++;
+            continue;
+          }
+        }
         const current = await db.modelFitJob.findFirst({
           where: { id: candidate.id },
           select: { status: true, requestedRevision: true, cancelRequestedAt: true }

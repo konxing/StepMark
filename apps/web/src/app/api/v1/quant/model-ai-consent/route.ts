@@ -37,12 +37,11 @@ export async function PUT(request: NextRequest) {
     await enforceRateLimit("model-ai-consent", principal.userId, 20, 60 * 60 * 1000);
     const { granted } = await boundedJson(request, input, 256);
     const db = getDb();
-    const consent = await writePersonalModelAiConsent(db, principal.userId, granted);
-    if (!granted) {
-      // Revocation stops pending AI work; running commits re-check the lease and
-      // the cancellation flag before any parameter write.
-      await cancelModelFitJobs(db, { userId: principal.userId });
-    }
+    const consent = await db.$transaction(async (tx) => {
+      const saved = await writePersonalModelAiConsent(tx, principal.userId, granted);
+      if (!granted) await cancelModelFitJobs(tx, { userId: principal.userId });
+      return saved;
+    });
     return NextResponse.json(consent, { headers });
   } catch (error) {
     return errorResponse(error);

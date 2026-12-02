@@ -14,10 +14,13 @@ import { invalidateAllAbilitySnapshots, refreshHabitShadowSnapshot } from "./qua
 import { enqueueHabitFitCheck } from "./model-fit-queue";
 import { executeGoalAction } from "./goal-service";
 import { writeComBHypotheses, type SourcedComBHypothesis } from "./habit-com-b";
+import type { DecisionReceipt } from "./assistant-decision";
 
 export type AssistantResult = AssistantHabitResult & {
   workEvidenceAdded?: number;
   goal?: unknown;
+  decision?: DecisionReceipt;
+  followUp?: string | null;
 };
 
 type AssistantExecution = {
@@ -31,6 +34,9 @@ type AssistantExecution = {
   goalAction?: SafeGoalAction | null;
   /** Server-grounded COM-B hypotheses about the anchored habit behavior. */
   comB?: SourcedComBHypothesis[];
+  decide?: (tx: Prisma.TransactionClient, result: AssistantResult) => Promise<{
+    decision: DecisionReceipt; followUp: string | null;
+  }>;
 };
 
 async function readReceipt(
@@ -65,7 +71,8 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
   if (
     (command.intent === "chat" || command.intent === "clarify") &&
     !hasWorkEvidence &&
-    !hasGoalAction
+    !hasGoalAction &&
+    !args.decide
   ) {
     return {
       reply: goalAction?.followUp || (noWriteReply || "我没有改动任何记录。").slice(0, 500),
@@ -83,6 +90,10 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
   // The mutation and its replay receipt commit together.
   try {
     return await db.$transaction(async (tx) => {
+      if (args.decide) {
+        // Serialize a decision receipt with competing executions and revocation for this owner.
+        await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`;
+      }
       const previous = await readReceipt(tx, where, messageDigest);
       if (previous !== undefined) return previous;
 
@@ -159,9 +170,12 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
           });
         }
       }
-      if (command.intent !== "check_progress" || hasWorkEvidence || hasGoalAction) {
+      if (args.decide) {
+        Object.assign(result, await args.decide(tx, result));
+      }
+      if (command.intent !== "check_progress" || hasWorkEvidence || hasGoalAction || args.decide) {
         const receipt =
-          hasWorkEvidence && !result.change && !result.progress && !result.goal
+          (hasWorkEvidence || args.decide) && !result.change && !result.progress && !result.goal
             ? { ...result, reply: "这条消息已处理。" }
             : result;
         await tx.assistantAction.create({
@@ -170,6 +184,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
             requestId,
             messageDigest,
             intent: command.intent,
+            ...(args.decide ? { followUpAsked: Boolean(result.followUp) } : {}),
             result: JSON.parse(JSON.stringify(receipt)) as Prisma.InputJsonValue
           }
         });

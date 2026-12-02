@@ -48,7 +48,7 @@ node --env-file=.env.local ../../node_modules/tsx/dist/cli.mjs --tsconfig tsconf
 
 `--loop` 默认每 5 秒执行一个有界批次，默认批大小 3、同时一个任务、每个任务一个计算线程。保持本机只运行一个 Worker。输入 `stop` 并回车或按 Ctrl+C 后，不再领取新任务，当前有界批次结束后退出；进程退出后重新执行同一命令即为重启。单次批处理仍使用原 `npm.cmd run fit:jobs --workspace @stepmark/web` 入口。
 
-Worker 使用现有 C17/Rust release 和固定哈希。二进制缺失或不匹配时会失败，不会静默改用 TS；重建与升级步骤见 [原生计算接口](../../docs/architecture/NATIVE_COMPUTE.md)。Linux/部署镜像不在本轮验收范围。
+Worker 校验 C17 清单与已批准 Rust 产物的哈希。源码部署在 Worker 环境中配置本机构建并核验后的 `RESEARCH_NATIVE_SHA256`。路径及安装清单见 [Windows 原生运行时路径](../../docs/architecture/RUNTIME_PATHS.md)。
 
 本机模式监听 `127.0.0.1:8080`，只接收该地址的直接请求。公网部署使用现有的 HTTPS 入口和对应配置，参见 [公网部署](../README.md)。
 

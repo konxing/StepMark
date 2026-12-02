@@ -1,0 +1,23 @@
+✔ every registered model has exactly one descriptor and code (0.5882ms)
+✔ only declared bounded worker engines are executable (0.5123ms)
+✔ baselines are comparison-only and research execution remains non-adoptable (0.0801ms)
+✔ unknown codes resolve to null instead of guessing (0.0554ms)
+✔ delivered Rust models are registered independently and remain non-adoptable (0.1585ms)
+✔ pending B05/B07/B09 stay explicitly unimplemented and non-executable (0.0835ms)
+✔ public research contracts stay pure and the native port exists (0.9075ms)
+✔ research contracts and native engines have no application infrastructure dependencies (53.4247ms)
+✔ HTTP routes depend on use cases rather than concrete native adapters (56.7895ms)
+✔ decision contract and Node-only runtime stay behind their module boundaries (58.0194ms)
+✔ real Rust describe returns executable research capabilities only (52.3288ms)
+✔ real Rust run validates identity, output and exact request/response trace (40.0785ms)
+✔ Rust request budgets cannot exceed the execution control (1.0681ms)
+✔ missing or changed Rust binaries fail closed (8.7209ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 787.2216
+exit=0

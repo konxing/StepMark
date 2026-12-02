@@ -1,0 +1,139 @@
+[isolated-postgres] host=127.0.0.1 port=59024 database=postgres verified=DATABASE_URL,DIRECT_URL
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma\schema.prisma.
+Datasource "db": PostgreSQL database "postgres", schema "public" at "127.0.0.1:59024"
+
+28 migrations found in prisma/migrations
+
+Applying migration `20261110154248_init`
+Applying migration `20261110161000_unique_user_task`
+Applying migration `20261111010500_habit_event_aggregate_index`
+Applying migration `20261111020000_habit_reflections`
+Applying migration `20261111160000_habit_event_corrections`
+Applying migration `20261111200000_parallel_reasoning_forms`
+Applying migration `20261112001000_practice_attempts`
+Applying migration `20261112105000_practice_hint_used`
+Applying migration `20261112170000_assistant_actions`
+Applying migration `20261124000000_growth_practice`
+Applying migration `20261124140000_work_evidence`
+Applying migration `20261128120000_quant_evidence_fields`
+Applying migration `20261129100000_quant_model_tables`
+Applying migration `20261129120000_opportunity_state_corrections`
+Applying migration `20261129130000_reflection_observed_at`
+Applying migration `20261129140000_work_evidence_task_identity`
+Applying migration `20261129150000_goal_plan_system`
+Applying migration `20261129160000_personal_parameter_history`
+Applying migration `20261129160000_work_evidence_observed_day`
+Applying migration `20261129170000_model_fit_jobs`
+Applying migration `20261129203000_model_fit_lease_fencing`
+Applying migration `20261129210000_personal_model_ai_consent`
+Applying migration `20261129213000_prediction_records`
+Applying migration `20261129220000_assistant_follow_up_flag`
+Applying migration `20261129230000_habit_com_b_hypotheses`
+Applying migration `20261201080000_schema_index_reconciliation`
+Applying migration `20261201090000_prediction_trace_and_idempotency`
+Applying migration `20261201100000_model_fit_input_payload`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261110154248_init/
+    └─ migration.sql
+  └─ 20261110161000_unique_user_task/
+    └─ migration.sql
+  └─ 20261111010500_habit_event_aggregate_index/
+    └─ migration.sql
+  └─ 20261111020000_habit_reflections/
+    └─ migration.sql
+  └─ 20261111160000_habit_event_corrections/
+    └─ migration.sql
+  └─ 20261111200000_parallel_reasoning_forms/
+    └─ migration.sql
+  └─ 20261112001000_practice_attempts/
+    └─ migration.sql
+  └─ 20261112105000_practice_hint_used/
+    └─ migration.sql
+  └─ 20261112170000_assistant_actions/
+    └─ migration.sql
+  └─ 20261124000000_growth_practice/
+    └─ migration.sql
+  └─ 20261124140000_work_evidence/
+    └─ migration.sql
+  └─ 20261128120000_quant_evidence_fields/
+    └─ migration.sql
+  └─ 20261129100000_quant_model_tables/
+    └─ migration.sql
+  └─ 20261129120000_opportunity_state_corrections/
+    └─ migration.sql
+  └─ 20261129130000_reflection_observed_at/
+    └─ migration.sql
+  └─ 20261129140000_work_evidence_task_identity/
+    └─ migration.sql
+  └─ 20261129150000_goal_plan_system/
+    └─ migration.sql
+  └─ 20261129160000_personal_parameter_history/
+    └─ migration.sql
+  └─ 20261129160000_work_evidence_observed_day/
+    └─ migration.sql
+  └─ 20261129170000_model_fit_jobs/
+    └─ migration.sql
+  └─ 20261129203000_model_fit_lease_fencing/
+    └─ migration.sql
+  └─ 20261129210000_personal_model_ai_consent/
+    └─ migration.sql
+  └─ 20261129213000_prediction_records/
+    └─ migration.sql
+  └─ 20261129220000_assistant_follow_up_flag/
+    └─ migration.sql
+  └─ 20261129230000_habit_com_b_hypotheses/
+    └─ migration.sql
+  └─ 20261201080000_schema_index_reconciliation/
+    └─ migration.sql
+  └─ 20261201090000_prediction_trace_and_idempotency/
+    └─ migration.sql
+  └─ 20261201100000_model_fit_input_payload/
+    └─ migration.sql
+
+All migrations have been successfully applied.
+✖ B03 issues a real forward forecast and scores one later independent label using the frozen lock (236.0198ms)
+✖ B03 rejects unapproved calibration, foreign topics, duplicate topics and stale annotations (12.4791ms)
+✖ B03 keeps low evidence and negative transfer visible without issuing a forecast (8.1971ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 0
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1283.9073
+
+✖ failing tests:
+
+test at test\hierarchical-habit-postgres.test.ts:2:7406
+✖ B03 issues a real forward forecast and scores one later independent label using the frozen lock (236.0198ms)
+  ReferenceError: constructCode is not defined
+      at seedStudy (<repo>\apps\web\test\hierarchical-habit-postgres.test.ts:82:28)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (<repo>\apps\web\test\hierarchical-habit-postgres.test.ts:156:17)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
+
+test at test\hierarchical-habit-postgres.test.ts:2:11638
+✖ B03 rejects unapproved calibration, foreign topics, duplicate topics and stale annotations (12.4791ms)
+  ReferenceError: constructCode is not defined
+      at seedStudy (<repo>\apps\web\test\hierarchical-habit-postgres.test.ts:82:28)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (<repo>\apps\web\test\hierarchical-habit-postgres.test.ts:223:17)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7)
+
+test at test\hierarchical-habit-postgres.test.ts:2:12829
+✖ B03 keeps low evidence and negative transfer visible without issuing a forecast (8.1971ms)
+  ReferenceError: constructCode is not defined
+      at seedStudy (<repo>\apps\web\test\hierarchical-habit-postgres.test.ts:82:28)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (<repo>\apps\web\test\hierarchical-habit-postgres.test.ts:248:19)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7)
+exit=1

@@ -1,0 +1,23 @@
+✔ native capability, model registry and real jobs must agree (1.0536ms)
+✔ one user-configured API request per turn chooses distinct actions for two goals (23.254ms)
+✔ legacy payloads work and unsupported or untrusted decision fields stay inert (1.3441ms)
+✔ policy independently checks owner, authorization, time, capability, revision, deduplication and budget (0.5212ms)
+✔ legacy payloads without goalAction stay valid and parse to null (2.4153ms)
+✔ valid goalAction payloads are parsed and invalid ones are rejected (6.1655ms)
+✔ create_goal executes against the transaction and progress replay is idempotent (1.3732ms)
+✔ status changes and links execute only through owned goals (0.8321ms)
+✔ assistant stageKey resolves to the current stage before evidence is saved (0.7258ms)
+✔ assistant authorization output feeds execution end to end (2.6686ms)
+✔ public research contracts stay pure and the native port exists (0.6395ms)
+✔ research contracts and native engines have no application infrastructure dependencies (62.9444ms)
+✔ HTTP routes depend on use cases rather than concrete native adapters (74.0575ms)
+✔ decision contract and Node-only runtime stay behind their module boundaries (64.8475ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 953.0834
+exit=0

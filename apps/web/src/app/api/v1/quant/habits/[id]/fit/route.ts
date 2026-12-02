@@ -5,6 +5,7 @@ import { enqueueHabitFitCheck, ModelFitQueueFullError } from "@/server/model-fit
 import { readWorkerConfig } from "@/server/model-fit-worker-config";
 import { readPersonalModelAiConsent } from "@/server/personal-model-ai-consent";
 import { readHabitPredictionDiagnostics } from "@/server/habit-prediction-diagnostics";
+import { readHierarchicalHabitProjection } from "@/server/research/hierarchical-habit-result";
 import {
   ApiError,
   boundedJson,
@@ -79,7 +80,7 @@ export async function GET(request: NextRequest, context: Context) {
       createdAt: true,
       updatedAt: true
     } as const;
-    const [job, dual, fusion, prediction, diagnostics] = await Promise.all([
+    const [job, dual, fusion, prediction, diagnostics, hierarchical] = await Promise.all([
       db.modelFitJob.findFirst({
         where: {
           userId: principal.userId,
@@ -127,11 +128,12 @@ export async function GET(request: NextRequest, context: Context) {
           status: true
         }
       }),
-      readHabitPredictionDiagnostics(db, { userId: principal.userId, habitId: id })
+      readHabitPredictionDiagnostics(db, { userId: principal.userId, habitId: id }),
+      readHierarchicalHabitProjection(db, principal.userId, id)
     ]);
     return NextResponse.json({
       job,
-      researchJobs: { dual, fusion },
+      researchJobs: { dual, fusion, ...(hierarchical ? { hierarchical } : {}) },
       prediction,
       diagnostics
     }, { headers });

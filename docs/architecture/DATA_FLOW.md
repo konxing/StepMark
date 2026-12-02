@@ -55,11 +55,12 @@ API / 应用用例
 
 统一入口为 `NativeComputePort` 和真实 `RustResearchAdapter`。应用 repository 负责把 owner 证据映射为研究 DTO，原生进程不读取数据库或原始聊天密钥。
 
-已交付研究引擎能力包括 B02/B04/B06/B08/B10，五种均有统一 Worker/DB 实链；独立 fixture 不被当作应用验收。B03/B05/B07/B09 只保留 pending 元数据并返回 `UNSUPPORTED`。
+应用已接入 B02/B03/B04/B06/B08/B10，均使用统一 Worker 和数据库。B05/B07/B09 的原生实现已交付，应用注册仍为 pending。
 
 | 模型 | 输入与修订 | owner 消费 |
 |---|---|---|
 | B02 dual | 习惯证据/事件生成持久化 inputPayload；canonical 修订同时包含实际 asOfMs 和有序 ratings；更正/删除重开受影响 revision；非空 locked 缺 SHA-256 时不续算 | fit 读取的 `researchJobs.dual` → `habit-growth-panel.tsx`，两个维度独立显示 |
+| B03 hierarchical | 明示授权、同 owner 已审批主题、校准版本与相邻自评转移 → 原生 select、冻结 predict、关闭后独立 score | fit GET 的 `researchJobs.hierarchical` 覆盖已签发预测、研究评分和拒绝/不足状态 |
 | B04 fusion | 冻结、已结算且签发早于目标窗的候选；目标、尺度和版本不一致即拒绝；同 modelCode 双角色以 predictionRole 形成不同 candidateId；locked 缺 SHA-256 时不续算 | fit 读取的 `researchJobs.fusion` → `habit-model-fit-panel.tsx`；select-only INSUFFICIENT 和 reasonCodes 不消失，处理失败另行展示 |
 | B06 volatility/measurement | 四能力独立证据、量规/校准/修订；planner 只能选择 describe 实交能力 | measurement GET 同时投影 measurement 与四项 volatility → `measurement-evidence-panel.tsx`；重算 request/response hash 并绑定 `response.result` 与持久化 result，过期 revision、篡改或非 OK 结果不会冒充 ready |
 | B08 utility | 正常 assistant POST 写同 requestId 的 input/job；当前无受支持 posterior 时显式 `posteriorSupported:false` | read 区分 null/no_action/ask；ask 仍过既有 gate，no_action 禁止 provider 回退追问 |
@@ -68,6 +69,14 @@ API / 应用用例
 研究结果写 `ModelFitJob.result` 时，必须同时保留匹配的 modelCode/modelVersion、mode/stage、inputRevision、引擎版本和原生 trace。研究结果始终 `adoptionAllowed:false`，不能覆盖 `ability-behavior-evidence-v1` 等正式基线，也不能仅因损失降低而进入 ACTIVE。
 
 assistant 首次响应的 `followUp` 通过 owner/request/digest/intent/旧 result CAS 合并进 receipt；不会用完整响应覆盖工作证据 receipt 的脱敏 reply。普通习惯操作仍保存并重放同一完整结果。
+
+### B03 签发与独立评分
+
+- `POST /api/v1/quant/habits/[id]/fit/hierarchical` 接受两种阶段。两种都需要当前 owner 会话及 `consentToResearch:true`。`forecast` 提交 `calibrationVersion`、`dimension`、包含目标习惯的 `topics` 和未来 `target`。`topics` 每项包含 `habitId` 和 `transitions`，每个转移注明 `fromEvidenceId/fromRevision`、`toEvidenceId/toRevision` 与显式 `transition`。两条证据须是同一维度的相邻自评，修订沿用 B02 的自评/关联事件组合修订。目标包含 `targetFromMs`、`targetThroughMs` 与明确的 `plannedTransition`。
+- 校准来自当前模型版本 `habit-hier-map-v1@0.1.0` 的 `ModelVersion.config.hierarchicalCalibration`，结构在 `hierarchical-habit-input.ts`。服务端要求有效版本和来源，参与习惯均须关联该构念并经审核为 `research_calibrated`。当前没有默认的生产校准或审核主题。合成校准要求回环隔离库，并复核实际 PostgreSQL 地址、端口和临时数据目录。
+- `hierarchical-habit-repository.ts` 只读取已授权、同 owner、截至提交时点的自评。明确标注的转移才进入 Rust 拟合。跨主题迁移必须通过原生留出集门禁。Worker 执行 `select` 后把实际 `locked` 和 `configHash` 送入 `predict`，并在目标窗开始前用现有队列封存。`exact-research-lock.ts` 保留 Rust 选出的数值 token，以维持整数与浮点形态不同的锁定哈希。
+- `score` 只提交已封存的 `forecastJobId`。目标窗关闭后，服务端检查原预测和当前训练证据修订，并要求目标窗内有唯一一条在签发后独立记录并在窗关闭后可用的同维度自评。评分任务复用原预测分布与 Rust 引擎身份，只运行 `score`。修订不匹配时停止，已评分标签事后更正会在 owner 读取中显示 `STALE`。
+- 两阶段共用 `ModelFitJob`、撤权标记和 Worker fencing。身份与输出留在研究批次，现有 fit GET 在有记录时返回 `researchJobs.hierarchical`。没有可信校准、证据不足或负迁移均有明确状态。B03 需 owner 明示转移、目标窗和研究授权，当前从专用接口提交。
 
 ## 5. 并发、取消、失败和恢复
 

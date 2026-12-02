@@ -11,6 +11,7 @@ import type { FitJobFence } from "./habit-model-fit-service";
 import type { NativeExecutionControl, NativeExecutionTrace } from "./native/native-compute-port";
 import type { RustResearchAdapter } from "./native/rust-research-adapter";
 import {
+  MEASUREMENT_MIN_INDEPENDENT_TASKS,
   readAbilityEvidenceSnapshot,
   type AbilityEvidenceSnapshot
 } from "./research/ability-research-repository";
@@ -44,6 +45,7 @@ export type AbilityResearchInput = Readonly<{
   modelCode?: string;
   jobId?: string;
   asOfMs?: number;
+  expectedDecisionEvidenceRevision?: string;
 }>;
 
 /** Strict structured outcome consumed by the fenced queue persistence layer. */
@@ -139,7 +141,7 @@ function buildResearchInput(
   abilityCode: string
 ): Record<string, unknown> {
   if (mode === "measurement") {
-    return { abilities: snapshot.abilities, minimumIndependentTasks: 3 };
+    return { abilities: snapshot.abilities, minimumIndependentTasks: MEASUREMENT_MIN_INDEPENDENT_TASKS };
   }
   return buildVolatilityInput(snapshot, abilityCode);
 }
@@ -164,6 +166,10 @@ export async function runAbilityVolatilityResearch(
     abilityCode: input.abilityCode
   });
   const snapshot = await readAbilityEvidenceSnapshot(db, { userId: input.userId, asOfMs });
+  if (input.expectedDecisionEvidenceRevision !== undefined &&
+      snapshot.evidenceRevisionHash !== input.expectedDecisionEvidenceRevision) {
+    throw new Error("ASSISTANT_RESEARCH_STALE");
+  }
 
   // Describe is an actual process call. A registry entry alone is insufficient.
   const described: DescribeResult = await runtime.native.describe();

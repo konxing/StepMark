@@ -28,7 +28,7 @@ const MIN_EVALUABLE_DAYS = 8;
  */
 export async function readHabitPredictionDiagnostics(
   db: DiagnosticsClient,
-  input: { userId: string; habitId: string; limit?: number }
+  input: { userId: string; habitId: string; limit?: number; closedAsOf?: Date }
 ): Promise<HabitPredictionDiagnostics> {
   const limit = Math.max(1, Math.min(500, input.limit ?? 200));
   const rows = await db.predictionRecord.findMany({
@@ -36,9 +36,18 @@ export async function readHabitPredictionDiagnostics(
       userId: input.userId,
       subjectType: "habit",
       subjectId: input.habitId,
-      status: "SCORED"
+      status: "SCORED",
+      ...(input.closedAsOf ? {
+        outcomeEvidenceId: { not: null },
+        outcomeEvidenceRevision: { not: null },
+        ordinalLogLoss: { not: null },
+        resolvedAt: { lte: input.closedAsOf },
+        targetThrough: { lt: input.closedAsOf },
+        predictedAt: { lt: db.predictionRecord.fields.targetFrom },
+        createdAt: { lt: db.predictionRecord.fields.targetFrom }
+      } : {})
     },
-    orderBy: { targetThrough: "desc" },
+    orderBy: [{ targetThrough: "desc" }, { id: "asc" }],
     take: limit,
     select: {
       modelCode: true,
@@ -47,7 +56,7 @@ export async function readHabitPredictionDiagnostics(
       targetThrough: true
     }
   });
-  const pendingCount = await db.predictionRecord.count({
+  const pendingCount = input.closedAsOf ? 0 : await db.predictionRecord.count({
     where: {
       userId: input.userId,
       subjectType: "habit",

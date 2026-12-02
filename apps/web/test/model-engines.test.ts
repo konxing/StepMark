@@ -32,13 +32,14 @@ test("unknown codes resolve to null instead of guessing", () => {
   assert.equal(modelEngineByCode("not-a-model"), null);
 });
 
-test("all five delivered Rust models are registered independently and remain non-adoptable", () => {
+test("delivered Rust models are registered independently and remain non-adoptable", () => {
   const delivered = [
     "ability-irt-research-v1",
     "habit-dual-v1",
     "stacking-time-v1",
     "evidence-utility-v1",
-    "habit-ability-lag-v1"
+    "habit-ability-lag-v1",
+    "habit-hier-map-v1"
   ];
   for (const code of delivered) {
     assert.ok(QUANT_MODELS.some((model) => model.code === code && model.status === "RESEARCH"), code);
@@ -51,9 +52,8 @@ test("all five delivered Rust models are registered independently and remain non
   }
 });
 
-test("pending B03/B05/B07/B09 stay explicitly unimplemented and non-executable", () => {
+test("pending B05/B07/B09 stay explicitly unimplemented and non-executable", () => {
   for (const code of [
-    "habit-hier-map-v1",
     "ability-context-v1",
     "learning-dual-v1",
     "intervention-rule-v1"

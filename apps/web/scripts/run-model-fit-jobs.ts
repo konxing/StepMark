@@ -1,6 +1,6 @@
-import "dotenv/config";
-import { resolve } from "node:path";
+import { config as loadEnvironment } from "dotenv";
 import { createInterface } from "node:readline";
+import { resolveOperatorPath, resolveRuntimePaths } from "@stepmark/core/node/runtime-paths";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import {
@@ -14,7 +14,7 @@ import { readWorkerConfig, type WorkerConfig } from "../src/server/model-fit-wor
 import { isAiProviderConfigured } from "../src/server/ai-gateway";
 import { proposeAiResearchPlan } from "../src/server/research/research-ai-planner";
 import { resolveHabitPredictions } from "../src/server/prediction-record-service";
-import { RustResearchAdapter } from "../src/server/native/rust-research-adapter";
+import { readPinnedResearchAdapter } from "../src/server/native/research-runtime";
 import { readHabitFitRuntime } from "../src/server/native/habit-fit-runtime";
 import type { HabitFitRuntime } from "../src/server/habit-model-fit-service";
 
@@ -23,6 +23,13 @@ import type { HabitFitRuntime } from "../src/server/habit-model-fit-service";
  * request. Claims <=3 jobs per invocation, enforces per-user daily limits and
  * leaves fit/validation decisions to the shared service.
  */
+const paths = resolveRuntimePaths(import.meta.url);
+loadEnvironment({
+  path: process.env.DOTENV_CONFIG_PATH
+    ? resolveOperatorPath(paths.root, process.env.DOTENV_CONFIG_PATH)
+    : paths.envFiles,
+  quiet: true
+});
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error("DATABASE_URL required");
 const db = new PrismaClient({
@@ -30,19 +37,17 @@ const db = new PrismaClient({
 });
 let habitFitRuntime: HabitFitRuntime | undefined;
 
-function readResearchRuntime(config: WorkerConfig): AbilityResearchRuntime {
-  const binaryPath = process.env.RESEARCH_NATIVE_BINARY
-    ? resolve(process.env.RESEARCH_NATIVE_BINARY)
-    : resolve(
-        import.meta.dirname,
-        `../../../packages/core/native-research/target/release/stepmark-research-engine${process.platform === "win32" ? ".exe" : ""}`
-      );
-  // The approved local release is pinned; another binary requires an explicit hash.
-  const expectedSha256 = process.env.RESEARCH_NATIVE_SHA256 ??
-    "ddea94a3022dbd53e88474d2ddc470220004b7bab5b5115fb828d1789fcf8042";
-  if (!/^[0-9a-f]{64}$/u.test(expectedSha256)) throw new Error("NATIVE_BINARY_UNAVAILABLE");
-  return {
-    native: new RustResearchAdapter({ binaryPath, expectedSha256, expectedEngineVersion: "0.1.0" }),
+function createConfiguredResearchRunner(config: WorkerConfig) {
+  let native: ReturnType<typeof readPinnedResearchAdapter>;
+  try {
+    native = readPinnedResearchAdapter(paths);
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== "NATIVE_BINARY_UNAVAILABLE") throw error;
+    // Missing research configuration only fails research jobs.
+    return async (): Promise<never> => { throw error; };
+  }
+  const runtime: AbilityResearchRuntime = {
+    native,
     control: {
       timeoutMs: config.fitTimeoutMs,
       maxThreads: config.computeThreads,
@@ -50,6 +55,7 @@ function readResearchRuntime(config: WorkerConfig): AbilityResearchRuntime {
     },
     ...(isAiProviderConfigured("habit") ? { planner: proposeAiResearchPlan } : {})
   };
+  return createResearchRunner(runtime);
 }
 
 async function main() {
@@ -64,9 +70,8 @@ async function main() {
   if ((!loop && intervalArgument !== undefined) || !Number.isSafeInteger(intervalMs) || intervalMs < 10 || intervalMs > 60_000) {
     throw new Error("WORKER_LOOP_INTERVAL_INVALID");
   }
-  habitFitRuntime = readHabitFitRuntime(config);
-  const researchRuntime = readResearchRuntime(config);
-  const runResearch = createResearchRunner(researchRuntime);
+  habitFitRuntime = readHabitFitRuntime(config, paths);
+  const runResearch = createConfiguredResearchRunner(config);
   let stopping = false;
   let wakeUp: (() => void) | undefined;
   const stop = () => {

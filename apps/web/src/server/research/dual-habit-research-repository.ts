@@ -13,6 +13,11 @@ export type DualHabitEvidenceSnapshot = Readonly<{
 
 type RepositoryDb = Pick<Prisma.TransactionClient, "habit" | "habitReflection">;
 
+/** Data revision for triggering work. Computation still includes the actual as-of in its input hash. */
+export function dualHabitEvidenceRevision(snapshot: DualHabitEvidenceSnapshot): string {
+  return sha256Text(canonicalJsonText(snapshot.ratings));
+}
+
 /**
  * Owner-scoped, as-of evidence. Notes, AI quotes and identifiers of other owners
  * are never selected. Hard-deleted rows disappear; a later correction makes the
@@ -20,12 +25,21 @@ type RepositoryDb = Pick<Prisma.TransactionClient, "habit" | "habitReflection">;
  */
 export async function readDualHabitEvidenceSnapshot(
   db: RepositoryDb,
-  input: Readonly<{ userId: string; habitId: string; asOfMs: number }>
+  input: Readonly<{
+    userId: string;
+    habitId: string;
+    asOfMs: number;
+    window?: { fromMs: number; throughMs: number; recordedAfterMs: number };
+  }>
 ): Promise<DualHabitEvidenceSnapshot> {
   if (!Number.isSafeInteger(input.asOfMs) || input.asOfMs < 0) {
     throw new Error("RESEARCH_AS_OF_INVALID");
   }
   const asOf = new Date(input.asOfMs);
+  const { window } = input;
+  const observed = window
+    ? { gte: new Date(window.fromMs), lte: new Date(Math.min(window.throughMs, input.asOfMs)) }
+    : { lte: asOf };
   const owned = await db.habit.findFirst({
     where: { id: input.habitId, userId: input.userId, archivedAt: null },
     select: { id: true }
@@ -35,7 +49,7 @@ export async function readDualHabitEvidenceSnapshot(
     where: {
       habitId: input.habitId,
       habit: { userId: input.userId },
-      createdAt: { lte: asOf },
+      createdAt: { lte: asOf, ...(window ? { gt: new Date(window.recordedAfterMs) } : {}) },
       OR: [{ initiationLevel: { not: null } }, { executionLevel: { not: null } }],
       AND: [{
         OR: [
@@ -44,14 +58,14 @@ export async function readDualHabitEvidenceSnapshot(
               is: {
                 eligible: true,
                 completed: true,
-                occurredAt: { lte: asOf },
+                occurredAt: observed,
                 createdAt: { lte: asOf }
               }
             }
           },
           {
             eventId: null,
-            observedAt: { not: null, lte: asOf },
+            observedAt: { not: null, ...observed },
             timePrecision: { in: ["day", "exact"] }
           }
         ]

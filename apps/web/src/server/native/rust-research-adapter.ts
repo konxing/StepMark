@@ -14,6 +14,7 @@ import type {
   NativeExecutionTrace
 } from "./native-compute-port";
 import { runNativeJsonLine } from "./native-process";
+import { exactResearchLock } from "./exact-research-lock";
 
 function failure(code: string): Error & { code: string } {
   const error = new Error(code) as Error & { code: string };
@@ -33,16 +34,28 @@ export class RustResearchAdapter implements NativeComputePort<ResearchPayload, R
   private execute(
     op: "describe" | "run",
     control: NativeExecutionControl,
-    payload?: ResearchPayload
+    payload?: ResearchPayload,
+    lockedFrom?: NativeExecutionTrace
   ) {
     const requestId = randomUUID();
+    const expectedEngineVersion = this.config.expectedEngineVersion ?? "0.1.0";
+    const canonical = canonicalJsonText({ protocolVersion: 1, requestId, op, ...(payload ? { payload } : {}) });
+    let requestText = canonical;
+    if (payload && lockedFrom) {
+      const envelope = JSON.parse(canonical);
+      envelope.payload.input.locked = exactResearchLock(payload, lockedFrom, {
+        version: expectedEngineVersion,
+        sha256: this.config.expectedSha256
+      });
+      requestText = JSON.stringify(envelope);
+    }
     return runNativeJsonLine({
       binaryPath: this.config.binaryPath,
       expectedSha256: this.config.expectedSha256,
-      expectedEngineVersion: this.config.expectedEngineVersion ?? "0.1.0",
+      expectedEngineVersion,
       protocolVersion: 1,
       schemaVersion: 2,
-      requestText: canonicalJsonText({ protocolVersion: 1, requestId, op, ...(payload ? { payload } : {}) }),
+      requestText,
       control
     });
   }
@@ -57,19 +70,22 @@ export class RustResearchAdapter implements NativeComputePort<ResearchPayload, R
       throw failure("NATIVE_INVALID_RESPONSE");
     }
     const validated = validateDescribeResult(executed.response.result);
-    if (!validated.ok) throw failure("NATIVE_INVALID_RESPONSE");
+    if (!validated.ok || validated.value.engineVersion !== executed.trace.engineVersion) {
+      throw failure("NATIVE_INVALID_RESPONSE");
+    }
     return validated.value;
   }
 
   async run(
     request: ResearchPayload,
-    control: NativeExecutionControl
+    control: NativeExecutionControl,
+    lockedFrom?: NativeExecutionTrace
   ): Promise<Readonly<{ result: RunResult; trace: NativeExecutionTrace }>> {
     const validatedRequest = validateRunPayload(request);
     if (!validatedRequest.ok || request.budget.maxThreads !== control.maxThreads) {
       throw failure("NATIVE_INVALID_REQUEST");
     }
-    const executed = await this.execute("run", control, request);
+    const executed = await this.execute("run", control, request, lockedFrom);
     if (executed.response.ok === false) {
       const code = executed.response.errorCode;
       if (typeof code === "string" && /^[A-Z][A-Z0-9_]{0,79}$/.test(code)) {

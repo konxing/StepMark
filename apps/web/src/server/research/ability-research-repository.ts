@@ -29,6 +29,8 @@ export type AbilityEvidenceSnapshot = Readonly<{
   inputRevisionText: string;
 }>;
 
+export const MEASUREMENT_MIN_INDEPENDENT_TASKS = 3;
+
 type RepositoryDb = Pick<Prisma.TransactionClient, "workEvidence" | "task">;
 
 const evidenceSelection = {

@@ -9,20 +9,26 @@ import {
   parseHabitAbilityInputPayload,
   parseVersionedResearchInputPayload
 } from "./research-job-input";
-import { researchDefinitionForJob } from "./research-job-definitions";
+import { HIERARCHICAL_HABIT_MODEL, researchDefinitionForJob } from "./research-job-definitions";
 import { runDualHabitResearch } from "./dual-habit-research-service";
 import { runPredictionFusionResearch } from "./prediction-fusion-service";
 import { runEvidenceUtilityResearch } from "./evidence-utility-service";
 import { runHabitAbilityResearch } from "./habit-ability-research-service";
+import { parseHierarchicalHabitJob } from "./hierarchical-habit-input";
+import { runHierarchicalHabit } from "./hierarchical-habit-service";
 
 /**
- * One adapter/control pair, shared by all six implemented job/mode routes. This
+ * One adapter/control pair, shared by registered job/mode routes. This
  * layer constructs typed inputs only; every numerical decision remains in Rust.
  */
 export function createResearchRunner(runtime: AbilityResearchRuntime): ResearchRunner {
   return async (db: PrismaClient, input, fence) => {
     const definition = researchDefinitionForJob(input);
     if (!definition) throw new Error("RESEARCH_JOB_MISMATCH");
+    const decision = input.requestSource === "assistant_decision"
+      ? parseVersionedResearchInputPayload(input.inputPayload).assistantDecision
+      : undefined;
+    const guardedEvidence = decision ? { expectedDecisionEvidenceRevision: decision.evidenceRevision } : {};
     switch (definition.jobType) {
       case "ability_research":
       case "ability_measurement":
@@ -32,15 +38,17 @@ export function createResearchRunner(runtime: AbilityResearchRuntime): ResearchR
           jobType: definition.jobType,
           modelCode: definition.jobModelCode,
           jobId: input.jobId,
-          asOfMs: input.asOfMs
-        }, runtime, fence);
+          asOfMs: input.asOfMs,
+          ...guardedEvidence
+        }, decision ? { native: runtime.native, control: runtime.control } : runtime, fence);
       case "dual_habit_research":
         parseVersionedResearchInputPayload(input.inputPayload);
         return runDualHabitResearch(db, {
           userId: input.userId,
           habitId: input.subjectId,
           jobId: input.jobId,
-          asOfMs: input.asOfMs
+          asOfMs: input.asOfMs,
+          ...guardedEvidence
         }, runtime);
       case "prediction_fusion":
         parseVersionedResearchInputPayload(input.inputPayload);
@@ -70,8 +78,15 @@ export function createResearchRunner(runtime: AbilityResearchRuntime): ResearchR
           asOfMs: input.asOfMs
         }, runtime);
       }
-      default:
+      case HIERARCHICAL_HABIT_MODEL.jobType:
+        return runHierarchicalHabit(db, {
+          ownerId: input.userId, targetId: input.subjectId, jobId: input.jobId, asOfMs: input.asOfMs,
+          job: parseHierarchicalHabitJob(input.inputPayload)
+        }, runtime);
+      default: {
+        definition.jobType satisfies never;
         throw new Error("RESEARCH_JOB_MISMATCH");
+      }
     }
   };
 }

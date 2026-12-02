@@ -13,9 +13,12 @@ import type {
 } from "../native/native-compute-port";
 import type { RustResearchAdapter } from "../native/rust-research-adapter";
 import {
+  HIERARCHICAL_HABIT_MODEL,
   RESEARCH_JOB_DEFINITIONS,
   researchDefinitionForJob
 } from "./research-job-definitions";
+import { supportsResearchCapability } from "./research-capabilities";
+import { parseHierarchicalHabitJob } from "./hierarchical-habit-input";
 
 export type ResearchNativeRuntime = Readonly<{
   native: Pick<RustResearchAdapter, "describe" | "run">;
@@ -81,25 +84,11 @@ export async function requireResearchCapability(
 ): Promise<string> {
   if (!runtime?.native || !runtime.control) throw new Error("RESEARCH_NATIVE_UNAVAILABLE");
   const described = await runtime.native.describe();
-  if (
-    described.engineLanguage !== "rust" ||
-    described.protocolVersion !== 1 ||
-    described.schemaVersion !== 2 ||
-    described.adoptionAllowed !== false
-  ) {
+  const registered = RESEARCH_JOB_DEFINITIONS.find((job) => job.code === expected.modelCode && job.mode === expected.mode);
+  if (!registered || !supportsResearchCapability(described, { ...expected, modelVersion: registered.version })) {
     throw new Error("RESEARCH_CAPABILITY_UNAVAILABLE");
   }
-  const model = described.models.find((candidate) => candidate.modelCode === expected.modelCode);
-  const mode = model?.modes.find((candidate) => candidate.mode === expected.mode);
-  if (
-    !model ||
-    model.researchStatus !== "RESEARCH" ||
-    !mode ||
-    !expected.stages.every((stage) => mode.stages.includes(stage))
-  ) {
-    throw new Error("RESEARCH_CAPABILITY_UNAVAILABLE");
-  }
-  return model.modelVersion;
+  return registered.version;
 }
 
 export async function executeResearchStage(
@@ -114,6 +103,7 @@ export async function executeResearchStage(
     asOfMs: number;
     dataOrigin: DataOrigin;
     input: Record<string, unknown>;
+    lockedFrom?: NativeExecutionTrace;
   }>
 ): Promise<NativeResearchExecution> {
   const request: ResearchPayload = {
@@ -134,7 +124,7 @@ export async function executeResearchStage(
     dataOrigin: input.dataOrigin,
     input: input.input
   };
-  const executed = await runtime.native.run(request, runtime.control);
+  const executed = await runtime.native.run(request, runtime.control, input.lockedFrom);
   if (
     executed.result.adoptionAllowed !== false ||
     executed.result.engineLanguage !== "rust" ||
@@ -213,6 +203,7 @@ export type NativeResearchPersistenceInput = Readonly<{
   subjectId: string;
   jobType: string;
   fence: ResearchJobFence;
+  inputPayload?: unknown;
 }>;
 
 export type NativeResearchPersistence = Readonly<{
@@ -251,14 +242,11 @@ function validateUtilityProposal(
   // The owner/read projection re-checks this text against strict inputPayload.
 }
 
-/**
- * Validate a complete native batch and construct the sole fenced persistence
- * write used by both direct service tests and processModelFitJobs.
- */
-export function prepareNativeResearchOutcomePersistence(
+/** Validate the same exact native batch on persistence and on dependent reads. */
+export function validateNativeResearchBatch(
   input: NativeResearchPersistenceInput,
   rawOutcome: unknown
-): NativeResearchPersistence {
+) {
   const outcomeRecord = record(rawOutcome);
   if (!outcomeRecord) invalidOutcome();
   const definition = RESEARCH_JOB_DEFINITIONS.find((candidate) =>
@@ -289,6 +277,7 @@ export function prepareNativeResearchOutcomePersistence(
     outcome.inputRevisionHash !== sha256Text(outcome.inputRevisionText) ||
     outcome.inputRevision !== `sha256:${outcome.inputRevisionHash}` ||
     outcome.executions.some((execution) =>
+      !record(execution) || !record(execution.result) ||
       execution.result.jobKey !== input.fence.jobId ||
       !definition.stages.includes(execution.result.stage)
     ) ||
@@ -301,10 +290,34 @@ export function prepareNativeResearchOutcomePersistence(
   if (definition.jobType === "evidence_utility") {
     if (first.result.stage !== "decide") invalidOutcome();
     validateUtilityProposal(outcome, outcomeRecord.followUpProposal);
+  } else if (definition.jobType === HIERARCHICAL_HABIT_MODEL.jobType) {
+    const job = parseHierarchicalHabitJob(input.inputPayload);
+    const later = outcome.executions[1];
+    if (job.stage === "score") {
+      if (outcome.executions.length !== 1 || first.purpose !== "score" || first.result.stage !== "score") invalidOutcome();
+    } else if (
+      first.purpose !== "select" || first.result.stage !== "select" || outcome.executions.length > 2 ||
+      (later && (
+        later.purpose !== "forecast" || later.result.stage !== "predict" || first.result.status !== "OK" ||
+        typeof first.result.output.configHash !== "string" ||
+        !/^[0-9a-f]{64}$/u.test(first.result.output.configHash) ||
+        first.result.output.configHash !== later.result.output.configHash ||
+        first.trace.engineSha256 !== later.trace.engineSha256
+      ))
+    ) invalidOutcome();
   } else if (first.purpose !== "select" || first.result.stage !== "select") {
     invalidOutcome();
   }
   for (const execution of outcome.executions) validateExecution(execution, outcome);
+  return { outcome, definition, first };
+}
+
+/** Build the sole fenced write for the validated batch. */
+export function prepareNativeResearchOutcomePersistence(
+  input: NativeResearchPersistenceInput,
+  rawOutcome: unknown
+): NativeResearchPersistence {
+  const { outcome, definition, first } = validateNativeResearchBatch(input, rawOutcome);
   return {
     where: {
       id: input.fence.jobId,

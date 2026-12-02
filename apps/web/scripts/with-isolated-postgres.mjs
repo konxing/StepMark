@@ -5,6 +5,7 @@ import { createServer } from "node:net";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { Client } from "pg";
 
 const args = process.argv.slice(2);
 const options = new Set();
@@ -81,6 +82,27 @@ async function runCommand() {
   });
 }
 
+async function verifyIsolatedTarget(name, databaseUrl, port) {
+  const connectionString = process.env[name];
+  if (connectionString !== databaseUrl) throw new Error(`ISOLATED_POSTGRES_TARGET_MISMATCH: ${name}`);
+  const client = new Client({ connectionString, connectionTimeoutMillis: 3000 });
+  try {
+    await client.connect();
+    const { rows: [identity] } = await client.query(
+      "SELECT current_database() AS database, host(inet_server_addr()) AS address, " +
+      "inet_server_port() AS port, current_setting('data_directory') AS directory"
+    );
+    if (identity.database !== "postgres" || identity.address !== "127.0.0.1" ||
+        identity.port !== port || resolve(identity.directory) !== resolve(dataDirectory)) {
+      throw new Error("ISOLATED_POSTGRES_IDENTITY_MISMATCH");
+    }
+  } catch {
+    throw new Error(`ISOLATED_POSTGRES_TARGET_UNVERIFIED: ${name}`);
+  } finally {
+    await client.end();
+  }
+}
+
 const forwardSignal = (signal) => {
   if (child && child.exitCode === null && !child.killed) child.kill(signal);
 };
@@ -104,12 +126,14 @@ try {
   const databaseUrl = `postgresql://stepmark@127.0.0.1:${port}/postgres`;
   process.env.DATABASE_URL = databaseUrl;
   process.env.DIRECT_URL = databaseUrl;
+  await verifyIsolatedTarget("DATABASE_URL", databaseUrl, port);
+  await verifyIsolatedTarget("DIRECT_URL", databaseUrl, port);
   process.env.STEPMARK_ISOLATED_SCRATCH_ROOT = directory;
   // Per-run synthetic secrets exercise the real security checks without reading local credentials.
   process.env.RATE_LIMIT_SECRET = randomBytes(32).toString("base64url");
   process.env.AI_ASSISTANT_DIGEST_SECRET = randomBytes(32).toString("base64url");
   process.env.APP_ORIGIN ??= "http://localhost:3000";
-  console.log(`[isolated-postgres] host=127.0.0.1 port=${port} database=postgres user=stepmark`);
+  console.log(`[isolated-postgres] host=127.0.0.1 port=${port} database=postgres verified=DATABASE_URL,DIRECT_URL`);
   if (migrate) {
     const deployed = spawnSync(process.execPath, [prismaCli, "migrate", "deploy"], {
       cwd: webRoot,

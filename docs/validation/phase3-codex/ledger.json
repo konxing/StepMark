@@ -1,0 +1,671 @@
+{
+  "schemaVersion": 1,
+  "head": "c983a923e248fb620240afc6ca62e05b4cec54c9",
+  "digestFormat": "SHA-256 of sorted repo-relative path, one space, file SHA-256, joined with LF. Single binary or lock SHA-256 is raw.",
+  "reuseCondition": "Changes to covered source, dependencies, approved artifacts, fixtures or relevant environment invalidate evidence for the affected checks.",
+  "cases": [
+    {
+      "caseId": "G1-C17-BUILD",
+      "risk": "可移植清单与 C17 构建和 describe",
+      "owner": "Codex",
+      "coveragePaths": [
+        "packages/core/native",
+        "packages/core/scripts/build-habit-fit-c.mjs",
+        "packages/core/node/runtime-paths.mjs"
+      ],
+      "command": "node <repo>/packages/core/scripts/build-habit-fit-c.mjs --output=<scratch>/stepmark-habit-fit-c17-v1.exe",
+      "sourceDigest": "e7c9c3ff5d2b3cda560e20f8f04375744ccdd07263a1f5bc3e6b317b73244605",
+      "dependencyLockDigest": null,
+      "artifactDigest": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+      "fixtureDigest": null,
+      "relevantEnvironment": "Windows x64, Node 24.14.1, GCC 14.2.0, cwd=临时仓外目录",
+      "result": {
+        "exitCode": 0,
+        "status": "PASS"
+      },
+      "logPath": "docs/validation/phase3-codex/G1-c17-build.log"
+    },
+    {
+      "caseId": "G1-RUST-BUILD",
+      "risk": "本机构建 Rust 可信测试产物",
+      "owner": "Codex",
+      "coveragePaths": [
+        "packages/core/native-research"
+      ],
+      "command": "cargo build --offline --locked --release --manifest-path packages/core/native-research/Cargo.toml --target-dir <scratch>/cargo",
+      "sourceDigest": "7d30e2a3e4f1e7b5a9ed75e71680ee84673218073532832178c46e762f4b4ad6",
+      "dependencyLockDigest": "74a64a2fe35dcb765499b7c3ca55ccc010df78204e617776f2699f219250b3b8",
+      "artifactDigest": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+      "fixtureDigest": null,
+      "relevantEnvironment": "Windows x64, Node 24.14.1, rustc/cargo 1.100.1 (x86_64-pc-windows-gnu), Cargo scratch target",
+      "result": {
+        "exitCode": 0,
+        "status": "PASS"
+      },
+      "logPath": "docs/validation/phase3-codex/G1-rust-build.log"
+    },
+    {
+      "caseId": "G1-PATHS",
+      "risk": "跨 cwd、发布清单、路径与原生二进制校验",
+      "owner": "Codex",
+      "coveragePaths": [
+        "packages/core/package.json",
+        "packages/core/node/runtime-paths.mjs",
+        "apps/web/src/server/native/habit-fit-runtime.ts",
+        "apps/web/src/server/native/rust-research-adapter.ts",
+        "apps/web/src/server/native/c-habit-fit-adapter.ts",
+        "apps/web/src/server/native/native-process.ts",
+        "apps/web/src/server/native/native-resource-monitor.ts"
+      ],
+      "command": "cd apps/web; node --import tsx --test test/runtime-paths.test.ts",
+      "sourceDigest": "00d2a36c289247795fe9277767b67960efa793153fdb2ef3bc32350d13b45b1b",
+      "dependencyLockDigest": "8fdc67fec93772752c8cf8affbef53b85ee78d51aa47117b1ad0ab84f3972c0c",
+      "artifactDigest": {
+        "C17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "Rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b"
+      },
+      "fixtureDigest": "88fd8c3b0dd823c2894a982564fbbe4adb692acb9c9eef0eaa63104a8183efa7",
+      "relevantEnvironment": "Windows x64, Node 24.14.1; 临时空格中文安装树，无 Git 或源码；使用同次构建产物",
+      "result": {
+        "exitCode": 0,
+        "passed": 3,
+        "status": "PASS"
+      },
+      "logPath": "docs/validation/phase3-codex/G1-runtime-paths.log"
+    },
+    {
+      "caseId": "G1-WORKER-CLI",
+      "risk": "正常 CLI、真实 C17、重启和启动失败",
+      "owner": "Codex",
+      "coveragePaths": [
+        "apps/web/scripts/run-model-fit-jobs.ts",
+        "apps/web/scripts/fit-personal-models.ts",
+        "apps/web/scripts/with-isolated-postgres.mjs",
+        "apps/web/src/server/model-fit-queue.ts",
+        "apps/web/src/server/habit-model-fit-service.ts",
+        "apps/web/src/server/model-fit-worker-config.ts",
+        "apps/web/prisma/schema.prisma",
+        "apps/web/prisma.config.ts",
+        "packages/core/package.json",
+        "packages/core/node/runtime-paths.mjs",
+        "apps/web/src/server/native/habit-fit-runtime.ts",
+        "apps/web/src/server/native/rust-research-adapter.ts",
+        "apps/web/src/server/native/c-habit-fit-adapter.ts",
+        "apps/web/src/server/native/native-process.ts",
+        "apps/web/src/server/native/native-resource-monitor.ts"
+      ],
+      "command": "cd apps/web; node scripts/with-isolated-postgres.mjs --migrate --seed node --import tsx --test --test-concurrency=1 test/fit-personal-models-cli-postgres.test.ts",
+      "sourceDigest": "33226d6a0ffcc54eaf8dde964d6578a36cab8e98ee7cd60b256928c55bdada2f",
+      "dependencyLockDigest": "8fdc67fec93772752c8cf8affbef53b85ee78d51aa47117b1ad0ab84f3972c0c",
+      "artifactDigest": {
+        "C17": "de385ce27f116b6be8879551a7af9c203ed879c621daa5efc5e1cc7bd3e7900b",
+        "RustConfigured": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b"
+      },
+      "fixtureDigest": "9952c91616e5e5535d57f30b3518bbb9acafd70aaa53341a0a60fde10d6846c7",
+      "relevantEnvironment": "Windows x64, Node 24.14.1, PostgreSQL 17.11 回环临时集群，两 URL 实际确认，Provider 环境清空",
+      "result": {
+        "exitCode": 0,
+        "passed": 4,
+        "status": "PASS"
+      },
+      "logPath": "docs/validation/phase3-codex/G1-worker-cli.log"
+    },
+    {
+      "caseId": "G1-WEB-TYPES",
+      "risk": "Web 消费 Node-only 导出与 C17 runtime 类型",
+      "owner": "Codex",
+      "coveragePaths": [
+        "packages/core/package.json",
+        "packages/core/node/runtime-paths.mjs",
+        "apps/web/src/server/native/habit-fit-runtime.ts",
+        "apps/web/src/server/native/rust-research-adapter.ts",
+        "apps/web/src/server/native/c-habit-fit-adapter.ts",
+        "apps/web/src/server/native/native-process.ts",
+        "apps/web/src/server/native/native-resource-monitor.ts"
+      ],
+      "command": "npm.cmd run typecheck --workspace @stepmark/web",
+      "sourceDigest": "00d2a36c289247795fe9277767b67960efa793153fdb2ef3bc32350d13b45b1b",
+      "dependencyLockDigest": "8fdc67fec93772752c8cf8affbef53b85ee78d51aa47117b1ad0ab84f3972c0c",
+      "artifactDigest": null,
+      "fixtureDigest": null,
+      "relevantEnvironment": "Windows x64, Node 24.14.1, 现有生成 Prisma client；结果在运行记录中",
+      "result": {
+        "exitCode": 0,
+        "status": "PASS"
+      },
+      "logPath": null
+    },
+    {
+      "caseId": "G2A-CONTRACT-BOUNDARY",
+      "risk": "API 单次提案、两领域能力、授权/输入/去重/预算门禁和依赖方向",
+      "owner": "Codex",
+      "coveragePaths": [
+        "apps/web/src/server/assistant-decision.ts",
+        "apps/web/src/server/assistant-provider.ts",
+        "apps/web/src/server/assistant-command.ts",
+        "apps/web/src/server/assistant-goal-command.ts",
+        "apps/web/src/server/ai-gateway.ts",
+        "apps/web/src/server/ai-network.ts",
+        "apps/web/src/server/research/research-capabilities.ts",
+        "apps/web/src/server/research/research-job-definitions.ts",
+        "apps/web/src/server/model-engines.ts",
+        "apps/web/src/server/quant-models.ts"
+      ],
+      "command": "cd apps/web; node --import tsx --test test/assistant-decision.test.ts test/assistant-goal-flow.test.ts test/module-boundaries.test.mjs",
+      "sourceDigest": "50ca12bc4b7d2093531ef48b167fcd96de4ebd4acd28b8c2a87ffc07f1c3bcdb",
+      "dependencyLockDigest": "8fdc67fec93772752c8cf8affbef53b85ee78d51aa47117b1ad0ab84f3972c0c",
+      "artifactDigest": null,
+      "fixtureDigest": "732f777f09d0cf2b698ddfc37e3c0580ba5f5f1d6dd8a866c9768f2e4a8f45da",
+      "relevantEnvironment": "Windows x64; Node 24.14.1; Provider fetch 替身 2 次; 系统代理读取关闭; 复用千问 describe 夹具",
+      "result": {
+        "status": "PASS",
+        "passed": 14,
+        "exitCode": 0
+      },
+      "logPath": "docs/validation/phase3-codex/G2a-contracts.log"
+    },
+    {
+      "caseId": "G2A-WEB-TYPES",
+      "risk": "提案与能力接口类型",
+      "owner": "Codex",
+      "coveragePaths": [
+        "apps/web/src/server/assistant-decision.ts",
+        "apps/web/src/server/assistant-provider.ts",
+        "apps/web/src/server/assistant-command.ts",
+        "apps/web/src/server/assistant-goal-command.ts",
+        "apps/web/src/server/ai-gateway.ts",
+        "apps/web/src/server/ai-network.ts",
+        "apps/web/src/server/research/research-capabilities.ts",
+        "apps/web/src/server/research/research-job-definitions.ts",
+        "apps/web/src/server/model-engines.ts",
+        "apps/web/src/server/quant-models.ts",
+        "apps/web/src/server/native/research-runtime.ts",
+        "apps/web/src/server/research/native-research-outcome.ts",
+        "apps/web/src/server/research/research-runner.ts",
+        "packages/core/node/runtime-paths.mjs"
+      ],
+      "command": "npm.cmd run typecheck --workspace @stepmark/web",
+      "sourceDigest": "2b9a4275e82f579ec57b229b14f0edcab0b9b7ed65687c3a6c338d0381e6f11d",
+      "dependencyLockDigest": "8fdc67fec93772752c8cf8affbef53b85ee78d51aa47117b1ad0ab84f3972c0c",
+      "artifactDigest": null,
+      "fixtureDigest": null,
+      "relevantEnvironment": "Windows x64; Node 24.14.1; 现有 Prisma client",
+      "result": {
+        "status": "PASS",
+        "exitCode": 0
+      },
+      "logPath": "docs/validation/phase3-codex/G2a-types.log"
+    },
+    {
+      "caseId": "G2B-TYPES-INITIAL",
+      "risk": "现有 JSON receipt 类型兼容",
+      "owner": "Codex",
+      "coveragePaths": [
+        "apps/web/src/server/assistant-execute.ts",
+        "apps/web/src/server/assistant-evidence-utility.ts",
+        "apps/web/src/server/assistant-decision.ts"
+      ],
+      "command": "npm.cmd run typecheck --workspace @stepmark/web",
+      "sourceDigest": null,
+      "dependencyLockDigest": "8fdc67fec93772752c8cf8affbef53b85ee78d51aa47117b1ad0ab84f3972c0c",
+      "artifactDigest": null,
+      "fixtureDigest": null,
+      "relevantEnvironment": "Windows x64; Node 24.14.1; 初始源码快照未记录总哈希",
+      "result": {
+        "exitCode": 2,
+        "status": "FAIL"
+      },
+      "logPath": "docs/validation/phase3-codex/G2b-types-initial.log"
+    },
+    {
+      "caseId": "G2B-DB-INITIAL",
+      "risk": "助手实链与受影响的旧流程",
+      "owner": "Codex",
+      "coveragePaths": [
+        "apps/web/scripts/run-model-fit-jobs.ts",
+        "apps/web/scripts/with-isolated-postgres.mjs",
+        "apps/web/src/app/api/v1/assistant/route.ts",
+        "apps/web/src/app/api/v1/quant/model-ai-consent/route.ts",
+        "apps/web/src/server/ability-research-service.ts",
+        "apps/web/src/server/assistant-execute.ts",
+        "apps/web/src/server/assistant-provider.ts",
+        "apps/web/src/server/habit-prediction-diagnostics.ts",
+        "apps/web/src/server/model-fit-queue.ts",
+        "apps/web/src/server/native/habit-fit-runtime.ts",
+        "apps/web/src/server/personal-model-ai-consent.ts",
+        "apps/web/src/server/research/ability-research-repository.ts",
+        "apps/web/src/server/research/dual-habit-research-repository.ts",
+        "apps/web/src/server/research/dual-habit-research-service.ts",
+        "apps/web/src/server/research/native-research-outcome.ts",
+        "apps/web/src/server/research/research-capabilities.ts",
+        "apps/web/src/server/research/research-job-definitions.ts",
+        "apps/web/src/server/research/research-job-input.ts",
+        "apps/web/src/server/research/research-runner.ts",
+        "apps/web/src/server/security.ts",
+        "apps/web/src/server/assistant-decision.ts",
+        "apps/web/src/server/assistant-decision-application.ts",
+        "apps/web/src/server/native/research-runtime.ts",
+        "apps/web/src/server/research/assistant-research-authorization.ts",
+        "packages/core/node/runtime-paths.mjs",
+        "apps/web/prisma/schema.prisma",
+        "apps/web/prisma.config.ts"
+      ],
+      "command": "cd apps/web; node scripts/with-isolated-postgres.mjs --migrate --seed node --import tsx --test --test-concurrency=1 test/assistant-decision-postgres.test.ts test/assistant-chat.test.ts test/personal-model-ai-consent.test.ts test/model-fit-queue.test.ts",
+      "sourceDigest": "cad593693dcf26104fab6ea45d92c46e6c677fd2fef61c1f7933d99f44df57c8",
+      "dependencyLockDigest": "8fdc67fec93772752c8cf8affbef53b85ee78d51aa47117b1ad0ab84f3972c0c",
+      "artifactDigest": {
+        "Rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b"
+      },
+      "fixtureDigest": "41e651c05eec805463bc887845125915eea8ad51924ae4e960638d9c00b4d544",
+      "relevantEnvironment": "Windows x64; PostgreSQL 17.11 独立回环实例; 受控 Provider; 日志脱敏工作树绝对路径",
+      "result": {
+        "status": "FAIL",
+        "exitCode": 1,
+        "failed": 2,
+        "passed": 43
+      },
+      "logPath": "docs/validation/phase3-codex/G2b-isolated-initial.log"
+    },
+    {
+      "caseId": "G2B-ROUTE-WORKER",
+      "risk": "两领域真实助手路由和 Worker、owner 读取、租约、撤权、去重、失败与闭合反馈",
+      "owner": "Codex",
+      "coveragePaths": [
+        "apps/web/scripts/run-model-fit-jobs.ts",
+        "apps/web/scripts/with-isolated-postgres.mjs",
+        "apps/web/src/app/api/v1/assistant/route.ts",
+        "apps/web/src/app/api/v1/quant/model-ai-consent/route.ts",
+        "apps/web/src/server/ability-research-service.ts",
+        "apps/web/src/server/assistant-execute.ts",
+        "apps/web/src/server/assistant-provider.ts",
+        "apps/web/src/server/habit-prediction-diagnostics.ts",
+        "apps/web/src/server/model-fit-queue.ts",
+        "apps/web/src/server/native/habit-fit-runtime.ts",
+        "apps/web/src/server/native/rust-research-adapter.ts",
+        "apps/web/src/server/research/ability-research-repository.ts",
+        "apps/web/src/server/research/dual-habit-research-repository.ts",
+        "apps/web/src/server/research/dual-habit-research-service.ts",
+        "apps/web/src/server/research/native-research-outcome.ts",
+        "apps/web/src/server/research/research-capabilities.ts",
+        "apps/web/src/server/research/research-job-definitions.ts",
+        "apps/web/src/server/research/research-job-input.ts",
+        "apps/web/src/server/research/research-runner.ts",
+        "apps/web/src/server/security.ts",
+        "packages/core/package.json",
+        "apps/web/src/server/assistant-decision.ts",
+        "apps/web/src/server/assistant-decision-application.ts",
+        "apps/web/src/server/native/research-runtime.ts",
+        "apps/web/src/server/research/assistant-research-authorization.ts",
+        "apps/web/src/server/personal-model-ai-consent.ts",
+        "packages/core/node/runtime-paths.mjs",
+        "apps/web/prisma/schema.prisma",
+        "apps/web/prisma.config.ts"
+      ],
+      "command": "cd apps/web; node scripts/with-isolated-postgres.mjs --migrate --seed node --import tsx --test --test-concurrency=1 test/assistant-decision-postgres.test.ts",
+      "sourceDigest": "6b9d9042245424a8885b21c0a48b83da382198a0c4c982c967648450966a9a5b",
+      "dependencyLockDigest": "8fdc67fec93772752c8cf8affbef53b85ee78d51aa47117b1ad0ab84f3972c0c",
+      "artifactDigest": {
+        "Rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "RejectedPin": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "fixtureDigest": "ba1c73fec89d1c9945ab3402b7758c6e5843a0f2061426255e97a62939cbf928",
+      "relevantEnvironment": "Windows x64; Node 24.14.1; PostgreSQL 17.11 独立回环集群并验证两条 URL; 受控 fetch; 真实 Rust Worker 子进程; 合成隔离数据",
+      "result": {
+        "exitCode": 0,
+        "status": "PASS",
+        "passed": 3
+      },
+      "logPath": "docs/validation/phase3-codex/G2b-isolated.log"
+    },
+    {
+      "caseId": "G2B-REGRESSION",
+      "risk": "既有重新授权语义和严格动作负例",
+      "owner": "Codex",
+      "coveragePaths": [
+        "apps/web/src/server/assistant-decision.ts",
+        "apps/web/src/server/assistant-provider.ts",
+        "apps/web/src/server/assistant-command.ts",
+        "apps/web/src/server/personal-model-ai-consent.ts"
+      ],
+      "command": "cd apps/web; node --import tsx --test --test-name-pattern \"<revocation keeps the audit trail OR legacy payloads work and unsupported>\" test/personal-model-ai-consent.test.ts test/assistant-decision.test.ts",
+      "sourceDigest": "7ab8fd2a1115f323c6b65839975cf98ebdb5f8f1a904969fef8b07be2e2b2c9d",
+      "dependencyLockDigest": "8fdc67fec93772752c8cf8affbef53b85ee78d51aa47117b1ad0ab84f3972c0c",
+      "artifactDigest": null,
+      "fixtureDigest": "d7a91bd4d099de5b29710d3ffd8f01c9a0b6480d35737c02cb29e3d4bf810ad7",
+      "relevantEnvironment": "Windows x64; Node 24.14.1; 无联网 Provider；按受影响用例名称过滤",
+      "result": {
+        "exitCode": 0,
+        "status": "PASS",
+        "passed": 2
+      },
+      "logPath": "docs/validation/phase3-codex/G2b-targeted-regressions.log"
+    },
+    {
+      "caseId": "G2B-WEB-TYPES",
+      "risk": "最终 Web 源码类型与旧幂等 receipt",
+      "owner": "Codex",
+      "coveragePaths": [
+        "apps/web/scripts/run-model-fit-jobs.ts",
+        "apps/web/scripts/with-isolated-postgres.mjs",
+        "apps/web/src/app/api/v1/assistant/route.ts",
+        "apps/web/src/app/api/v1/quant/model-ai-consent/route.ts",
+        "apps/web/src/server/ability-research-service.ts",
+        "apps/web/src/server/assistant-execute.ts",
+        "apps/web/src/server/assistant-provider.ts",
+        "apps/web/src/server/habit-prediction-diagnostics.ts",
+        "apps/web/src/server/model-fit-queue.ts",
+        "apps/web/src/server/native/habit-fit-runtime.ts",
+        "apps/web/src/server/native/rust-research-adapter.ts",
+        "apps/web/src/server/research/ability-research-repository.ts",
+        "apps/web/src/server/research/dual-habit-research-repository.ts",
+        "apps/web/src/server/research/dual-habit-research-service.ts",
+        "apps/web/src/server/research/native-research-outcome.ts",
+        "apps/web/src/server/research/research-capabilities.ts",
+        "apps/web/src/server/research/research-job-definitions.ts",
+        "apps/web/src/server/research/research-job-input.ts",
+        "apps/web/src/server/research/research-runner.ts",
+        "apps/web/src/server/security.ts",
+        "packages/core/package.json",
+        "apps/web/src/server/assistant-decision.ts",
+        "apps/web/src/server/assistant-decision-application.ts",
+        "apps/web/src/server/native/research-runtime.ts",
+        "apps/web/src/server/research/assistant-research-authorization.ts",
+        "apps/web/src/server/personal-model-ai-consent.ts",
+        "packages/core/node/runtime-paths.mjs",
+        "apps/web/prisma/schema.prisma",
+        "apps/web/prisma.config.ts"
+      ],
+      "command": "npm.cmd run typecheck --workspace @stepmark/web",
+      "sourceDigest": "6b9d9042245424a8885b21c0a48b83da382198a0c4c982c967648450966a9a5b",
+      "dependencyLockDigest": "8fdc67fec93772752c8cf8affbef53b85ee78d51aa47117b1ad0ab84f3972c0c",
+      "artifactDigest": null,
+      "fixtureDigest": null,
+      "relevantEnvironment": "Windows x64; Node 24.14.1; 现有生成 Prisma client",
+      "result": {
+        "exitCode": 0,
+        "status": "PASS"
+      },
+      "logPath": "docs/validation/phase3-codex/G2b-types.log"
+    },
+    {
+      "caseId": "G3-TYPES-INITIAL",
+      "risk": "B03 存储、路由、类型接线",
+      "owner": "Codex",
+      "coveragePaths": [
+        "apps/web/src/server/model-fit-queue.ts",
+        "apps/web/src/server/native/rust-research-adapter.ts",
+        "apps/web/src/server/native/exact-research-lock.ts",
+        "apps/web/src/server/native/native-process.ts",
+        "apps/web/src/server/native/research-runtime.ts",
+        "apps/web/src/server/quant-models.ts",
+        "apps/web/src/server/model-engines.ts",
+        "apps/web/src/server/research/research-job-definitions.ts",
+        "apps/web/src/server/research/research-capabilities.ts",
+        "apps/web/src/server/research/research-runner.ts",
+        "apps/web/src/server/research/native-research-outcome.ts",
+        "apps/web/src/server/research/assistant-research-authorization.ts",
+        "apps/web/src/server/research/dual-habit-research-repository.ts",
+        "apps/web/src/server/research/hierarchical-habit-input.ts",
+        "apps/web/src/server/research/hierarchical-habit-repository.ts",
+        "apps/web/src/server/research/hierarchical-habit-result.ts",
+        "apps/web/src/server/research/hierarchical-habit-service.ts",
+        "apps/web/src/server/research/hierarchical-habit-application.ts",
+        "apps/web/src/app/api/v1/quant/habits/[id]/fit/route.ts",
+        "apps/web/src/app/api/v1/quant/habits/[id]/fit/hierarchical/route.ts",
+        "apps/web/scripts/run-model-fit-jobs.ts",
+        "apps/web/scripts/with-isolated-postgres.mjs",
+        "apps/web/prisma/schema.prisma",
+        "apps/web/prisma.config.ts",
+        "packages/core/src/ai-native-research/validate.ts"
+      ],
+      "command": "npm.cmd run typecheck --workspace @stepmark/web",
+      "sourceDigest": "13210d15a4a2b38a3f0140c640c7026554125476e99c44be8edb168782bc4670",
+      "dependencyLockDigest": "8fdc67fec93772752c8cf8affbef53b85ee78d51aa47117b1ad0ab84f3972c0c",
+      "artifactDigest": null,
+      "fixtureDigest": null,
+      "relevantEnvironment": "Windows x64, Node 24.14.1, existing generated Prisma Client",
+      "result": {
+        "exitCode": 0,
+        "status": "PASS"
+      },
+      "logPath": "docs/validation/phase3-codex/G3-types-initial.log"
+    },
+    {
+      "caseId": "G3-REGISTRY-BOUNDARY",
+      "risk": "B03 应用注册、真实引擎描述、适配器兼容与依赖方向",
+      "owner": "Codex",
+      "coveragePaths": [
+        "apps/web/src/server/model-engines.ts",
+        "apps/web/src/server/quant-models.ts",
+        "apps/web/src/server/research/research-job-definitions.ts",
+        "apps/web/src/server/native/rust-research-adapter.ts",
+        "apps/web/src/server/native/exact-research-lock.ts",
+        "apps/web/src/server/native/native-process.ts"
+      ],
+      "command": "cd apps/web; node --import tsx --test test/model-engines.test.ts test/rust-research-adapter.test.ts test/module-boundaries.test.mjs",
+      "sourceDigest": "6d7982572082f2805a3c693463c279890c615d0855a43b7b8514fd29b7d210e9",
+      "dependencyLockDigest": "8fdc67fec93772752c8cf8affbef53b85ee78d51aa47117b1ad0ab84f3972c0c",
+      "artifactDigest": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+      "fixtureDigest": "5be3b1459579bd38ef5afaeb7b111c79262ed0855436e1c118db3669ff12dac5",
+      "relevantEnvironment": "Windows x64, Node 24.14.1, reused G1 pinned Rust executable",
+      "result": {
+        "exitCode": 0,
+        "passed": 14,
+        "status": "PASS"
+      },
+      "logPath": "docs/validation/phase3-codex/G3-registry-boundaries.log"
+    },
+    {
+      "caseId": "G3-DB-INITIAL",
+      "risk": "B03 owner、证据、签发和评分集成",
+      "owner": "Codex",
+      "coveragePaths": [
+        "apps/web/src/server/model-fit-queue.ts",
+        "apps/web/src/server/native/rust-research-adapter.ts",
+        "apps/web/src/server/native/exact-research-lock.ts",
+        "apps/web/src/server/native/native-process.ts",
+        "apps/web/src/server/native/research-runtime.ts",
+        "apps/web/src/server/quant-models.ts",
+        "apps/web/src/server/model-engines.ts",
+        "apps/web/src/server/research/research-job-definitions.ts",
+        "apps/web/src/server/research/research-capabilities.ts",
+        "apps/web/src/server/research/research-runner.ts",
+        "apps/web/src/server/research/native-research-outcome.ts",
+        "apps/web/src/server/research/assistant-research-authorization.ts",
+        "apps/web/src/server/research/dual-habit-research-repository.ts",
+        "apps/web/src/server/research/hierarchical-habit-input.ts",
+        "apps/web/src/server/research/hierarchical-habit-repository.ts",
+        "apps/web/src/server/research/hierarchical-habit-result.ts",
+        "apps/web/src/server/research/hierarchical-habit-service.ts",
+        "apps/web/src/server/research/hierarchical-habit-application.ts",
+        "apps/web/src/app/api/v1/quant/habits/[id]/fit/route.ts",
+        "apps/web/src/app/api/v1/quant/habits/[id]/fit/hierarchical/route.ts",
+        "apps/web/scripts/run-model-fit-jobs.ts",
+        "apps/web/scripts/with-isolated-postgres.mjs",
+        "apps/web/prisma/schema.prisma",
+        "apps/web/prisma.config.ts",
+        "packages/core/src/ai-native-research/validate.ts"
+      ],
+      "command": "cd apps/web; node scripts/with-isolated-postgres.mjs --migrate node --import tsx --test --test-concurrency=1 test/hierarchical-habit-postgres.test.ts",
+      "sourceDigest": "13210d15a4a2b38a3f0140c640c7026554125476e99c44be8edb168782bc4670",
+      "dependencyLockDigest": "8fdc67fec93772752c8cf8affbef53b85ee78d51aa47117b1ad0ab84f3972c0c",
+      "artifactDigest": {
+        "C17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "Rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b"
+      },
+      "fixtureDigest": "832e6df1dc5263c3146af6b7b17e7be3d13c09e3e0a070e1a610dbfc035c6f64",
+      "relevantEnvironment": "Windows x64, Node 24.14.1, isolated PostgreSQL 17.11, synthetic fixture, repo paths redacted",
+      "result": {
+        "cause": "fixture uses undefined constructCode",
+        "failed": 3,
+        "exitCode": 1,
+        "passed": 0,
+        "status": "FAIL"
+      },
+      "logPath": "docs/validation/phase3-codex/G3-isolated-initial.log"
+    },
+    {
+      "caseId": "G3-ROUTE-WORKER",
+      "risk": "签发前冻结、真实 Rust 哈希相同、独立标签闭合及越权、证据不足、负迁移",
+      "owner": "Codex",
+      "coveragePaths": [
+        "apps/web/src/server/model-fit-queue.ts",
+        "apps/web/src/server/native/rust-research-adapter.ts",
+        "apps/web/src/server/native/exact-research-lock.ts",
+        "apps/web/src/server/native/native-process.ts",
+        "apps/web/src/server/native/research-runtime.ts",
+        "apps/web/src/server/quant-models.ts",
+        "apps/web/src/server/model-engines.ts",
+        "apps/web/src/server/research/research-job-definitions.ts",
+        "apps/web/src/server/research/research-capabilities.ts",
+        "apps/web/src/server/research/research-runner.ts",
+        "apps/web/src/server/research/native-research-outcome.ts",
+        "apps/web/src/server/research/assistant-research-authorization.ts",
+        "apps/web/src/server/research/dual-habit-research-repository.ts",
+        "apps/web/src/server/research/hierarchical-habit-input.ts",
+        "apps/web/src/server/research/hierarchical-habit-repository.ts",
+        "apps/web/src/server/research/hierarchical-habit-result.ts",
+        "apps/web/src/server/research/hierarchical-habit-service.ts",
+        "apps/web/src/server/research/hierarchical-habit-application.ts",
+        "apps/web/src/app/api/v1/quant/habits/[id]/fit/route.ts",
+        "apps/web/src/app/api/v1/quant/habits/[id]/fit/hierarchical/route.ts",
+        "apps/web/scripts/run-model-fit-jobs.ts",
+        "apps/web/scripts/with-isolated-postgres.mjs",
+        "apps/web/prisma/schema.prisma",
+        "apps/web/prisma.config.ts",
+        "packages/core/src/ai-native-research/validate.ts"
+      ],
+      "command": "cd apps/web; node scripts/with-isolated-postgres.mjs --migrate node --import tsx --test --test-concurrency=1 test/hierarchical-habit-postgres.test.ts",
+      "sourceDigest": "31560cab8eeee4ff46fad23454d59748eb41b26392c95026b14aef50d8b16bb7",
+      "dependencyLockDigest": "8fdc67fec93772752c8cf8affbef53b85ee78d51aa47117b1ad0ab84f3972c0c",
+      "artifactDigest": {
+        "C17ManifestForCli": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "Rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b"
+      },
+      "fixtureDigest": "5868b067f03be23c8c868d1e065c3a68958aae8908493d72689942144e77baa2",
+      "relevantEnvironment": "Windows x64; Node 24.14.1; PostgreSQL 17.11; verified both isolated URLs; synthetic fixture and score-time clock; forecast uses real Worker CLI, score uses same Worker function",
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "passed": 3
+      },
+      "logPath": "docs/validation/phase3-codex/G3-isolated.log"
+    },
+    {
+      "caseId": "G3-WEB-TYPES",
+      "risk": "B03 最终应用、路由和接口类型",
+      "owner": "Codex",
+      "coveragePaths": [
+        "apps/web/src/server/model-fit-queue.ts",
+        "apps/web/src/server/native/rust-research-adapter.ts",
+        "apps/web/src/server/native/exact-research-lock.ts",
+        "apps/web/src/server/native/native-process.ts",
+        "apps/web/src/server/native/research-runtime.ts",
+        "apps/web/src/server/quant-models.ts",
+        "apps/web/src/server/model-engines.ts",
+        "apps/web/src/server/research/research-job-definitions.ts",
+        "apps/web/src/server/research/research-capabilities.ts",
+        "apps/web/src/server/research/research-runner.ts",
+        "apps/web/src/server/research/native-research-outcome.ts",
+        "apps/web/src/server/research/assistant-research-authorization.ts",
+        "apps/web/src/server/research/dual-habit-research-repository.ts",
+        "apps/web/src/server/research/hierarchical-habit-input.ts",
+        "apps/web/src/server/research/hierarchical-habit-repository.ts",
+        "apps/web/src/server/research/hierarchical-habit-result.ts",
+        "apps/web/src/server/research/hierarchical-habit-service.ts",
+        "apps/web/src/server/research/hierarchical-habit-application.ts",
+        "apps/web/src/app/api/v1/quant/habits/[id]/fit/route.ts",
+        "apps/web/src/app/api/v1/quant/habits/[id]/fit/hierarchical/route.ts",
+        "apps/web/scripts/run-model-fit-jobs.ts",
+        "apps/web/scripts/with-isolated-postgres.mjs",
+        "apps/web/prisma/schema.prisma",
+        "apps/web/prisma.config.ts",
+        "packages/core/src/ai-native-research/validate.ts"
+      ],
+      "command": "npm.cmd run typecheck --workspace @stepmark/web",
+      "sourceDigest": "31560cab8eeee4ff46fad23454d59748eb41b26392c95026b14aef50d8b16bb7",
+      "dependencyLockDigest": "8fdc67fec93772752c8cf8affbef53b85ee78d51aa47117b1ad0ab84f3972c0c",
+      "artifactDigest": null,
+      "fixtureDigest": null,
+      "relevantEnvironment": "Windows x64, Node 24.14.1, existing generated Prisma Client",
+      "result": {
+        "exitCode": 0,
+        "status": "PASS"
+      },
+      "logPath": "docs/validation/phase3-codex/G3-types.log"
+    },
+    {
+      "caseId": "G3-EXACT-LOCK-REJECTION",
+      "risk": "绑定原生锁、trace SHA-256 和二进制身份的拒绝分支",
+      "owner": "Codex",
+      "coveragePaths": [
+        "apps/web/src/server/native/exact-research-lock.ts",
+        "apps/web/src/server/evidence-trace.ts"
+      ],
+      "command": "cd apps/web; node --import tsx --test --test-name-pattern \"exact B03 lock rejects\" test/rust-research-adapter.test.ts",
+      "sourceDigest": "8caebf6ffe199a899a016c3c07e4bfa726499f5cc4e5dfeb1d04a75cf8b9c3e1",
+      "dependencyLockDigest": "8fdc67fec93772752c8cf8affbef53b85ee78d51aa47117b1ad0ab84f3972c0c",
+      "artifactDigest": null,
+      "fixtureDigest": "4acacb30d389f51a004f68bdb73329f04b78e41fc400645b5febabd24c4fdfef",
+      "relevantEnvironment": "Windows x64; Node 24.14.1; expected lock fixture; no process started for the negative test",
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "passed": 1
+      },
+      "logPath": "docs/validation/phase3-codex/G3-exact-lock-rejection.log"
+    },
+    {
+      "caseId": "G3-SHARED-PATH-REGRESSION",
+      "risk": "共享队列、adapter、owner fit 读取变更后的两个 G2b 路径",
+      "owner": "Codex",
+      "coveragePaths": [
+        "apps/web/src/server/model-fit-queue.ts",
+        "apps/web/src/server/native/rust-research-adapter.ts",
+        "apps/web/src/server/native/exact-research-lock.ts",
+        "apps/web/src/server/native/native-process.ts",
+        "apps/web/src/server/native/research-runtime.ts",
+        "apps/web/src/server/quant-models.ts",
+        "apps/web/src/server/model-engines.ts",
+        "apps/web/src/server/research/research-job-definitions.ts",
+        "apps/web/src/server/research/research-capabilities.ts",
+        "apps/web/src/server/research/research-runner.ts",
+        "apps/web/src/server/research/native-research-outcome.ts",
+        "apps/web/src/server/research/assistant-research-authorization.ts",
+        "apps/web/src/server/research/dual-habit-research-repository.ts",
+        "apps/web/src/server/research/hierarchical-habit-input.ts",
+        "apps/web/src/server/research/hierarchical-habit-repository.ts",
+        "apps/web/src/server/research/hierarchical-habit-result.ts",
+        "apps/web/src/server/research/hierarchical-habit-service.ts",
+        "apps/web/src/server/research/hierarchical-habit-application.ts",
+        "apps/web/src/app/api/v1/quant/habits/[id]/fit/route.ts",
+        "apps/web/src/app/api/v1/quant/habits/[id]/fit/hierarchical/route.ts",
+        "apps/web/scripts/run-model-fit-jobs.ts",
+        "apps/web/scripts/with-isolated-postgres.mjs",
+        "apps/web/prisma/schema.prisma",
+        "apps/web/prisma.config.ts",
+        "packages/core/src/ai-native-research/validate.ts",
+        "apps/web/src/app/api/v1/assistant/route.ts",
+        "apps/web/src/server/assistant-decision-application.ts",
+        "apps/web/src/server/assistant-decision.ts",
+        "apps/web/src/server/assistant-provider.ts",
+        "apps/web/src/server/assistant-execute.ts"
+      ],
+      "command": "cd apps/web; node scripts/with-isolated-postgres.mjs --migrate --seed node --import tsx --test --test-concurrency=1 --test-name-pattern \"two owner goals reach real Worker handlers\" test/assistant-decision-postgres.test.ts",
+      "sourceDigest": "b18872ac7c654e3ace55ea19ac5412f963f4a9edb4f3675d8f7cbf446e94ac5f",
+      "dependencyLockDigest": "8fdc67fec93772752c8cf8affbef53b85ee78d51aa47117b1ad0ab84f3972c0c",
+      "artifactDigest": {
+        "C17ManifestForCli": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "Rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b"
+      },
+      "fixtureDigest": "ba1c73fec89d1c9945ab3402b7758c6e5843a0f2061426255e97a62939cbf928",
+      "relevantEnvironment": "Windows x64; Node 24.14.1; isolated PostgreSQL 17.11; controlled Provider; actual Worker Rust",
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "passed": 1
+      },
+      "logPath": "docs/validation/phase3-codex/G3-shared-path-regression.log"
+    }
+  ]
+}

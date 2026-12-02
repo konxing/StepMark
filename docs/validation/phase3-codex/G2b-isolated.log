@@ -1,0 +1,111 @@
+[isolated-postgres] host=127.0.0.1 port=53556 database=postgres verified=DATABASE_URL,DIRECT_URL
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma\schema.prisma.
+Datasource "db": PostgreSQL database "postgres", schema "public" at "127.0.0.1:53556"
+
+28 migrations found in prisma/migrations
+
+Applying migration `20261110154248_init`
+Applying migration `20261110161000_unique_user_task`
+Applying migration `20261111010500_habit_event_aggregate_index`
+Applying migration `20261111020000_habit_reflections`
+Applying migration `20261111160000_habit_event_corrections`
+Applying migration `20261111200000_parallel_reasoning_forms`
+Applying migration `20261112001000_practice_attempts`
+Applying migration `20261112105000_practice_hint_used`
+Applying migration `20261112170000_assistant_actions`
+Applying migration `20261124000000_growth_practice`
+Applying migration `20261124140000_work_evidence`
+Applying migration `20261128120000_quant_evidence_fields`
+Applying migration `20261129100000_quant_model_tables`
+Applying migration `20261129120000_opportunity_state_corrections`
+Applying migration `20261129130000_reflection_observed_at`
+Applying migration `20261129140000_work_evidence_task_identity`
+Applying migration `20261129150000_goal_plan_system`
+Applying migration `20261129160000_personal_parameter_history`
+Applying migration `20261129160000_work_evidence_observed_day`
+Applying migration `20261129170000_model_fit_jobs`
+Applying migration `20261129203000_model_fit_lease_fencing`
+Applying migration `20261129210000_personal_model_ai_consent`
+Applying migration `20261129213000_prediction_records`
+Applying migration `20261129220000_assistant_follow_up_flag`
+Applying migration `20261129230000_habit_com_b_hypotheses`
+Applying migration `20261201080000_schema_index_reconciliation`
+Applying migration `20261201090000_prediction_trace_and_idempotency`
+Applying migration `20261201100000_model_fit_input_payload`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261110154248_init/
+    └─ migration.sql
+  └─ 20261110161000_unique_user_task/
+    └─ migration.sql
+  └─ 20261111010500_habit_event_aggregate_index/
+    └─ migration.sql
+  └─ 20261111020000_habit_reflections/
+    └─ migration.sql
+  └─ 20261111160000_habit_event_corrections/
+    └─ migration.sql
+  └─ 20261111200000_parallel_reasoning_forms/
+    └─ migration.sql
+  └─ 20261112001000_practice_attempts/
+    └─ migration.sql
+  └─ 20261112105000_practice_hint_used/
+    └─ migration.sql
+  └─ 20261112170000_assistant_actions/
+    └─ migration.sql
+  └─ 20261124000000_growth_practice/
+    └─ migration.sql
+  └─ 20261124140000_work_evidence/
+    └─ migration.sql
+  └─ 20261128120000_quant_evidence_fields/
+    └─ migration.sql
+  └─ 20261129100000_quant_model_tables/
+    └─ migration.sql
+  └─ 20261129120000_opportunity_state_corrections/
+    └─ migration.sql
+  └─ 20261129130000_reflection_observed_at/
+    └─ migration.sql
+  └─ 20261129140000_work_evidence_task_identity/
+    └─ migration.sql
+  └─ 20261129150000_goal_plan_system/
+    └─ migration.sql
+  └─ 20261129160000_personal_parameter_history/
+    └─ migration.sql
+  └─ 20261129160000_work_evidence_observed_day/
+    └─ migration.sql
+  └─ 20261129170000_model_fit_jobs/
+    └─ migration.sql
+  └─ 20261129203000_model_fit_lease_fencing/
+    └─ migration.sql
+  └─ 20261129210000_personal_model_ai_consent/
+    └─ migration.sql
+  └─ 20261129213000_prediction_records/
+    └─ migration.sql
+  └─ 20261129220000_assistant_follow_up_flag/
+    └─ migration.sql
+  └─ 20261129230000_habit_com_b_hypotheses/
+    └─ migration.sql
+  └─ 20261201080000_schema_index_reconciliation/
+    └─ migration.sql
+  └─ 20261201090000_prediction_trace_and_idempotency/
+    └─ migration.sql
+  └─ 20261201100000_model_fit_input_payload/
+    └─ migration.sql
+
+All migrations have been successfully applied.
+Seeded demo tasks and two independent uncalibrated reasoning forms.
+✔ two owner goals reach real Worker handlers and closed independent scoring changes the next plan (3695.4954ms)
+✔ foreign and revoked proposals fail closed, including revocation of an already queued job (1268.919ms)
+✔ an untrusted engine fails the real job and the owner sees a failed attempt without a result (1146.4482ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7200.859
+exit=0

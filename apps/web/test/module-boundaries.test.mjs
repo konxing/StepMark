@@ -90,3 +90,16 @@ test("HTTP routes depend on use cases rather than concrete native adapters", () 
     }
   }
 });
+
+test("decision contract and Node-only runtime stay behind their module boundaries", () => {
+  const contract = resolve(webRoot, "src/server/assistant-decision.ts");
+  for (const specifier of moduleSpecifiers(contract)) {
+    assert.doesNotMatch(specifier, /@prisma|generated\/prisma|next\/|ai-gateway|model-fit-queue|\/native\//);
+  }
+  for (const file of sourceFiles(resolve(webRoot, "src/app"))) {
+    if (!/^\s*["']use client["']/u.test(readFileSync(file, "utf8"))) continue;
+    for (const specifier of moduleSpecifiers(file)) {
+      assert.doesNotMatch(specifier, /@stepmark\/core\/node\/|\/server\/native\/|\/server\/assistant-decision/);
+    }
+  }
+});

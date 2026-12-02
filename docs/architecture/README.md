@@ -31,9 +31,9 @@
 | 证据与测量 | `quant-snapshots.ts`、`ability-evidence.ts`、`research/ability-research-repository.ts` | owner、来源、授权、观测时间、量规和修订 | B06 真实 Rust/Worker/DB/GET/UI 链完成；真实用户效度未验证 |
 | 习惯领域 | `habit-fit-engine.ts`；`packages/core/src/habit-state-space.ts`、`personal-fitting.ts`、`model-validation.ts` | TS 编排与数值参考；领域不依赖 Web/DB | 默认 Worker/CLI 使用真实 C17；仅显式 `HABIT_FIT_ENGINE=ts` 回滚；前向 forecast 如实标识 TS |
 | 能力领域 | `ability-research-service.ts`、`research/` | owner 证据 DTO、规划与研究用例；依赖公共原生端口 | B06/B10 真实 Worker、revision、owner GET 与面板已接入 |
-| Rust 研究计算 | `packages/core/native-research/src/lib.rs:19` bytes 入口、`:65` value 入口；薄 `main.rs`、registry/protocol/result | 五种实装模型与四种 pending；纯 stdin/stdout JSON Lines | 45/45、Clippy 零告警、12 契约/22 执行、Python 67/67；locked config hash 篡改拒绝 |
+| Rust 研究计算 | `packages/core/native-research/src/lib.rs:19` bytes 入口、`:65` value 入口；薄 `main.rs`、registry/protocol/result | 九种原生模型，六种已接应用；纯 stdin/stdout JSON Lines | B03 实链验证见 Codex 交接 |
 | C17 数值计算 | `packages/core/native/include/stepmark_habit_fit.h:92`、`habit_fit.c`、`validation.c`、`fit_batch.c`、`protocol.c`、`runtime.c` | 公共 ABI、workspace、滚动验证、基线/Bootstrap、线程与计时；无 DB/AI/网络 | 数值等价、线程确定性、真实 Worker/DB、CLI dry-run 和性能矩阵通过 |
-| 注册与生命周期 | `quant-models.ts`、`model-engines.ts`、`research/research-capabilities.ts` | code/version/role/status、实际引擎/mode/stage 与 adoption 门禁 | 五实装、四 pending 分离；研究模型均不可采用 |
+| 注册与生命周期 | `quant-models.ts`、`model-engines.ts`、`research/research-capabilities.ts` | code/version/role/status、实际引擎/mode/stage 与 adoption 门禁 | 六种模型接入应用、三种仍为应用 pending；研究模型均不可采用 |
 | 预测与结算 | `prediction-record-service.ts`、`habit-model-fit-persistence.ts` | 前向签发、结算、修订失效与审计 | 实际签发日、双分布、精确输入 hash、幂等、MISSING/INVALID 和修订失效通过 |
 | 队列与资源 | `model-fit-queue.ts`、`model-fit-worker-config.ts`、`scripts/run-model-fit-jobs.ts` | 持久任务、租约、fencing、批次与预算；不含模型公式 | queue unit 27/27；真实双进程/续期/fault/C17 10/10；原生生命周期/C17/Rust/基准 47/47 |
 | 原生适配 | `native/native-compute-port.ts`、`native-process.ts`、`c-habit-fit-adapter.ts`、`rust-research-adapter.ts` | 公共契约、通用进程边界和严格 DTO validator | 6 类故障 PASS；session poison/replacement、独立排队取消、idle/close 与 monitor 回收通过 |
@@ -44,12 +44,13 @@
 ## 研究垂直链
 
 - B02：`dual-habit-research-*` → Worker/Rust → 持久化结果 → `habit-growth-panel.tsx`，启动与执行保持分维。
+- B03：`hierarchical-habit-*` → 已审批主题和转移 → 同一 Worker/Rust → 冻结预测与独立评分 → owner fit GET。
 - B04：`prediction-fusion-*` → Worker/Rust → `habit-model-fit-panel.tsx`，只消费冻结的样本外候选；同 modelCode 的 INCUMBENT/CANDIDATE 以角色形成不同 candidateId，select-only INSUFFICIENT 保留原因代码。
 - B06：measurement/volatility repository/service/projection → owner GET → `measurement-evidence-panel.tsx`；AI 只在真实能力中提议选择，两种模式均有持久化 UI 投影。
 - B08：assistant POST 持久化 input/job → Worker/Rust → `evidence-utility-read.ts` 的 null/no_action/ask → 原 follow-up gate；不发明 posterior 或第二套问题 UI。
 - B10：WorkEvidence 创建/更正/删除重开受影响 revision → lagged Worker/Rust → `research/habit-ability/route.ts:15` → `habit-ability-research-panel.tsx`；单 owner 可显示配对误差，跨参与者区间不足时保持空值，过程失败与证据不足分离。
 
-B03/B05/B07/B09 保持 `NOT_IMPLEMENTED` / `UNSUPPORTED`，只保留 pending 元数据与扩展接口。所有研究输出保持 `adoptionAllowed:false`，不得替代正式评分模型。
+B05/B07/B09 已有千问 Rust 原生实现，应用注册仍为 pending。助手研究授权契约见 [AI 核心](AI_CORE.md)。B03 的专用研究入口见 [数据流](DATA_FLOW.md)。所有研究输出保持 `adoptionAllowed:false`，正式评分沿用应用基线。
 
 ## 已知边界
 

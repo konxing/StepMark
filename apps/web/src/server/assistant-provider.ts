@@ -3,6 +3,13 @@ import { commandSchema, type OwnedHabit, type ParsedAssistantCommand } from "./a
 import { goalActionSchema, type OwnedGoal, type ParsedGoalAction } from "./assistant-goal-command";
 import type { AssistantHistory } from "@stepmark/contracts";
 import { z } from "zod";
+import {
+  decisionInstructions,
+  decisionPromptView,
+  parseProposedDecision,
+  type DecisionRequest,
+  type ProposedDecision
+} from "./assistant-decision";
 
 const followUpSchema = z.string().trim().min(1).max(300).nullable();
 
@@ -10,18 +17,20 @@ export function assistantProviderConfig() {
   return resolveAiProvider("assistant");
 }
 
-export type AssistantProposal = {
+export type DecisionProposal = {
   plan: ParsedAssistantCommand;
   model: string;
   growthEvidence: unknown;
   comB: unknown;
   followUp: string | null;
   goalAction: ParsedGoalAction | null;
+  decision: ProposedDecision;
 };
+export type AssistantProposal = DecisionProposal;
 
 /** Parse the model payload. Missing goalAction is valid (backward compatible). */
 export function parseAssistantProposalPayload(parsed: unknown, model: string): AssistantProposal {
-  const { growthEvidence, comB, followUp, goalAction, ...command } =
+  const { growthEvidence, comB, followUp, goalAction, actions, ...command } =
     parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : {};
@@ -43,7 +52,11 @@ export function parseAssistantProposalPayload(parsed: unknown, model: string): A
     growthEvidence,
     comB,
     followUp: parsedFollowUp.data,
-    goalAction: parsedGoal
+    goalAction: parsedGoal,
+    decision: actions !== undefined && Object.keys(command)
+      .some((field) => !Object.hasOwn(commandSchema.shape, field))
+      ? { status: "invalid", actions: [] }
+      : parseProposedDecision(actions)
   };
 }
 
@@ -52,7 +65,8 @@ export async function proposeAssistantCommand(
   habits: readonly OwnedHabit[],
   recordGrowthEvidence = false,
   history: AssistantHistory = [],
-  goals: readonly OwnedGoal[] = []
+  goals: readonly OwnedGoal[] = [],
+  decision?: DecisionRequest
 ) {
   const config = assistantProviderConfig();
   const parsed = await callAiJson(config, {
@@ -169,12 +183,13 @@ is opportunity context, not automaticity decline. Use "unknown" when the quote d
 Do not repeat the same dimension and state. Use [] for questions, hypotheticals, third-party actions, or refusals.
 In ordinary chat give useful feedback on the task and, if helpful, one way to check the result. Do not claim records were saved.`
     : "Other capabilities are unavailable."
-}`
+}${decision ? decisionInstructions : ""}`
       },
       {
         role: "user",
         content: JSON.stringify({
           message: text,
+          ...(decision ? { structuredDecision: decisionPromptView(decision) } : {}),
           history,
           ownedHabits: habits.map((h) => ({ id: h.id, title: h.title })),
           ownedGoals: goals.map((g) => ({

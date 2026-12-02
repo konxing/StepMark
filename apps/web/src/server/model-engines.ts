@@ -51,7 +51,7 @@ const ROLES: Record<string, Pick<ModelEngine, "role" | "executable" | "predictio
 
 /**
  * Single registry DTO for every quant model. Actual Rust model/mode metadata is
- * shared with job dispatch; B03/B05/B07/B09 are metadata-only pending entries.
+ * shared with job dispatch; B05/B07/B09 are metadata-only pending entries.
  */
 export const MODEL_ENGINES: readonly ModelEngine[] = [
   ...QUANT_MODELS.map((model): ModelEngine => {

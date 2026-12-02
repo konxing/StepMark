@@ -16,6 +16,7 @@ import {
   type ResearchNativeRuntime
 } from "./native-research-outcome";
 import {
+  dualHabitEvidenceRevision,
   readDualHabitEvidenceSnapshot,
   type DualHabitEvidenceSnapshot
 } from "./dual-habit-research-repository";
@@ -33,6 +34,7 @@ export type DualHabitResearchInput = Readonly<{
   asOfMs: number;
   backtestDays?: number;
   dataOrigin?: DataOrigin;
+  expectedDecisionEvidenceRevision?: string;
 }>;
 
 export type DualHabitResearchOutcome = NativeResearchBatchOutcome & Readonly<{
@@ -141,12 +143,16 @@ export async function runDualHabitResearch(
   input: DualHabitResearchInput,
   runtime: ResearchNativeRuntime
 ): Promise<DualHabitResearchOutcome> {
+  const snapshot = await readDualHabitEvidenceSnapshot(db, input);
+  if (input.expectedDecisionEvidenceRevision !== undefined &&
+      dualHabitEvidenceRevision(snapshot) !== input.expectedDecisionEvidenceRevision) {
+    throw new Error("ASSISTANT_RESEARCH_STALE");
+  }
   const modelVersion = await requireResearchCapability(runtime, {
     modelCode: DUAL_HABIT_MODEL_CODE,
     mode: "dual",
     stages: ["select", "predict", "score"]
   });
-  const snapshot = await readDualHabitEvidenceSnapshot(db, input);
   const common = {
     jobId: input.jobId,
     modelCode: DUAL_HABIT_MODEL_CODE,

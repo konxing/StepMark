@@ -15,6 +15,10 @@
     "./ai-native": {
       "types": "./src/ai-native-research/index.ts",
       "default": "./src/ai-native-research/index.ts"
+    },
+    "./node/runtime-paths": {
+      "types": "./node/runtime-paths.mjs",
+      "node": "./node/runtime-paths.mjs"
     }
   },
   "scripts": {

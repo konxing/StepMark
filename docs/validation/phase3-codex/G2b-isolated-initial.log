@@ -1,0 +1,212 @@
+[isolated-postgres] host=127.0.0.1 port=59212 database=postgres verified=DATABASE_URL,DIRECT_URL
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma\schema.prisma.
+Datasource "db": PostgreSQL database "postgres", schema "public" at "127.0.0.1:59212"
+
+28 migrations found in prisma/migrations
+
+Applying migration `20261110154248_init`
+Applying migration `20261110161000_unique_user_task`
+Applying migration `20261111010500_habit_event_aggregate_index`
+Applying migration `20261111020000_habit_reflections`
+Applying migration `20261111160000_habit_event_corrections`
+Applying migration `20261111200000_parallel_reasoning_forms`
+Applying migration `20261112001000_practice_attempts`
+Applying migration `20261112105000_practice_hint_used`
+Applying migration `20261112170000_assistant_actions`
+Applying migration `20261124000000_growth_practice`
+Applying migration `20261124140000_work_evidence`
+Applying migration `20261128120000_quant_evidence_fields`
+Applying migration `20261129100000_quant_model_tables`
+Applying migration `20261129120000_opportunity_state_corrections`
+Applying migration `20261129130000_reflection_observed_at`
+Applying migration `20261129140000_work_evidence_task_identity`
+Applying migration `20261129150000_goal_plan_system`
+Applying migration `20261129160000_personal_parameter_history`
+Applying migration `20261129160000_work_evidence_observed_day`
+Applying migration `20261129170000_model_fit_jobs`
+Applying migration `20261129203000_model_fit_lease_fencing`
+Applying migration `20261129210000_personal_model_ai_consent`
+Applying migration `20261129213000_prediction_records`
+Applying migration `20261129220000_assistant_follow_up_flag`
+Applying migration `20261129230000_habit_com_b_hypotheses`
+Applying migration `20261201080000_schema_index_reconciliation`
+Applying migration `20261201090000_prediction_trace_and_idempotency`
+Applying migration `20261201100000_model_fit_input_payload`
+
+┌─────────────────────────────────────────────────────────┐
+│  Update available 7.10.1 -> 8.0.0-rc.36                 │
+│                                                         │
+│  This is a major update - please follow the guide at    │
+│  https://pris.ly/d/major-version-upgrade                │
+│                                                         │
+│  Run the following to update                            │
+│    npm i --save-dev prisma@latest                       │
+│    npm i @prisma/client@latest                          │
+└─────────────────────────────────────────────────────────┘
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261110154248_init/
+    └─ migration.sql
+  └─ 20261110161000_unique_user_task/
+    └─ migration.sql
+  └─ 20261111010500_habit_event_aggregate_index/
+    └─ migration.sql
+  └─ 20261111020000_habit_reflections/
+    └─ migration.sql
+  └─ 20261111160000_habit_event_corrections/
+    └─ migration.sql
+  └─ 20261111200000_parallel_reasoning_forms/
+    └─ migration.sql
+  └─ 20261112001000_practice_attempts/
+    └─ migration.sql
+  └─ 20261112105000_practice_hint_used/
+    └─ migration.sql
+  └─ 20261112170000_assistant_actions/
+    └─ migration.sql
+  └─ 20261124000000_growth_practice/
+    └─ migration.sql
+  └─ 20261124140000_work_evidence/
+    └─ migration.sql
+  └─ 20261128120000_quant_evidence_fields/
+    └─ migration.sql
+  └─ 20261129100000_quant_model_tables/
+    └─ migration.sql
+  └─ 20261129120000_opportunity_state_corrections/
+    └─ migration.sql
+  └─ 20261129130000_reflection_observed_at/
+    └─ migration.sql
+  └─ 20261129140000_work_evidence_task_identity/
+    └─ migration.sql
+  └─ 20261129150000_goal_plan_system/
+    └─ migration.sql
+  └─ 20261129160000_personal_parameter_history/
+    └─ migration.sql
+  └─ 20261129160000_work_evidence_observed_day/
+    └─ migration.sql
+  └─ 20261129170000_model_fit_jobs/
+    └─ migration.sql
+  └─ 20261129203000_model_fit_lease_fencing/
+    └─ migration.sql
+  └─ 20261129210000_personal_model_ai_consent/
+    └─ migration.sql
+  └─ 20261129213000_prediction_records/
+    └─ migration.sql
+  └─ 20261129220000_assistant_follow_up_flag/
+    └─ migration.sql
+  └─ 20261129230000_habit_com_b_hypotheses/
+    └─ migration.sql
+  └─ 20261201080000_schema_index_reconciliation/
+    └─ migration.sql
+  └─ 20261201090000_prediction_trace_and_idempotency/
+    └─ migration.sql
+  └─ 20261201100000_model_fit_input_payload/
+    └─ migration.sql
+
+All migrations have been successfully applied.
+Seeded demo tasks and two independent uncalibrated reasoning forms.
+✔ AI output is a proposal, not arbitrary database authorization (3.6627ms)
+✔ chat cannot misrecord hypothetical, future or third-party achievements (0.4898ms)
+✔ model-selected title must be unambiguous among multiple owned habits (0.1261ms)
+✔ AI-only initiation code requires an exact quote; cannot impersonate human self-score (0.218ms)
+✔ date resolution rejects calendar overflow and arbitrary backdating (0.9489ms)
+✔ multiuser chat action receipts are idempotent and never authorize foreign writes (354.8653ms)
+✔ unauthorized assistant HTTP calls cannot trigger provider access (31.3832ms)
+✔ real assistant HTTP route: mocked LLM only proposes, server writes owner-only and replays without refetch (52.5671ms)
+✔ conversational check_progress agrees with dashboard even after AI-only note flood (217.0587ms)
+✔ undated reflection stays unlinked even when a different event happened today (28.2752ms)
+✔ AI reflection date cannot be invented; explicit date may link to matching event (0.4349ms)
+prisma:error
+Invalid `db.workEvidence.create()` invocation in
+<repo>\apps\web\test\assistant-decision-postgres.test.ts:73:27
+
+  70   select: { id: true }
+  71 });
+  72 const occurred = new Date(start + index * DAY);
+→ 73 await db.workEvidence.create(
+Database error. Code: `23514`. Message: `new row for relation "WorkEvidence" violates check constraint "WorkEvidence_stage_check"`
+✖ two owner goals reach real Worker handlers and closed independent scoring changes the next plan (304.4828ms)
+✔ foreign and revoked proposals fail closed, including revocation of an already queued job (1624.7157ms)
+✔ an untrusted engine fails the real job and the owner sees a failed attempt without a result (1120.3131ms)
+✔ dedupe keys merge trigger sources per habit, model family and UTC day (1.1379ms)
+✔ enqueue returns real receipts for new and merged owned jobs (1.0976ms)
+✔ different request sources on the same UTC day merge into one pending job (0.2277ms)
+✔ drift checks queue only ACTIVE parameters that lag newer evidence and drifted (1.444ms)
+✔ new evidence without prediction drift does not enqueue a drift job (0.1972ms)
+✔ habit evidence enqueue keeps B02/B04 and all four independent B10 jobs mergeable (2.8679ms)
+✔ B08 enqueue deduplicates per owner/request and retains the complete input DTO (3.5082ms)
+✔ the worker claims with an attempt-scoped lease token and completes a bounded job (1.1438ms)
+✔ claimed jobs carry their consent scope to the runner (0.2457ms)
+✔ stale claims are recovered before processing (0.3035ms)
+✔ a running job renews its fenced lease and stops the heartbeat when settled (68.3322ms)
+✔ a renewed lease never extends a replacement worker's token (44.0112ms)
+✔ an expired worker cannot overwrite a reclaimed job and observes its DONE completion (0.8428ms)
+✔ a second in-flight job for the same user is not claimed or run (0.1735ms)
+✔ the per-user daily fit cap defers the job instead of dropping it (0.2772ms)
+✔ a cancelled job is not claimed or run (0.1484ms)
+✔ failures retry with a notBefore backoff up to three attempts (0.419ms)
+✔ accepted due jobs drain at and above the admission watermark (0.6862ms)
+✔ a stale selection does not consume the bounded worker's job budget (0.276ms)
+✔ a stop signal halts claiming before the next job (0.0878ms)
+✔ a fit timeout is recorded as a retryable failure (6.2427ms)
+✔ ability research jobs run through the research runner and persist only a report (0.8633ms)
+✔ ability jobs are skipped when no research runner is configured (0.173ms)
+✔ habit research dispatches by jobType with its strict stored input, never to personal fit (0.4144ms)
+✔ research jobs are not starved by the personal-fit daily quota (0.2222ms)
+✔ registered native-batch jobs reject malformed outcomes instead of writing DONE JSON (0.308ms)
+✔ pending or unknown research jobTypes fail closed without entering either runner (0.129ms)
+✔ only a grant later than the last revocation counts as continuous consent (1.3685ms)
+✔ a missing or one-off record never implies continuous consent (0.5516ms)
+✖ revocation keeps the audit trail and a new grant clears the revoked marker (1.4653ms)
+✔ execution allows AI only for a live persistent grant or a one-off request (0.1282ms)
+ℹ tests 45
+ℹ suites 0
+ℹ pass 43
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 26962.2213
+
+✖ failing tests:
+
+test at test\assistant-decision-postgres.test.ts:2:7453
+✖ two owner goals reach real Worker handlers and closed independent scoring changes the next plan (304.4828ms)
+  PrismaClientKnownRequestError:
+  Invalid `db.workEvidence.create()` invocation in
+  <repo>\apps\web\test\assistant-decision-postgres.test.ts:73:27
+
+    70   select: { id: true }
+    71 });
+    72 const occurred = new Date(start + index * DAY);
+  → 73 await db.workEvidence.create(
+  Database error. Code: `23514`. Message: `new row for relation "WorkEvidence" violates check constraint "WorkEvidence_stage_check"`
+      at vn.handleRequestError (<repo>\node_modules\@prisma\client\src\runtime\RequestHandler.ts:238:13)
+      at vn.handleAndLogRequestError (<repo>\node_modules\@prisma\client\src\runtime\RequestHandler.ts:184:12)
+      at vn.request (<repo>\node_modules\@prisma\client\src\runtime\RequestHandler.ts:153:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async a (<repo>\node_modules\@prisma\client\src\runtime\getPrismaClient.ts:1012:24)
+      at async seedAbility (<repo>\apps\web\test\assistant-decision-postgres.test.ts:73:5)
+      at async TestContext.<anonymous> (<repo>\apps\web\test\assistant-decision-postgres.test.ts:157:3)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
+
+test at test\personal-model-ai-consent.test.ts:2:3209
+✖ revocation keeps the audit trail and a new grant clears the revoked marker (1.4653ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  false !== true
+
+      at TestContext.<anonymous> (<repo>\apps\web\test\personal-model-ai-consent.test.ts:94:10)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+exit=1

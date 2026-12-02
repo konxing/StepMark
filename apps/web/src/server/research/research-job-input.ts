@@ -8,7 +8,18 @@ const key = z.string().trim().min(1).max(80);
 const finite = z.number().refine(Number.isFinite);
 const nonNegative = finite.min(0).max(1_000_000);
 
-const versionedSchema = z.object({ schemaVersion: z.literal(VERSION) }).strict();
+const digest = z.string().regex(/^[0-9a-f]{64}$/u);
+const assistantResearchGrantSchema = z.strictObject({
+  decisionId: z.uuid(),
+  authorizedAtMs: z.int().nonnegative().max(8_640_000_000_000_000),
+  triggerRevision: digest,
+  evidenceRevision: digest,
+  goalRevisions: z.array(z.strictObject({ id: z.uuid(), revision: z.int().nonnegative() })).max(3)
+});
+const versionedSchema = z.object({
+  schemaVersion: z.literal(VERSION),
+  assistantDecision: assistantResearchGrantSchema.optional()
+}).strict();
 const habitAbilitySchema = z.object({
   schemaVersion: z.literal(VERSION),
   abilityCode: z.enum(RESEARCH_ABILITY_CODES),
@@ -124,6 +135,7 @@ const evidenceUtilitySchema = z.object({
 });
 
 export type VersionedResearchInputPayload = z.infer<typeof versionedSchema>;
+export type AssistantResearchGrant = z.infer<typeof assistantResearchGrantSchema>;
 export type HabitAbilityInputPayload = z.infer<typeof habitAbilitySchema>;
 export type EvidenceUtilityInputPayload = Readonly<
   Omit<EvidenceUtilityResearchInput, "jobId" | "asOfMs"> & {

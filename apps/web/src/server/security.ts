@@ -153,14 +153,17 @@ export function sourceKey(request: Request): string {
   }
   return ip;
 }
-export async function enforceRateLimit(kind: string, subject: string, limit: number, windowMs: number): Promise<void> {
+export async function enforceRateLimit(
+  kind: string, subject: string, limit: number, windowMs: number,
+  db?: Pick<ReturnType<typeof getDb>, "rateLimitBucket">
+): Promise<void> {
   if (!Number.isInteger(limit) || limit < 1 || windowMs < 1000) throw new Error("invalid rate window");
   const now=Date.now();
   const windowStart = Math.floor(now / windowMs);
   const resetAt=(windowStart+1)*windowMs;
   const key = bucketIdentity(kind, subject, windowStart);
   // One atomic DB upsert; counts remain consistent on multi-process installations.
-  const bucket = await getDb().rateLimitBucket.upsert({
+  const bucket = await (db ?? getDb()).rateLimitBucket.upsert({
     where: {key},
     create: {key, hits:1, expiresAt:new Date(resetAt)},
     update: {hits:{increment:1}},

@@ -1,17 +1,21 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import {
+  habitFitBinaryName,
+  habitFitEngineVersion as engineVersion,
+  resolveRuntimePaths
+} from "../node/runtime-paths.mjs";
 
-const coreRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const nativeRoot = resolve(coreRoot, "native");
-const engineVersion = "stepmark-habit-fit-c17-v1";
+const { repositoryRoot } = resolveRuntimePaths(import.meta.url);
+if (!repositoryRoot) throw new Error("C17_BUILD_SOURCE_REQUIRED");
+const nativeRoot = "packages/core/native";
 const extension = process.platform === "win32" ? ".exe" : "";
 const outputArgument = process.argv.find((value) => value.startsWith("--output="));
 const binary = outputArgument
   ? resolve(process.cwd(), outputArgument.slice("--output=".length))
-  : resolve(nativeRoot, "bin", `${engineVersion}${extension}`);
+  : resolve(repositoryRoot, nativeRoot, "bin", habitFitBinaryName);
 const testBinary = resolve(dirname(binary), `${engineVersion}-tests${extension}`);
 const runTests = process.argv.includes("--test");
 const runSanitizers = process.argv.includes("--sanitize");
@@ -22,17 +26,24 @@ const common = [
   "-Wextra",
   "-Werror",
   "-fstack-protector-strong",
-  `-I${resolve(nativeRoot, "include")}`,
+  `-I${nativeRoot}/include`,
   `-I${nativeRoot}`
 ];
-const numericSources = ["habit_fit.c", "validation.c", "fit_batch.c", "runtime.c"].map((name) => resolve(nativeRoot, name));
-const applicationSources = ["main.c", "protocol.c", ...numericSources.map((path) => path.split(/[\\/]/).at(-1))]
-  .map((name) => resolve(nativeRoot, name));
+const numericSources = ["habit_fit.c", "validation.c", "fit_batch.c", "runtime.c"].map((name) => `${nativeRoot}/${name}`);
+const applicationSources = [`${nativeRoot}/main.c`, `${nativeRoot}/protocol.c`, ...numericSources];
+const buildEnvironment = {};
+for (const key of ["PATH", "SystemRoot", "SystemDrive", "windir", "TEMP", "TMP", "TMPDIR", "PATHEXT", "ComSpec"]) {
+  if (process.env[key]) buildEnvironment[key] = process.env[key];
+}
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
     encoding: "utf8",
     shell: false,
+    cwd: repositoryRoot,
+    env: buildEnvironment,
+    windowsHide: true,
+    timeout: 120_000,
     maxBuffer: 8 * 1024 * 1024,
     ...options
   });
@@ -40,8 +51,13 @@ function run(command, args, options = {}) {
   return result;
 }
 
+function compilerOutput(path) {
+  const local = relative(repositoryRoot, path);
+  return isAbsolute(local) ? path : local;
+}
+
 function compile(output, sources, extra = []) {
-  const args = [...common, ...extra, ...sources, "-o", output, "-lm"];
+  const args = [...common, ...extra, ...sources, "-o", compilerOutput(output), "-lm"];
   if (process.platform !== "win32") args.push("-pthread");
   const result = run("gcc", args);
   if (result.status !== 0) {
@@ -59,6 +75,7 @@ if (toolchain.status !== 0) {
 }
 const compileArgs = compile(binary, applicationSources);
 const describe = run(binary, [], {
+  cwd: dirname(binary),
   input: `${JSON.stringify({ protocolVersion: 1, requestId: 1, operation: "describe" })}\n`
 });
 if (describe.status !== 0) {
@@ -77,8 +94,8 @@ if (
 const sanitizerResults = {};
 if (runSanitizers) {
   const testSources = [
-    resolve(nativeRoot, "tests/test_habit_fit.c"),
-    resolve(nativeRoot, "protocol.c"),
+    `${nativeRoot}/tests/test_habit_fit.c`,
+    `${nativeRoot}/protocol.c`,
     ...numericSources
   ];
   for (const [name, flag] of [["address", "address"], ["undefinedBehavior", "undefined"]]) {
@@ -91,7 +108,7 @@ if (runSanitizers) {
       "-DSM_RUNTIME_TESTING",
       ...testSources,
       "-o",
-      sanitizerBinary,
+      compilerOutput(sanitizerBinary),
       "-lm"
     ];
     if (process.platform !== "win32") args.push("-pthread");
@@ -121,8 +138,8 @@ let testRuns = 0;
 let runtimeWaitFaultRuns = 0;
 if (runTests) {
   compile(testBinary, [
-    resolve(nativeRoot, "tests/test_habit_fit.c"),
-    resolve(nativeRoot, "protocol.c"),
+    `${nativeRoot}/tests/test_habit_fit.c`,
+    `${nativeRoot}/protocol.c`,
     ...numericSources
   ], ["-DSM_RUNTIME_TESTING"]);
   for (let iteration = 0; iteration < 2; iteration++) {
@@ -141,12 +158,16 @@ if (runTests) {
 }
 
 const binarySha256 = createHash("sha256").update(readFileSync(binary)).digest("hex");
+const relativeOutput = relative(repositoryRoot, binary);
+const externalOutput = isAbsolute(relativeOutput) || relativeOutput.startsWith(`..${sep}`);
 const manifest = {
   engineVersion,
   protocolVersion: 1,
-  binary,
+  binary: basename(binary),
   binarySha256,
-  compileArgs,
+  compileArgs: compileArgs.map((arg, index) => compileArgs[index - 1] === "-o"
+    ? externalOutput ? "<external-output>" : relativeOutput.split(sep).join("/")
+    : arg),
   gcc: (toolchain.stdout || "").split(/\r?\n/)[0],
   platform: process.platform,
   arch: process.arch,

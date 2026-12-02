@@ -1,6 +1,7 @@
 import type { DescribeResult, ResearchStage } from "@stepmark/core/ai-native";
 import { modelEngineByCode } from "../model-engines";
 import { QUANT_MODELS } from "../quant-models";
+import { RESEARCH_JOB_DEFINITIONS, type ResearchJobDefinition } from "./research-job-definitions";
 
 export const ABILITY_CODES = ["thinking", "expression", "observation", "prediction"] as const;
 export type AbilityCode = (typeof ABILITY_CODES)[number];
@@ -77,31 +78,68 @@ export const ABILITY_RESEARCH_CAPABILITIES: readonly ResearchCapability[] = [
 export function executableResearchCapabilities(
   described: DescribeResult
 ): ResearchCapability[] {
+  return ABILITY_RESEARCH_CAPABILITIES.filter((registered) => supportsResearchCapability(described, registered));
+}
+
+export function supportsResearchCapability(
+  described: DescribeResult,
+  registered: { modelCode: string; modelVersion: string; mode: string; stages: readonly ResearchStage[] }
+): boolean {
   if (
     described.engineLanguage !== "rust" ||
     described.protocolVersion !== 1 ||
     described.schemaVersion !== 2 ||
     described.adoptionAllowed !== false
   ) {
-    return [];
+    return false;
   }
-  const executable: ResearchCapability[] = [];
-  for (const registered of ABILITY_RESEARCH_CAPABILITIES) {
-    const model = described.models.find(
-      (candidate) =>
-        candidate.modelCode === registered.modelCode &&
-        candidate.modelVersion === registered.modelVersion &&
-        candidate.researchStatus === "RESEARCH"
-    );
-    const mode = model?.modes.find((candidate) => candidate.mode === registered.mode);
-    if (
-      mode &&
-      registered.stages.every((stage) => mode.stages.includes(stage))
-    ) {
-      executable.push(registered);
-    }
-  }
-  return executable;
+  const model = described.models.find((candidate) =>
+    candidate.modelCode === registered.modelCode &&
+    candidate.modelVersion === registered.modelVersion &&
+    candidate.researchStatus === "RESEARCH"
+  );
+  const mode = model?.modes.find((candidate) => candidate.mode === registered.mode);
+  return !!mode && registered.stages.every((stage) => mode.stages.includes(stage));
+}
+
+type AssistantJob = ResearchJobDefinition & Required<Pick<ResearchJobDefinition, "assistant">>;
+
+export type AssistantResearchCapability = Readonly<{
+  ref: string;
+  jobType: ResearchJobDefinition["jobType"];
+  subjectType: ResearchJobDefinition["subjectType"];
+  modelCode: string;
+  modelVersion: string;
+  mode: string;
+  stage: "select";
+  purpose: string;
+  requirements: string;
+  calibration: string;
+  adoptionAllowed: false;
+}>;
+
+/** The Worker job registry owns the opt-in policy for each integrated model. */
+export function assistantResearchCatalog(described: DescribeResult | null) {
+  return RESEARCH_JOB_DEFINITIONS
+    .filter((job): job is AssistantJob => job.assistant !== undefined)
+    .map((job) => {
+      const engine = modelEngineByCode(job.code);
+      const capability: AssistantResearchCapability = {
+        ref: `stepmark.research.${job.code}.${job.mode}`,
+        jobType: job.jobType,
+        subjectType: job.subjectType,
+        modelCode: job.code,
+        modelVersion: job.version,
+        mode: job.mode,
+        stage: "select",
+        ...job.assistant,
+        adoptionAllowed: false
+      };
+      const available = !!engine?.executable && engine.status === "RESEARCH" &&
+        engine.role === "research" && described !== null &&
+        supportsResearchCapability(described, { ...capability, stages: job.stages });
+      return { capability, available };
+    });
 }
 
 export function isAbilityCode(value: string): value is AbilityCode {

@@ -1,0 +1,11 @@
+✔ legacy payloads work and unsupported or untrusted decision fields stay inert (5.5185ms)
+✔ revocation keeps the audit trail and a new grant clears the revoked marker (1.0191ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 560.9748
+exit=0
