@@ -1,0 +1,55 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-learning-transfer",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 13824000000,
+      "dataOrigin": "synthetic",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 64,
+      "maxIterations": 2000,
+      "maxObservations": 5000,
+      "requestedMaxThreads": 1,
+      "seed": 20261202,
+      "singleThreaded": true,
+      "transferSupported": false
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-learning-transfer",
+    "metrics": {},
+    "mode": "learning",
+    "modelCode": "learning-dual-v1",
+    "output": {
+      "configHash": "bd8339bd939964dd40865ad9453c6c6624befde9f930db97a89d4af50acbb2dd",
+      "details": {
+        "configHash": "bd8339bd939964dd40865ad9453c6c6624befde9f930db97a89d4af50acbb2dd",
+        "reason": "NO_INDEPENDENT_TRANSFER_EVIDENCE",
+        "trainedStateFast": 0.8833007183556685,
+        "trainedStateSlow": 0.9915387577429834,
+        "transfer": "unknown"
+      },
+      "diagnostics": {
+        "rowsFutureExcluded": 0,
+        "rowsNoConsent": 0,
+        "rowsSystemTestExcluded": 0,
+        "rowsTaskMismatch": 0,
+        "rowsVersionMismatch": 0
+      },
+      "prediction": null,
+      "status": "INSUFFICIENT"
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [
+      "NO_INDEPENDENT_TRANSFER_EVIDENCE"
+    ],
+    "schemaVersion": 2,
+    "stage": "predict",
+    "status": "INSUFFICIENT"
+  }
+}

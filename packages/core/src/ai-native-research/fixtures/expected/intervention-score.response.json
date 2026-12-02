@@ -1,0 +1,61 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-intervention-score",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 1728000000,
+      "dataOrigin": "synthetic",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 64,
+      "maxIterations": 2000,
+      "maxObservations": 5000,
+      "refusalsExcluded": 1,
+      "requestedMaxThreads": 1,
+      "seed": 20261202,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-intervention-score",
+    "metrics": {
+      "feedbackCount": 2,
+      "realizedUtility": 30
+    },
+    "mode": "intervention",
+    "modelCode": "intervention-rule-v1",
+    "output": {
+      "candidateId": "task_decomposition",
+      "causalClaim": false,
+      "decisionId": "b54ec373418c6d1f27e2be548f9615805ddaf122a44f35b6d5ed63680480c916",
+      "expectedProgress": null,
+      "expectedUtility": null,
+      "feedbackCount": 2,
+      "feedbackIds": [
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "goalRef": "goal-reading",
+      "meanAbsoluteError": null,
+      "meanBurden": null,
+      "meanProgress": 0.6,
+      "observationalNote": "closed feedback describes this candidate window; it does not identify a causal effect",
+      "realizedUtility": 30,
+      "refusalPolicy": "a refusal is not counted as negative capability evidence",
+      "refusals": 1,
+      "utilityInterval95": null,
+      "windowEndMs": 1468800000,
+      "windowStartMs": 864000000
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [],
+    "schemaVersion": 2,
+    "stage": "score",
+    "status": "OK"
+  }
+}

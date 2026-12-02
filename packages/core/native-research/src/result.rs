@@ -168,6 +168,58 @@ pub fn describe_result() -> Value {
                         "goal": "select a lag on training targets, lock it, then compare baseline and habit-enhanced future-task error"
                     }
                 ]
+            },
+            {
+                "modelCode": "habit-hier-map-v1",
+                "modelVersion": "0.1.0",
+                "researchStatus": "RESEARCH",
+                "goal": "B03 hierarchical habit individualization with leave-one-topic-out priors",
+                "modes": [
+                    {
+                        "mode": "hierarchical",
+                        "stages": ["select", "predict", "score"],
+                        "goal": "fit identifiable alpha/beta/rho with MAP and Laplace diagnostics, then freeze a transfer-or-incumbent prediction"
+                    }
+                ]
+            },
+            {
+                "modelCode": "ability-context-v1",
+                "modelVersion": "0.1.0",
+                "researchStatus": "RESEARCH",
+                "goal": "B05 separate long-term calibrated ability from temporary context effects",
+                "modes": [
+                    {
+                        "mode": "context",
+                        "stages": ["select", "predict", "score"],
+                        "goal": "fit ridge-penalized ordinal context increments against a fixed calibrated baseline and marginalize missing context explicitly"
+                    }
+                ]
+            },
+            {
+                "modelCode": "learning-dual-v1",
+                "modelVersion": "0.1.0",
+                "researchStatus": "RESEARCH",
+                "goal": "B07 fast and slow learning, retention and transfer research candidate",
+                "modes": [
+                    {
+                        "mode": "learning",
+                        "stages": ["select", "predict", "score"],
+                        "goal": "fit two-timescale state dynamics, compare with single-state and half-life baselines, and freeze a pre-test recall prediction"
+                    }
+                ]
+            },
+            {
+                "modelCode": "intervention-rule-v1",
+                "modelVersion": "0.1.0",
+                "researchStatus": "RESEARCH",
+                "goal": "B09 conservative, explainable intervention candidates with authorization gates",
+                "modes": [
+                    {
+                        "mode": "intervention",
+                        "stages": ["decide", "score"],
+                        "goal": "return a bounded candidate or no_action, freeze the decision identity, and score only closed independent feedback"
+                    }
+                ]
             }
         ]
     })

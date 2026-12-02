@@ -1,0 +1,39 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-learning-bad-hash",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 13824000000,
+      "dataOrigin": "synthetic",
+      "engine": "rust",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 64,
+      "maxIterations": 2000,
+      "maxObservations": 5000,
+      "message": "locked.configHash does not match the canonical locked core",
+      "requestedMaxThreads": 1,
+      "seed": 20261202,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "errorCode": "INVALID_LOCKED_CONFIG",
+    "inputRevision": "rev-1",
+    "jobKey": "job-learning-hash",
+    "metrics": {},
+    "mode": "learning",
+    "modelCode": "learning-dual-v1",
+    "output": {},
+    "protocolVersion": 1,
+    "reasonCodes": [
+      "CONFIG_HASH_MISMATCH"
+    ],
+    "schemaVersion": 2,
+    "stage": "predict",
+    "status": "INVALID"
+  }
+}

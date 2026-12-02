@@ -1,0 +1,38 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-hier-duplicate-revision",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 5184000000,
+      "dataOrigin": "synthetic",
+      "engine": "rust",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 64,
+      "maxIterations": 2000,
+      "maxObservations": 5000,
+      "message": "evidence r00 has more than one record at revision 1",
+      "requestedMaxThreads": 1,
+      "seed": 20261202,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-hier-dup",
+    "metrics": {},
+    "mode": "hierarchical",
+    "modelCode": "habit-hier-map-v1",
+    "output": {},
+    "protocolVersion": 1,
+    "reasonCodes": [
+      "DUPLICATE_EVIDENCE_REVISION"
+    ],
+    "schemaVersion": 2,
+    "stage": "select",
+    "status": "INVALID"
+  }
+}

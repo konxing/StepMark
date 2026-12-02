@@ -1,0 +1,271 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-hier-score",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 5184000000,
+      "dataOrigin": "synthetic",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 64,
+      "maxIterations": 2000,
+      "maxObservations": 5000,
+      "requestedMaxThreads": 1,
+      "seed": 20261202,
+      "singleThreaded": true,
+      "targetsScored": 8
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-hier-score",
+    "metrics": {
+      "baselineMeanOrdinalLogLoss": 1.1183177001157008,
+      "coverage": 1,
+      "improvement": 0.02740335174445302,
+      "improvementDefinition": "baseline loss minus candidate loss, positive favours the candidate",
+      "improvementInterval95": [
+        -0.024436014026260958,
+        0.09332391204700564
+      ],
+      "improvesBaseline": false,
+      "mae": 0.5,
+      "meanBrier": null,
+      "meanOrdinalLogLoss": 1.0909143483712478,
+      "meanRps": 0.39303194982533174,
+      "perTarget": [
+        {
+          "absoluteError": 0,
+          "actual": 4,
+          "baselineLogLoss": 0.9991627362708937,
+          "brier": null,
+          "correctTop": true,
+          "logLoss": 0.8745755850117184,
+          "rps": 0.44164600935345166,
+          "squaredError": 0,
+          "targetKey": "habit-41",
+          "topCategory": 4
+        },
+        {
+          "absoluteError": 0,
+          "actual": 4,
+          "baselineLogLoss": 0.9991627362708937,
+          "brier": null,
+          "correctTop": true,
+          "logLoss": 0.8745755850117184,
+          "rps": 0.44164600935345166,
+          "squaredError": 0,
+          "targetKey": "habit-42",
+          "topCategory": 4
+        },
+        {
+          "absoluteError": 1,
+          "actual": 3,
+          "baselineLogLoss": 1.2407634779014491,
+          "brier": null,
+          "correctTop": false,
+          "logLoss": 1.366282240339631,
+          "rps": 0.4136244612037856,
+          "squaredError": 1,
+          "targetKey": "habit-43",
+          "topCategory": 2
+        },
+        {
+          "absoluteError": 1,
+          "actual": 3,
+          "baselineLogLoss": 1.2341818500195665,
+          "brier": null,
+          "correctTop": false,
+          "logLoss": 1.2470510562030392,
+          "rps": 0.27469866999323367,
+          "squaredError": 1,
+          "targetKey": "habit-44",
+          "topCategory": 4
+        },
+        {
+          "absoluteError": 1,
+          "actual": 3,
+          "baselineLogLoss": 1.2341818500195665,
+          "brier": null,
+          "correctTop": false,
+          "logLoss": 1.2493969100408069,
+          "rps": 0.2757239687880425,
+          "squaredError": 1,
+          "targetKey": "habit-45",
+          "topCategory": 4
+        },
+        {
+          "absoluteError": 0,
+          "actual": 4,
+          "baselineLogLoss": 0.9991627362708937,
+          "brier": null,
+          "correctTop": true,
+          "logLoss": 0.8745755850117184,
+          "rps": 0.44164600935345166,
+          "squaredError": 0,
+          "targetKey": "habit-46",
+          "topCategory": 4
+        },
+        {
+          "absoluteError": 0,
+          "actual": 4,
+          "baselineLogLoss": 0.9991627362708937,
+          "brier": null,
+          "correctTop": true,
+          "logLoss": 0.8745755850117184,
+          "rps": 0.44164600935345166,
+          "squaredError": 0,
+          "targetKey": "habit-47",
+          "topCategory": 4
+        },
+        {
+          "absoluteError": 1,
+          "actual": 3,
+          "baselineLogLoss": 1.2407634779014491,
+          "brier": null,
+          "correctTop": false,
+          "logLoss": 1.366282240339631,
+          "rps": 0.4136244612037856,
+          "squaredError": 1,
+          "targetKey": "habit-48",
+          "topCategory": 2
+        }
+      ],
+      "rmse": 0.7071067811865476,
+      "targetsScored": 8,
+      "top1Accuracy": 0.5,
+      "zeroProbabilityHandling": "clamp at f64 EPSILON before log"
+    },
+    "mode": "hierarchical",
+    "modelCode": "habit-hier-map-v1",
+    "output": {
+      "improvementDefinition": "baseline loss minus candidate loss; positive favours transfer",
+      "metrics": {
+        "baselineMeanOrdinalLogLoss": 1.1183177001157008,
+        "coverage": 1,
+        "improvement": 0.02740335174445302,
+        "improvementDefinition": "baseline loss minus candidate loss, positive favours the candidate",
+        "improvementInterval95": [
+          -0.024436014026260958,
+          0.09332391204700564
+        ],
+        "improvesBaseline": false,
+        "mae": 0.5,
+        "meanBrier": null,
+        "meanOrdinalLogLoss": 1.0909143483712478,
+        "meanRps": 0.39303194982533174,
+        "perTarget": [
+          {
+            "absoluteError": 0,
+            "actual": 4,
+            "baselineLogLoss": 0.9991627362708937,
+            "brier": null,
+            "correctTop": true,
+            "logLoss": 0.8745755850117184,
+            "rps": 0.44164600935345166,
+            "squaredError": 0,
+            "targetKey": "habit-41",
+            "topCategory": 4
+          },
+          {
+            "absoluteError": 0,
+            "actual": 4,
+            "baselineLogLoss": 0.9991627362708937,
+            "brier": null,
+            "correctTop": true,
+            "logLoss": 0.8745755850117184,
+            "rps": 0.44164600935345166,
+            "squaredError": 0,
+            "targetKey": "habit-42",
+            "topCategory": 4
+          },
+          {
+            "absoluteError": 1,
+            "actual": 3,
+            "baselineLogLoss": 1.2407634779014491,
+            "brier": null,
+            "correctTop": false,
+            "logLoss": 1.366282240339631,
+            "rps": 0.4136244612037856,
+            "squaredError": 1,
+            "targetKey": "habit-43",
+            "topCategory": 2
+          },
+          {
+            "absoluteError": 1,
+            "actual": 3,
+            "baselineLogLoss": 1.2341818500195665,
+            "brier": null,
+            "correctTop": false,
+            "logLoss": 1.2470510562030392,
+            "rps": 0.27469866999323367,
+            "squaredError": 1,
+            "targetKey": "habit-44",
+            "topCategory": 4
+          },
+          {
+            "absoluteError": 1,
+            "actual": 3,
+            "baselineLogLoss": 1.2341818500195665,
+            "brier": null,
+            "correctTop": false,
+            "logLoss": 1.2493969100408069,
+            "rps": 0.2757239687880425,
+            "squaredError": 1,
+            "targetKey": "habit-45",
+            "topCategory": 4
+          },
+          {
+            "absoluteError": 0,
+            "actual": 4,
+            "baselineLogLoss": 0.9991627362708937,
+            "brier": null,
+            "correctTop": true,
+            "logLoss": 0.8745755850117184,
+            "rps": 0.44164600935345166,
+            "squaredError": 0,
+            "targetKey": "habit-46",
+            "topCategory": 4
+          },
+          {
+            "absoluteError": 0,
+            "actual": 4,
+            "baselineLogLoss": 0.9991627362708937,
+            "brier": null,
+            "correctTop": true,
+            "logLoss": 0.8745755850117184,
+            "rps": 0.44164600935345166,
+            "squaredError": 0,
+            "targetKey": "habit-47",
+            "topCategory": 4
+          },
+          {
+            "absoluteError": 1,
+            "actual": 3,
+            "baselineLogLoss": 1.2407634779014491,
+            "brier": null,
+            "correctTop": false,
+            "logLoss": 1.366282240339631,
+            "rps": 0.4136244612037856,
+            "squaredError": 1,
+            "targetKey": "habit-48",
+            "topCategory": 2
+          }
+        ],
+        "rmse": 0.7071067811865476,
+        "targetsScored": 8,
+        "top1Accuracy": 0.5,
+        "zeroProbabilityHandling": "clamp at f64 EPSILON before log"
+      },
+      "zeroProbabilityHandling": "clamp at f64 EPSILON before log"
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [],
+    "schemaVersion": 2,
+    "stage": "score",
+    "status": "OK"
+  }
+}

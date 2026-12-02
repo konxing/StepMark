@@ -1,0 +1,680 @@
+{
+  "manifestVersion": 1,
+  "generatedAt": "2026-12-02",
+  "engine": {
+    "language": "rust",
+    "version": "0.1.0",
+    "binary": "packages/core/native-research/target/release/stepmark-research-engine.exe",
+    "protocolVersion": 1,
+    "schemaVersion": 2,
+    "maxFrameBytes": 8388608,
+    "maxRequestIdChars": 128,
+    "adoptionAllowed": false,
+    "productionWrites": false
+  },
+  "models": [
+    {
+      "modelCode": "habit-hier-map-v1",
+      "taskId": "B03",
+      "mode": "hierarchical",
+      "modelVersion": "0.1.0",
+      "researchStatus": "RESEARCH",
+      "stages": [
+        "select",
+        "predict",
+        "score"
+      ],
+      "goal": "hierarchical habit individualization with leave-one-topic-out priors",
+      "adoptionAllowed": false,
+      "inputs": {
+        "select": [
+          "participantKey",
+          "targetTopicKey",
+          "topics",
+          "priorConfig"
+        ],
+        "predict": [
+          "participantKey",
+          "seriesKey",
+          "topicKey",
+          "dimension",
+          "ratings",
+          "target",
+          "plannedTransition",
+          "locked"
+        ],
+        "score": [
+          "predictions",
+          "labels"
+        ]
+      },
+      "reasonCodes": [
+        "HIERARCHICAL_RATES_FITTED",
+        "INSUFFICIENT_TARGET_EVIDENCE",
+        "DUPLICATE_EVIDENCE_REVISION",
+        "CONFIG_HASH_MISMATCH",
+        "INVALID_LOCKED_CONFIG",
+        "DUPLICATE_TARGET",
+        "INVALID_PREDICTION",
+        "SCALE_MISMATCH",
+        "OBSERVATION_BUDGET_EXCEEDED"
+      ],
+      "limits": {
+        "minTargetObservations": 12,
+        "minTargetDates": 8,
+        "minTransitionEventsPerRate": 2,
+        "maxLaplaceSdZ": 3.0,
+        "rateRange": [
+          0.02,
+          0.35
+        ]
+      },
+      "fixtures": [
+        "hier-select",
+        "hier-predict",
+        "hier-score",
+        "hier-low-sample",
+        "hier-missing-calibration",
+        "hier-duplicate-revision",
+        "hier-bad-hash",
+        "hier-missing-hash",
+        "hier-over-budget",
+        "hier-wrong-scale",
+        "hier-duplicate-target",
+        "hier-invalid-probability",
+        "hier-future-rating",
+        "hier-negative-transfer"
+      ],
+      "capability": {
+        "capabilityRef": "stepmark.research.habit-hier-map-v1.hierarchical",
+        "applicableGoals": [
+          "understand habit initiation and execution rates across topics",
+          "freeze a habit-state prediction when an independent topic may transfer"
+        ],
+        "targetTypes": [
+          "habit_initiation",
+          "habit_execution",
+          "ordinal_state_0_4"
+        ],
+        "requiredEvidenceTypes": [
+          "self_report_habit_ratings",
+          "explicit_transition_label",
+          "active_calibrated_habit_scale"
+        ],
+        "optionalEvidenceTypes": [
+          "independent_topic_ratings",
+          "external_prior_with_source_rights"
+        ],
+        "calibrationRequirements": [
+          "parameters.calibrated=true",
+          "calibration.status=active",
+          "scaleVersion and calibrationVersion present"
+        ],
+        "sourceRequirements": [
+          "source=self_report",
+          "sourceRights non-empty for external prior",
+          "prior sourceScope must not equal the target topic"
+        ],
+        "timeRequirements": [
+          "availableAtMs<=asOfMs",
+          "trainingCutoffMs=asOfMs",
+          "future ratings excluded"
+        ],
+        "scales": [
+          "ordinal_0_4"
+        ],
+        "inputRevisionPolicy": "echo inputRevision; lock trainingCutoffMs and configHash",
+        "budgetEstimate": {
+          "maxObservations": 5000,
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxThreads": 1
+        },
+        "missingDataReasons": [
+          "INSUFFICIENT_TARGET_EVIDENCE",
+          "CALIBRATION_INACTIVE",
+          "UNKNOWN_TOPIC"
+        ],
+        "refusalReasons": [
+          "CONFIG_HASH_MISMATCH",
+          "DUPLICATE_EVIDENCE_REVISION",
+          "SCALE_MISMATCH",
+          "OBSERVATION_BUDGET_EXCEEDED"
+        ],
+        "explainableFields": [
+          "rates",
+          "transferEvaluation",
+          "priorPredictive",
+          "target",
+          "diagnostics",
+          "locked"
+        ],
+        "predictionSemantics": "freeze 5-level probabilities; transfer rates only when holdout bootstrap lower bound clears zero",
+        "scoringSemantics": "ordinal log loss/Brier/RPS/MAE/RMSE against later labels; no refit",
+        "closedFeedback": "labels must be available after the frozen target window",
+        "forbiddenActions": [
+          "no adoption",
+          "no DB write",
+          "no external message",
+          "no diagnosis",
+          "no cross-owner data"
+        ],
+        "adoptionAllowed": false
+      }
+    },
+    {
+      "modelCode": "ability-context-v1",
+      "taskId": "B05",
+      "mode": "context",
+      "modelVersion": "0.1.0",
+      "researchStatus": "RESEARCH",
+      "stages": [
+        "select",
+        "predict",
+        "score"
+      ],
+      "goal": "separate long-term calibrated ability from temporary context effects",
+      "adoptionAllowed": false,
+      "inputs": {
+        "select": [
+          "participantKey",
+          "seriesKey",
+          "taskId",
+          "taskVersion",
+          "baseline",
+          "features",
+          "contextScales",
+          "ridgeLambda",
+          "ratings"
+        ],
+        "predict": [
+          "participantKey",
+          "seriesKey",
+          "taskId",
+          "taskVersion",
+          "target",
+          "context",
+          "locked"
+        ],
+        "score": [
+          "predictions",
+          "labels"
+        ]
+      },
+      "reasonCodes": [
+        "INSUFFICIENT_COMPLETE_CONTEXT_EVIDENCE",
+        "INVALID_BASELINE",
+        "INSUFFICIENT_ROWS",
+        "HESSIAN_NOT_POSITIVE_DEFINITE",
+        "CONFIG_HASH_MISMATCH",
+        "SCALE_MISMATCH",
+        "OBSERVATION_BUDGET_EXCEEDED"
+      ],
+      "limits": {
+        "minObservations": 12,
+        "minDistinctDates": 8,
+        "features": [
+          "sleep",
+          "fatigue",
+          "stress",
+          "energy",
+          "timeOfDay",
+          "exercise"
+        ],
+        "missingContextPolicy": "reject or explicit empirical-quantile marginalization; never zero-fill"
+      },
+      "fixtures": [
+        "context-select",
+        "context-predict",
+        "context-score",
+        "context-low-sample",
+        "context-invalid-context",
+        "context-missing-calibration",
+        "context-bad-hash",
+        "context-wrong-scale"
+      ],
+      "capability": {
+        "capabilityRef": "stepmark.research.ability-context-v1.context",
+        "applicableGoals": [
+          "separate long-term calibrated ability from temporary context effects",
+          "predict an ordinal task outcome under a declared context"
+        ],
+        "targetTypes": [
+          "ability_thinking",
+          "ability_expression",
+          "ability_observation",
+          "ability_prediction",
+          "ordinal_state_0_4"
+        ],
+        "requiredEvidenceTypes": [
+          "task_verified_or_user_confirmed_ratings",
+          "calibrated_long_term_theta",
+          "complete_or_explicitly_missing_context"
+        ],
+        "optionalEvidenceTypes": [
+          "sleep",
+          "fatigue",
+          "stress",
+          "energy",
+          "time_of_day",
+          "exercise"
+        ],
+        "calibrationRequirements": [
+          "baseline.calibrated=true",
+          "baseline.status=active",
+          "theta fixed from baseline"
+        ],
+        "sourceRequirements": [
+          "taskId and taskVersion match",
+          "assistance=independent",
+          "independentContribution is not false"
+        ],
+        "timeRequirements": [
+          "availableAtMs<=asOfMs",
+          "holdout split by time",
+          "future context never used"
+        ],
+        "scales": [
+          "ordinal_0_4"
+        ],
+        "inputRevisionPolicy": "echo inputRevision; lock standardization, coefficients, lambda and configHash",
+        "budgetEstimate": {
+          "maxObservations": 5000,
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxThreads": 1
+        },
+        "missingDataReasons": [
+          "INSUFFICIENT_COMPLETE_CONTEXT_EVIDENCE",
+          "INSUFFICIENT_ROWS",
+          "HESSIAN_NOT_POSITIVE_DEFINITE"
+        ],
+        "refusalReasons": [
+          "INVALID_BASELINE",
+          "SCALE_MISMATCH",
+          "CONFIG_HASH_MISMATCH",
+          "OBSERVATION_BUDGET_EXCEEDED"
+        ],
+        "explainableFields": [
+          "coefficients",
+          "fit",
+          "holdout",
+          "effectiveModel",
+          "baselineModified",
+          "prediction",
+          "details"
+        ],
+        "predictionSemantics": "fix theta and output context vs baseline probabilities; missing context reported and marginalized only when requested",
+        "scoringSemantics": "ordinal log loss/Brier/RPS/MAE/RMSE against later labels; no refit",
+        "closedFeedback": "labels must be available after the frozen target window",
+        "forbiddenActions": [
+          "no adoption",
+          "no DB write",
+          "no external message",
+          "no zero-filling missing context",
+          "no theta mutation"
+        ],
+        "adoptionAllowed": false
+      }
+    },
+    {
+      "modelCode": "learning-dual-v1",
+      "taskId": "B07",
+      "mode": "learning",
+      "modelVersion": "0.1.0",
+      "researchStatus": "RESEARCH",
+      "stages": [
+        "select",
+        "predict",
+        "score"
+      ],
+      "goal": "fast and slow learning, retention and transfer research candidate",
+      "adoptionAllowed": false,
+      "inputs": {
+        "select": [
+          "participantKey",
+          "seriesKey",
+          "taskId",
+          "taskVersion",
+          "events",
+          "initial",
+          "fixed"
+        ],
+        "predict": [
+          "participantKey",
+          "seriesKey",
+          "taskId",
+          "taskVersion",
+          "events",
+          "target",
+          "locked"
+        ],
+        "score": [
+          "predictions",
+          "labels",
+          "taskId",
+          "taskVersion"
+        ]
+      },
+      "reasonCodes": [
+        "DUAL_SCALE_SELECTED",
+        "INSUFFICIENT_INDEPENDENT_TESTS",
+        "DUAL_SCALE_NOT_IDENTIFIABLE",
+        "NO_INDEPENDENT_TRANSFER_EVIDENCE",
+        "CONFIG_HASH_MISMATCH",
+        "INVALID_INPUT",
+        "OBSERVATION_BUDGET_EXCEEDED"
+      ],
+      "limits": {
+        "minTests": 8,
+        "minTestDates": 4,
+        "minPractices": 3,
+        "freeParameters": 5,
+        "transferPolicy": "unknown unless an independent untrained task is measured",
+        "identifiabilityCaveat": "single-person 10 binary tests do not identify five parameters; see SYNTHETIC_RECOVERY.md"
+      },
+      "fixtures": [
+        "learning-select",
+        "learning-predict",
+        "learning-score",
+        "learning-low-sample",
+        "learning-single-scale",
+        "learning-transfer",
+        "learning-bad-hash",
+        "learning-invalid-dose",
+        "learning-over-budget"
+      ],
+      "capability": {
+        "capabilityRef": "stepmark.research.learning-dual-v1.learning",
+        "applicableGoals": [
+          "forecast recall from a same-person practice and test sequence",
+          "compare fast and slow states with a single-state baseline"
+        ],
+        "targetTypes": [
+          "binary_recall",
+          "trained_task_holdout",
+          "untrained_transfer_unknown"
+        ],
+        "requiredEvidenceTypes": [
+          "explicit_practice_dose",
+          "independent_test_result",
+          "consent"
+        ],
+        "optionalEvidenceTypes": [
+          "task_version",
+          "transfer_flag",
+          "baseline_half_life"
+        ],
+        "calibrationRequirements": [
+          "locked guess and lapse",
+          "identifiability gate passed",
+          "covariance available for uncertainty"
+        ],
+        "sourceRequirements": [
+          "practice dose from an explicit source",
+          "dose not inferred from raw counts",
+          "same participant, task and version"
+        ],
+        "timeRequirements": [
+          "availableAtMs<=asOfMs",
+          "predictAtMs in the future",
+          "future test results never used"
+        ],
+        "scales": [
+          "binary"
+        ],
+        "inputRevisionPolicy": "echo inputRevision; freeze stateModel, parameters, covariance and configHash",
+        "budgetEstimate": {
+          "maxObservations": 5000,
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxThreads": 1
+        },
+        "missingDataReasons": [
+          "INSUFFICIENT_INDEPENDENT_TESTS",
+          "DUAL_SCALE_NOT_IDENTIFIABLE",
+          "NO_INDEPENDENT_TRANSFER_EVIDENCE"
+        ],
+        "refusalReasons": [
+          "CONFIG_HASH_MISMATCH",
+          "TASK_VERSION_MISMATCH",
+          "INVALID_INPUT",
+          "OBSERVATION_BUDGET_EXCEEDED"
+        ],
+        "explainableFields": [
+          "chosenModel",
+          "dualIdentifiable",
+          "comparison",
+          "parameters",
+          "details.probabilityInterval95",
+          "locked"
+        ],
+        "predictionSemantics": "freeze a pre-test recall probability; transfer remains unknown without an independent untrained task",
+        "scoringSemantics": "binary log loss/Brier/MAE/RMSE against later test results; no refit",
+        "closedFeedback": "tests must be available after the frozen prediction time",
+        "forbiddenActions": [
+          "no adoption",
+          "no DB write",
+          "no external message",
+          "no transfer claim",
+          "no diagnosis"
+        ],
+        "adoptionAllowed": false
+      }
+    },
+    {
+      "modelCode": "intervention-rule-v1",
+      "taskId": "B09",
+      "mode": "intervention",
+      "modelVersion": "0.1.0",
+      "researchStatus": "RESEARCH",
+      "stages": [
+        "decide",
+        "score"
+      ],
+      "goal": "conservative, explainable intervention candidates with authorization gates",
+      "adoptionAllowed": false,
+      "inputs": {
+        "decide": [
+          "ownerKey",
+          "goal",
+          "state",
+          "obstacles",
+          "strategyWhitelist",
+          "history",
+          "utility",
+          "decisionWindowDays",
+          "evidenceStatus"
+        ],
+        "score": [
+          "decision",
+          "feedback"
+        ]
+      },
+      "reasonCodes": [
+        "USER_REFUSED",
+        "USER_PAUSED",
+        "COOLDOWN_ACTIVE",
+        "SENSITIVE_NOT_CONSENTED",
+        "INSUFFICIENT_EVIDENCE",
+        "CONFLICTING_EVIDENCE",
+        "RULE_ONLY_MATCH",
+        "POSITIVE_SHRUNK_UTILITY",
+        "NO_POSITIVE_NET_UTILITY",
+        "DECISION_HASH_MISMATCH",
+        "DUPLICATE_FEEDBACK",
+        "FUTURE_FEEDBACK",
+        "FEEDBACK_OUTSIDE_WINDOW"
+      ],
+      "limits": {
+        "catalog": [
+          "task_decomposition",
+          "difficulty_adjustment",
+          "cue",
+          "feedback",
+          "rest",
+          "replanning",
+          "no_action"
+        ],
+        "causalClaim": false,
+        "refusalPolicy": "refusals are excluded from progress and burden means"
+      },
+      "fixtures": [
+        "intervention-decide",
+        "intervention-history",
+        "intervention-refused",
+        "intervention-sensitive",
+        "intervention-score",
+        "intervention-tampered-decision",
+        "intervention-missing-decision-hash",
+        "intervention-future-feedback",
+        "intervention-duplicate-feedback"
+      ],
+      "capability": {
+        "capabilityRef": "stepmark.research.intervention-rule-v1.intervention",
+        "applicableGoals": [
+          "suggest a bounded authorized habit-support candidate",
+          "return no_action when authorization, burden or evidence gates fail"
+        ],
+        "targetTypes": [
+          "habit_support_candidate",
+          "no_action"
+        ],
+        "requiredEvidenceTypes": [
+          "approved_goal_in_scope",
+          "obstacle_with_evidence_refs",
+          "strategy_whitelist",
+          "state_phase"
+        ],
+        "optionalEvidenceTypes": [
+          "closed_independent_history",
+          "sensitive_consent",
+          "burden_preference"
+        ],
+        "calibrationRequirements": [
+          "fixed catalog policy hash",
+          "no learned policy claim"
+        ],
+        "sourceRequirements": [
+          "ownerKey match",
+          "goalVersion match",
+          "history closed, independent and available before asOfMs"
+        ],
+        "timeRequirements": [
+          "decision window frozen",
+          "feedback within window and available before scoring asOfMs"
+        ],
+        "scales": [
+          "unitless_utility",
+          "binary_contract"
+        ],
+        "inputRevisionPolicy": "echo inputRevision; freeze decisionId, policyHash and window",
+        "budgetEstimate": {
+          "maxObservations": 5000,
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxThreads": 1
+        },
+        "missingDataReasons": [
+          "INSUFFICIENT_EVIDENCE",
+          "NO_CLOSED_PROGRESS_FEEDBACK"
+        ],
+        "refusalReasons": [
+          "USER_REFUSED",
+          "USER_PAUSED",
+          "COOLDOWN_ACTIVE",
+          "SENSITIVE_NOT_CONSENTED",
+          "CONFLICTING_EVIDENCE",
+          "DECISION_HASH_MISMATCH",
+          "FUTURE_FEEDBACK"
+        ],
+        "explainableFields": [
+          "decision",
+          "selectedCandidateId",
+          "reasonCode",
+          "candidates",
+          "decisionIdentity",
+          "stoppingRule",
+          "realizedUtility"
+        ],
+        "predictionSemantics": "return a candidate or no_action; no execution and no causal claim",
+        "scoringSemantics": "score only closed independent feedback in the frozen window; refusals excluded",
+        "closedFeedback": "feedback must be closed and available before score asOfMs",
+        "forbiddenActions": [
+          "no adoption",
+          "no external message",
+          "no task or goal mutation",
+          "no diagnosis",
+          "no causal claim"
+        ],
+        "adoptionAllowed": false
+      }
+    }
+  ],
+  "deferred": [
+    {
+      "id": "B06X",
+      "status": "DEFERRED",
+      "reason": "no verifiable calibration anchor or rater-crossed data"
+    },
+    {
+      "id": "B10X",
+      "status": "DEFERRED",
+      "reason": "no same-person comparable longitudinal series"
+    }
+  ],
+  "blockedScience": [
+    "B03 real-data validity",
+    "B05 real-data validity",
+    "B07 identifiability and real-data validity",
+    "B09 causal intervention effect"
+  ],
+  "platform": {
+    "tested": "Windows 10.0.26300 x64",
+    "deferredByUser": [
+      "Linux",
+      "WSL",
+      "containers",
+      "macOS"
+    ]
+  },
+  "researchContracts": [
+    {
+      "id": "B08X",
+      "name": "posterior-source-gate",
+      "status": "TESTED_OFFLINE",
+      "productionEnabled": false,
+      "implementedIn": [
+        "packages/core/src/ai-native-research/posterior.ts",
+        "packages/core/scripts/ai-native-research-phase3-b08x.py"
+      ],
+      "testedIn": [
+        "packages/core/test/ai-native-research-fixtures.test.ts"
+      ],
+      "evidence": "docs/validation/ai-native-v3/phase3/b08x_experiments.json",
+      "rejectedSources": [
+        "SAME_SCOPE",
+        "VERSION_MISMATCH",
+        "FUTURE_POSTERIOR",
+        "INVALID_REVISION",
+        "INVALID_DISTRIBUTION",
+        "INSUFFICIENT_EVIDENCE",
+        "MISSING_RIGHTS",
+        "INVALID_SOURCE"
+      ],
+      "engineCases": [
+        "informative",
+        "no-information",
+        "privacy-cost",
+        "cooldown",
+        "consent-refusal",
+        "posterior-unsupported",
+        "wrong-posterior-scale",
+        "wrong-answer-scale",
+        "duplicate-state",
+        "unknown-field"
+      ],
+      "limitations": "no production posterior service or calibrated real answer likelihood; app default remains posteriorSupported:false"
+    }
+  ]
+}

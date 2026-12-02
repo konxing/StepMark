@@ -44,8 +44,19 @@ test("the shared fixture set covers every required protocol case", () => {
 });
 
 test("valid fixtures pass the request validator", () => {
+  const structurallyInvalid = new Set([
+    "context-invalid-context.json",
+    "context-wrong-scale.json",
+    "hier-invalid-probability.json",
+    "hier-missing-hash.json",
+    "hier-wrong-scale.json",
+    "intervention-missing-decision-hash.json",
+    "learning-invalid-dose.json"
+  ]);
   for (const name of fixtureNames) {
-    if (name.startsWith("invalid-") || name === "unknown-mode.json") continue;
+    if (name.startsWith("invalid-") || name === "unknown-mode.json" || structurallyInvalid.has(name)) {
+      continue;
+    }
     const result = validateRequestLine(readFixture(name));
     assert.equal(result.ok, true, `${name} was rejected: ${result.ok ? "" : result.message}`);
   }

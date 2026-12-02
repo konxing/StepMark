@@ -1,0 +1,384 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-intervention-decide",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 864000000,
+      "dataOrigin": "synthetic",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 64,
+      "maxIterations": 2000,
+      "maxObservations": 5000,
+      "policyHash": "bd92bc6b6e439d6fbdbf6b4136d49dc0d58de27a20e19c7a603314a2b092eefe",
+      "requestedMaxThreads": 1,
+      "seed": 20261202,
+      "selectionBasis": "rule_only",
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-intervention-decide",
+    "metrics": {
+      "eligibleCandidates": 1,
+      "historyPresent": false,
+      "selectedUtility": null
+    },
+    "mode": "intervention",
+    "modelCode": "intervention-rule-v1",
+    "output": {
+      "adoptionAllowed": false,
+      "candidates": [
+        {
+          "burden": 25,
+          "candidateId": "task_decomposition",
+          "durationDays": 7,
+          "evidenceKeys": [
+            "goal",
+            "obstacle.task_size"
+          ],
+          "expectedProgress": null,
+          "matchedObstacles": [
+            {
+              "evidenceRefs": [
+                "evidence-size"
+              ],
+              "kind": "task_size",
+              "obstacleKey": "size",
+              "severity": 0.8,
+              "source": "self_report"
+            }
+          ],
+          "netUtility": null,
+          "observedMeanProgress": null,
+          "preconditions": [
+            "goal approved",
+            "strategy whitelisted",
+            "burden within preference"
+          ],
+          "reasonCode": "OK",
+          "requiredObstacleKinds": [
+            "task_size"
+          ],
+          "risk": 5,
+          "rulePriorProgress": 0.55,
+          "status": "ELIGIBLE",
+          "uncertaintySd": null,
+          "utilityBasis": "rule_prior"
+        },
+        {
+          "burden": 15,
+          "candidateId": "difficulty_adjustment",
+          "durationDays": 5,
+          "evidenceKeys": [
+            "goal",
+            "obstacle.difficulty"
+          ],
+          "expectedProgress": null,
+          "matchedObstacles": [],
+          "netUtility": null,
+          "observedMeanProgress": null,
+          "preconditions": [
+            "goal approved",
+            "strategy whitelisted",
+            "burden within preference"
+          ],
+          "reasonCode": "NO_MATCHING_OBSTACLE",
+          "requiredObstacleKinds": [
+            "difficulty",
+            "energy"
+          ],
+          "risk": 8,
+          "rulePriorProgress": 0.5,
+          "status": "REJECTED",
+          "uncertaintySd": null,
+          "utilityBasis": "rule_prior"
+        },
+        {
+          "burden": 10,
+          "candidateId": "cue",
+          "durationDays": 7,
+          "evidenceKeys": [
+            "goal",
+            "obstacle.cue"
+          ],
+          "expectedProgress": null,
+          "matchedObstacles": [],
+          "netUtility": null,
+          "observedMeanProgress": null,
+          "preconditions": [
+            "goal approved",
+            "strategy whitelisted",
+            "burden within preference"
+          ],
+          "reasonCode": "NO_MATCHING_OBSTACLE",
+          "requiredObstacleKinds": [
+            "cue",
+            "time"
+          ],
+          "risk": 3,
+          "rulePriorProgress": 0.45,
+          "status": "REJECTED",
+          "uncertaintySd": null,
+          "utilityBasis": "rule_prior"
+        },
+        {
+          "burden": 8,
+          "candidateId": "feedback",
+          "durationDays": 5,
+          "evidenceKeys": [
+            "goal",
+            "obstacle.feedback"
+          ],
+          "expectedProgress": null,
+          "matchedObstacles": [],
+          "netUtility": null,
+          "observedMeanProgress": null,
+          "preconditions": [
+            "goal approved",
+            "strategy whitelisted",
+            "burden within preference"
+          ],
+          "reasonCode": "NO_MATCHING_OBSTACLE",
+          "requiredObstacleKinds": [
+            "feedback"
+          ],
+          "risk": 4,
+          "rulePriorProgress": 0.4,
+          "status": "REJECTED",
+          "uncertaintySd": null,
+          "utilityBasis": "rule_prior"
+        },
+        {
+          "burden": 3,
+          "candidateId": "rest",
+          "durationDays": 3,
+          "evidenceKeys": [
+            "goal",
+            "obstacle.energy"
+          ],
+          "expectedProgress": null,
+          "matchedObstacles": [],
+          "netUtility": null,
+          "observedMeanProgress": null,
+          "preconditions": [
+            "goal approved",
+            "strategy whitelisted",
+            "burden within preference"
+          ],
+          "reasonCode": "NO_MATCHING_OBSTACLE",
+          "requiredObstacleKinds": [
+            "energy",
+            "sensitive"
+          ],
+          "risk": 2,
+          "rulePriorProgress": 0.35,
+          "status": "REJECTED",
+          "uncertaintySd": null,
+          "utilityBasis": "rule_prior"
+        },
+        {
+          "burden": 20,
+          "candidateId": "replanning",
+          "durationDays": 7,
+          "evidenceKeys": [
+            "goal",
+            "obstacle.schedule"
+          ],
+          "expectedProgress": null,
+          "matchedObstacles": [],
+          "netUtility": null,
+          "observedMeanProgress": null,
+          "preconditions": [
+            "goal approved",
+            "strategy whitelisted",
+            "burden within preference"
+          ],
+          "reasonCode": "NO_MATCHING_OBSTACLE",
+          "requiredObstacleKinds": [
+            "schedule"
+          ],
+          "risk": 10,
+          "rulePriorProgress": 0.5,
+          "status": "REJECTED",
+          "uncertaintySd": null,
+          "utilityBasis": "rule_prior"
+        },
+        {
+          "burden": 0,
+          "candidateId": "no_action",
+          "durationDays": 0,
+          "evidenceKeys": [],
+          "expectedProgress": null,
+          "matchedObstacles": [],
+          "netUtility": null,
+          "observedMeanProgress": null,
+          "preconditions": [],
+          "reasonCode": "NO_ACTION_ALWAYS_AVAILABLE",
+          "requiredObstacleKinds": [],
+          "risk": 0,
+          "rulePriorProgress": 0,
+          "status": "AVAILABLE",
+          "uncertaintySd": null,
+          "utilityBasis": "rule_prior"
+        }
+      ],
+      "decision": "recommend",
+      "decisionIdentity": {
+        "burden": 25,
+        "decisionId": "b54ec373418c6d1f27e2be548f9615805ddaf122a44f35b6d5ed63680480c916",
+        "expectedProgress": null,
+        "expectedUtility": null,
+        "goalRef": "goal-reading",
+        "goalVersion": "goal-v1",
+        "ownerKey": "owner-1",
+        "policy": {
+          "catalog": [
+            {
+              "burden": 25,
+              "candidateId": "task_decomposition",
+              "durationDays": 7,
+              "evidenceKeys": [
+                "goal",
+                "obstacle.task_size"
+              ],
+              "requiredObstacleKinds": [
+                "task_size"
+              ],
+              "risk": 5,
+              "rulePriorProgress": 0.55
+            },
+            {
+              "burden": 15,
+              "candidateId": "difficulty_adjustment",
+              "durationDays": 5,
+              "evidenceKeys": [
+                "goal",
+                "obstacle.difficulty"
+              ],
+              "requiredObstacleKinds": [
+                "difficulty",
+                "energy"
+              ],
+              "risk": 8,
+              "rulePriorProgress": 0.5
+            },
+            {
+              "burden": 10,
+              "candidateId": "cue",
+              "durationDays": 7,
+              "evidenceKeys": [
+                "goal",
+                "obstacle.cue"
+              ],
+              "requiredObstacleKinds": [
+                "cue",
+                "time"
+              ],
+              "risk": 3,
+              "rulePriorProgress": 0.45
+            },
+            {
+              "burden": 8,
+              "candidateId": "feedback",
+              "durationDays": 5,
+              "evidenceKeys": [
+                "goal",
+                "obstacle.feedback"
+              ],
+              "requiredObstacleKinds": [
+                "feedback"
+              ],
+              "risk": 4,
+              "rulePriorProgress": 0.4
+            },
+            {
+              "burden": 3,
+              "candidateId": "rest",
+              "durationDays": 3,
+              "evidenceKeys": [
+                "goal",
+                "obstacle.energy"
+              ],
+              "requiredObstacleKinds": [
+                "energy",
+                "sensitive"
+              ],
+              "risk": 2,
+              "rulePriorProgress": 0.35
+            },
+            {
+              "burden": 20,
+              "candidateId": "replanning",
+              "durationDays": 7,
+              "evidenceKeys": [
+                "goal",
+                "obstacle.schedule"
+              ],
+              "requiredObstacleKinds": [
+                "schedule"
+              ],
+              "risk": 10,
+              "rulePriorProgress": 0.5
+            },
+            {
+              "burden": 0,
+              "candidateId": "no_action",
+              "durationDays": 0,
+              "evidenceKeys": [],
+              "requiredObstacleKinds": [],
+              "risk": 0,
+              "rulePriorProgress": 0
+            }
+          ],
+          "model": "intervention-rule-v1",
+          "policyVersion": "intervention-policy-2026-12",
+          "utility": {
+            "burdenWeight": 1,
+            "historyPriorStrength": 2,
+            "minimumNetUtility": 0,
+            "priorProgressSd": 0.25,
+            "progressWeight": 100,
+            "riskWeight": 1
+          },
+          "windowDays": 7
+        },
+        "policyHash": "bd92bc6b6e439d6fbdbf6b4136d49dc0d58de27a20e19c7a603314a2b092eefe",
+        "policyVersion": "intervention-policy-2026-12",
+        "risk": 5,
+        "rulePriorProgress": 0.55,
+        "selectedCandidateId": "task_decomposition",
+        "selectionBasis": "rule_only",
+        "windowEndMs": 1468800000,
+        "windowStartMs": 864000000
+      },
+      "historyCounters": {
+        "rowsFutureExcluded": 0,
+        "rowsOtherGoal": 0,
+        "rowsOtherOwner": 0
+      },
+      "limitations": [
+        "this is a rule-candidate layer, not a learned policy",
+        "no external message is sent and no goal or task is changed",
+        "the model never diagnoses and never treats engagement as the only reward",
+        "observational feedback does not establish a causal effect"
+      ],
+      "modelVersion": "intervention-rule-0.1.0",
+      "reasonCode": "RULE_ONLY_MATCH",
+      "selectedCandidateId": "task_decomposition",
+      "selectionBasis": "rule_only",
+      "stoppingRule": "stop when the user refuses, the goal changes, the window closes, or observed burden exceeds the preference",
+      "windowEndMs": 1468800000,
+      "windowStartMs": 864000000
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [],
+    "schemaVersion": 2,
+    "stage": "decide",
+    "status": "OK"
+  }
+}

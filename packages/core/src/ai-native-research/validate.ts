@@ -26,15 +26,14 @@ const IMPLEMENTED_MODELS: Record<string, ModeStages> = {
   "habit-dual-v1": { dual: ["select", "predict", "score"] },
   "stacking-time-v1": { fusion: ["select", "predict", "score"] },
   "evidence-utility-v1": { utility: ["decide", "score"] },
-  "habit-ability-lag-v1": { lagged: ["select", "score"] }
+  "habit-ability-lag-v1": { lagged: ["select", "score"] },
+  "habit-hier-map-v1": { hierarchical: ["select", "predict", "score"] },
+  "ability-context-v1": { context: ["select", "predict", "score"] },
+  "learning-dual-v1": { learning: ["select", "predict", "score"] },
+  "intervention-rule-v1": { intervention: ["decide", "score"] }
 };
 
-const PENDING_MODELS = [
-  "habit-hier-map-v1",
-  "ability-context-v1",
-  "learning-dual-v1",
-  "intervention-rule-v1"
-];
+const PENDING_MODELS: string[] = [];
 
 class Issue extends Error {
   readonly code: string;
@@ -962,6 +961,850 @@ const checkUtilityInput = (input: Obj, stage: ResearchStage): void => {
   optBoolField(input, "posteriorSupported", "input");
 };
 
+const checkHierRating = (value: unknown, path: string): void => {
+  const obj = objectAt(value, path);
+  const transition = strField(obj, "transition", path);
+  if (!["none", "reinforcement", "decline", "recovery"].includes(transition)) {
+    throw new Issue("INVALID_PAYLOAD", `${path}.transition is not supported`);
+  }
+  const evidence: Obj = { ...obj };
+  delete evidence["transition"];
+  checkEvidence(evidence, path);
+};
+
+const checkPriorRecord = (value: unknown, path: string): void => {
+  const obj = objectAt(value, path);
+  checkKeys(
+    obj,
+    [
+      "sourceScope",
+      "measurementVersion",
+      "availableAtMs",
+      "revision",
+      "mean",
+      "sd",
+      "independentEvidenceCount",
+      "sourceRights"
+    ],
+    path
+  );
+  strField(obj, "sourceScope", path);
+  strField(obj, "measurementVersion", path);
+  intField(obj, "availableAtMs", path);
+  const revision = intField(obj, "revision", path);
+  if (revision < 1) throw new Issue("INVALID_PAYLOAD", `${path}.revision must be >= 1`);
+  numField(obj, "mean", path);
+  const sd = numField(obj, "sd", path);
+  if (sd <= 0 || sd > 5) throw new Issue("INVALID_PAYLOAD", `${path}.sd must be within (0,5]`);
+  const count = intField(obj, "independentEvidenceCount", path);
+  if (count < 1) throw new Issue("INVALID_PAYLOAD", `${path}.independentEvidenceCount must be >= 1`);
+  const rights = arrayAt(obj["sourceRights"], `${path}.sourceRights`);
+  if (rights.length === 0 || rights.some((entry) => !isText(entry) || entry.length === 0)) {
+    throw new Issue("INVALID_PAYLOAD", `${path}.sourceRights must be non-empty strings`);
+  }
+};
+
+const checkHierTopic = (value: unknown, path: string): void => {
+  const obj = objectAt(value, path);
+  checkKeys(
+    obj,
+    [
+      "topicKey",
+      "seriesKey",
+      "dimension",
+      "constructKey",
+      "measurementVersion",
+      "compatible",
+      "parameters",
+      "calibration",
+      "ratings",
+      "incumbent",
+      "prior"
+    ],
+    path
+  );
+  strField(obj, "topicKey", path);
+  strField(obj, "seriesKey", path);
+  const dimension = strField(obj, "dimension", path);
+  if (!["initiation", "execution"].includes(dimension)) {
+    throw new Issue("INVALID_PAYLOAD", `${path}.dimension must be initiation or execution`);
+  }
+  strField(obj, "constructKey", path);
+  strField(obj, "measurementVersion", path);
+  boolField(obj, "compatible", path);
+  const parameters = objectAt(obj["parameters"], `${path}.parameters`);
+  checkKeys(parameters, ["hMin", "hMax", "q", "discrimination", "thresholds", "calibrated"], `${path}.parameters`);
+  const hMin = numField(parameters, "hMin", `${path}.parameters`);
+  const hMax = numField(parameters, "hMax", `${path}.parameters`);
+  if (hMin < 0 || hMax > 4 || hMin >= hMax) {
+    throw new Issue("INVALID_PAYLOAD", `${path}.parameters must satisfy 0 <= hMin < hMax <= 4`);
+  }
+  const q = numField(parameters, "q", `${path}.parameters`);
+  if (q < 0 || q > 10) throw new Issue("INVALID_PAYLOAD", `${path}.parameters.q must be within 0-10`);
+  const discrimination = numField(parameters, "discrimination", `${path}.parameters`);
+  if (discrimination <= 0) throw new Issue("INVALID_PAYLOAD", `${path}.parameters.discrimination must be positive`);
+  thresholds(parameters["thresholds"], `${path}.parameters.thresholds`);
+  boolField(parameters, "calibrated", `${path}.parameters`);
+  checkCalibration(obj["calibration"], `${path}.calibration`);
+  const ratings = arrayAt(obj["ratings"], `${path}.ratings`);
+  for (const [index, rating] of ratings.entries()) checkHierRating(rating, `${path}.ratings[${index}]`);
+  const incumbent = objectAt(obj["incumbent"], `${path}.incumbent`);
+  checkKeys(incumbent, ["alpha", "beta", "rho"], `${path}.incumbent`);
+  for (const key of ["alpha", "beta", "rho"]) {
+    const rate = numField(incumbent, key, `${path}.incumbent`);
+    if (rate < 0.02 || rate > 0.35) {
+      throw new Issue("INVALID_PAYLOAD", `${path}.incumbent.${key} must be within 0.02-0.35`);
+    }
+  }
+  if (obj["prior"] !== undefined && obj["prior"] !== null) {
+    checkPriorRecord(obj["prior"], `${path}.prior`);
+  }
+};
+
+const checkHierLocked = (value: unknown, path: string): void => {
+  const obj = objectAt(value, path);
+  checkKeys(
+    obj,
+    [
+      "model",
+      "dimension",
+      "hMin",
+      "hMax",
+      "q",
+      "discrimination",
+      "thresholds",
+      "calibrated",
+      "rates",
+      "incumbentRates",
+      "priorMeanZ",
+      "priorSdZ",
+      "mapZ",
+      "laplaceSdZ",
+      "ratesSource",
+      "scaleVersion",
+      "calibrationVersion",
+      "trainingCutoffMs",
+      "configHashAlgorithm",
+      "configHash"
+    ],
+    path
+  );
+  strField(obj, "model", path);
+  strField(obj, "dimension", path);
+  for (const key of ["hMin", "hMax", "q", "discrimination"]) numField(obj, key, path);
+  thresholds(obj["thresholds"], `${path}.thresholds`);
+  boolField(obj, "calibrated", path);
+  const rates = objectAt(obj["rates"], `${path}.rates`);
+  const incumbent = objectAt(obj["incumbentRates"], `${path}.incumbentRates`);
+  for (const key of ["alpha", "beta", "rho"]) {
+    numField(rates, key, `${path}.rates`);
+    numField(incumbent, key, `${path}.incumbentRates`);
+  }
+  for (const key of ["priorMeanZ", "priorSdZ", "mapZ", "laplaceSdZ"]) {
+    objectAt(obj[key], `${path}.${key}`);
+  }
+  strField(obj, "ratesSource", path);
+  strField(obj, "scaleVersion", path);
+  strField(obj, "calibrationVersion", path);
+  intField(obj, "trainingCutoffMs", path);
+  strField(obj, "configHash", path);
+};
+
+const checkHierInput = (input: Obj, stage: ResearchStage): void => {
+  if (stage === "score") {
+    checkKeys(input, ["predictions", "labels", "probabilityTolerance"], "input");
+    const predictions = arrayAt(input["predictions"], "input.predictions");
+    for (const [index, prediction] of predictions.entries()) {
+      checkPrediction(prediction, `input.predictions[${index}]`);
+    }
+    const labels = arrayAt(input["labels"], "input.labels");
+    for (const [index, label] of labels.entries()) checkLabel(label, `input.labels[${index}]`);
+    return;
+  }
+  if (stage === "predict") {
+    checkKeys(
+      input,
+      ["participantKey", "seriesKey", "topicKey", "dimension", "ratings", "target", "locked", "plannedTransition"],
+      "input"
+    );
+    strField(input, "participantKey", "input");
+    strField(input, "seriesKey", "input");
+    strField(input, "topicKey", "input");
+    const dimension = strField(input, "dimension", "input");
+    if (!["initiation", "execution"].includes(dimension)) {
+      throw new Issue("INVALID_PAYLOAD", "input.dimension must be initiation or execution");
+    }
+    const ratings = arrayAt(input["ratings"], "input.ratings");
+    for (const [index, rating] of ratings.entries()) checkHierRating(rating, `input.ratings[${index}]`);
+    checkTarget(input["target"], "input.target");
+    if (objectAt(input["target"], "input.target")["scale"] !== "ordinal_0_4") {
+      throw new Issue("INVALID_PAYLOAD", "input.target.scale must be ordinal_0_4");
+    }
+    const planned = optStrField(input, "plannedTransition", "input");
+    if (planned !== null && !["none", "reinforcement", "decline", "recovery"].includes(planned)) {
+      throw new Issue("INVALID_PAYLOAD", "input.plannedTransition is not supported");
+    }
+    checkHierLocked(input["locked"], "input.locked");
+    return;
+  }
+  checkKeys(
+    input,
+    [
+      "participantKey",
+      "targetTopicKey",
+      "topics",
+      "priorConfig",
+      "groupLayerEnabled",
+      "userLayerEnabled",
+      "minObservations",
+      "minDistinctDates"
+    ],
+    "input"
+  );
+  strField(input, "participantKey", "input");
+  strField(input, "targetTopicKey", "input");
+  const topics = arrayAt(input["topics"], "input.topics");
+  if (topics.length === 0) throw new Issue("INVALID_PAYLOAD", "input.topics must not be empty");
+  for (const [index, topic] of topics.entries()) checkHierTopic(topic, `input.topics[${index}]`);
+  if (input["priorConfig"] !== undefined && input["priorConfig"] !== null) {
+    const config = objectAt(input["priorConfig"], "input.priorConfig");
+    checkKeys(config, ["muGlobalMean", "tauGroupSd", "tauUserDefaultSd", "tauTopicSd", "tauMinSd"], "input.priorConfig");
+    for (const key of ["muGlobalMean", "tauGroupSd", "tauUserDefaultSd", "tauTopicSd", "tauMinSd"]) {
+      optNumField(config, key, "input.priorConfig");
+    }
+  }
+  optBoolField(input, "groupLayerEnabled", "input");
+  optBoolField(input, "userLayerEnabled", "input");
+  optIntField(input, "minObservations", "input");
+  optIntField(input, "minDistinctDates", "input");
+};
+
+const checkContextRecord = (value: unknown, path: string): void => {
+  const obj = objectAt(value, path);
+  checkKeys(
+    obj,
+    [
+      "sleepHours",
+      "fatigue",
+      "stress",
+      "energy",
+      "exerciseMinutes",
+      "localTimeMinutes",
+      "timezoneOffsetMinutes",
+      "source",
+      "consent",
+      "reportedAtMs"
+    ],
+    path
+  );
+  const sleep = optNumField(obj, "sleepHours", path);
+  if (sleep !== null && (sleep < 0 || sleep > 16)) {
+    throw new Issue("INVALID_PAYLOAD", `${path}.sleepHours must be within 0-16`);
+  }
+  const exercise = optNumField(obj, "exerciseMinutes", path);
+  if (exercise !== null && (exercise < 0 || exercise > 600)) {
+    throw new Issue("INVALID_PAYLOAD", `${path}.exerciseMinutes must be within 0-600`);
+  }
+  const localTime = optNumField(obj, "localTimeMinutes", path);
+  if (localTime !== null && (!Number.isInteger(localTime) || localTime < 0 || localTime > 1439)) {
+    throw new Issue("INVALID_PAYLOAD", `${path}.localTimeMinutes must be an integer 0-1439`);
+  }
+  const offset = optIntField(obj, "timezoneOffsetMinutes", path);
+  if (offset !== null && (offset < -840 || offset > 840)) {
+    throw new Issue("INVALID_PAYLOAD", `${path}.timezoneOffsetMinutes must be within -840-840`);
+  }
+  for (const key of ["fatigue", "stress", "energy"]) {
+    const value = optNumField(obj, key, path);
+    if (value !== null && (value < 0 || value > 10)) {
+      throw new Issue("INVALID_PAYLOAD", `${path}.${key} must be within 0-10`);
+    }
+  }
+  const source = strField(obj, "source", path);
+  if (!["self_report", "device_authorized"].includes(source)) {
+    throw new Issue("INVALID_PAYLOAD", `${path}.source is not supported`);
+  }
+  optBoolField(obj, "consent", path);
+  optIntField(obj, "reportedAtMs", path);
+};
+
+const checkContextRating = (value: unknown, path: string): void => {
+  const obj = objectAt(value, path);
+  checkContextRecord(obj["context"], `${path}.context`);
+  const evidence: Obj = { ...obj };
+  delete evidence["context"];
+  checkEvidence(evidence, path);
+};
+
+const checkContextBaseline = (value: unknown, path: string): void => {
+  const obj = objectAt(value, path);
+  checkKeys(
+    obj,
+    [
+      "theta",
+      "discrimination",
+      "thresholds",
+      "calibrated",
+      "scaleVersion",
+      "calibrationVersion",
+      "effectiveFromMs",
+      "status"
+    ],
+    path
+  );
+  numField(obj, "theta", path);
+  const discrimination = numField(obj, "discrimination", path);
+  if (discrimination <= 0) throw new Issue("INVALID_PAYLOAD", `${path}.discrimination must be positive`);
+  thresholds(obj["thresholds"], `${path}.thresholds`);
+  boolField(obj, "calibrated", path);
+  strField(obj, "scaleVersion", path);
+  strField(obj, "calibrationVersion", path);
+  intField(obj, "effectiveFromMs", path);
+  const status = strField(obj, "status", path);
+  if (!["active", "revoked", "none"].includes(status)) {
+    throw new Issue("INVALID_PAYLOAD", `${path}.status is not supported`);
+  }
+};
+
+const checkContextLocked = (value: unknown, path: string): void => {
+  const obj = objectAt(value, path);
+  checkKeys(
+    obj,
+    [
+      "model",
+      "taskId",
+      "taskVersion",
+      "scaleVersion",
+      "calibrationVersion",
+      "theta",
+      "discrimination",
+      "thresholds",
+      "calibrated",
+      "featureNames",
+      "coefficients",
+      "coefficientSd",
+      "lambda",
+      "standardization",
+      "summaries",
+      "effectiveModel",
+      "trainingCutoffMs",
+      "configHashAlgorithm",
+      "configHash"
+    ],
+    path
+  );
+  strField(obj, "model", path);
+  strField(obj, "taskId", path);
+  strField(obj, "taskVersion", path);
+  strField(obj, "scaleVersion", path);
+  strField(obj, "calibrationVersion", path);
+  numField(obj, "theta", path);
+  numField(obj, "discrimination", path);
+  thresholds(obj["thresholds"], `${path}.thresholds`);
+  boolField(obj, "calibrated", path);
+  const names = arrayAt(obj["featureNames"], `${path}.featureNames`);
+  if (names.length === 0 || names.some((entry) => !isText(entry))) {
+    throw new Issue("INVALID_PAYLOAD", `${path}.featureNames must be non-empty strings`);
+  }
+  const coefficients = arrayAt(obj["coefficients"], `${path}.coefficients`);
+  if (coefficients.length !== names.length || coefficients.some((entry) => !isFiniteNumber(entry))) {
+    throw new Issue("INVALID_PAYLOAD", `${path}.coefficients must align with featureNames`);
+  }
+  arrayAt(obj["coefficientSd"], `${path}.coefficientSd`);
+  numField(obj, "lambda", path);
+  objectAt(obj["standardization"], `${path}.standardization`);
+  objectAt(obj["summaries"], `${path}.summaries`);
+  const effective = strField(obj, "effectiveModel", path);
+  if (!["context", "baseline"].includes(effective)) {
+    throw new Issue("INVALID_PAYLOAD", `${path}.effectiveModel is not supported`);
+  }
+  intField(obj, "trainingCutoffMs", path);
+  strField(obj, "configHash", path);
+};
+
+const checkContextInput = (input: Obj, stage: ResearchStage): void => {
+  if (stage === "score") {
+    checkKeys(input, ["predictions", "labels", "probabilityTolerance"], "input");
+    const predictions = arrayAt(input["predictions"], "input.predictions");
+    for (const [index, prediction] of predictions.entries()) {
+      checkPrediction(prediction, `input.predictions[${index}]`);
+    }
+    const labels = arrayAt(input["labels"], "input.labels");
+    for (const [index, label] of labels.entries()) checkLabel(label, `input.labels[${index}]`);
+    return;
+  }
+  if (stage === "predict") {
+    checkKeys(
+      input,
+      ["participantKey", "seriesKey", "taskId", "taskVersion", "target", "context", "locked", "marginalizeMissing"],
+      "input"
+    );
+    strField(input, "participantKey", "input");
+    strField(input, "seriesKey", "input");
+    strField(input, "taskId", "input");
+    strField(input, "taskVersion", "input");
+    checkTarget(input["target"], "input.target");
+    if (objectAt(input["target"], "input.target")["scale"] !== "ordinal_0_4") {
+      throw new Issue("INVALID_PAYLOAD", "input.target.scale must be ordinal_0_4");
+    }
+    checkContextRecord(input["context"], "input.context");
+    checkContextLocked(input["locked"], "input.locked");
+    optBoolField(input, "marginalizeMissing", "input");
+    return;
+  }
+  checkKeys(
+    input,
+    [
+      "participantKey",
+      "seriesKey",
+      "taskId",
+      "taskVersion",
+      "baseline",
+      "features",
+      "contextScales",
+      "ridgeLambda",
+      "ratings",
+      "minObservations",
+      "minDistinctDates"
+    ],
+    "input"
+  );
+  strField(input, "participantKey", "input");
+  strField(input, "seriesKey", "input");
+  strField(input, "taskId", "input");
+  strField(input, "taskVersion", "input");
+  checkContextBaseline(input["baseline"], "input.baseline");
+  const features = arrayAt(input["features"], "input.features");
+  if (features.length === 0) throw new Issue("INVALID_PAYLOAD", "input.features must not be empty");
+  for (const [index, feature] of features.entries()) {
+    if (!isText(feature) || !["sleep", "fatigue", "stress", "energy", "timeOfDay", "exercise"].includes(feature)) {
+      throw new Issue("INVALID_PAYLOAD", `input.features[${index}] is not supported`);
+    }
+  }
+  if (input["contextScales"] !== undefined && input["contextScales"] !== null) {
+    const scales = objectAt(input["contextScales"], "input.contextScales");
+    checkKeys(scales, ["fatigue", "stress", "energy"], "input.contextScales");
+    for (const key of ["fatigue", "stress", "energy"]) {
+      if (scales[key] === undefined || scales[key] === null) continue;
+      const range = objectAt(scales[key], `input.contextScales.${key}`);
+      checkKeys(range, ["min", "max", "unit"], `input.contextScales.${key}`);
+      const min = numField(range, "min", `input.contextScales.${key}`);
+      const max = numField(range, "max", `input.contextScales.${key}`);
+      if (min >= max) throw new Issue("INVALID_PAYLOAD", `input.contextScales.${key} must satisfy min < max`);
+      strField(range, "unit", `input.contextScales.${key}`);
+    }
+  }
+  const ridge = optNumField(input, "ridgeLambda", "input");
+  if (ridge !== null && (ridge < 1e-6 || ridge > 100)) {
+    throw new Issue("INVALID_PAYLOAD", "input.ridgeLambda must be within 1e-6-100");
+  }
+  const ratings = arrayAt(input["ratings"], "input.ratings");
+  for (const [index, rating] of ratings.entries()) checkContextRating(rating, `input.ratings[${index}]`);
+  optIntField(input, "minObservations", "input");
+  optIntField(input, "minDistinctDates", "input");
+};
+
+const checkLearningEvent = (value: unknown, path: string): void => {
+  const obj = objectAt(value, path);
+  checkKeys(
+    obj,
+    [
+      "eventId",
+      "revision",
+      "kind",
+      "atMs",
+      "availableAtMs",
+      "dose",
+      "result",
+      "transfer",
+      "taskId",
+      "taskVersion",
+      "consent",
+      "source"
+    ],
+    path
+  );
+  strField(obj, "eventId", path);
+  const revision = intField(obj, "revision", path);
+  if (revision < 1) throw new Issue("INVALID_PAYLOAD", `${path}.revision must be >= 1`);
+  const kind = strField(obj, "kind", path);
+  if (!["practice", "test"].includes(kind)) throw new Issue("INVALID_PAYLOAD", `${path}.kind is not supported`);
+  const at = intField(obj, "atMs", path);
+  const available = intField(obj, "availableAtMs", path);
+  if (at < 0 || available < at) throw new Issue("INVALID_PAYLOAD", `${path} must satisfy 0 <= atMs <= availableAtMs`);
+  const source = strField(obj, "source", path);
+  if (!["self_report", "task_verified", "task_user_confirmed", "observer_rating", "system"].includes(source)) {
+    throw new Issue("INVALID_PAYLOAD", `${path}.source is not supported`);
+  }
+  const dose = optNumField(obj, "dose", path);
+  const result = optIntField(obj, "result", path);
+  if (kind === "practice") {
+    if (dose === null || dose < 0 || dose > 1) {
+      throw new Issue("INVALID_PAYLOAD", `${path}.dose must be within 0-1 for practice`);
+    }
+    if (result !== null) throw new Issue("INVALID_PAYLOAD", `${path}.result is not allowed for practice`);
+  } else {
+    if (result === null || (result !== 0 && result !== 1)) {
+      throw new Issue("INVALID_PAYLOAD", `${path}.result must be 0 or 1 for test`);
+    }
+    if (dose !== null) throw new Issue("INVALID_PAYLOAD", `${path}.dose is not allowed for test`);
+  }
+  optBoolField(obj, "transfer", path);
+  optStrField(obj, "taskId", path);
+  optStrField(obj, "taskVersion", path);
+  optBoolField(obj, "consent", path);
+};
+
+const checkLearningLocked = (value: unknown, path: string): void => {
+  const obj = objectAt(value, path);
+  checkKeys(
+    obj,
+    [
+      "model",
+      "stateModel",
+      "lambdaFast",
+      "lambdaSlow",
+      "kFast",
+      "kSlow",
+      "w",
+      "guess",
+      "lapse",
+      "initial",
+      "taskId",
+      "taskVersion",
+      "trainingCutoffMs",
+      "covariance",
+      "uncertaintyAvailable",
+      "baselineHalfLifeDays",
+      "configHashAlgorithm",
+      "configHash"
+    ],
+    path
+  );
+  strField(obj, "model", path);
+  const stateModel = strField(obj, "stateModel", path);
+  if (!["dual", "single"].includes(stateModel)) {
+    throw new Issue("INVALID_PAYLOAD", `${path}.stateModel is not supported`);
+  }
+  for (const key of ["lambdaFast", "lambdaSlow", "kFast", "kSlow", "w", "guess", "lapse", "baselineHalfLifeDays"]) {
+    numField(obj, key, path);
+  }
+  const initial = objectAt(obj["initial"], `${path}.initial`);
+  numField(initial, "f", `${path}.initial`);
+  numField(initial, "s", `${path}.initial`);
+  strField(obj, "taskId", path);
+  strField(obj, "taskVersion", path);
+  intField(obj, "trainingCutoffMs", path);
+  if (obj["covariance"] !== undefined && obj["covariance"] !== null) {
+    const rows = arrayAt(obj["covariance"], `${path}.covariance`);
+    for (const [index, row] of rows.entries()) {
+      const values = arrayAt(row, `${path}.covariance[${index}]`);
+      if (values.some((entry) => !isFiniteNumber(entry))) {
+        throw new Issue("INVALID_PAYLOAD", `${path}.covariance must be finite`);
+      }
+    }
+  }
+  boolField(obj, "uncertaintyAvailable", path);
+  strField(obj, "configHash", path);
+};
+
+const checkLearningInput = (input: Obj, stage: ResearchStage): void => {
+  if (stage === "score") {
+    checkKeys(input, ["predictions", "labels", "taskId", "taskVersion", "probabilityTolerance"], "input");
+    const predictions = arrayAt(input["predictions"], "input.predictions");
+    for (const [index, prediction] of predictions.entries()) {
+      checkPrediction(prediction, `input.predictions[${index}]`);
+      if (objectAt(prediction, `input.predictions[${index}]`)["scale"] !== "binary") {
+        throw new Issue("INVALID_PAYLOAD", `input.predictions[${index}].scale must be binary`);
+      }
+    }
+    const labels = arrayAt(input["labels"], "input.labels");
+    for (const [index, label] of labels.entries()) checkLabel(label, `input.labels[${index}]`);
+    return;
+  }
+  if (stage === "predict") {
+    checkKeys(input, ["participantKey", "seriesKey", "taskId", "taskVersion", "events", "target", "locked"], "input");
+    strField(input, "participantKey", "input");
+    strField(input, "seriesKey", "input");
+    strField(input, "taskId", "input");
+    strField(input, "taskVersion", "input");
+    const events = arrayAt(input["events"], "input.events");
+    for (const [index, event] of events.entries()) checkLearningEvent(event, `input.events[${index}]`);
+    const target = objectAt(input["target"], "input.target");
+    const transfer = optBoolField(target, "transfer", "input.target");
+    const targetTask = optStrField(target, "taskId", "input.target");
+    const targetVersion = optStrField(target, "taskVersion", "input.target");
+    const baseTarget: Obj = { ...target };
+    delete baseTarget["transfer"];
+    delete baseTarget["taskId"];
+    delete baseTarget["taskVersion"];
+    checkTarget(baseTarget, "input.target");
+    if (baseTarget["scale"] !== "binary") {
+      throw new Issue("INVALID_PAYLOAD", "input.target.scale must be binary");
+    }
+    if (transfer === true && targetTask === null) {
+      throw new Issue("INVALID_PAYLOAD", "input.target.taskId is required for a transfer target");
+    }
+    if (targetVersion !== null && !isText(targetVersion)) {
+      throw new Issue("INVALID_PAYLOAD", "input.target.taskVersion must be a string");
+    }
+    checkLearningLocked(input["locked"], "input.locked");
+    return;
+  }
+  checkKeys(
+    input,
+    ["participantKey", "seriesKey", "taskId", "taskVersion", "events", "initial", "fixed", "minTests", "minTestDates"],
+    "input"
+  );
+  strField(input, "participantKey", "input");
+  strField(input, "seriesKey", "input");
+  strField(input, "taskId", "input");
+  strField(input, "taskVersion", "input");
+  const events = arrayAt(input["events"], "input.events");
+  for (const [index, event] of events.entries()) checkLearningEvent(event, `input.events[${index}]`);
+  if (input["initial"] !== undefined && input["initial"] !== null) {
+    const initial = objectAt(input["initial"], "input.initial");
+    checkKeys(initial, ["f", "s"], "input.initial");
+    for (const key of ["f", "s"]) {
+      const value = optNumField(initial, key, "input.initial");
+      if (value !== null && (value < 0 || value > 1)) {
+        throw new Issue("INVALID_PAYLOAD", `input.initial.${key} must be within 0-1`);
+      }
+    }
+  }
+  if (input["fixed"] !== undefined && input["fixed"] !== null) {
+    const fixed = objectAt(input["fixed"], "input.fixed");
+    checkKeys(fixed, ["guess", "lapse"], "input.fixed");
+    for (const key of ["guess", "lapse"]) {
+      const value = optNumField(fixed, key, "input.fixed");
+      if (value !== null && (value < 0 || value > 0.5)) {
+        throw new Issue("INVALID_PAYLOAD", `input.fixed.${key} must be within 0-0.5`);
+      }
+    }
+  }
+  optIntField(input, "minTests", "input");
+  optIntField(input, "minTestDates", "input");
+};
+
+const checkInterventionDecide = (input: Obj): void => {
+  checkKeys(
+    input,
+    [
+      "ownerKey",
+      "goal",
+      "state",
+      "obstacles",
+      "strategyWhitelist",
+      "history",
+      "utility",
+      "decisionWindowDays",
+      "evidenceStatus"
+    ],
+    "input"
+  );
+  strField(input, "ownerKey", "input");
+  const goal = objectAt(input["goal"], "input.goal");
+  checkKeys(goal, ["goalRef", "goalVersion", "approved", "revoked", "approvedAtMs", "scope"], "input.goal");
+  strField(goal, "goalRef", "input.goal");
+  strField(goal, "goalVersion", "input.goal");
+  boolField(goal, "approved", "input.goal");
+  boolField(goal, "revoked", "input.goal");
+  intField(goal, "approvedAtMs", "input.goal");
+  const scope = arrayAt(goal["scope"], "input.goal.scope");
+  if (scope.some((entry) => !isText(entry))) throw new Issue("INVALID_PAYLOAD", "input.goal.scope must be strings");
+  const state = objectAt(input["state"], "input.state");
+  checkKeys(
+    state,
+    ["phase", "cooldownUntilMs", "burdenPreference", "maxBurden", "sensitiveConsent", "refusedCandidateIds"],
+    "input.state"
+  );
+  const phase = strField(state, "phase", "input.state");
+  if (!["active", "paused", "refused", "cooldown"].includes(phase)) {
+    throw new Issue("INVALID_PAYLOAD", "input.state.phase is not supported");
+  }
+  optIntField(state, "cooldownUntilMs", "input.state");
+  const preference = optStrField(state, "burdenPreference", "input.state");
+  if (preference !== null && !["low", "medium", "high"].includes(preference)) {
+    throw new Issue("INVALID_PAYLOAD", "input.state.burdenPreference is not supported");
+  }
+  const maxBurden = optNumField(state, "maxBurden", "input.state");
+  if (maxBurden !== null && (maxBurden < 0 || maxBurden > 100)) {
+    throw new Issue("INVALID_PAYLOAD", "input.state.maxBurden must be within 0-100");
+  }
+  optBoolField(state, "sensitiveConsent", "input.state");
+  if (state["refusedCandidateIds"] !== undefined && state["refusedCandidateIds"] !== null) {
+    const refused = arrayAt(state["refusedCandidateIds"], "input.state.refusedCandidateIds");
+    if (refused.some((entry) => !isText(entry))) {
+      throw new Issue("INVALID_PAYLOAD", "input.state.refusedCandidateIds must be strings");
+    }
+  }
+  const obstacles = arrayAt(input["obstacles"], "input.obstacles");
+  for (const [index, obstacle] of obstacles.entries()) {
+    const obj = objectAt(obstacle, `input.obstacles[${index}]`);
+    checkKeys(obj, ["obstacleKey", "kind", "source", "evidenceRefs", "severity"], `input.obstacles[${index}]`);
+    strField(obj, "obstacleKey", `input.obstacles[${index}]`);
+    const kind = strField(obj, "kind", `input.obstacles[${index}]`);
+    if (!["time", "energy", "cue", "task_size", "difficulty", "feedback", "schedule", "sensitive"].includes(kind)) {
+      throw new Issue("INVALID_PAYLOAD", `input.obstacles[${index}].kind is not supported`);
+    }
+    strField(obj, "source", `input.obstacles[${index}]`);
+    const refs = arrayAt(obj["evidenceRefs"], `input.obstacles[${index}].evidenceRefs`);
+    if (refs.length === 0 || refs.some((entry) => !isText(entry))) {
+      throw new Issue("INVALID_PAYLOAD", `input.obstacles[${index}].evidenceRefs must be non-empty strings`);
+    }
+    const severity = optNumField(obj, "severity", `input.obstacles[${index}]`);
+    if (severity !== null && (severity < 0 || severity > 1)) {
+      throw new Issue("INVALID_PAYLOAD", `input.obstacles[${index}].severity must be within 0-1`);
+    }
+  }
+  const whitelist = arrayAt(input["strategyWhitelist"], "input.strategyWhitelist");
+  if (whitelist.some((entry) => !isText(entry))) {
+    throw new Issue("INVALID_PAYLOAD", "input.strategyWhitelist must be strings");
+  }
+  const history = arrayAt(input["history"], "input.history");
+  for (const [index, row] of history.entries()) {
+    const obj = objectAt(row, `input.history[${index}]`);
+    checkKeys(
+      obj,
+      ["feedbackId", "candidateId", "ownerKey", "goalVersion", "closed", "independent", "availableAtMs", "value", "burden", "source"],
+      `input.history[${index}]`
+    );
+    strField(obj, "feedbackId", `input.history[${index}]`);
+    strField(obj, "candidateId", `input.history[${index}]`);
+    strField(obj, "ownerKey", `input.history[${index}]`);
+    strField(obj, "goalVersion", `input.history[${index}]`);
+    boolField(obj, "closed", `input.history[${index}]`);
+    boolField(obj, "independent", `input.history[${index}]`);
+    intField(obj, "availableAtMs", `input.history[${index}]`);
+    const value = numField(obj, "value", `input.history[${index}]`);
+    if (value < -1 || value > 1) throw new Issue("INVALID_PAYLOAD", `input.history[${index}].value must be within -1-1`);
+    optNumField(obj, "burden", `input.history[${index}]`);
+    strField(obj, "source", `input.history[${index}]`);
+  }
+  if (input["utility"] !== undefined && input["utility"] !== null) {
+    const utility = objectAt(input["utility"], "input.utility");
+    checkKeys(
+      utility,
+      ["progressWeight", "burdenWeight", "riskWeight", "historyPriorStrength", "priorProgressSd", "minimumNetUtility"],
+      "input.utility"
+    );
+    for (const key of [
+      "progressWeight",
+      "burdenWeight",
+      "riskWeight",
+      "historyPriorStrength",
+      "priorProgressSd",
+      "minimumNetUtility"
+    ]) {
+      optNumField(utility, key, "input.utility");
+    }
+  }
+  const window = optIntField(input, "decisionWindowDays", "input");
+  if (window !== null && (window < 1 || window > 30)) {
+    throw new Issue("INVALID_PAYLOAD", "input.decisionWindowDays must be within 1-30");
+  }
+  const evidence = optStrField(input, "evidenceStatus", "input");
+  if (evidence !== null && !["sufficient", "insufficient", "conflicting"].includes(evidence)) {
+    throw new Issue("INVALID_PAYLOAD", "input.evidenceStatus is not supported");
+  }
+};
+
+const checkInterventionDecision = (value: unknown, path: string): void => {
+  const obj = objectAt(value, path);
+  checkKeys(
+    obj,
+    [
+      "decisionId",
+      "ownerKey",
+      "goalRef",
+      "goalVersion",
+      "selectedCandidateId",
+      "windowStartMs",
+      "windowEndMs",
+      "policyHash",
+      "policyVersion",
+      "policy",
+      "expectedProgress",
+      "expectedUtility",
+      "selectionBasis",
+      "rulePriorProgress",
+      "burden",
+      "risk"
+    ],
+    path
+  );
+  for (const key of ["decisionId", "ownerKey", "goalRef", "goalVersion", "selectedCandidateId", "policyHash", "policyVersion"]) {
+    strField(obj, key, path);
+  }
+  const start = intField(obj, "windowStartMs", path);
+  const end = intField(obj, "windowEndMs", path);
+  if (end <= start) throw new Issue("INVALID_PAYLOAD", `${path}.windowEndMs must be after windowStartMs`);
+  const policy = objectAt(obj["policy"], `${path}.policy`);
+  if (policy["model"] !== "intervention-rule-v1") {
+    throw new Issue("INVALID_PAYLOAD", `${path}.policy.model is not supported`);
+  }
+  optNumField(obj, "expectedProgress", path);
+  optNumField(obj, "expectedUtility", path);
+  strField(obj, "selectionBasis", path);
+  numField(obj, "rulePriorProgress", path);
+  numField(obj, "burden", path);
+  numField(obj, "risk", path);
+};
+
+const checkInterventionInput = (input: Obj, stage: ResearchStage): void => {
+  if (stage === "decide") {
+    checkInterventionDecide(input);
+    return;
+  }
+  checkKeys(input, ["decision", "feedback"], "input");
+  checkInterventionDecision(input["decision"], "input.decision");
+  const feedback = arrayAt(input["feedback"], "input.feedback");
+  for (const [index, row] of feedback.entries()) {
+    const obj = objectAt(row, `input.feedback[${index}]`);
+    checkKeys(
+      obj,
+      [
+        "feedbackId",
+        "decisionId",
+        "ownerKey",
+        "candidateId",
+        "kind",
+        "value",
+        "burden",
+        "availableAtMs",
+        "closed",
+        "independent",
+        "source",
+        "refusal"
+      ],
+      `input.feedback[${index}]`
+    );
+    strField(obj, "feedbackId", `input.feedback[${index}]`);
+    strField(obj, "decisionId", `input.feedback[${index}]`);
+    strField(obj, "ownerKey", `input.feedback[${index}]`);
+    strField(obj, "candidateId", `input.feedback[${index}]`);
+    const kind = optStrField(obj, "kind", `input.feedback[${index}]`) ?? "progress";
+    if (!["progress", "burden", "refusal"].includes(kind)) {
+      throw new Issue("INVALID_PAYLOAD", `input.feedback[${index}].kind is not supported`);
+    }
+    if (kind === "progress") {
+      const value = numField(obj, "value", `input.feedback[${index}]`);
+      if (value < -1 || value > 1) throw new Issue("INVALID_PAYLOAD", `input.feedback[${index}].value must be within -1-1`);
+    }
+    if (kind === "burden") {
+      const burden = numField(obj, "burden", `input.feedback[${index}]`);
+      if (burden < 0 || burden > 100) throw new Issue("INVALID_PAYLOAD", `input.feedback[${index}].burden must be within 0-100`);
+    }
+    if (kind === "refusal") {
+      const refusal = optBoolField(obj, "refusal", `input.feedback[${index}]`);
+      if (refusal === false) throw new Issue("INVALID_PAYLOAD", `input.feedback[${index}] refusal must be true`);
+    }
+    intField(obj, "availableAtMs", `input.feedback[${index}]`);
+    boolField(obj, "closed", `input.feedback[${index}]`);
+    boolField(obj, "independent", `input.feedback[${index}]`);
+    strField(obj, "source", `input.feedback[${index}]`);
+  }
+};
+
 const checkInput = (modelCode: string, mode: string, stage: ResearchStage, input: unknown): void => {
   const obj = objectAt(input, "input");
   if (modelCode === "ability-irt-research-v1" && mode === "volatility") {
@@ -986,6 +1829,22 @@ const checkInput = (modelCode: string, mode: string, stage: ResearchStage, input
   }
   if (modelCode === "habit-ability-lag-v1") {
     checkLaggedInput(obj, stage);
+    return;
+  }
+  if (modelCode === "habit-hier-map-v1") {
+    checkHierInput(obj, stage);
+    return;
+  }
+  if (modelCode === "ability-context-v1") {
+    checkContextInput(obj, stage);
+    return;
+  }
+  if (modelCode === "learning-dual-v1") {
+    checkLearningInput(obj, stage);
+    return;
+  }
+  if (modelCode === "intervention-rule-v1") {
+    checkInterventionInput(obj, stage);
   }
 };
 

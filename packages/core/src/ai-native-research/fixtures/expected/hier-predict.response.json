@@ -1,0 +1,84 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-hier-predict",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 3456000000,
+      "dataOrigin": "synthetic",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "historyRows": 40,
+      "maxCandidates": 64,
+      "maxIterations": 2000,
+      "maxObservations": 5000,
+      "requestedMaxThreads": 1,
+      "seed": 20261202,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-hier-predict",
+    "metrics": {
+      "latestLevel": 3
+    },
+    "mode": "hierarchical",
+    "modelCode": "habit-hier-map-v1",
+    "output": {
+      "configHash": "5d6bba3bfa1cc133d7b4b88784072248dfff20c7e5994068b680639f3b194402",
+      "details": {
+        "baselineMeanLevel": 3.05,
+        "candidateMeanLevel": 3.220882808694788,
+        "elapsedDays": 0.999999988425926,
+        "incumbentRate": 0.05,
+        "latestAtMs": 3456000000,
+        "latestLevel": 3,
+        "lockedRate": 0.22088280869478827,
+        "plannedTransition": "reinforcement",
+        "processVarianceAfterGap": 0.01999999976851852,
+        "ratesSource": "transfer",
+        "topicKey": "reading"
+      },
+      "diagnostics": {
+        "rowsDeleted": 0,
+        "rowsFutureExcluded": 0,
+        "rowsMissingValue": 0,
+        "rowsNonSelfReport": 0,
+        "rowsWrongScale": 0,
+        "rowsWrongSeries": 0,
+        "rowsWrongTarget": 0
+      },
+      "prediction": {
+        "baselineProbabilities": [
+          0.04478770304978685,
+          0.08991534890224129,
+          0.2060365595965864,
+          0.29107280618748715,
+          0.3681875822638983
+        ],
+        "dimension": "initiation",
+        "predictAtMs": 3542399999,
+        "probabilities": [
+          0.03678950449504281,
+          0.07575003263351587,
+          0.18374384601382876,
+          0.28667763714031713,
+          0.4170389797172954
+        ],
+        "scale": "ordinal_0_4",
+        "targetFromMs": 3542400000,
+        "targetKey": "habit-41",
+        "targetThroughMs": 3542400000
+      },
+      "status": "OK"
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [],
+    "schemaVersion": 2,
+    "stage": "predict",
+    "status": "OK"
+  }
+}

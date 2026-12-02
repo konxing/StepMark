@@ -1,0 +1,71 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-context-low-sample",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 5184000000,
+      "dataOrigin": "synthetic",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 64,
+      "maxIterations": 2000,
+      "maxObservations": 5000,
+      "requestedMaxThreads": 1,
+      "rowsDeleted": 0,
+      "rowsFutureExcluded": 0,
+      "rowsIdentityMismatch": 0,
+      "rowsLateContext": 0,
+      "rowsMissingValue": 0,
+      "rowsNoConsent": 0,
+      "rowsNotIndependent": 0,
+      "rowsTaskMismatch": 0,
+      "rowsWrongScale": 0,
+      "seed": 20261202,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-context-low",
+    "metrics": {
+      "completeRows": 6
+    },
+    "mode": "context",
+    "modelCode": "ability-context-v1",
+    "output": {
+      "configHash": null,
+      "limitations": [
+        "missing context values are never filled with zero"
+      ],
+      "locked": null,
+      "minimumDistinctDates": 8,
+      "minimumObservations": 12,
+      "modelVersion": "ability-context-0.1.0",
+      "participantKey": "p1",
+      "reason": "INSUFFICIENT_COMPLETE_CONTEXT_EVIDENCE",
+      "seriesKey": "ability.logic",
+      "status": "INSUFFICIENT",
+      "target": {
+        "completeContextRows": 6,
+        "cutoffMs": 5184000000,
+        "evidenceDays": 6,
+        "missingContextRows": 0,
+        "observations": 6,
+        "taskId": "task-logic",
+        "taskVersion": "rubric-v1"
+      },
+      "taskId": "task-logic",
+      "taskVersion": "rubric-v1"
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [
+      "INSUFFICIENT_COMPLETE_CONTEXT_EVIDENCE"
+    ],
+    "schemaVersion": 2,
+    "stage": "select",
+    "status": "INSUFFICIENT"
+  }
+}

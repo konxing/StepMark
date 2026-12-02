@@ -5,13 +5,17 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import {
   validateDescribeResult,
+  validatePosteriorSource,
   validateRequestLine,
   validateRunResult
 } from "../src/ai-native-research/index.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const expectedDir = join(here, "..", "src", "ai-native-research", "fixtures", "expected");
+const fixturesDir = join(here, "..", "src", "ai-native-research", "fixtures");
+const expectedDir = join(fixturesDir, "expected");
 const validationDir = join(here, "..", "..", "..", "docs", "validation", "ai-native-v3");
+
+const readFixture = (name: string): string => readFileSync(join(fixturesDir, name), "utf8");
 
 type Response = {
   ok: boolean;
@@ -36,6 +40,8 @@ const runResult = (name: string): Record<string, unknown> => {
 
 const outputOf = (name: string): Record<string, unknown> =>
   runResult(name).output as Record<string, unknown>;
+
+const asRecord = (value: unknown): Record<string, any> => value as Record<string, any>;
 
 test("every recorded fixture response is structurally valid and research-only", () => {
   assert.ok(existsSync(expectedDir), "expected responses are missing; run the verify script with --write");
@@ -78,6 +84,14 @@ test("the describe response registers implemented modes only", () => {
   assert.deepEqual(coverage.get("stacking-time-v1/fusion"), ["select", "predict", "score"]);
   assert.deepEqual(coverage.get("evidence-utility-v1/utility"), ["decide", "score"]);
   assert.deepEqual(coverage.get("habit-ability-lag-v1/lagged"), ["select", "score"]);
+  assert.deepEqual(coverage.get("habit-hier-map-v1/hierarchical"), [
+    "select",
+    "predict",
+    "score"
+  ]);
+  assert.deepEqual(coverage.get("ability-context-v1/context"), ["select", "predict", "score"]);
+  assert.deepEqual(coverage.get("learning-dual-v1/learning"), ["select", "predict", "score"]);
+  assert.deepEqual(coverage.get("intervention-rule-v1/intervention"), ["decide", "score"]);
 });
 
 test("volatility select equals the TypeScript reference outcome", () => {
@@ -198,4 +212,160 @@ test("invalid fixtures keep their declared rejection reasons", () => {
   assert.deepEqual(runResult("invalid-fusion-misaligned").reasonCodes, [
     "CANDIDATE_SET_MISMATCH"
   ]);
+});
+
+const phase3Fixtures = () =>
+  readdirSync(join(here, "..", "src", "ai-native-research", "fixtures"))
+    .filter((name) => /^(hier|context|learning|intervention)-/u.test(name))
+    .sort();
+
+test("phase3 requests are either rejected by the validator or accepted for the engine", () => {
+  const structurallyInvalid = new Set([
+    "context-invalid-context.json",
+    "context-wrong-scale.json",
+    "hier-invalid-probability.json",
+    "hier-missing-hash.json",
+    "hier-wrong-scale.json",
+    "intervention-missing-decision-hash.json",
+    "learning-invalid-dose.json"
+  ]);
+  for (const name of phase3Fixtures()) {
+    const validation = validateRequestLine(readFixture(name));
+    if (structurallyInvalid.has(name)) {
+      assert.equal(validation.ok, false, `${name} must fail structural validation`);
+    } else {
+      assert.equal(validation.ok, true, `${name}: ${validation.ok ? "" : validation.message}`);
+    }
+  }
+  assert.equal(structurallyInvalid.size, 7);
+});
+
+test("hierarchical habit transfers across topics only when the holdout clears zero", () => {
+  const selected = asRecord(outputOf("hier-select"));
+  assert.equal(selected["transferEvaluation"].ratesSource, "transfer");
+  assert.equal(selected["transferEvaluation"].improvesBaseline, true);
+  assert.equal(selected["locked"].ratesSource, "transfer");
+  assert.equal(selected["target"].observations, 40);
+  const rates = selected["rates"] as Record<string, Record<string, unknown>>;
+  for (const key of ["alpha", "beta", "rho"]) {
+    assert.equal(rates[key]?.identifiable, true);
+  }
+  const negative = asRecord(outputOf("hier-negative-transfer"));
+  assert.equal(negative["transferEvaluation"].ratesSource, "incumbent_fallback");
+  assert.equal(negative["transferEvaluation"].improvesBaseline, false);
+  const future = asRecord(outputOf("hier-future-rating"));
+  assert.equal(future["target"].observations, 20);
+  assert.equal(future["locked"].trainingCutoffMs, 20 * 86_400_000);
+  const predicted = asRecord(outputOf("hier-predict"));
+  const probabilities = predicted["prediction"].probabilities as number[];
+  assert.equal(probabilities.length, 5);
+  assert.ok(Math.abs(probabilities.reduce((sum, value) => sum + value, 0) - 1) < 1e-9);
+  const scored = asRecord(outputOf("hier-score"));
+  assert.equal(scored["metrics"].targetsScored, 8);
+  assert.equal(scored["metrics"].perTarget[0].actual, 4);
+});
+
+test("context moves the ordinal distribution while the calibrated theta stays fixed", () => {
+  const selected = asRecord(outputOf("context-select"));
+  assert.equal(selected["effectiveModel"], "context");
+  assert.equal(selected["holdout"].improvesBaseline, true);
+  assert.equal(selected["baselineModified"], false);
+  const predicted = asRecord(outputOf("context-predict"));
+  assert.equal(predicted["details"].selectedModel, "context");
+  assert.equal(predicted["details"].longTermThetaModified, false);
+  assert.equal(predicted["details"].longTermTheta, selected["baselineTheta"]);
+  assert.notDeepEqual(predicted["prediction"].probabilities, predicted["prediction"].baselineProbabilities);
+  const scored = asRecord(outputOf("context-score"));
+  assert.equal(scored["metrics"].targetsScored, 8);
+});
+
+test("dual learning beats the single-state baseline and leaves transfer unknown", () => {
+  const selected = asRecord(outputOf("learning-select"));
+  assert.equal(selected["chosenModel"], "dual");
+  assert.equal(selected["dualIdentifiable"], true);
+  assert.ok(selected["comparison"].holdout.dualNll < selected["comparison"].holdout.singleNll);
+  const predicted = asRecord(outputOf("learning-predict"));
+  const probabilities = predicted["prediction"].probabilities as number[];
+  assert.equal(probabilities.length, 2);
+  assert.ok(Math.abs(probabilities.reduce((sum, value) => sum + value, 0) - 1) < 1e-9);
+  const transfer = asRecord(outputOf("learning-transfer"));
+  assert.equal(transfer["details"].transfer, "unknown");
+  const scored = asRecord(outputOf("learning-score"));
+  assert.equal(scored["metrics"].targetsScored, 8);
+});
+
+test("intervention rules refuse or pause, shrink history, and score closed feedback only", () => {
+  const decided = outputOf("intervention-decide");
+  assert.equal(decided["decision"], "recommend");
+  assert.equal(decided["selectedCandidateId"], "task_decomposition");
+  assert.equal(decided["selectionBasis"], "rule_only");
+  const history = outputOf("intervention-history");
+  assert.equal(history["selectionBasis"], "history_shrunk");
+  assert.equal(history["reasonCode"], "POSITIVE_SHRUNK_UTILITY");
+  for (const name of ["intervention-refused", "intervention-sensitive"]) {
+    const output = outputOf(name);
+    assert.equal(output["decision"], "no_action");
+    assert.equal(output["selectedCandidateId"], null);
+  }
+  const scored = outputOf("intervention-score");
+  assert.equal(scored["feedbackCount"], 2);
+  assert.equal(scored["refusals"], 1);
+  assert.equal(scored["causalClaim"], false);
+  assert.ok(Math.abs((scored["realizedUtility"] as number) - 30) < 1e-9);
+});
+
+test("phase3 negative fixtures keep their declared statuses and reasons", () => {
+  const cases: [string, string, string[]][] = [
+    ["hier-low-sample", "INSUFFICIENT", ["INSUFFICIENT_TARGET_EVIDENCE"]],
+    ["hier-missing-calibration", "INVALID", ["INVALID_INPUT"]],
+    ["hier-duplicate-revision", "INVALID", ["DUPLICATE_EVIDENCE_REVISION"]],
+    ["hier-bad-hash", "INVALID", ["CONFIG_HASH_MISMATCH"]],
+    ["hier-over-budget", "BUDGET_EXCEEDED", ["OBSERVATION_BUDGET_EXCEEDED"]],
+    ["context-low-sample", "INSUFFICIENT", ["INSUFFICIENT_COMPLETE_CONTEXT_EVIDENCE"]],
+    ["context-missing-calibration", "INVALID", ["INVALID_BASELINE"]],
+    ["context-bad-hash", "INVALID", ["CONFIG_HASH_MISMATCH"]],
+    ["learning-low-sample", "INSUFFICIENT", ["INSUFFICIENT_INDEPENDENT_TESTS"]],
+    ["learning-single-scale", "INSUFFICIENT", ["DUAL_SCALE_NOT_IDENTIFIABLE"]],
+    ["learning-transfer", "INSUFFICIENT", ["NO_INDEPENDENT_TRANSFER_EVIDENCE"]],
+    ["learning-bad-hash", "INVALID", ["CONFIG_HASH_MISMATCH"]],
+    ["learning-over-budget", "BUDGET_EXCEEDED", ["OBSERVATION_BUDGET_EXCEEDED"]],
+    ["intervention-tampered-decision", "INVALID", ["DECISION_HASH_MISMATCH"]],
+    ["intervention-duplicate-feedback", "INVALID", ["DUPLICATE_FEEDBACK"]],
+    ["intervention-future-feedback", "INVALID", ["FUTURE_FEEDBACK"]]
+  ];
+  for (const [name, status, reasons] of cases) {
+    const result = runResult(name);
+    assert.equal(result.status, status, `${name} status`);
+    assert.deepEqual(result.reasonCodes, reasons, `${name} reasons`);
+  }
+});
+
+test("posterior sources are refused unless independent, licensed, versioned, and timely", () => {
+  const target = { targetScope: "habit:reading", measurementVersion: "m3", asOfMs: 1_000 };
+  const base = {
+    sourceScope: "habit:exercise",
+    measurementVersion: "m3",
+    availableAtMs: 900,
+    revision: 2,
+    mean: 0.1,
+    sd: 0.8,
+    independentEvidenceCount: 3,
+    sourceRights: "internal-research"
+  };
+  assert.equal(validatePosteriorSource(base, target).ok, true);
+  const cases: [Record<string, unknown>, string][] = [
+    [{ ...base, sourceScope: "habit:reading" }, "SAME_SCOPE"],
+    [{ ...base, measurementVersion: "m2" }, "VERSION_MISMATCH"],
+    [{ ...base, availableAtMs: 1_001 }, "FUTURE_POSTERIOR"],
+    [{ ...base, revision: 0 }, "INVALID_REVISION"],
+    [{ ...base, sd: 0 }, "INVALID_DISTRIBUTION"],
+    [{ ...base, sd: 5.5 }, "INVALID_DISTRIBUTION"],
+    [{ ...base, independentEvidenceCount: 0 }, "INSUFFICIENT_EVIDENCE"],
+    [{ ...base, sourceRights: "" }, "MISSING_RIGHTS"]
+  ];
+  for (const [source, errorCode] of cases) {
+    const result = validatePosteriorSource(source, target);
+    assert.equal(result.ok, false, errorCode);
+    if (!result.ok) assert.equal(result.errorCode, errorCode);
+  }
 });

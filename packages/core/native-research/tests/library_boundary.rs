@@ -26,6 +26,46 @@ const RUN_FIXTURES: &[&str] = &[
     "invalid-fusion-misaligned",
     "invalid-scale-mismatch",
     "unknown-mode",
+    "hier-select",
+    "hier-predict",
+    "hier-score",
+    "hier-low-sample",
+    "hier-missing-calibration",
+    "hier-duplicate-revision",
+    "hier-bad-hash",
+    "hier-missing-hash",
+    "hier-over-budget",
+    "hier-wrong-scale",
+    "hier-duplicate-target",
+    "hier-invalid-probability",
+    "hier-future-rating",
+    "hier-negative-transfer",
+    "context-select",
+    "context-predict",
+    "context-score",
+    "context-low-sample",
+    "context-invalid-context",
+    "context-missing-calibration",
+    "context-bad-hash",
+    "context-wrong-scale",
+    "learning-select",
+    "learning-predict",
+    "learning-score",
+    "learning-low-sample",
+    "learning-single-scale",
+    "learning-transfer",
+    "learning-bad-hash",
+    "learning-invalid-dose",
+    "learning-over-budget",
+    "intervention-decide",
+    "intervention-history",
+    "intervention-refused",
+    "intervention-sensitive",
+    "intervention-score",
+    "intervention-tampered-decision",
+    "intervention-missing-decision-hash",
+    "intervention-future-feedback",
+    "intervention-duplicate-feedback",
 ];
 
 fn fixture_path(name: &str, expected: bool) -> PathBuf {
@@ -103,6 +143,41 @@ fn library_value_and_bytes_preserve_every_existing_run_fixture() {
 }
 
 #[test]
+fn unknown_model_failure_does_not_corrupt_other_models() {
+    let unknown = handle_request_value(json!({
+        "protocolVersion": 1,
+        "requestId": "unknown-model",
+        "op": "run",
+        "payload": {
+            "schemaVersion": 2,
+            "jobKey": "unknown-model-test",
+            "modelCode": "not-implemented-v1",
+            "mode": "reserved",
+            "stage": "select",
+            "inputRevision": "rev-1",
+            "asOfMs": 0,
+            "seed": 1,
+            "budget": {},
+            "dataOrigin": "synthetic",
+            "input": {}
+        }
+    }));
+    assert_eq!(unknown["ok"], false);
+    assert_eq!(unknown["errorCode"], "UNKNOWN_MODEL");
+
+    let describe = handle_request_value(
+        json!({"protocolVersion": 1, "requestId": "after-unknown", "op": "describe"}),
+    );
+    assert_eq!(describe["ok"], true);
+    assert_eq!(describe["result"]["models"].as_array().unwrap().len(), 9);
+
+    let request: Value = serde_json::from_str(&fixture_text("hier-select")).unwrap();
+    let response = handle_request_value(request);
+    assert_eq!(response["ok"], true);
+    assert_eq!(response["result"]["status"], "OK");
+}
+
+#[test]
 fn library_describe_retains_protocol_and_executable_models() {
     let request = json!({"protocolVersion": 1, "requestId": "lib-describe", "op": "describe"});
     let response = handle_request_value(request);
@@ -110,13 +185,13 @@ fn library_describe_retains_protocol_and_executable_models() {
     assert_eq!(response["protocolVersion"], 1);
     assert_eq!(response["result"]["schemaVersion"], 2);
     assert_eq!(response["result"]["engineVersion"], "0.1.0");
-    assert_eq!(response["result"]["models"].as_array().unwrap().len(), 5);
+    assert_eq!(response["result"]["models"].as_array().unwrap().len(), 9);
     assert_eq!(response["result"]["adoptionAllowed"], false);
 }
 
 #[test]
-fn describe_separates_pending_models_and_pending_runs_stay_unsupported() {
-    let pending_codes = [
+fn describe_lists_all_nine_models_and_no_pending_entries() {
+    let new_codes = [
         "habit-hier-map-v1",
         "ability-context-v1",
         "learning-dual-v1",
@@ -125,29 +200,24 @@ fn describe_separates_pending_models_and_pending_runs_stay_unsupported() {
     let response = handle_request_value(
         json!({"protocolVersion": 1, "requestId": "pending-describe", "op": "describe"}),
     );
-    assert_eq!(response["result"]["models"].as_array().unwrap().len(), 5);
+    assert_eq!(response["result"]["models"].as_array().unwrap().len(), 9);
     let pending = response["result"]["pendingModels"]
         .as_array()
-        .expect("describe must expose separate pending metadata");
-    assert_eq!(pending.len(), pending_codes.len());
-    for (entry, code) in pending.iter().zip(pending_codes) {
-        assert_eq!(entry["modelCode"], code);
-        assert_eq!(entry["status"], "NOT_IMPLEMENTED");
-        assert_eq!(entry["adoptionAllowed"], false);
-    }
-    for code in pending_codes {
+        .expect("describe must expose the pending list");
+    assert!(pending.is_empty());
+    for code in new_codes {
         assert!(response["result"]["models"]
             .as_array()
             .unwrap()
             .iter()
-            .all(|model| model["modelCode"] != code));
+            .any(|model| model["modelCode"] == code));
         let run = handle_request_value(json!({
             "protocolVersion": 1,
-            "requestId": format!("pending-{code}"),
+            "requestId": format!("wrong-mode-{code}"),
             "op": "run",
             "payload": {
                 "schemaVersion": 2,
-                "jobKey": "pending-test",
+                "jobKey": "wrong-mode-test",
                 "modelCode": code,
                 "mode": "reserved",
                 "stage": "select",
@@ -159,10 +229,8 @@ fn describe_separates_pending_models_and_pending_runs_stay_unsupported() {
                 "input": {}
             }
         }));
-        assert_eq!(run["result"]["status"], "UNSUPPORTED");
-        assert_eq!(run["result"]["reasonCodes"], json!(["MODEL_NOT_IMPLEMENTED"]));
-        assert_eq!(run["result"]["output"]["implemented"], false);
-        assert_eq!(run["result"]["adoptionAllowed"], false);
+        assert_eq!(run["ok"], false);
+        assert_eq!(run["errorCode"], "UNKNOWN_MODE");
     }
 }
 

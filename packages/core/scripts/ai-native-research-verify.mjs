@@ -14,17 +14,16 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import {
+  engineIdentity,
+  enginePath,
+  expectedDir,
+  fixturesDir,
+  validationDir
+} from "./ai-native-research-path.mjs";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const fixturesDir = join(here, "..", "src", "ai-native-research", "fixtures");
-const expectedDir = join(fixturesDir, "expected");
-const validationDir = join(here, "..", "..", "..", "docs", "validation", "ai-native-v3");
-const isWindows = process.platform === "win32";
-const binary =
-  process.env.STEPMARK_RESEARCH_ENGINE ??
-  join(here, "..", "native-research", "target", "release", `stepmark-research-engine${isWindows ? ".exe" : ""}`);
+const binary = enginePath();
 
 const write = process.argv.includes("--write");
 const results = {};
@@ -74,7 +73,7 @@ const assertRunStatus = (result, status, name) => {
 
 async function main() {
   if (!existsSync(binary)) {
-    throw new Error(`release binary not found: ${binary}\nrun cargo build --release --locked first`);
+    throw new Error(`release binary not found: ${engineIdentity()}\nrun cargo build --release --locked first`);
   }
   if (write) {
     mkdirSync(expectedDir, { recursive: true });
@@ -85,18 +84,22 @@ async function main() {
   assert.equal(describe.ok, true);
   assert.equal(describe.result.engineLanguage, "rust");
   assert.equal(describe.result.adoptionAllowed, false);
-  assert.ok(describe.result.models.length >= 5);
+  assert.ok(describe.result.models.length >= 9);
   const modelCodes = describe.result.models.map((model) => model.modelCode);
   for (const code of [
     "ability-irt-research-v1",
     "habit-dual-v1",
     "stacking-time-v1",
     "evidence-utility-v1",
-    "habit-ability-lag-v1"
+    "habit-ability-lag-v1",
+    "habit-hier-map-v1",
+    "ability-context-v1",
+    "learning-dual-v1",
+    "intervention-rule-v1"
   ]) {
     assert.ok(modelCodes.includes(code), `describe missing ${code}`);
   }
-  checks.push("describe lists five implemented research models");
+  checks.push("describe lists all nine implemented research models");
 
   // q select is checked against the existing TypeScript reference.
   const selectFixture = parseFixture("volatility-select.json");
@@ -300,6 +303,136 @@ async function main() {
   near(extraction.output.recall, 0.5, 1e-12, "recall");
   checks.push("utility picks a positive-gain question, returns no_action, and scores extraction quality");
 
+  // B03 hierarchical habit map.
+  const hierSelect = execute("hier-select.json");
+  assertRunStatus(hierSelect, "OK", "hier-select");
+  assert.equal(hierSelect.output.target.observations, 40);
+  assert.equal(hierSelect.output.locked.trainingCutoffMs, 40 * 86_400_000);
+  assert.equal(hierSelect.output.locked.configHash, hierSelect.output.configHash);
+  assert.equal(hierSelect.output.transferEvaluation.ratesSource, "transfer");
+  assert.equal(hierSelect.output.transferEvaluation.improvesBaseline, true);
+  assert.equal(hierSelect.output.locked.ratesSource, "transfer");
+  for (const key of ["alpha", "beta", "rho"]) {
+    assert.equal(hierSelect.output.rates[key].identifiable, true, `hier ${key} not identifiable`);
+    assert.ok(hierSelect.output.rates[key].laplaceSdZ > 0, `hier ${key} missing Laplace sd`);
+  }
+  const hierPredict = execute("hier-predict.json");
+  assertRunStatus(hierPredict, "OK", "hier-predict");
+  assert.equal(hierPredict.output.configHash, hierSelect.output.locked.configHash);
+  assert.equal(hierPredict.output.prediction.probabilities.length, 5);
+  near(hierPredict.output.prediction.probabilities.reduce((sum, value) => sum + value, 0), 1, 1e-9, "hier probability sum");
+  const hierScore = execute("hier-score.json");
+  assertRunStatus(hierScore, "OK", "hier-score");
+  assert.equal(hierScore.output.metrics.targetsScored, 8);
+  assert.equal(hierScore.output.metrics.coverage, 1);
+  assert.equal(hierScore.output.metrics.perTarget[0].actual, 4);
+  assertRunStatus(execute("hier-low-sample.json"), "INSUFFICIENT", "hier-low-sample");
+  assertRunStatus(execute("hier-missing-calibration.json"), "INVALID", "hier-missing-calibration");
+  const hierFuture = execute("hier-future-rating.json");
+  assertRunStatus(hierFuture, "OK", "hier-future-rating");
+  assert.equal(hierFuture.output.locked.trainingCutoffMs, 20 * 86_400_000);
+  assert.equal(hierFuture.output.target.observations, 20);
+  const hierNegative = execute("hier-negative-transfer.json");
+  assertRunStatus(hierNegative, "OK", "hier-negative-transfer");
+  assert.equal(hierNegative.output.transferEvaluation.ratesSource, "incumbent_fallback");
+  assert.equal(hierNegative.output.transferEvaluation.improvesBaseline, false);
+  assertRunStatus(execute("hier-over-budget.json"), "BUDGET_EXCEEDED", "hier-over-budget");
+  assertRunStatus(execute("hier-duplicate-revision.json"), "INVALID", "hier-duplicate-revision");
+  assertRunStatus(execute("hier-bad-hash.json"), "INVALID", "hier-bad-hash");
+  assertRunStatus(execute("hier-missing-hash.json"), "INVALID", "hier-missing-hash");
+  assertRunStatus(execute("hier-wrong-scale.json"), "INVALID", "hier-wrong-scale");
+  assertRunStatus(execute("hier-invalid-probability.json"), "INVALID", "hier-invalid-probability");
+  assertRunStatus(execute("hier-duplicate-target.json"), "INVALID", "hier-duplicate-target");
+  checks.push("hierarchical habit transfers only when the holdout interval clears zero and falls back otherwise");
+
+  // B05 context-conditioned ability.
+  const contextSelect = execute("context-select.json");
+  assertRunStatus(contextSelect, "OK", "context-select");
+  assert.equal(contextSelect.output.effectiveModel, "context");
+  assert.equal(contextSelect.output.holdout.improvesBaseline, true);
+  assert.equal(contextSelect.output.baselineModified, false);
+  assert.equal(contextSelect.output.coefficients.length, 2);
+  assert.equal(contextSelect.output.locked.configHash, contextSelect.output.configHash);
+  const contextPredict = execute("context-predict.json");
+  assertRunStatus(contextPredict, "OK", "context-predict");
+  assert.equal(contextPredict.output.configHash, contextSelect.output.locked.configHash);
+  assert.equal(contextPredict.output.details.selectedModel, "context");
+  assert.equal(contextPredict.output.details.longTermThetaModified, false);
+  assert.equal(contextPredict.output.details.longTermTheta, contextSelect.output.baselineTheta);
+  assert.notDeepEqual(contextPredict.output.prediction.probabilities, contextPredict.output.prediction.baselineProbabilities);
+  const contextScore = execute("context-score.json");
+  assertRunStatus(contextScore, "OK", "context-score");
+  assert.equal(contextScore.output.metrics.targetsScored, 8);
+  assertRunStatus(execute("context-low-sample.json"), "INSUFFICIENT", "context-low-sample");
+  assertRunStatus(execute("context-missing-calibration.json"), "INVALID", "context-missing-calibration");
+  assertRunStatus(execute("context-invalid-context.json"), "INVALID", "context-invalid-context");
+  assertRunStatus(execute("context-bad-hash.json"), "INVALID", "context-bad-hash");
+  assertRunStatus(execute("context-wrong-scale.json"), "INVALID", "context-wrong-scale");
+  checks.push("context shifts the ordinal prediction without changing the frozen long-term theta");
+
+  // B07 dual-timescale learning.
+  const learningSelect = execute("learning-select.json");
+  assertRunStatus(learningSelect, "OK", "learning-select");
+  assert.equal(learningSelect.output.chosenModel, "dual");
+  assert.equal(learningSelect.output.dualIdentifiable, true);
+  assert.equal(learningSelect.output.locked.configHash, learningSelect.output.configHash);
+  assert.ok(
+    learningSelect.output.comparison.holdout.dualNll <
+      learningSelect.output.comparison.holdout.singleNll,
+    "dual loss should beat the single-state baseline"
+  );
+  const learningPredict = execute("learning-predict.json");
+  assertRunStatus(learningPredict, "OK", "learning-predict");
+  assert.equal(learningPredict.output.configHash, learningSelect.output.locked.configHash);
+  assert.equal(learningPredict.output.prediction.probabilities.length, 2);
+  near(learningPredict.output.prediction.probabilities.reduce((sum, value) => sum + value, 0), 1, 1e-9, "learning probability sum");
+  const learningScore = execute("learning-score.json");
+  assertRunStatus(learningScore, "OK", "learning-score");
+  assert.equal(learningScore.output.metrics.targetsScored, 8);
+  assertRunStatus(execute("learning-low-sample.json"), "INSUFFICIENT", "learning-low-sample");
+  assertRunStatus(execute("learning-single-scale.json"), "INSUFFICIENT", "learning-single-scale");
+  const transfer = execute("learning-transfer.json");
+  assertRunStatus(transfer, "INSUFFICIENT", "learning-transfer");
+  assert.equal(transfer.output.details.transfer, "unknown");
+  assertRunStatus(execute("learning-bad-hash.json"), "INVALID", "learning-bad-hash");
+  assertRunStatus(execute("learning-invalid-dose.json"), "INVALID", "learning-invalid-dose");
+  assertRunStatus(execute("learning-over-budget.json"), "BUDGET_EXCEEDED", "learning-over-budget");
+  checks.push("dual learning beats the single-state baseline, freezes predictions and never claims transfer");
+
+  // B09 intervention rule layer.
+  const intervention = execute("intervention-decide.json");
+  assertRunStatus(intervention, "OK", "intervention-decide");
+  assert.equal(intervention.output.decision, "recommend");
+  assert.equal(intervention.output.selectedCandidateId, "task_decomposition");
+  assert.equal(intervention.output.selectionBasis, "rule_only");
+  assert.ok(intervention.output.decisionIdentity.decisionId);
+  const interventionHistory = execute("intervention-history.json");
+  assertRunStatus(interventionHistory, "OK", "intervention-history");
+  assert.equal(interventionHistory.output.selectionBasis, "history_shrunk");
+  assert.equal(interventionHistory.output.reasonCode, "POSITIVE_SHRUNK_UTILITY");
+  for (const name of ["intervention-refused.json", "intervention-sensitive.json"]) {
+    const result = execute(name);
+    assert.equal(result.output.decision, "no_action", `${name} should refuse to act`);
+    assert.equal(result.output.selectedCandidateId, null);
+  }
+  const interventionScore = execute("intervention-score.json");
+  assertRunStatus(interventionScore, "OK", "intervention-score");
+  assert.equal(interventionScore.output.feedbackCount, 2);
+  assert.equal(interventionScore.output.refusals, 1);
+  assert.equal(interventionScore.output.causalClaim, false);
+  near(interventionScore.output.realizedUtility, 30, 1e-9, "intervention realized utility");
+  for (const [name, reason] of [
+    ["intervention-tampered-decision.json", "DECISION_HASH_MISMATCH"],
+    ["intervention-missing-decision-hash.json", "INVALID_DECISION"],
+    ["intervention-duplicate-feedback.json", "DUPLICATE_FEEDBACK"],
+    ["intervention-future-feedback.json", "FUTURE_FEEDBACK"]
+  ]) {
+    const result = execute(name);
+    assertRunStatus(result, "INVALID", name);
+    assert.ok(result.reasonCodes.includes(reason), `${name} missing ${reason}`);
+  }
+  checks.push("intervention rules honor refusal, consent, history shrinkage and closed feedback only");
+
   // Rejections.
   for (const [name, status, reason] of [
     ["invalid-duplicate-target.json", "INVALID", "DUPLICATE_TARGET"],
@@ -331,12 +464,12 @@ async function main() {
     );
     writeFileSync(
       join(validationDir, "fixture-run.json"),
-      `${JSON.stringify({ binary, platform: process.platform, arch: process.arch, checks, responses: results }, null, 2)}\n`,
+      `${JSON.stringify({ engine: engineIdentity(), platform: process.platform, arch: process.arch, checks, responses: results }, null, 2)}\n`,
       "utf8"
     );
   }
 
-  console.log(`engine: ${binary}`);
+  console.log(`engine: ${engineIdentity()}`);
   for (const check of checks) console.log(`PASS ${check}`);
   console.log(`${checks.length} contract checks passed across ${Object.keys(results).length} executions`);
 }

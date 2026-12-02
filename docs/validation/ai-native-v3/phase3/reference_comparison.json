@@ -1,0 +1,565 @@
+{
+  "checks": [
+    {
+      "model": "B03",
+      "check": "alpha prior mean",
+      "actual": 0.15789367973556,
+      "expected": 0.15789370762243793,
+      "tolerance": 1e-07,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "alpha prior sd",
+      "actual": 1.118033988749895,
+      "expected": 1.118033988749895,
+      "tolerance": 1e-09,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "alpha map z",
+      "actual": 0.4420011973171413,
+      "expected": 0.4420012450127279,
+      "tolerance": 1e-06,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "alpha laplace sd",
+      "actual": 1.0352787497613198,
+      "expected": 1.0352787615877417,
+      "tolerance": 1e-06,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "alpha map rate",
+      "actual": 0.22088280494599838,
+      "expected": 0.22088280869478827,
+      "tolerance": 1e-08,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "beta prior mean",
+      "actual": 0.2991266687150992,
+      "expected": 0.2991267337614353,
+      "tolerance": 1e-07,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "beta prior sd",
+      "actual": 1.118033988749895,
+      "expected": 1.118033988749895,
+      "tolerance": 1e-09,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "beta map z",
+      "actual": 0.3509582588318187,
+      "expected": 0.35095829594599615,
+      "tolerance": 1e-06,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "beta laplace sd",
+      "actual": 0.8908988226160994,
+      "expected": 0.8908988288964715,
+      "tolerance": 1e-06,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "beta map rate",
+      "actual": 0.21366047851171974,
+      "expected": 0.21366048148125621,
+      "tolerance": 1e-08,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "rho prior mean",
+      "actual": 0.3813741735798484,
+      "expected": 0.38137425185332735,
+      "tolerance": 1e-07,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "rho prior sd",
+      "actual": 1.118033988749895,
+      "expected": 1.118033988749895,
+      "tolerance": 1e-09,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "rho map z",
+      "actual": 0.23204781140350153,
+      "expected": 0.23204790446399748,
+      "tolerance": 1e-06,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "rho laplace sd",
+      "actual": 1.095583920179448,
+      "expected": 1.0955839341952651,
+      "tolerance": 1e-06,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "rho map rate",
+      "actual": 0.20405850211830587,
+      "expected": 0.20405850969336634,
+      "tolerance": 1e-08,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "locked config hash",
+      "actual": "5d6bba3bfa1cc133d7b4b88784072248dfff20c7e5994068b680639f3b194402",
+      "expected": "5d6bba3bfa1cc133d7b4b88784072248dfff20c7e5994068b680639f3b194402",
+      "tolerance": 0.0,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "locked alpha rate",
+      "actual": 0.22088280869478827,
+      "expected": 0.22088280869478827,
+      "tolerance": 1e-08,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "locked beta rate",
+      "actual": 0.21366048148125621,
+      "expected": 0.21366048148125621,
+      "tolerance": 1e-08,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "locked rho rate",
+      "actual": 0.20405850969336634,
+      "expected": 0.20405850969336634,
+      "tolerance": 1e-08,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "predict probability[0]",
+      "actual": 0.03678950449504281,
+      "expected": 0.03678950449504281,
+      "tolerance": 1e-10,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "predict probability[1]",
+      "actual": 0.07575003263351587,
+      "expected": 0.07575003263351587,
+      "tolerance": 1e-10,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "predict probability[2]",
+      "actual": 0.18374384601382876,
+      "expected": 0.18374384601382876,
+      "tolerance": 1e-10,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "predict probability[3]",
+      "actual": 0.28667763714031713,
+      "expected": 0.28667763714031713,
+      "tolerance": 1e-10,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "predict probability[4]",
+      "actual": 0.4170389797172954,
+      "expected": 0.4170389797172954,
+      "tolerance": 1e-10,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "predict baseline probability[0]",
+      "actual": 0.04478770304978685,
+      "expected": 0.04478770304978685,
+      "tolerance": 1e-10,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "predict baseline probability[1]",
+      "actual": 0.08991534890224129,
+      "expected": 0.08991534890224129,
+      "tolerance": 1e-10,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "predict baseline probability[2]",
+      "actual": 0.2060365595965864,
+      "expected": 0.2060365595965864,
+      "tolerance": 1e-10,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "predict baseline probability[3]",
+      "actual": 0.29107280618748715,
+      "expected": 0.29107280618748715,
+      "tolerance": 1e-10,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "predict baseline probability[4]",
+      "actual": 0.3681875822638983,
+      "expected": 0.3681875822638983,
+      "tolerance": 1e-10,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "score log loss",
+      "actual": 1.0909143483712478,
+      "expected": 1.0909143483712478,
+      "tolerance": 1e-12,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "score baseline loss",
+      "actual": 1.1183177001157008,
+      "expected": 1.1183177001157008,
+      "tolerance": 1e-12,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "score target count",
+      "actual": 8,
+      "expected": 8,
+      "tolerance": 0,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "hier-low-sample exercised",
+      "actual": true,
+      "expected": true,
+      "tolerance": 0,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "hier-negative-transfer exercised",
+      "actual": true,
+      "expected": true,
+      "tolerance": 0,
+      "passed": true
+    },
+    {
+      "model": "B03",
+      "check": "hier-over-budget exercised",
+      "actual": true,
+      "expected": true,
+      "tolerance": 0,
+      "passed": true
+    },
+    {
+      "model": "B05",
+      "check": "coefficient sleep",
+      "actual": 0.8790654739940877,
+      "expected": 0.8790653924523425,
+      "tolerance": 1e-05,
+      "passed": true
+    },
+    {
+      "model": "B05",
+      "check": "coefficient fatigue",
+      "actual": -0.530933200190115,
+      "expected": -0.5309332968139333,
+      "tolerance": 1e-05,
+      "passed": true
+    },
+    {
+      "model": "B05",
+      "check": "objective",
+      "actual": 98.69156377552281,
+      "expected": 98.69156377552272,
+      "tolerance": 1e-05,
+      "passed": true
+    },
+    {
+      "model": "B05",
+      "check": "rows used",
+      "actual": 60,
+      "expected": 60,
+      "tolerance": 0,
+      "passed": true
+    },
+    {
+      "model": "B05",
+      "check": "locked config hash",
+      "actual": "0de9749412b4bb5d7159384a3f9834605e60292a2bf5855dd74360ac6bd998db",
+      "expected": "0de9749412b4bb5d7159384a3f9834605e60292a2bf5855dd74360ac6bd998db",
+      "tolerance": 0.0,
+      "passed": true
+    },
+    {
+      "model": "B05",
+      "check": "context eta",
+      "actual": -1.3436391718912195,
+      "expected": -1.3436391718912195,
+      "tolerance": 1e-10,
+      "passed": true
+    },
+    {
+      "model": "B05",
+      "check": "long-term theta",
+      "actual": 0.0,
+      "expected": 0,
+      "tolerance": 0,
+      "passed": true
+    },
+    {
+      "model": "B05",
+      "check": "predict probability[0]",
+      "actual": 0.4532288903064615,
+      "expected": 0.4532288903064615,
+      "tolerance": 1e-12,
+      "passed": true
+    },
+    {
+      "model": "B05",
+      "check": "predict probability[1]",
+      "actual": 0.28025423029760965,
+      "expected": 0.28025423029760965,
+      "tolerance": 1e-12,
+      "passed": true
+    },
+    {
+      "model": "B05",
+      "check": "predict probability[2]",
+      "actual": 0.16787146741574352,
+      "expected": 0.16787146741574352,
+      "tolerance": 1e-12,
+      "passed": true
+    },
+    {
+      "model": "B05",
+      "check": "predict probability[3]",
+      "actual": 0.06673421917860858,
+      "expected": 0.06673421917860858,
+      "tolerance": 1e-12,
+      "passed": true
+    },
+    {
+      "model": "B05",
+      "check": "predict probability[4]",
+      "actual": 0.03191119280157672,
+      "expected": 0.03191119280157672,
+      "tolerance": 1e-12,
+      "passed": true
+    },
+    {
+      "model": "B05",
+      "check": "score log loss",
+      "actual": 1.6205167617066465,
+      "expected": 1.6205167617066465,
+      "tolerance": 1e-12,
+      "passed": true
+    },
+    {
+      "model": "B05",
+      "check": "score target count",
+      "actual": 8,
+      "expected": 8,
+      "tolerance": 0,
+      "passed": true
+    },
+    {
+      "model": "B05",
+      "check": "baseline unmodified",
+      "actual": false,
+      "expected": false,
+      "tolerance": 0,
+      "passed": true
+    },
+    {
+      "model": "B07",
+      "check": "locked config hash",
+      "actual": "bd8339bd939964dd40865ad9453c6c6624befde9f930db97a89d4af50acbb2dd",
+      "expected": "bd8339bd939964dd40865ad9453c6c6624befde9f930db97a89d4af50acbb2dd",
+      "tolerance": 0.0,
+      "passed": true
+    },
+    {
+      "model": "B07",
+      "check": "fast state",
+      "actual": 0.8833007183556685,
+      "expected": 0.8833007183556685,
+      "tolerance": 1e-12,
+      "passed": true
+    },
+    {
+      "model": "B07",
+      "check": "slow state",
+      "actual": 0.9915387577429834,
+      "expected": 0.9915387577429834,
+      "tolerance": 1e-12,
+      "passed": true
+    },
+    {
+      "model": "B07",
+      "check": "recall probability",
+      "actual": 0.8416649910543991,
+      "expected": 0.8416649910543991,
+      "tolerance": 1e-12,
+      "passed": true
+    },
+    {
+      "model": "B07",
+      "check": "prediction probability",
+      "actual": 0.15833500894560093,
+      "expected": 0.15833500894560093,
+      "tolerance": 1e-12,
+      "passed": true
+    },
+    {
+      "model": "B07",
+      "check": "train dual nll",
+      "actual": 6.2385166024620595,
+      "expected": 6.2385166024620595,
+      "tolerance": 1e-10,
+      "passed": true
+    },
+    {
+      "model": "B07",
+      "check": "score log loss",
+      "actual": 0.5900404577912389,
+      "expected": 0.5900404577912389,
+      "tolerance": 1e-12,
+      "passed": true
+    },
+    {
+      "model": "B07",
+      "check": "score target count",
+      "actual": 8,
+      "expected": 8,
+      "tolerance": 0,
+      "passed": true
+    },
+    {
+      "model": "B07",
+      "check": "transfer stays unknown",
+      "actual": "unknown",
+      "expected": "unknown",
+      "tolerance": 0.0,
+      "passed": true
+    },
+    {
+      "model": "B09",
+      "check": "policy hash",
+      "actual": "bd92bc6b6e439d6fbdbf6b4136d49dc0d58de27a20e19c7a603314a2b092eefe",
+      "expected": "bd92bc6b6e439d6fbdbf6b4136d49dc0d58de27a20e19c7a603314a2b092eefe",
+      "tolerance": 0.0,
+      "passed": true
+    },
+    {
+      "model": "B09",
+      "check": "decision id",
+      "actual": "b54ec373418c6d1f27e2be548f9615805ddaf122a44f35b6d5ed63680480c916",
+      "expected": "b54ec373418c6d1f27e2be548f9615805ddaf122a44f35b6d5ed63680480c916",
+      "tolerance": 0.0,
+      "passed": true
+    },
+    {
+      "model": "B09",
+      "check": "selected candidate",
+      "actual": "task_decomposition",
+      "expected": "task_decomposition",
+      "tolerance": 0.0,
+      "passed": true
+    },
+    {
+      "model": "B09",
+      "check": "rule-only basis",
+      "actual": "rule_only",
+      "expected": "rule_only",
+      "tolerance": 0.0,
+      "passed": true
+    },
+    {
+      "model": "B09",
+      "check": "no-action gate",
+      "actual": "no_action",
+      "expected": "no_action",
+      "tolerance": 0.0,
+      "passed": true
+    },
+    {
+      "model": "B09",
+      "check": "shrunk expected progress",
+      "actual": 0.7000000000000001,
+      "expected": 0.7000000000000001,
+      "tolerance": 1e-12,
+      "passed": true
+    },
+    {
+      "model": "B09",
+      "check": "shrunk net utility",
+      "actual": 40.0,
+      "expected": 40,
+      "tolerance": 1e-12,
+      "passed": true
+    },
+    {
+      "model": "B09",
+      "check": "history selects",
+      "actual": "task_decomposition",
+      "expected": "task_decomposition",
+      "tolerance": 0.0,
+      "passed": true
+    },
+    {
+      "model": "B09",
+      "check": "realized utility",
+      "actual": 30.0,
+      "expected": 30,
+      "tolerance": 1e-12,
+      "passed": true
+    },
+    {
+      "model": "B09",
+      "check": "no causal claim",
+      "actual": false,
+      "expected": false,
+      "tolerance": 0,
+      "passed": true
+    },
+    {
+      "model": "B09",
+      "check": "refusals excluded",
+      "actual": 1,
+      "expected": 1,
+      "tolerance": 0,
+      "passed": true
+    }
+  ],
+  "passed": true
+}

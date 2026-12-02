@@ -1,0 +1,128 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-learning-single-scale",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 3456000000,
+      "dataOrigin": "synthetic",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 64,
+      "maxIterations": 2000,
+      "maxObservations": 5000,
+      "requestedMaxThreads": 1,
+      "rowsFutureExcluded": 0,
+      "rowsNoConsent": 0,
+      "rowsSystemTestExcluded": 0,
+      "rowsTaskMismatch": 0,
+      "rowsVersionMismatch": 0,
+      "seed": 20261202,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-learning-single",
+    "metrics": {
+      "chosenModel": "single",
+      "dualIdentifiable": false,
+      "tests": 15
+    },
+    "mode": "learning",
+    "modelCode": "learning-dual-v1",
+    "output": {
+      "chosenModel": "single",
+      "comparison": {
+        "halfLifeDays": 120,
+        "holdout": {
+          "dualNll": 0.5274692343222656,
+          "halfLifeNll": 0.578113762158834,
+          "improvementInterval95": null,
+          "meanImprovementOverSingle": 1.3322676295501878e-16,
+          "singleNll": 0.5274692343222662,
+          "tests": 5
+        },
+        "train": {
+          "dualNll": 1.8232024530001212,
+          "halfLifeNll": 2.3118657146046804,
+          "singleNll": 1.8232024530001225
+        }
+      },
+      "configHash": "4e9caf141ef5119bf342324d3b085da111c4956c2a918210e8cdb9100957fcf3",
+      "dualIdentifiable": false,
+      "fit": {
+        "dualConverged": true,
+        "dualIterations": 95,
+        "hessianConditionEstimate": null,
+        "singleConverged": true,
+        "singleIterations": 38,
+        "uncertaintyAvailable": false
+      },
+      "limitations": [
+        "the two-state model is a candidate, not a settled law of learning",
+        "practice dose must come from an explicit source and is not inferred from raw counts",
+        "transfer is unknown unless an independent untrained task was measured",
+        "holding a lock and predicting does not promote the model"
+      ],
+      "locked": {
+        "baselineHalfLifeDays": 120,
+        "configHash": "4e9caf141ef5119bf342324d3b085da111c4956c2a918210e8cdb9100957fcf3",
+        "configHashAlgorithm": "sha256",
+        "covariance": null,
+        "guess": 0.1,
+        "initial": {
+          "f": 0,
+          "s": 0
+        },
+        "kFast": 1,
+        "kSlow": 1,
+        "lambdaFast": 0.0001,
+        "lambdaSlow": 0.0001,
+        "lapse": 0.1,
+        "model": "learning-dual-v1",
+        "stateModel": "single",
+        "taskId": "nback-2",
+        "taskVersion": "v1",
+        "trainingCutoffMs": 3456000000,
+        "uncertaintyAvailable": false,
+        "w": 0.5
+      },
+      "modelVersion": "learning-dual-0.1.0",
+      "parameters": {
+        "guess": 0.1,
+        "kFast": 1,
+        "kSlow": 1,
+        "lambdaFast": 0.0001,
+        "lambdaOrderValid": true,
+        "lambdaSlow": 0.0001,
+        "lapse": 0.1,
+        "w": 0.5
+      },
+      "participantKey": "p1",
+      "reason": "DUAL_SCALE_NOT_IDENTIFIABLE",
+      "seriesKey": "learning.nback",
+      "status": "INSUFFICIENT",
+      "target": {
+        "cutoffMs": 3456000000,
+        "distinctTestDates": 15,
+        "events": 30,
+        "intervalRatio": 1,
+        "practiceEvents": 15,
+        "taskId": "nback-2",
+        "taskVersion": "v1",
+        "tests": 15,
+        "transferTests": 0
+      }
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [
+      "DUAL_SCALE_NOT_IDENTIFIABLE"
+    ],
+    "schemaVersion": 2,
+    "stage": "select",
+    "status": "INSUFFICIENT"
+  }
+}

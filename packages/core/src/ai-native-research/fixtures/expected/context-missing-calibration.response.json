@@ -1,0 +1,38 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-context-missing-calibration",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 5184000000,
+      "dataOrigin": "synthetic",
+      "engine": "rust",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 64,
+      "maxIterations": 2000,
+      "maxObservations": 5000,
+      "message": "baseline requires an active calibrated scale effective at asOfMs",
+      "requestedMaxThreads": 1,
+      "seed": 20261202,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-context-cal",
+    "metrics": {},
+    "mode": "context",
+    "modelCode": "ability-context-v1",
+    "output": {},
+    "protocolVersion": 1,
+    "reasonCodes": [
+      "INVALID_BASELINE"
+    ],
+    "schemaVersion": 2,
+    "stage": "select",
+    "status": "INVALID"
+  }
+}

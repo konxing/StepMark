@@ -1,0 +1,271 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-context-score",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 6048000000,
+      "dataOrigin": "synthetic",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 64,
+      "maxIterations": 2000,
+      "maxObservations": 5000,
+      "requestedMaxThreads": 1,
+      "seed": 20261202,
+      "singleThreaded": true,
+      "targetsScored": 8
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-context-score",
+    "metrics": {
+      "baselineMeanOrdinalLogLoss": 1.8519452026126544,
+      "coverage": 1,
+      "improvement": 0.2314284409060079,
+      "improvementDefinition": "baseline loss minus candidate loss, positive favours the candidate",
+      "improvementInterval95": [
+        -0.3497983402403712,
+        0.8332164323758169
+      ],
+      "improvesBaseline": false,
+      "mae": 1.25,
+      "meanBrier": null,
+      "meanOrdinalLogLoss": 1.6205167617066465,
+      "meanRps": 0.9290893327789477,
+      "perTarget": [
+        {
+          "absoluteError": 0,
+          "actual": 0,
+          "baselineLogLoss": 1.9529776105260748,
+          "brier": null,
+          "correctTop": true,
+          "logLoss": 0.7913580044936429,
+          "rps": 0.3807391349292074,
+          "squaredError": 0,
+          "targetKey": "context-next-61",
+          "topCategory": 0
+        },
+        {
+          "absoluteError": 0,
+          "actual": 0,
+          "baselineLogLoss": 1.9529776105260748,
+          "brier": null,
+          "correctTop": true,
+          "logLoss": 0.9927495347334134,
+          "rps": 0.53054910619903,
+          "squaredError": 0,
+          "targetKey": "context-next-62",
+          "topCategory": 0
+        },
+        {
+          "absoluteError": 0,
+          "actual": 0,
+          "baselineLogLoss": 1.9529776105260748,
+          "brier": null,
+          "correctTop": true,
+          "logLoss": 1.2213478542498681,
+          "rps": 0.7081499411821258,
+          "squaredError": 0,
+          "targetKey": "context-next-63",
+          "topCategory": 0
+        },
+        {
+          "absoluteError": 2,
+          "actual": 0,
+          "baselineLogLoss": 1.9529776105260748,
+          "brier": null,
+          "correctTop": false,
+          "logLoss": 1.4742329891827715,
+          "rps": 0.9099441115029618,
+          "squaredError": 4,
+          "targetKey": "context-next-64",
+          "topCategory": 2
+        },
+        {
+          "absoluteError": 2,
+          "actual": 0,
+          "baselineLogLoss": 1.9529776105260748,
+          "brier": null,
+          "correctTop": false,
+          "logLoss": 2.414619815978741,
+          "rps": 1.6760010504963103,
+          "squaredError": 4,
+          "targetKey": "context-next-65",
+          "topCategory": 2
+        },
+        {
+          "absoluteError": 2,
+          "actual": 1,
+          "baselineLogLoss": 1.548847978872393,
+          "brier": null,
+          "correctTop": false,
+          "logLoss": 2.097185420749987,
+          "rps": 1.0625766956896654,
+          "squaredError": 4,
+          "targetKey": "context-next-66",
+          "topCategory": 3
+        },
+        {
+          "absoluteError": 3,
+          "actual": 0,
+          "baselineLogLoss": 1.9529776105260748,
+          "brier": null,
+          "correctTop": false,
+          "logLoss": 2.5748849573981687,
+          "rps": 1.8062996916277072,
+          "squaredError": 9,
+          "targetKey": "context-next-67",
+          "topCategory": 3
+        },
+        {
+          "absoluteError": 1,
+          "actual": 3,
+          "baselineLogLoss": 1.548847978872394,
+          "brier": null,
+          "correctTop": false,
+          "logLoss": 1.3977555168665796,
+          "rps": 0.35845493060457406,
+          "squaredError": 1,
+          "targetKey": "context-next-68",
+          "topCategory": 4
+        }
+      ],
+      "rmse": 1.6583123951777,
+      "targetsScored": 8,
+      "top1Accuracy": 0.375,
+      "zeroProbabilityHandling": "clamp at f64 EPSILON before log"
+    },
+    "mode": "context",
+    "modelCode": "ability-context-v1",
+    "output": {
+      "improvementDefinition": "baseline loss minus candidate loss; positive favours context",
+      "metrics": {
+        "baselineMeanOrdinalLogLoss": 1.8519452026126544,
+        "coverage": 1,
+        "improvement": 0.2314284409060079,
+        "improvementDefinition": "baseline loss minus candidate loss, positive favours the candidate",
+        "improvementInterval95": [
+          -0.3497983402403712,
+          0.8332164323758169
+        ],
+        "improvesBaseline": false,
+        "mae": 1.25,
+        "meanBrier": null,
+        "meanOrdinalLogLoss": 1.6205167617066465,
+        "meanRps": 0.9290893327789477,
+        "perTarget": [
+          {
+            "absoluteError": 0,
+            "actual": 0,
+            "baselineLogLoss": 1.9529776105260748,
+            "brier": null,
+            "correctTop": true,
+            "logLoss": 0.7913580044936429,
+            "rps": 0.3807391349292074,
+            "squaredError": 0,
+            "targetKey": "context-next-61",
+            "topCategory": 0
+          },
+          {
+            "absoluteError": 0,
+            "actual": 0,
+            "baselineLogLoss": 1.9529776105260748,
+            "brier": null,
+            "correctTop": true,
+            "logLoss": 0.9927495347334134,
+            "rps": 0.53054910619903,
+            "squaredError": 0,
+            "targetKey": "context-next-62",
+            "topCategory": 0
+          },
+          {
+            "absoluteError": 0,
+            "actual": 0,
+            "baselineLogLoss": 1.9529776105260748,
+            "brier": null,
+            "correctTop": true,
+            "logLoss": 1.2213478542498681,
+            "rps": 0.7081499411821258,
+            "squaredError": 0,
+            "targetKey": "context-next-63",
+            "topCategory": 0
+          },
+          {
+            "absoluteError": 2,
+            "actual": 0,
+            "baselineLogLoss": 1.9529776105260748,
+            "brier": null,
+            "correctTop": false,
+            "logLoss": 1.4742329891827715,
+            "rps": 0.9099441115029618,
+            "squaredError": 4,
+            "targetKey": "context-next-64",
+            "topCategory": 2
+          },
+          {
+            "absoluteError": 2,
+            "actual": 0,
+            "baselineLogLoss": 1.9529776105260748,
+            "brier": null,
+            "correctTop": false,
+            "logLoss": 2.414619815978741,
+            "rps": 1.6760010504963103,
+            "squaredError": 4,
+            "targetKey": "context-next-65",
+            "topCategory": 2
+          },
+          {
+            "absoluteError": 2,
+            "actual": 1,
+            "baselineLogLoss": 1.548847978872393,
+            "brier": null,
+            "correctTop": false,
+            "logLoss": 2.097185420749987,
+            "rps": 1.0625766956896654,
+            "squaredError": 4,
+            "targetKey": "context-next-66",
+            "topCategory": 3
+          },
+          {
+            "absoluteError": 3,
+            "actual": 0,
+            "baselineLogLoss": 1.9529776105260748,
+            "brier": null,
+            "correctTop": false,
+            "logLoss": 2.5748849573981687,
+            "rps": 1.8062996916277072,
+            "squaredError": 9,
+            "targetKey": "context-next-67",
+            "topCategory": 3
+          },
+          {
+            "absoluteError": 1,
+            "actual": 3,
+            "baselineLogLoss": 1.548847978872394,
+            "brier": null,
+            "correctTop": false,
+            "logLoss": 1.3977555168665796,
+            "rps": 0.35845493060457406,
+            "squaredError": 1,
+            "targetKey": "context-next-68",
+            "topCategory": 4
+          }
+        ],
+        "rmse": 1.6583123951777,
+        "targetsScored": 8,
+        "top1Accuracy": 0.375,
+        "zeroProbabilityHandling": "clamp at f64 EPSILON before log"
+      },
+      "zeroProbabilityHandling": "clamp at f64 EPSILON before log"
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [],
+    "schemaVersion": 2,
+    "stage": "score",
+    "status": "OK"
+  }
+}

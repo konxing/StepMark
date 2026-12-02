@@ -1,0 +1,83 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-context-predict",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 5184000000,
+      "dataOrigin": "synthetic",
+      "effectiveModel": "context",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 64,
+      "maxIterations": 2000,
+      "maxObservations": 5000,
+      "requestedMaxThreads": 1,
+      "seed": 20261202,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-context-predict",
+    "metrics": {
+      "missingFeatures": 0,
+      "variants": 1
+    },
+    "mode": "context",
+    "modelCode": "ability-context-v1",
+    "output": {
+      "configHash": "0de9749412b4bb5d7159384a3f9834605e60292a2bf5855dd74360ac6bd998db",
+      "details": {
+        "baselineEta": 0,
+        "configHash": "0de9749412b4bb5d7159384a3f9834605e60292a2bf5855dd74360ac6bd998db",
+        "contextEta": -1.3436391718912195,
+        "contextProbabilities": [
+          0.4532288903064615,
+          0.28025423029760965,
+          0.16787146741574352,
+          0.06673421917860858,
+          0.03191119280157672
+        ],
+        "deltaEta": -1.3436391718912195,
+        "longTermTheta": 0,
+        "longTermThetaModified": false,
+        "marginalization": "none",
+        "missingFeatures": [],
+        "predictAtMs": 5270399999,
+        "selectedModel": "context",
+        "taskId": "task-logic",
+        "taskVersion": "rubric-v1"
+      },
+      "prediction": {
+        "baselineProbabilities": [
+          0.1418510649004877,
+          0.2124926288737169,
+          0.29131261245159085,
+          0.21249262887371673,
+          0.14185106490048782
+        ],
+        "predictAtMs": 5270399999,
+        "probabilities": [
+          0.4532288903064615,
+          0.28025423029760965,
+          0.16787146741574352,
+          0.06673421917860858,
+          0.03191119280157672
+        ],
+        "scale": "ordinal_0_4",
+        "targetFromMs": 5270400000,
+        "targetKey": "context-next-61",
+        "targetThroughMs": 5270400000
+      },
+      "status": "OK"
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [],
+    "schemaVersion": 2,
+    "stage": "predict",
+    "status": "OK"
+  }
+}

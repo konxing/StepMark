@@ -13,6 +13,7 @@ Results are written to docs/validation/ai-native-v3/SYNTHETIC_RECOVERY.{json,md}
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import math
 import subprocess
@@ -22,7 +23,12 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
-BINARY = ROOT / "packages/core/native-research/target/release/stepmark-research-engine.exe"
+_PATH_SPEC = importlib.util.spec_from_file_location(
+    "research_path", Path(__file__).with_name("ai-native-research-path.py")
+)
+path_helper = importlib.util.module_from_spec(_PATH_SPEC)
+_PATH_SPEC.loader.exec_module(path_helper)
+BINARY = path_helper.engine_path(ROOT)
 OUT = ROOT / "docs/validation/ai-native-v3"
 DAY = 86_400_000
 THRESHOLDS = [-1.5, -0.5, 0.5, 1.5]
@@ -437,7 +443,7 @@ def failure_cases() -> dict:
 
 def main() -> int:
     if not BINARY.exists():
-        raise SystemExit(f"missing release binary: {BINARY}")
+        raise SystemExit(f"missing release binary: {path_helper.engine_identity(ROOT)}")
     experiments = [
         run_volatility(),
         run_lagged(),
@@ -446,7 +452,7 @@ def main() -> int:
         failure_cases(),
     ]
     report = {
-        "binary": str(BINARY.relative_to(ROOT)).replace("\\", "/"),
+        "binary": path_helper.engine_identity(ROOT),
         "binaryBytes": BINARY.stat().st_size,
         "experiments": experiments,
         "descriptiveOnly": True,

@@ -1,0 +1,163 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-intervention-sensitive",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 864000000,
+      "dataOrigin": "synthetic",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "gate": "SENSITIVE_NOT_CONSENTED",
+      "maxCandidates": 64,
+      "maxIterations": 2000,
+      "maxObservations": 5000,
+      "requestedMaxThreads": 1,
+      "seed": 20261202,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-intervention-sensitive",
+    "metrics": {
+      "decision": "no_action"
+    },
+    "mode": "intervention",
+    "modelCode": "intervention-rule-v1",
+    "output": {
+      "adoptionAllowed": false,
+      "candidates": [],
+      "decision": "no_action",
+      "historyCounters": {
+        "rowsFutureExcluded": 0,
+        "rowsOtherGoal": 0,
+        "rowsOtherOwner": 0
+      },
+      "modelVersion": "intervention-rule-0.1.0",
+      "policy": {
+        "catalog": [
+          {
+            "burden": 25,
+            "candidateId": "task_decomposition",
+            "durationDays": 7,
+            "evidenceKeys": [
+              "goal",
+              "obstacle.task_size"
+            ],
+            "requiredObstacleKinds": [
+              "task_size"
+            ],
+            "risk": 5,
+            "rulePriorProgress": 0.55
+          },
+          {
+            "burden": 15,
+            "candidateId": "difficulty_adjustment",
+            "durationDays": 5,
+            "evidenceKeys": [
+              "goal",
+              "obstacle.difficulty"
+            ],
+            "requiredObstacleKinds": [
+              "difficulty",
+              "energy"
+            ],
+            "risk": 8,
+            "rulePriorProgress": 0.5
+          },
+          {
+            "burden": 10,
+            "candidateId": "cue",
+            "durationDays": 7,
+            "evidenceKeys": [
+              "goal",
+              "obstacle.cue"
+            ],
+            "requiredObstacleKinds": [
+              "cue",
+              "time"
+            ],
+            "risk": 3,
+            "rulePriorProgress": 0.45
+          },
+          {
+            "burden": 8,
+            "candidateId": "feedback",
+            "durationDays": 5,
+            "evidenceKeys": [
+              "goal",
+              "obstacle.feedback"
+            ],
+            "requiredObstacleKinds": [
+              "feedback"
+            ],
+            "risk": 4,
+            "rulePriorProgress": 0.4
+          },
+          {
+            "burden": 3,
+            "candidateId": "rest",
+            "durationDays": 3,
+            "evidenceKeys": [
+              "goal",
+              "obstacle.energy"
+            ],
+            "requiredObstacleKinds": [
+              "energy",
+              "sensitive"
+            ],
+            "risk": 2,
+            "rulePriorProgress": 0.35
+          },
+          {
+            "burden": 20,
+            "candidateId": "replanning",
+            "durationDays": 7,
+            "evidenceKeys": [
+              "goal",
+              "obstacle.schedule"
+            ],
+            "requiredObstacleKinds": [
+              "schedule"
+            ],
+            "risk": 10,
+            "rulePriorProgress": 0.5
+          },
+          {
+            "burden": 0,
+            "candidateId": "no_action",
+            "durationDays": 0,
+            "evidenceKeys": [],
+            "requiredObstacleKinds": [],
+            "risk": 0,
+            "rulePriorProgress": 0
+          }
+        ],
+        "model": "intervention-rule-v1",
+        "policyVersion": "intervention-policy-2026-12",
+        "utility": {
+          "burdenWeight": 1,
+          "historyPriorStrength": 2,
+          "minimumNetUtility": 0,
+          "priorProgressSd": 0.25,
+          "progressWeight": 100,
+          "riskWeight": 1
+        },
+        "windowDays": 7
+      },
+      "policyHash": "bd92bc6b6e439d6fbdbf6b4136d49dc0d58de27a20e19c7a603314a2b092eefe",
+      "reasonCode": "SENSITIVE_NOT_CONSENTED",
+      "selectedCandidateId": null
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [
+      "SENSITIVE_NOT_CONSENTED"
+    ],
+    "schemaVersion": 2,
+    "stage": "decide",
+    "status": "OK"
+  }
+}

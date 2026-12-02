@@ -1,0 +1,351 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-hier-negative-transfer",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 5184000000,
+      "dataOrigin": "synthetic",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "exercise": {
+        "rowsDeleted": 0,
+        "rowsFutureExcluded": 0,
+        "rowsMissingValue": 0,
+        "rowsNonSelfReport": 0,
+        "rowsWrongScale": 0,
+        "rowsWrongSeries": 0,
+        "rowsWrongTarget": 0
+      },
+      "maxCandidates": 64,
+      "maxIterations": 2000,
+      "maxObservations": 5000,
+      "reading": {
+        "rowsDeleted": 0,
+        "rowsFutureExcluded": 0,
+        "rowsMissingValue": 0,
+        "rowsNonSelfReport": 0,
+        "rowsWrongScale": 0,
+        "rowsWrongSeries": 0,
+        "rowsWrongTarget": 0
+      },
+      "requestedMaxThreads": 1,
+      "seed": 20261202,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-hier-neg",
+    "metrics": {
+      "evidenceDays": 48,
+      "holdoutPairs": 14,
+      "identifiableRates": 3,
+      "observations": 48
+    },
+    "mode": "hierarchical",
+    "modelCode": "habit-hier-map-v1",
+    "output": {
+      "configHash": "f2a7346fa1e0a6f6c3915dc2624a2c881d187455d6508b2a3954fb5abbae1cf5",
+      "dimension": "initiation",
+      "groupPrior": {
+        "enabled": true,
+        "meanZ": 0,
+        "sdZ": 1,
+        "source": "configured_weak_prior"
+      },
+      "limitations": [
+        "MAP plus a local Laplace approximation is not a full MCMC or SBC certification",
+        "rates are fitted on transition-labeled self-reports; an unlabeled day is not a transition",
+        "a missing or unsupported rate stays at the incumbent value and is never imputed",
+        "transfer is used only when the held-out pair loss improves with a bootstrap interval above zero"
+      ],
+      "locked": {
+        "calibrated": true,
+        "calibrationVersion": "cal-2026-12",
+        "configHash": "f2a7346fa1e0a6f6c3915dc2624a2c881d187455d6508b2a3954fb5abbae1cf5",
+        "configHashAlgorithm": "sha256",
+        "dimension": "initiation",
+        "discrimination": 1.2,
+        "hMax": 4,
+        "hMin": 0,
+        "incumbentRates": {
+          "alpha": 0.25,
+          "beta": 0.15,
+          "rho": 0.2
+        },
+        "laplaceSdZ": {
+          "alpha": 1.0170229309220855,
+          "beta": 0.8898902640053906,
+          "rho": 1.0779013452777522
+        },
+        "mapZ": {
+          "alpha": 0.49764254008951825,
+          "beta": -0.38434414886448554,
+          "rho": -0.14928070999302404
+        },
+        "model": "habit-hier-map-v1",
+        "priorMeanZ": {
+          "alpha": 0.10177955093149131,
+          "beta": -1.0525026728695104,
+          "rho": -0.009981112670536234
+        },
+        "priorSdZ": {
+          "alpha": 1.118033988749895,
+          "beta": 1.118033988749895,
+          "rho": 1.118033988749895
+        },
+        "q": 0.02,
+        "rates": {
+          "alpha": 0.25,
+          "beta": 0.15,
+          "rho": 0.2
+        },
+        "ratesSource": "incumbent_fallback",
+        "scaleVersion": "habit-0-4",
+        "thresholds": [
+          -1.5,
+          -0.5,
+          0.5,
+          1.5
+        ],
+        "trainingCutoffMs": 5184000000
+      },
+      "modelVersion": "habit-hier-map-0.1.0",
+      "participantKey": "p1",
+      "priorPredictive": [
+        {
+          "anchorLevel": 2,
+          "nextLevelDistribution": [
+            0.09413716543463702,
+            0.16238288396481382,
+            0.2773940542994834,
+            0.25789502060037384,
+            0.20819087570069195
+          ],
+          "priorMeanRate": 0.19338957185021674,
+          "rateKey": "alpha"
+        },
+        {
+          "anchorLevel": 2,
+          "nextLevelDistribution": [
+            0.17550925916813886,
+            0.23858286158751552,
+            0.2870884331750059,
+            0.18506237584500962,
+            0.11375707022433013
+          ],
+          "priorMeanRate": 0.10538578683776444,
+          "rateKey": "beta"
+        },
+        {
+          "anchorLevel": 2,
+          "nextLevelDistribution": [
+            0.09603970345104085,
+            0.1647199941527938,
+            0.27865243173151144,
+            0.2560184581146837,
+            0.20456941254997021
+          ],
+          "priorMeanRate": 0.18417656504073104,
+          "rateKey": "rho"
+        }
+      ],
+      "rates": {
+        "alpha": {
+          "distinctDates": 28,
+          "events": 28,
+          "fixedReason": null,
+          "hessian": -0.966804158508694,
+          "identifiable": true,
+          "interval95Rate": [
+            0.08041124502965544,
+            0.3247579706159858
+          ],
+          "laplaceSdZ": 1.0170229309220855,
+          "lockedRate": 0.25,
+          "mapRate": 0.22522870268210785,
+          "mapZ": 0.49764254008951825,
+          "priorMeanZ": 0.10177955093149131,
+          "priorSdZ": 1.118033988749895,
+          "sensitivity": [
+            {
+              "interval95Rate": [
+                0.11822537979651013,
+                0.27861487470713603
+              ],
+              "mapRate": 0.2026185014255704,
+              "mapZ": 0.2143748317973424,
+              "priorSd": 0.5590169943749475
+            },
+            {
+              "interval95Rate": [
+                0.05527787604751154,
+                0.3459923764878601
+              ],
+              "mapRate": 0.26990996774086734,
+              "mapZ": 1.1379493188421475,
+              "priorSd": 2.23606797749979
+            }
+          ],
+          "status": "OK"
+        },
+        "beta": {
+          "distinctDates": 10,
+          "events": 10,
+          "fixedReason": null,
+          "hessian": -1.2627782393082043,
+          "identifiable": true,
+          "interval95Rate": [
+            0.055097055378709806,
+            0.2825921596827068
+          ],
+          "laplaceSdZ": 0.8898902640053906,
+          "lockedRate": 0.15,
+          "mapRate": 0.15367625807622937,
+          "mapZ": -0.38434414886448554,
+          "priorMeanZ": -1.0525026728695104,
+          "priorSdZ": 1.118033988749895,
+          "sensitivity": [
+            {
+              "interval95Rate": [
+                0.062487912403438275,
+                0.20387353797327132
+              ],
+              "mapRate": 0.11942763002773352,
+              "mapZ": -0.8411347395471003,
+              "priorSd": 0.5590169943749475
+            },
+            {
+              "interval95Rate": [
+                0.05881410478969283,
+                0.31949742733085396
+              ],
+              "mapRate": 0.19608434147766898,
+              "mapZ": 0.13455831273994004,
+              "priorSd": 2.23606797749979
+            }
+          ],
+          "status": "OK"
+        },
+        "rho": {
+          "distinctDates": 9,
+          "events": 9,
+          "fixedReason": null,
+          "hessian": -0.8606805170785492,
+          "identifiable": true,
+          "interval95Rate": [
+            0.0511263171512188,
+            0.3093773561916961
+          ],
+          "laplaceSdZ": 1.0779013452777522,
+          "lockedRate": 0.2,
+          "mapRate": 0.17270716150056364,
+          "mapZ": -0.14928070999302404,
+          "priorMeanZ": -0.009981112670536234,
+          "priorSdZ": 1.118033988749895,
+          "sensitivity": [
+            {
+              "interval95Rate": [
+                0.10039327125899013,
+                0.263795688321115
+              ],
+              "mapRate": 0.1811501855433032,
+              "mapZ": -0.046672888335325194,
+              "priorSd": 0.5590169943749475
+            },
+            {
+              "interval95Rate": [
+                0.024657108979805366,
+                0.3384694436109292
+              ],
+              "mapRate": 0.14739393167515732,
+              "mapZ": -0.46397943367056066,
+              "priorSd": 2.23606797749979
+            }
+          ],
+          "status": "OK"
+        }
+      },
+      "reason": "hierarchical_rates_fitted",
+      "status": "OK",
+      "target": {
+        "calibrationVersion": "cal-2026-12",
+        "cutoffMs": 5184000000,
+        "evidenceDays": 48,
+        "observations": 48,
+        "scaleVersion": "habit-0-4",
+        "transitionPairs": 47,
+        "transitions": {
+          "decline": 10,
+          "recovery": 9,
+          "reinforcement": 28
+        }
+      },
+      "targetTopicKey": "reading",
+      "transferEvaluation": {
+        "baselineLoss": 0.9990941752221205,
+        "candidateLoss": 1.0060499393930078,
+        "holdoutPairs": 14,
+        "improvement": -0.006955764170887589,
+        "improvementInterval95": [
+          -0.010872922713831697,
+          -0.0027258689646341705
+        ],
+        "improvesBaseline": false,
+        "ratesSource": "incumbent_fallback",
+        "trainPairs": 33
+      },
+      "transferTopics": [
+        "exercise"
+      ],
+      "userPrior": [
+        {
+          "betweenVariance": null,
+          "enabled": true,
+          "meanZ": 0.10177955093149131,
+          "rateKey": "alpha",
+          "sdZ": 1.118033988749895,
+          "source": "single_topic_default_sd",
+          "topics": [
+            "exercise"
+          ],
+          "weightedMeanZ": 0.10177955093149131
+        },
+        {
+          "betweenVariance": null,
+          "enabled": true,
+          "meanZ": -1.0525026728695104,
+          "rateKey": "beta",
+          "sdZ": 1.118033988749895,
+          "source": "single_topic_default_sd",
+          "topics": [
+            "exercise"
+          ],
+          "weightedMeanZ": -1.0525026728695104
+        },
+        {
+          "betweenVariance": null,
+          "enabled": true,
+          "meanZ": -0.009981112670536234,
+          "rateKey": "rho",
+          "sdZ": 1.118033988749895,
+          "source": "single_topic_default_sd",
+          "topics": [
+            "exercise"
+          ],
+          "weightedMeanZ": -0.009981112670536234
+        }
+      ]
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [
+      "HIERARCHICAL_RATES_FITTED"
+    ],
+    "schemaVersion": 2,
+    "stage": "select",
+    "status": "OK"
+  }
+}

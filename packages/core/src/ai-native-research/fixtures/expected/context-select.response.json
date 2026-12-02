@@ -1,0 +1,191 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-context-select",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 5184000000,
+      "dataOrigin": "synthetic",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 64,
+      "maxIterations": 2000,
+      "maxObservations": 5000,
+      "requestedMaxThreads": 1,
+      "rowsDeleted": 0,
+      "rowsFutureExcluded": 40,
+      "rowsIdentityMismatch": 0,
+      "rowsLateContext": 0,
+      "rowsMissingValue": 0,
+      "rowsNoConsent": 0,
+      "rowsNotIndependent": 0,
+      "rowsTaskMismatch": 0,
+      "rowsWrongScale": 0,
+      "seed": 20261202,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-context-select",
+    "metrics": {
+      "coefficients": 2,
+      "completeRows": 60,
+      "contextSelected": true
+    },
+    "mode": "context",
+    "modelCode": "ability-context-v1",
+    "output": {
+      "baselineModified": false,
+      "baselineTheta": 0,
+      "coefficients": [
+        {
+          "coefficient": 0.8790653924523425,
+          "interval95": [
+            0.4300782834766759,
+            1.3280525014280091
+          ],
+          "name": "sleep",
+          "posteriorSd": 0.22907505559982988
+        },
+        {
+          "coefficient": -0.5309332968139333,
+          "interval95": [
+            -1.302629208009194,
+            0.2407626143813273
+          ],
+          "name": "fatigue",
+          "posteriorSd": 0.3937224036710513
+        }
+      ],
+      "configHash": "0de9749412b4bb5d7159384a3f9834605e60292a2bf5855dd74360ac6bd998db",
+      "effectiveModel": "context",
+      "features": [
+        "sleep",
+        "fatigue"
+      ],
+      "fit": {
+        "converged": true,
+        "hessianConditionEstimate": 3.121279499235793,
+        "iterations": 50,
+        "lambda": 0.1,
+        "objective": 98.69156377552272,
+        "rowsUsed": 60
+      },
+      "holdout": {
+        "baselineLoss": 1.828116619043014,
+        "candidateLoss": 1.571756359648254,
+        "improvement": 0.2563602593947592,
+        "improvementInterval95": [
+          0.00004685008695110131,
+          0.5128866583935975
+        ],
+        "improvesBaseline": true,
+        "rows": 18
+      },
+      "limitations": [
+        "the long-term theta is fixed from a calibrated baseline and is never changed by context coefficients",
+        "context increments are observational associations, not causal effects",
+        "missing context is excluded from fitting and explicitly marginalized at prediction",
+        "a context model is used for frozen predictions only when held-out loss improves with a bootstrap interval above zero"
+      ],
+      "locked": {
+        "calibrated": true,
+        "calibrationVersion": "cal-2026-12",
+        "coefficientSd": [
+          0.22907505559982988,
+          0.3937224036710513
+        ],
+        "coefficients": [
+          0.8790653924523425,
+          -0.5309332968139333
+        ],
+        "configHash": "0de9749412b4bb5d7159384a3f9834605e60292a2bf5855dd74360ac6bd998db",
+        "configHashAlgorithm": "sha256",
+        "discrimination": 1.2,
+        "effectiveModel": "context",
+        "featureNames": [
+          "sleep",
+          "fatigue"
+        ],
+        "lambda": 0.1,
+        "model": "ability-context-v1",
+        "scaleVersion": "ability-0-4",
+        "standardization": {
+          "exerciseMean": 0,
+          "exerciseSd": 0,
+          "sleepMean": 6.216666666666667,
+          "sleepSd": 1.1231157059220964
+        },
+        "summaries": {
+          "fatigue": {
+            "count": 60,
+            "max": 10,
+            "mean": 4.833333333333333,
+            "min": 0,
+            "sd": null
+          },
+          "sleep": {
+            "count": 60,
+            "max": 16,
+            "mean": 6.216666666666667,
+            "min": 0,
+            "sd": 1.1231157059220964
+          }
+        },
+        "taskId": "task-logic",
+        "taskVersion": "rubric-v1",
+        "theta": 0,
+        "thresholds": [
+          -1.5,
+          -0.5,
+          0.5,
+          1.5
+        ],
+        "trainingCutoffMs": 5184000000
+      },
+      "modelVersion": "ability-context-0.1.0",
+      "participantKey": "p1",
+      "seriesKey": "ability.logic",
+      "standardization": {
+        "exerciseMean": 0,
+        "exerciseSd": 0,
+        "scales": {
+          "energy": [
+            0,
+            10
+          ],
+          "fatigue": [
+            0,
+            10
+          ],
+          "stress": [
+            0,
+            10
+          ]
+        },
+        "sleepMean": 6.216666666666667,
+        "sleepSd": 1.1231157059220964
+      },
+      "status": "OK",
+      "target": {
+        "completeContextRows": 60,
+        "cutoffMs": 5184000000,
+        "evidenceDays": 28,
+        "missingContextRows": 0,
+        "observations": 60,
+        "taskId": "task-logic",
+        "taskVersion": "rubric-v1"
+      },
+      "taskId": "task-logic",
+      "taskVersion": "rubric-v1"
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [],
+    "schemaVersion": 2,
+    "stage": "select",
+    "status": "OK"
+  }
+}

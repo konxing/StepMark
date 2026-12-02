@@ -1,0 +1,113 @@
+{
+  "b03_recovery": {
+    "true_rates": {
+      "alpha": 0.3,
+      "beta": 0.15,
+      "rho": 0.2
+    },
+    "seeds": 10,
+    "pairs_per_seed": 120,
+    "alpha": {
+      "n": 10.0,
+      "mean_abs": 0.0616986153676512,
+      "max_abs": 0.1124080031316943,
+      "rmse": 0.06632610979123564,
+      "mean_signed": -0.0616986153676512,
+      "sd": 0.025656571645783062
+    },
+    "beta": {
+      "n": 10.0,
+      "mean_abs": 0.03538115137440697,
+      "max_abs": 0.07352276398790464,
+      "rmse": 0.04255258639936865,
+      "mean_signed": 0.03248852922256853,
+      "sd": 0.028967761356953062
+    },
+    "rho": {
+      "n": 10.0,
+      "mean_abs": 0.03247467268377294,
+      "max_abs": 0.056238731610802895,
+      "rmse": 0.03672775145379943,
+      "mean_signed": 0.0038087806986432217,
+      "sd": 0.03850571265614305
+    }
+  },
+  "b05_recovery": {
+    "true_coefficients": [
+      0.9,
+      -0.5
+    ],
+    "seeds": 10,
+    "rows_per_seed": 200,
+    "mean_abs_coefficient_error": {
+      "n": 10.0,
+      "mean_abs": 0.13425698835798855,
+      "max_abs": 0.23262290817399767,
+      "rmse": 0.15203927723607719,
+      "mean_signed": 0.13425698835798855,
+      "sd": 0.07521083624283331
+    }
+  },
+  "b05_negative_control": {
+    "shuffled_coefficients": [
+      0.06754418534362625,
+      -0.11766699309487075
+    ],
+    "max_abs_coefficient": 0.11766699309487075,
+    "seeds": 1
+  },
+  "b07_identifiability": {
+    "true": {
+      "lambdaFast": 0.3,
+      "lambdaSlow": 0.002,
+      "kFast": 0.8,
+      "kSlow": 0.5,
+      "w": 0.7,
+      "guess": 0.1,
+      "lapse": 0.1
+    },
+    "seeds": 5,
+    "successful_fits": 5,
+    "mean_abs_parameter_error": {
+      "n": 5.0,
+      "mean_abs": 0.2360871294602444,
+      "max_abs": 0.6361390514725909,
+      "rmse": 0.3094336108639683,
+      "mean_signed": 0.2360871294602444,
+      "sd": 0.22364041125078327
+    },
+    "dual_minus_single_nll": {
+      "n": 5.0,
+      "mean_abs": 0.271903153200833,
+      "max_abs": 0.8089900662419316,
+      "rmse": 0.3969303513905688,
+      "mean_signed": 0.271903153200833,
+      "sd": 0.32330786244399623,
+      "negative_fraction": 0.0
+    },
+    "interpretation": "at ten binary tests the five parameters are not identified; the fitted dual does not beat the fitted single-state baseline in these seeds, so per-person dual parameters remain a candidate only and the explicit identifiability gate is required",
+    "fixture_positive_control": {
+      "train_dual_nll": 6.2385166024620595,
+      "train_single_nll": 6.5687073537434335,
+      "holdout_dual_nll": 2.6413567305980594,
+      "holdout_single_nll": 2.8959415408300733,
+      "note": "the frozen learning fixture was generated on a seed where the dual candidate cleared the pre-registered comparison; this is one fixture, not general identifiability evidence"
+    }
+  },
+  "b09_history": {
+    "strong_shrunk_progress": 0.7333333333333334,
+    "weak_shrunk_progress": 0.19999999999999998,
+    "strong_net_utility": 43.33333333333334,
+    "weak_net_utility": 7.0,
+    "selects_stronger": true
+  },
+  "b09_gates": {
+    "refusal": "USER_REFUSED -> no_action",
+    "pause": "USER_PAUSED -> no_action",
+    "sensitive_without_consent": "SENSITIVE_NOT_CONSENTED -> no_action",
+    "evidence_insufficient": "INSUFFICIENT_EVIDENCE -> no_action",
+    "no_history": "rule_only, netUtility null",
+    "negative_control": "refusals excluded from progress and burden means"
+  },
+  "scope": "synthetic mechanisms only; not evidence of real-world user validity"
+}

@@ -1,0 +1,75 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-learning-predict",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 13824000000,
+      "dataOrigin": "synthetic",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 64,
+      "maxIterations": 2000,
+      "maxObservations": 5000,
+      "requestedMaxThreads": 1,
+      "seed": 20261202,
+      "singleThreaded": true,
+      "stateModel": "dual"
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-learning-predict",
+    "metrics": {
+      "recallProbability": 0.8416649910543991
+    },
+    "mode": "learning",
+    "modelCode": "learning-dual-v1",
+    "output": {
+      "configHash": "bd8339bd939964dd40865ad9453c6c6624befde9f930db97a89d4af50acbb2dd",
+      "details": {
+        "baselineRecallProbability": 0.1,
+        "configHash": "bd8339bd939964dd40865ad9453c6c6624befde9f930db97a89d4af50acbb2dd",
+        "fastState": 0.8833007183556685,
+        "probabilityInterval95": [
+          0.10000187080415757,
+          0.8999998290135249
+        ],
+        "recallProbability": 0.8416649910543991,
+        "slowState": 0.9915387577429834,
+        "stateModel": "dual",
+        "transfer": "trained_task_only"
+      },
+      "diagnostics": {
+        "rowsFutureExcluded": 0,
+        "rowsNoConsent": 0,
+        "rowsSystemTestExcluded": 0,
+        "rowsTaskMismatch": 0,
+        "rowsVersionMismatch": 0
+      },
+      "prediction": {
+        "baselineProbabilities": [
+          0.9,
+          0.1
+        ],
+        "predictAtMs": 13910399999,
+        "probabilities": [
+          0.15833500894560093,
+          0.8416649910543991
+        ],
+        "scale": "binary",
+        "targetFromMs": 13910400000,
+        "targetKey": "recall-161",
+        "targetThroughMs": 13910400000
+      },
+      "status": "OK"
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [],
+    "schemaVersion": 2,
+    "stage": "predict",
+    "status": "OK"
+  }
+}

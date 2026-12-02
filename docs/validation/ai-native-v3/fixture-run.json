@@ -1,9 +1,9 @@
 {
-  "binary": "E:\\StepMark\\packages\\core\\native-research\\target\\release\\stepmark-research-engine.exe",
+  "engine": "packages/core/native-research/target/release/stepmark-research-engine.exe",
   "platform": "win32",
   "arch": "x64",
   "checks": [
-    "describe lists five implemented research models",
+    "describe lists all nine implemented research models",
     "volatility select matches the TypeScript studyAbilityVolatility reference exactly",
     "volatility predict distribution matches the TypeScript state-space replay",
     "volatility score ordinal log loss matches direct arithmetic",
@@ -14,6 +14,10 @@
     "dual habit keeps a missing dimension missing",
     "fusion learns non-negative simplex weights and beats the uniform incumbent",
     "utility picks a positive-gain question, returns no_action, and scores extraction quality",
+    "hierarchical habit transfers only when the holdout interval clears zero and falls back otherwise",
+    "context shifts the ordinal prediction without changing the frozen long-term theta",
+    "dual learning beats the single-state baseline, freezes predictions and never claims transfer",
+    "intervention rules honor refusal, consent, history shrinkage and closed feedback only",
     "duplicate targets, scale mismatches, candidate misalignment and unknown modes are rejected"
   ],
   "responses": {
@@ -26,7 +30,7 @@
         "adoptionAllowed": false,
         "engineLanguage": "rust",
         "engineVersion": "0.1.0",
-        "implementedModelCount": 5,
+        "implementedModelCount": 9,
         "models": [
           {
             "goal": "B06 ability measurement and process-variance (q) study with locked future scoring",
@@ -117,9 +121,77 @@
               }
             ],
             "researchStatus": "RESEARCH"
+          },
+          {
+            "goal": "B03 hierarchical habit individualization with leave-one-topic-out priors",
+            "modelCode": "habit-hier-map-v1",
+            "modelVersion": "0.1.0",
+            "modes": [
+              {
+                "goal": "fit identifiable alpha/beta/rho with MAP and Laplace diagnostics, then freeze a transfer-or-incumbent prediction",
+                "mode": "hierarchical",
+                "stages": [
+                  "select",
+                  "predict",
+                  "score"
+                ]
+              }
+            ],
+            "researchStatus": "RESEARCH"
+          },
+          {
+            "goal": "B05 separate long-term calibrated ability from temporary context effects",
+            "modelCode": "ability-context-v1",
+            "modelVersion": "0.1.0",
+            "modes": [
+              {
+                "goal": "fit ridge-penalized ordinal context increments against a fixed calibrated baseline and marginalize missing context explicitly",
+                "mode": "context",
+                "stages": [
+                  "select",
+                  "predict",
+                  "score"
+                ]
+              }
+            ],
+            "researchStatus": "RESEARCH"
+          },
+          {
+            "goal": "B07 fast and slow learning, retention and transfer research candidate",
+            "modelCode": "learning-dual-v1",
+            "modelVersion": "0.1.0",
+            "modes": [
+              {
+                "goal": "fit two-timescale state dynamics, compare with single-state and half-life baselines, and freeze a pre-test recall prediction",
+                "mode": "learning",
+                "stages": [
+                  "select",
+                  "predict",
+                  "score"
+                ]
+              }
+            ],
+            "researchStatus": "RESEARCH"
+          },
+          {
+            "goal": "B09 conservative, explainable intervention candidates with authorization gates",
+            "modelCode": "intervention-rule-v1",
+            "modelVersion": "0.1.0",
+            "modes": [
+              {
+                "goal": "return a bounded candidate or no_action, freeze the decision identity, and score only closed independent feedback",
+                "mode": "intervention",
+                "stages": [
+                  "decide",
+                  "score"
+                ]
+              }
+            ],
+            "researchStatus": "RESEARCH"
           }
         ],
-        "pendingModelCount": 4,
+        "pendingModelCount": 0,
+        "pendingModels": [],
         "protocolVersion": 1,
         "schemaVersion": 2
       }
@@ -2020,6 +2092,4738 @@
         "schemaVersion": 2,
         "stage": "score",
         "status": "OK"
+      }
+    },
+    "hier-select.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-hier-select",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 3456000000,
+          "dataOrigin": "synthetic",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "exercise": {
+            "rowsDeleted": 0,
+            "rowsFutureExcluded": 0,
+            "rowsMissingValue": 0,
+            "rowsNonSelfReport": 0,
+            "rowsWrongScale": 0,
+            "rowsWrongSeries": 0,
+            "rowsWrongTarget": 0
+          },
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "reading": {
+            "rowsDeleted": 0,
+            "rowsFutureExcluded": 0,
+            "rowsMissingValue": 0,
+            "rowsNonSelfReport": 0,
+            "rowsWrongScale": 0,
+            "rowsWrongSeries": 0,
+            "rowsWrongTarget": 0
+          },
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-hier-select",
+        "metrics": {
+          "evidenceDays": 40,
+          "holdoutPairs": 12,
+          "identifiableRates": 3,
+          "observations": 40
+        },
+        "mode": "hierarchical",
+        "modelCode": "habit-hier-map-v1",
+        "output": {
+          "configHash": "5d6bba3bfa1cc133d7b4b88784072248dfff20c7e5994068b680639f3b194402",
+          "dimension": "initiation",
+          "groupPrior": {
+            "enabled": true,
+            "meanZ": 0,
+            "sdZ": 1,
+            "source": "configured_weak_prior"
+          },
+          "limitations": [
+            "MAP plus a local Laplace approximation is not a full MCMC or SBC certification",
+            "rates are fitted on transition-labeled self-reports; an unlabeled day is not a transition",
+            "a missing or unsupported rate stays at the incumbent value and is never imputed",
+            "transfer is used only when the held-out pair loss improves with a bootstrap interval above zero"
+          ],
+          "locked": {
+            "calibrated": true,
+            "calibrationVersion": "cal-2026-12",
+            "configHash": "5d6bba3bfa1cc133d7b4b88784072248dfff20c7e5994068b680639f3b194402",
+            "configHashAlgorithm": "sha256",
+            "dimension": "initiation",
+            "discrimination": 1.2,
+            "hMax": 4,
+            "hMin": 0,
+            "incumbentRates": {
+              "alpha": 0.05,
+              "beta": 0.05,
+              "rho": 0.05
+            },
+            "laplaceSdZ": {
+              "alpha": 1.0352787615877417,
+              "beta": 0.8908988288964715,
+              "rho": 1.0955839341952651
+            },
+            "mapZ": {
+              "alpha": 0.4420012450127279,
+              "beta": 0.35095829594599615,
+              "rho": 0.23204790446399748
+            },
+            "model": "habit-hier-map-v1",
+            "priorMeanZ": {
+              "alpha": 0.15789370762243793,
+              "beta": 0.2991267337614353,
+              "rho": 0.38137425185332735
+            },
+            "priorSdZ": {
+              "alpha": 1.118033988749895,
+              "beta": 1.118033988749895,
+              "rho": 1.118033988749895
+            },
+            "q": 0.02,
+            "rates": {
+              "alpha": 0.22088280869478827,
+              "beta": 0.21366048148125621,
+              "rho": 0.20405850969336634
+            },
+            "ratesSource": "transfer",
+            "scaleVersion": "habit-0-4",
+            "thresholds": [
+              -1.5,
+              -0.5,
+              0.5,
+              1.5
+            ],
+            "trainingCutoffMs": 3456000000
+          },
+          "modelVersion": "habit-hier-map-0.1.0",
+          "participantKey": "p1",
+          "priorPredictive": [
+            {
+              "anchorLevel": 2,
+              "nextLevelDistribution": [
+                0.0931979743268615,
+                0.16121781997649343,
+                0.27674423034982043,
+                0.2588194726105565,
+                0.21002050273626816
+              ],
+              "priorMeanRate": 0.19799923572319472,
+              "rateKey": "alpha"
+            },
+            {
+              "anchorLevel": 2,
+              "nextLevelDistribution": [
+                0.21463484074539818,
+                0.2610816264289828,
+                0.27506592085933557,
+                0.15832540356393138,
+                0.09089220840235208
+              ],
+              "priorMeanRate": 0.20949557849955738,
+              "rateKey": "beta"
+            },
+            {
+              "anchorLevel": 2,
+              "nextLevelDistribution": [
+                0.08959337406877022,
+                0.15667583600223267,
+                0.27406707140384634,
+                0.26235001518155,
+                0.21731370334360076
+              ],
+              "priorMeanRate": 0.21608748927851903,
+              "rateKey": "rho"
+            }
+          ],
+          "rates": {
+            "alpha": {
+              "distinctDates": 23,
+              "events": 23,
+              "fixedReason": null,
+              "hessian": -0.9330080494862614,
+              "identifiable": true,
+              "interval95Rate": [
+                0.07602935909772822,
+                0.3242911010467768
+              ],
+              "laplaceSdZ": 1.0352787615877417,
+              "lockedRate": 0.22088280869478827,
+              "mapRate": 0.22088280869478827,
+              "mapZ": 0.4420012450127279,
+              "priorMeanZ": 0.15789370762243793,
+              "priorSdZ": 1.118033988749895,
+              "sensitivity": [
+                {
+                  "interval95Rate": [
+                    0.11959489122147506,
+                    0.28003598019553705
+                  ],
+                  "mapRate": 0.20446599231992743,
+                  "mapZ": 0.2370553339607443,
+                  "priorSd": 0.5590169943749475
+                },
+                {
+                  "interval95Rate": [
+                    0.04590037709613423,
+                    0.3458541459110541
+                  ],
+                  "mapRate": 0.25800925695478544,
+                  "mapZ": 0.9506216147702515,
+                  "priorSd": 2.23606797749979
+                }
+              ],
+              "status": "OK"
+            },
+            "beta": {
+              "distinctDates": 8,
+              "events": 8,
+              "fixedReason": null,
+              "hessian": -1.259920736629283,
+              "identifiable": true,
+              "interval95Rate": [
+                0.08553085927037911,
+                0.31390557112894873
+              ],
+              "laplaceSdZ": 0.8908988288964715,
+              "lockedRate": 0.21366048148125621,
+              "mapRate": 0.21366048148125621,
+              "mapZ": 0.35095829594599615,
+              "priorMeanZ": 0.2991267337614353,
+              "priorSdZ": 1.118033988749895,
+              "sensitivity": [
+                {
+                  "interval95Rate": [
+                    0.12901661928375857,
+                    0.281553682395581
+                  ],
+                  "mapRate": 0.21093578151170855,
+                  "mapZ": 0.3170013191065843,
+                  "priorSd": 0.5590169943749475
+                },
+                {
+                  "interval95Rate": [
+                    0.0581585064839152,
+                    0.3316351184417974
+                  ],
+                  "mapRate": 0.21744523168828334,
+                  "mapZ": 0.3984653322055415,
+                  "priorSd": 2.23606797749979
+                }
+              ],
+              "status": "OK"
+            },
+            "rho": {
+              "distinctDates": 8,
+              "events": 8,
+              "fixedReason": null,
+              "hessian": -0.8331221668100852,
+              "identifiable": true,
+              "interval95Rate": [
+                0.062367701560972155,
+                0.3220299634572165
+              ],
+              "laplaceSdZ": 1.0955839341952651,
+              "lockedRate": 0.20405850969336634,
+              "mapRate": 0.20405850969336634,
+              "mapZ": 0.23204790446399748,
+              "priorMeanZ": 0.38137425185332735,
+              "priorSdZ": 1.118033988749895,
+              "sensitivity": [
+                {
+                  "interval95Rate": [
+                    0.1259819970168247,
+                    0.2865105141267179
+                  ],
+                  "mapRate": 0.2130265874816331,
+                  "mapZ": 0.34304110060392345,
+                  "priorSd": 0.5590169943749475
+                },
+                {
+                  "interval95Rate": [
+                    0.02584626227335352,
+                    0.34240422084942007
+                  ],
+                  "mapRate": 0.17399428339654732,
+                  "mapZ": -0.13360099428910657,
+                  "priorSd": 2.23606797749979
+                }
+              ],
+              "status": "OK"
+            }
+          },
+          "reason": "hierarchical_rates_fitted",
+          "status": "OK",
+          "target": {
+            "calibrationVersion": "cal-2026-12",
+            "cutoffMs": 3456000000,
+            "evidenceDays": 40,
+            "observations": 40,
+            "scaleVersion": "habit-0-4",
+            "transitionPairs": 39,
+            "transitions": {
+              "decline": 8,
+              "recovery": 8,
+              "reinforcement": 23
+            }
+          },
+          "targetTopicKey": "reading",
+          "transferEvaluation": {
+            "baselineLoss": 1.0962619854216697,
+            "candidateLoss": 1.0504558925896577,
+            "holdoutPairs": 12,
+            "improvement": 0.04580609283201211,
+            "improvementInterval95": [
+              0.009845829552549238,
+              0.08710214934886686
+            ],
+            "improvesBaseline": true,
+            "ratesSource": "transfer",
+            "trainPairs": 27
+          },
+          "transferTopics": [
+            "exercise"
+          ],
+          "userPrior": [
+            {
+              "betweenVariance": null,
+              "enabled": true,
+              "meanZ": 0.15789370762243793,
+              "rateKey": "alpha",
+              "sdZ": 1.118033988749895,
+              "source": "single_topic_default_sd",
+              "topics": [
+                "exercise"
+              ],
+              "weightedMeanZ": 0.15789370762243793
+            },
+            {
+              "betweenVariance": null,
+              "enabled": true,
+              "meanZ": 0.2991267337614353,
+              "rateKey": "beta",
+              "sdZ": 1.118033988749895,
+              "source": "single_topic_default_sd",
+              "topics": [
+                "exercise"
+              ],
+              "weightedMeanZ": 0.2991267337614353
+            },
+            {
+              "betweenVariance": null,
+              "enabled": true,
+              "meanZ": 0.38137425185332735,
+              "rateKey": "rho",
+              "sdZ": 1.118033988749895,
+              "source": "single_topic_default_sd",
+              "topics": [
+                "exercise"
+              ],
+              "weightedMeanZ": 0.38137425185332735
+            }
+          ]
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "HIERARCHICAL_RATES_FITTED"
+        ],
+        "schemaVersion": 2,
+        "stage": "select",
+        "status": "OK"
+      }
+    },
+    "hier-predict.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-hier-predict",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 3456000000,
+          "dataOrigin": "synthetic",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "historyRows": 40,
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-hier-predict",
+        "metrics": {
+          "latestLevel": 3
+        },
+        "mode": "hierarchical",
+        "modelCode": "habit-hier-map-v1",
+        "output": {
+          "configHash": "5d6bba3bfa1cc133d7b4b88784072248dfff20c7e5994068b680639f3b194402",
+          "details": {
+            "baselineMeanLevel": 3.05,
+            "candidateMeanLevel": 3.220882808694788,
+            "elapsedDays": 0.999999988425926,
+            "incumbentRate": 0.05,
+            "latestAtMs": 3456000000,
+            "latestLevel": 3,
+            "lockedRate": 0.22088280869478827,
+            "plannedTransition": "reinforcement",
+            "processVarianceAfterGap": 0.01999999976851852,
+            "ratesSource": "transfer",
+            "topicKey": "reading"
+          },
+          "diagnostics": {
+            "rowsDeleted": 0,
+            "rowsFutureExcluded": 0,
+            "rowsMissingValue": 0,
+            "rowsNonSelfReport": 0,
+            "rowsWrongScale": 0,
+            "rowsWrongSeries": 0,
+            "rowsWrongTarget": 0
+          },
+          "prediction": {
+            "baselineProbabilities": [
+              0.04478770304978685,
+              0.08991534890224129,
+              0.2060365595965864,
+              0.29107280618748715,
+              0.3681875822638983
+            ],
+            "dimension": "initiation",
+            "predictAtMs": 3542399999,
+            "probabilities": [
+              0.03678950449504281,
+              0.07575003263351587,
+              0.18374384601382876,
+              0.28667763714031713,
+              0.4170389797172954
+            ],
+            "scale": "ordinal_0_4",
+            "targetFromMs": 3542400000,
+            "targetKey": "habit-41",
+            "targetThroughMs": 3542400000
+          },
+          "status": "OK"
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [],
+        "schemaVersion": 2,
+        "stage": "predict",
+        "status": "OK"
+      }
+    },
+    "hier-score.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-hier-score",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 5184000000,
+          "dataOrigin": "synthetic",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true,
+          "targetsScored": 8
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-hier-score",
+        "metrics": {
+          "baselineMeanOrdinalLogLoss": 1.1183177001157008,
+          "coverage": 1,
+          "improvement": 0.02740335174445302,
+          "improvementDefinition": "baseline loss minus candidate loss, positive favours the candidate",
+          "improvementInterval95": [
+            -0.024436014026260958,
+            0.09332391204700564
+          ],
+          "improvesBaseline": false,
+          "mae": 0.5,
+          "meanBrier": null,
+          "meanOrdinalLogLoss": 1.0909143483712478,
+          "meanRps": 0.39303194982533174,
+          "perTarget": [
+            {
+              "absoluteError": 0,
+              "actual": 4,
+              "baselineLogLoss": 0.9991627362708937,
+              "brier": null,
+              "correctTop": true,
+              "logLoss": 0.8745755850117184,
+              "rps": 0.44164600935345166,
+              "squaredError": 0,
+              "targetKey": "habit-41",
+              "topCategory": 4
+            },
+            {
+              "absoluteError": 0,
+              "actual": 4,
+              "baselineLogLoss": 0.9991627362708937,
+              "brier": null,
+              "correctTop": true,
+              "logLoss": 0.8745755850117184,
+              "rps": 0.44164600935345166,
+              "squaredError": 0,
+              "targetKey": "habit-42",
+              "topCategory": 4
+            },
+            {
+              "absoluteError": 1,
+              "actual": 3,
+              "baselineLogLoss": 1.2407634779014491,
+              "brier": null,
+              "correctTop": false,
+              "logLoss": 1.366282240339631,
+              "rps": 0.4136244612037856,
+              "squaredError": 1,
+              "targetKey": "habit-43",
+              "topCategory": 2
+            },
+            {
+              "absoluteError": 1,
+              "actual": 3,
+              "baselineLogLoss": 1.2341818500195665,
+              "brier": null,
+              "correctTop": false,
+              "logLoss": 1.2470510562030392,
+              "rps": 0.27469866999323367,
+              "squaredError": 1,
+              "targetKey": "habit-44",
+              "topCategory": 4
+            },
+            {
+              "absoluteError": 1,
+              "actual": 3,
+              "baselineLogLoss": 1.2341818500195665,
+              "brier": null,
+              "correctTop": false,
+              "logLoss": 1.2493969100408069,
+              "rps": 0.2757239687880425,
+              "squaredError": 1,
+              "targetKey": "habit-45",
+              "topCategory": 4
+            },
+            {
+              "absoluteError": 0,
+              "actual": 4,
+              "baselineLogLoss": 0.9991627362708937,
+              "brier": null,
+              "correctTop": true,
+              "logLoss": 0.8745755850117184,
+              "rps": 0.44164600935345166,
+              "squaredError": 0,
+              "targetKey": "habit-46",
+              "topCategory": 4
+            },
+            {
+              "absoluteError": 0,
+              "actual": 4,
+              "baselineLogLoss": 0.9991627362708937,
+              "brier": null,
+              "correctTop": true,
+              "logLoss": 0.8745755850117184,
+              "rps": 0.44164600935345166,
+              "squaredError": 0,
+              "targetKey": "habit-47",
+              "topCategory": 4
+            },
+            {
+              "absoluteError": 1,
+              "actual": 3,
+              "baselineLogLoss": 1.2407634779014491,
+              "brier": null,
+              "correctTop": false,
+              "logLoss": 1.366282240339631,
+              "rps": 0.4136244612037856,
+              "squaredError": 1,
+              "targetKey": "habit-48",
+              "topCategory": 2
+            }
+          ],
+          "rmse": 0.7071067811865476,
+          "targetsScored": 8,
+          "top1Accuracy": 0.5,
+          "zeroProbabilityHandling": "clamp at f64 EPSILON before log"
+        },
+        "mode": "hierarchical",
+        "modelCode": "habit-hier-map-v1",
+        "output": {
+          "improvementDefinition": "baseline loss minus candidate loss; positive favours transfer",
+          "metrics": {
+            "baselineMeanOrdinalLogLoss": 1.1183177001157008,
+            "coverage": 1,
+            "improvement": 0.02740335174445302,
+            "improvementDefinition": "baseline loss minus candidate loss, positive favours the candidate",
+            "improvementInterval95": [
+              -0.024436014026260958,
+              0.09332391204700564
+            ],
+            "improvesBaseline": false,
+            "mae": 0.5,
+            "meanBrier": null,
+            "meanOrdinalLogLoss": 1.0909143483712478,
+            "meanRps": 0.39303194982533174,
+            "perTarget": [
+              {
+                "absoluteError": 0,
+                "actual": 4,
+                "baselineLogLoss": 0.9991627362708937,
+                "brier": null,
+                "correctTop": true,
+                "logLoss": 0.8745755850117184,
+                "rps": 0.44164600935345166,
+                "squaredError": 0,
+                "targetKey": "habit-41",
+                "topCategory": 4
+              },
+              {
+                "absoluteError": 0,
+                "actual": 4,
+                "baselineLogLoss": 0.9991627362708937,
+                "brier": null,
+                "correctTop": true,
+                "logLoss": 0.8745755850117184,
+                "rps": 0.44164600935345166,
+                "squaredError": 0,
+                "targetKey": "habit-42",
+                "topCategory": 4
+              },
+              {
+                "absoluteError": 1,
+                "actual": 3,
+                "baselineLogLoss": 1.2407634779014491,
+                "brier": null,
+                "correctTop": false,
+                "logLoss": 1.366282240339631,
+                "rps": 0.4136244612037856,
+                "squaredError": 1,
+                "targetKey": "habit-43",
+                "topCategory": 2
+              },
+              {
+                "absoluteError": 1,
+                "actual": 3,
+                "baselineLogLoss": 1.2341818500195665,
+                "brier": null,
+                "correctTop": false,
+                "logLoss": 1.2470510562030392,
+                "rps": 0.27469866999323367,
+                "squaredError": 1,
+                "targetKey": "habit-44",
+                "topCategory": 4
+              },
+              {
+                "absoluteError": 1,
+                "actual": 3,
+                "baselineLogLoss": 1.2341818500195665,
+                "brier": null,
+                "correctTop": false,
+                "logLoss": 1.2493969100408069,
+                "rps": 0.2757239687880425,
+                "squaredError": 1,
+                "targetKey": "habit-45",
+                "topCategory": 4
+              },
+              {
+                "absoluteError": 0,
+                "actual": 4,
+                "baselineLogLoss": 0.9991627362708937,
+                "brier": null,
+                "correctTop": true,
+                "logLoss": 0.8745755850117184,
+                "rps": 0.44164600935345166,
+                "squaredError": 0,
+                "targetKey": "habit-46",
+                "topCategory": 4
+              },
+              {
+                "absoluteError": 0,
+                "actual": 4,
+                "baselineLogLoss": 0.9991627362708937,
+                "brier": null,
+                "correctTop": true,
+                "logLoss": 0.8745755850117184,
+                "rps": 0.44164600935345166,
+                "squaredError": 0,
+                "targetKey": "habit-47",
+                "topCategory": 4
+              },
+              {
+                "absoluteError": 1,
+                "actual": 3,
+                "baselineLogLoss": 1.2407634779014491,
+                "brier": null,
+                "correctTop": false,
+                "logLoss": 1.366282240339631,
+                "rps": 0.4136244612037856,
+                "squaredError": 1,
+                "targetKey": "habit-48",
+                "topCategory": 2
+              }
+            ],
+            "rmse": 0.7071067811865476,
+            "targetsScored": 8,
+            "top1Accuracy": 0.5,
+            "zeroProbabilityHandling": "clamp at f64 EPSILON before log"
+          },
+          "zeroProbabilityHandling": "clamp at f64 EPSILON before log"
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [],
+        "schemaVersion": 2,
+        "stage": "score",
+        "status": "OK"
+      }
+    },
+    "hier-low-sample.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-hier-low-sample",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 5184000000,
+          "dataOrigin": "synthetic",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "reading": {
+            "rowsDeleted": 0,
+            "rowsFutureExcluded": 0,
+            "rowsMissingValue": 0,
+            "rowsNonSelfReport": 0,
+            "rowsWrongScale": 0,
+            "rowsWrongSeries": 0,
+            "rowsWrongTarget": 0
+          },
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-hier-low",
+        "metrics": {
+          "observations": 6
+        },
+        "mode": "hierarchical",
+        "modelCode": "habit-hier-map-v1",
+        "output": {
+          "configHash": null,
+          "dimension": "initiation",
+          "limitations": [
+            "single-person select requires at least the pre-registered evidence floor",
+            "no parameters are filled from defaults when the floor is not met"
+          ],
+          "locked": null,
+          "minimumDistinctDates": 8,
+          "minimumObservations": 12,
+          "modelVersion": "habit-hier-map-0.1.0",
+          "participantKey": "p1",
+          "reason": "INSUFFICIENT_TARGET_EVIDENCE",
+          "status": "INSUFFICIENT",
+          "target": {
+            "calibrationVersion": "cal-2026-12",
+            "cutoffMs": 5184000000,
+            "evidenceDays": 6,
+            "observations": 6,
+            "scaleVersion": "habit-0-4",
+            "transitionPairs": 5,
+            "transitions": {
+              "decline": 1,
+              "recovery": 1,
+              "reinforcement": 3
+            }
+          },
+          "targetTopicKey": "reading"
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "INSUFFICIENT_TARGET_EVIDENCE"
+        ],
+        "schemaVersion": 2,
+        "stage": "select",
+        "status": "INSUFFICIENT"
+      }
+    },
+    "hier-missing-calibration.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-hier-missing-calibration",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 5184000000,
+          "dataOrigin": "synthetic",
+          "engine": "rust",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "message": "topics[0] requires an active calibrated habit scale",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-hier-cal",
+        "metrics": {},
+        "mode": "hierarchical",
+        "modelCode": "habit-hier-map-v1",
+        "output": {},
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "INVALID_INPUT"
+        ],
+        "schemaVersion": 2,
+        "stage": "select",
+        "status": "INVALID"
+      }
+    },
+    "hier-future-rating.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-hier-future-rating",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 1728000000,
+          "dataOrigin": "synthetic",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "reading": {
+            "rowsDeleted": 0,
+            "rowsFutureExcluded": 28,
+            "rowsMissingValue": 0,
+            "rowsNonSelfReport": 0,
+            "rowsWrongScale": 0,
+            "rowsWrongSeries": 0,
+            "rowsWrongTarget": 0
+          },
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-hier-future",
+        "metrics": {
+          "evidenceDays": 20,
+          "holdoutPairs": 6,
+          "identifiableRates": 3,
+          "observations": 20
+        },
+        "mode": "hierarchical",
+        "modelCode": "habit-hier-map-v1",
+        "output": {
+          "configHash": "e9d98a97243921ecfae434e4f2539bfafad2a6f73bc2bd2674e3e608f5507367",
+          "dimension": "initiation",
+          "groupPrior": {
+            "enabled": true,
+            "meanZ": 0,
+            "sdZ": 1,
+            "source": "configured_weak_prior"
+          },
+          "limitations": [
+            "MAP plus a local Laplace approximation is not a full MCMC or SBC certification",
+            "rates are fitted on transition-labeled self-reports; an unlabeled day is not a transition",
+            "a missing or unsupported rate stays at the incumbent value and is never imputed",
+            "transfer is used only when the held-out pair loss improves with a bootstrap interval above zero"
+          ],
+          "locked": {
+            "calibrated": true,
+            "calibrationVersion": "cal-2026-12",
+            "configHash": "e9d98a97243921ecfae434e4f2539bfafad2a6f73bc2bd2674e3e608f5507367",
+            "configHashAlgorithm": "sha256",
+            "dimension": "initiation",
+            "discrimination": 1.2,
+            "hMax": 4,
+            "hMin": 0,
+            "incumbentRates": {
+              "alpha": 0.05,
+              "beta": 0.05,
+              "rho": 0.05
+            },
+            "laplaceSdZ": {
+              "alpha": 1.07318771123858,
+              "beta": 1.0023058585979223,
+              "rho": 1.095411167050866
+            },
+            "mapZ": {
+              "alpha": 0.09662186567569941,
+              "beta": -0.015498556357056624,
+              "rho": -0.08390903367703784
+            },
+            "model": "habit-hier-map-v1",
+            "priorMeanZ": {
+              "alpha": 0,
+              "beta": 0,
+              "rho": 0
+            },
+            "priorSdZ": {
+              "alpha": 1.118033988749895,
+              "beta": 1.118033988749895,
+              "rho": 1.118033988749895
+            },
+            "q": 0.02,
+            "rates": {
+              "alpha": 0.05,
+              "beta": 0.05,
+              "rho": 0.05
+            },
+            "ratesSource": "incumbent_fallback",
+            "scaleVersion": "habit-0-4",
+            "thresholds": [
+              -1.5,
+              -0.5,
+              0.5,
+              1.5
+            ],
+            "trainingCutoffMs": 1728000000
+          },
+          "modelVersion": "habit-hier-map-0.1.0",
+          "participantKey": "p1",
+          "priorPredictive": [
+            {
+              "anchorLevel": 2,
+              "nextLevelDistribution": [
+                0.0958682706194226,
+                0.1645106583015553,
+                0.2785421710844874,
+                0.2561877237643204,
+                0.20489117623021427
+              ],
+              "priorMeanRate": 0.185,
+              "rateKey": "alpha"
+            },
+            {
+              "anchorLevel": 2,
+              "nextLevelDistribution": [
+                0.20489117623021424,
+                0.2561877237643204,
+                0.27854217108448737,
+                0.1645106583015553,
+                0.09586827061942266
+              ],
+              "priorMeanRate": 0.185,
+              "rateKey": "beta"
+            },
+            {
+              "anchorLevel": 2,
+              "nextLevelDistribution": [
+                0.0958682706194226,
+                0.1645106583015553,
+                0.2785421710844874,
+                0.2561877237643204,
+                0.20489117623021427
+              ],
+              "priorMeanRate": 0.185,
+              "rateKey": "rho"
+            }
+          ],
+          "rates": {
+            "alpha": {
+              "distinctDates": 11,
+              "events": 11,
+              "fixedReason": null,
+              "hessian": -0.8682576488894256,
+              "identifiable": true,
+              "interval95Rate": [
+                0.05910107022599821,
+                0.3170844063920558
+              ],
+              "laplaceSdZ": 1.07318771123858,
+              "lockedRate": 0.05,
+              "mapRate": 0.192965108170817,
+              "mapZ": 0.09662186567569941,
+              "priorMeanZ": 0,
+              "priorSdZ": 1.118033988749895,
+              "sensitivity": [
+                {
+                  "interval95Rate": [
+                    0.104979779424315,
+                    0.2682158594018
+                  ],
+                  "mapRate": 0.1871155150075737,
+                  "mapZ": 0.025644011384560638,
+                  "priorSd": 0.5590169943749475
+                },
+                {
+                  "interval95Rate": [
+                    0.030141455970613552,
+                    0.3444774449969264
+                  ],
+                  "mapRate": 0.2104578390911074,
+                  "mapZ": 0.3110640686283662,
+                  "priorSd": 2.23606797749979
+                }
+              ],
+              "status": "OK"
+            },
+            "beta": {
+              "distinctDates": 4,
+              "events": 4,
+              "fixedReason": null,
+              "hessian": -0.9954041848558859,
+              "identifiable": true,
+              "interval95Rate": [
+                0.060034581921876815,
+                0.30886214870664613
+              ],
+              "laplaceSdZ": 1.0023058585979223,
+              "lockedRate": 0.05,
+              "mapRate": 0.18372139469441587,
+              "mapZ": -0.015498556357056624,
+              "priorMeanZ": 0,
+              "priorSdZ": 1.118033988749895,
+              "sensitivity": [
+                {
+                  "interval95Rate": [
+                    0.10439459470565732,
+                    0.2650333618465927
+                  ],
+                  "mapRate": 0.1846251551366883,
+                  "mapZ": -0.004543581917258779,
+                  "priorSd": 0.5590169943749475
+                },
+                {
+                  "interval95Rate": [
+                    0.03347455011333431,
+                    0.3354798983355656
+                  ],
+                  "mapRate": 0.1817812598663784,
+                  "mapZ": -0.039019982021063354,
+                  "priorSd": 2.23606797749979
+                }
+              ],
+              "status": "OK"
+            },
+            "rho": {
+              "distinctDates": 4,
+              "events": 4,
+              "fixedReason": null,
+              "hessian": -0.8333849859099018,
+              "identifiable": true,
+              "interval95Rate": [
+                0.05201279389030018,
+                0.3127972218453763
+              ],
+              "laplaceSdZ": 1.095411167050866,
+              "lockedRate": 0.05,
+              "mapRate": 0.17808156348000986,
+              "mapZ": -0.08390903367703784,
+              "priorMeanZ": 0,
+              "priorSdZ": 1.118033988749895,
+              "sensitivity": [
+                {
+                  "interval95Rate": [
+                    0.10167755293823424,
+                    0.2656374277765045
+                  ],
+                  "mapRate": 0.18321740335976353,
+                  "mapZ": -0.02160807271356585,
+                  "priorSd": 0.5590169943749475
+                },
+                {
+                  "interval95Rate": [
+                    0.0243628170510216,
+                    0.342179357097888
+                  ],
+                  "mapRate": 0.16066295345830367,
+                  "mapZ": -0.29716211407309134,
+                  "priorSd": 2.23606797749979
+                }
+              ],
+              "status": "OK"
+            }
+          },
+          "reason": "hierarchical_rates_fitted",
+          "status": "OK",
+          "target": {
+            "calibrationVersion": "cal-2026-12",
+            "cutoffMs": 1728000000,
+            "evidenceDays": 20,
+            "observations": 20,
+            "scaleVersion": "habit-0-4",
+            "transitionPairs": 19,
+            "transitions": {
+              "decline": 4,
+              "recovery": 4,
+              "reinforcement": 11
+            }
+          },
+          "targetTopicKey": "reading",
+          "transferEvaluation": {
+            "baselineLoss": 1.0962619854216695,
+            "candidateLoss": 1.0547697893984043,
+            "holdoutPairs": 6,
+            "improvement": 0.04149219602326545,
+            "improvementInterval95": null,
+            "improvesBaseline": false,
+            "ratesSource": "incumbent_fallback",
+            "trainPairs": 13
+          },
+          "transferTopics": [],
+          "userPrior": [
+            {
+              "betweenVariance": null,
+              "enabled": true,
+              "meanZ": 0,
+              "rateKey": "alpha",
+              "sdZ": 1.118033988749895,
+              "source": "configured_group_prior",
+              "topics": [],
+              "weightedMeanZ": null
+            },
+            {
+              "betweenVariance": null,
+              "enabled": true,
+              "meanZ": 0,
+              "rateKey": "beta",
+              "sdZ": 1.118033988749895,
+              "source": "configured_group_prior",
+              "topics": [],
+              "weightedMeanZ": null
+            },
+            {
+              "betweenVariance": null,
+              "enabled": true,
+              "meanZ": 0,
+              "rateKey": "rho",
+              "sdZ": 1.118033988749895,
+              "source": "configured_group_prior",
+              "topics": [],
+              "weightedMeanZ": null
+            }
+          ]
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "HIERARCHICAL_RATES_FITTED"
+        ],
+        "schemaVersion": 2,
+        "stage": "select",
+        "status": "OK"
+      }
+    },
+    "hier-negative-transfer.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-hier-negative-transfer",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 5184000000,
+          "dataOrigin": "synthetic",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "exercise": {
+            "rowsDeleted": 0,
+            "rowsFutureExcluded": 0,
+            "rowsMissingValue": 0,
+            "rowsNonSelfReport": 0,
+            "rowsWrongScale": 0,
+            "rowsWrongSeries": 0,
+            "rowsWrongTarget": 0
+          },
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "reading": {
+            "rowsDeleted": 0,
+            "rowsFutureExcluded": 0,
+            "rowsMissingValue": 0,
+            "rowsNonSelfReport": 0,
+            "rowsWrongScale": 0,
+            "rowsWrongSeries": 0,
+            "rowsWrongTarget": 0
+          },
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-hier-neg",
+        "metrics": {
+          "evidenceDays": 48,
+          "holdoutPairs": 14,
+          "identifiableRates": 3,
+          "observations": 48
+        },
+        "mode": "hierarchical",
+        "modelCode": "habit-hier-map-v1",
+        "output": {
+          "configHash": "f2a7346fa1e0a6f6c3915dc2624a2c881d187455d6508b2a3954fb5abbae1cf5",
+          "dimension": "initiation",
+          "groupPrior": {
+            "enabled": true,
+            "meanZ": 0,
+            "sdZ": 1,
+            "source": "configured_weak_prior"
+          },
+          "limitations": [
+            "MAP plus a local Laplace approximation is not a full MCMC or SBC certification",
+            "rates are fitted on transition-labeled self-reports; an unlabeled day is not a transition",
+            "a missing or unsupported rate stays at the incumbent value and is never imputed",
+            "transfer is used only when the held-out pair loss improves with a bootstrap interval above zero"
+          ],
+          "locked": {
+            "calibrated": true,
+            "calibrationVersion": "cal-2026-12",
+            "configHash": "f2a7346fa1e0a6f6c3915dc2624a2c881d187455d6508b2a3954fb5abbae1cf5",
+            "configHashAlgorithm": "sha256",
+            "dimension": "initiation",
+            "discrimination": 1.2,
+            "hMax": 4,
+            "hMin": 0,
+            "incumbentRates": {
+              "alpha": 0.25,
+              "beta": 0.15,
+              "rho": 0.2
+            },
+            "laplaceSdZ": {
+              "alpha": 1.0170229309220855,
+              "beta": 0.8898902640053906,
+              "rho": 1.0779013452777522
+            },
+            "mapZ": {
+              "alpha": 0.49764254008951825,
+              "beta": -0.38434414886448554,
+              "rho": -0.14928070999302404
+            },
+            "model": "habit-hier-map-v1",
+            "priorMeanZ": {
+              "alpha": 0.10177955093149131,
+              "beta": -1.0525026728695104,
+              "rho": -0.009981112670536234
+            },
+            "priorSdZ": {
+              "alpha": 1.118033988749895,
+              "beta": 1.118033988749895,
+              "rho": 1.118033988749895
+            },
+            "q": 0.02,
+            "rates": {
+              "alpha": 0.25,
+              "beta": 0.15,
+              "rho": 0.2
+            },
+            "ratesSource": "incumbent_fallback",
+            "scaleVersion": "habit-0-4",
+            "thresholds": [
+              -1.5,
+              -0.5,
+              0.5,
+              1.5
+            ],
+            "trainingCutoffMs": 5184000000
+          },
+          "modelVersion": "habit-hier-map-0.1.0",
+          "participantKey": "p1",
+          "priorPredictive": [
+            {
+              "anchorLevel": 2,
+              "nextLevelDistribution": [
+                0.09413716543463702,
+                0.16238288396481382,
+                0.2773940542994834,
+                0.25789502060037384,
+                0.20819087570069195
+              ],
+              "priorMeanRate": 0.19338957185021674,
+              "rateKey": "alpha"
+            },
+            {
+              "anchorLevel": 2,
+              "nextLevelDistribution": [
+                0.17550925916813886,
+                0.23858286158751552,
+                0.2870884331750059,
+                0.18506237584500962,
+                0.11375707022433013
+              ],
+              "priorMeanRate": 0.10538578683776444,
+              "rateKey": "beta"
+            },
+            {
+              "anchorLevel": 2,
+              "nextLevelDistribution": [
+                0.09603970345104085,
+                0.1647199941527938,
+                0.27865243173151144,
+                0.2560184581146837,
+                0.20456941254997021
+              ],
+              "priorMeanRate": 0.18417656504073104,
+              "rateKey": "rho"
+            }
+          ],
+          "rates": {
+            "alpha": {
+              "distinctDates": 28,
+              "events": 28,
+              "fixedReason": null,
+              "hessian": -0.966804158508694,
+              "identifiable": true,
+              "interval95Rate": [
+                0.08041124502965544,
+                0.3247579706159858
+              ],
+              "laplaceSdZ": 1.0170229309220855,
+              "lockedRate": 0.25,
+              "mapRate": 0.22522870268210785,
+              "mapZ": 0.49764254008951825,
+              "priorMeanZ": 0.10177955093149131,
+              "priorSdZ": 1.118033988749895,
+              "sensitivity": [
+                {
+                  "interval95Rate": [
+                    0.11822537979651013,
+                    0.27861487470713603
+                  ],
+                  "mapRate": 0.2026185014255704,
+                  "mapZ": 0.2143748317973424,
+                  "priorSd": 0.5590169943749475
+                },
+                {
+                  "interval95Rate": [
+                    0.05527787604751154,
+                    0.3459923764878601
+                  ],
+                  "mapRate": 0.26990996774086734,
+                  "mapZ": 1.1379493188421475,
+                  "priorSd": 2.23606797749979
+                }
+              ],
+              "status": "OK"
+            },
+            "beta": {
+              "distinctDates": 10,
+              "events": 10,
+              "fixedReason": null,
+              "hessian": -1.2627782393082043,
+              "identifiable": true,
+              "interval95Rate": [
+                0.055097055378709806,
+                0.2825921596827068
+              ],
+              "laplaceSdZ": 0.8898902640053906,
+              "lockedRate": 0.15,
+              "mapRate": 0.15367625807622937,
+              "mapZ": -0.38434414886448554,
+              "priorMeanZ": -1.0525026728695104,
+              "priorSdZ": 1.118033988749895,
+              "sensitivity": [
+                {
+                  "interval95Rate": [
+                    0.062487912403438275,
+                    0.20387353797327132
+                  ],
+                  "mapRate": 0.11942763002773352,
+                  "mapZ": -0.8411347395471003,
+                  "priorSd": 0.5590169943749475
+                },
+                {
+                  "interval95Rate": [
+                    0.05881410478969283,
+                    0.31949742733085396
+                  ],
+                  "mapRate": 0.19608434147766898,
+                  "mapZ": 0.13455831273994004,
+                  "priorSd": 2.23606797749979
+                }
+              ],
+              "status": "OK"
+            },
+            "rho": {
+              "distinctDates": 9,
+              "events": 9,
+              "fixedReason": null,
+              "hessian": -0.8606805170785492,
+              "identifiable": true,
+              "interval95Rate": [
+                0.0511263171512188,
+                0.3093773561916961
+              ],
+              "laplaceSdZ": 1.0779013452777522,
+              "lockedRate": 0.2,
+              "mapRate": 0.17270716150056364,
+              "mapZ": -0.14928070999302404,
+              "priorMeanZ": -0.009981112670536234,
+              "priorSdZ": 1.118033988749895,
+              "sensitivity": [
+                {
+                  "interval95Rate": [
+                    0.10039327125899013,
+                    0.263795688321115
+                  ],
+                  "mapRate": 0.1811501855433032,
+                  "mapZ": -0.046672888335325194,
+                  "priorSd": 0.5590169943749475
+                },
+                {
+                  "interval95Rate": [
+                    0.024657108979805366,
+                    0.3384694436109292
+                  ],
+                  "mapRate": 0.14739393167515732,
+                  "mapZ": -0.46397943367056066,
+                  "priorSd": 2.23606797749979
+                }
+              ],
+              "status": "OK"
+            }
+          },
+          "reason": "hierarchical_rates_fitted",
+          "status": "OK",
+          "target": {
+            "calibrationVersion": "cal-2026-12",
+            "cutoffMs": 5184000000,
+            "evidenceDays": 48,
+            "observations": 48,
+            "scaleVersion": "habit-0-4",
+            "transitionPairs": 47,
+            "transitions": {
+              "decline": 10,
+              "recovery": 9,
+              "reinforcement": 28
+            }
+          },
+          "targetTopicKey": "reading",
+          "transferEvaluation": {
+            "baselineLoss": 0.9990941752221205,
+            "candidateLoss": 1.0060499393930078,
+            "holdoutPairs": 14,
+            "improvement": -0.006955764170887589,
+            "improvementInterval95": [
+              -0.010872922713831697,
+              -0.0027258689646341705
+            ],
+            "improvesBaseline": false,
+            "ratesSource": "incumbent_fallback",
+            "trainPairs": 33
+          },
+          "transferTopics": [
+            "exercise"
+          ],
+          "userPrior": [
+            {
+              "betweenVariance": null,
+              "enabled": true,
+              "meanZ": 0.10177955093149131,
+              "rateKey": "alpha",
+              "sdZ": 1.118033988749895,
+              "source": "single_topic_default_sd",
+              "topics": [
+                "exercise"
+              ],
+              "weightedMeanZ": 0.10177955093149131
+            },
+            {
+              "betweenVariance": null,
+              "enabled": true,
+              "meanZ": -1.0525026728695104,
+              "rateKey": "beta",
+              "sdZ": 1.118033988749895,
+              "source": "single_topic_default_sd",
+              "topics": [
+                "exercise"
+              ],
+              "weightedMeanZ": -1.0525026728695104
+            },
+            {
+              "betweenVariance": null,
+              "enabled": true,
+              "meanZ": -0.009981112670536234,
+              "rateKey": "rho",
+              "sdZ": 1.118033988749895,
+              "source": "single_topic_default_sd",
+              "topics": [
+                "exercise"
+              ],
+              "weightedMeanZ": -0.009981112670536234
+            }
+          ]
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "HIERARCHICAL_RATES_FITTED"
+        ],
+        "schemaVersion": 2,
+        "stage": "select",
+        "status": "OK"
+      }
+    },
+    "hier-over-budget.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-hier-over-budget",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 5184000000,
+          "dataOrigin": "synthetic",
+          "engine": "rust",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 16,
+          "maxIterations": 500,
+          "maxObservations": 5,
+          "message": "ratings exceed maxObservations",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-hier-budget",
+        "metrics": {},
+        "mode": "hierarchical",
+        "modelCode": "habit-hier-map-v1",
+        "output": {},
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "OBSERVATION_BUDGET_EXCEEDED"
+        ],
+        "schemaVersion": 2,
+        "stage": "select",
+        "status": "BUDGET_EXCEEDED"
+      }
+    },
+    "hier-duplicate-revision.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-hier-duplicate-revision",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 5184000000,
+          "dataOrigin": "synthetic",
+          "engine": "rust",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "message": "evidence r00 has more than one record at revision 1",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-hier-dup",
+        "metrics": {},
+        "mode": "hierarchical",
+        "modelCode": "habit-hier-map-v1",
+        "output": {},
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "DUPLICATE_EVIDENCE_REVISION"
+        ],
+        "schemaVersion": 2,
+        "stage": "select",
+        "status": "INVALID"
+      }
+    },
+    "hier-bad-hash.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-hier-bad-hash",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 5184000000,
+          "dataOrigin": "synthetic",
+          "engine": "rust",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "message": "locked.configHash does not match the canonical locked core",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "errorCode": "INVALID_LOCKED_CONFIG",
+        "inputRevision": "rev-1",
+        "jobKey": "job-hier-hash",
+        "metrics": {},
+        "mode": "hierarchical",
+        "modelCode": "habit-hier-map-v1",
+        "output": {},
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "CONFIG_HASH_MISMATCH"
+        ],
+        "schemaVersion": 2,
+        "stage": "predict",
+        "status": "INVALID"
+      }
+    },
+    "hier-missing-hash.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-hier-missing-hash",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 5184000000,
+          "dataOrigin": "synthetic",
+          "engine": "rust",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "message": "locked.configHash is required",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-hier-missing-hash",
+        "metrics": {},
+        "mode": "hierarchical",
+        "modelCode": "habit-hier-map-v1",
+        "output": {},
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "INVALID_LOCKED_CONFIG"
+        ],
+        "schemaVersion": 2,
+        "stage": "predict",
+        "status": "INVALID"
+      }
+    },
+    "hier-wrong-scale.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-hier-wrong-scale",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 5184000000,
+          "dataOrigin": "synthetic",
+          "engine": "rust",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "message": "hierarchical habit target scale must be ordinal_0_4",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-hier-scale",
+        "metrics": {},
+        "mode": "hierarchical",
+        "modelCode": "habit-hier-map-v1",
+        "output": {},
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "SCALE_MISMATCH"
+        ],
+        "schemaVersion": 2,
+        "stage": "predict",
+        "status": "INVALID"
+      }
+    },
+    "hier-invalid-probability.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-hier-invalid-probability",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 5184000000,
+          "dataOrigin": "synthetic",
+          "engine": "rust",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "message": "predictions[0].probabilities must sum to 1 within 0.000001",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-hier-prob",
+        "metrics": {},
+        "mode": "hierarchical",
+        "modelCode": "habit-hier-map-v1",
+        "output": {},
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "INVALID_PREDICTION"
+        ],
+        "schemaVersion": 2,
+        "stage": "score",
+        "status": "INVALID"
+      }
+    },
+    "hier-duplicate-target.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-hier-duplicate-target",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 5184000000,
+          "dataOrigin": "synthetic",
+          "engine": "rust",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "message": "predictions contain duplicate targetKey",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-hier-dup-target",
+        "metrics": {},
+        "mode": "hierarchical",
+        "modelCode": "habit-hier-map-v1",
+        "output": {},
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "DUPLICATE_TARGET"
+        ],
+        "schemaVersion": 2,
+        "stage": "score",
+        "status": "INVALID"
+      }
+    },
+    "context-select.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-context-select",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 5184000000,
+          "dataOrigin": "synthetic",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "requestedMaxThreads": 1,
+          "rowsDeleted": 0,
+          "rowsFutureExcluded": 40,
+          "rowsIdentityMismatch": 0,
+          "rowsLateContext": 0,
+          "rowsMissingValue": 0,
+          "rowsNoConsent": 0,
+          "rowsNotIndependent": 0,
+          "rowsTaskMismatch": 0,
+          "rowsWrongScale": 0,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-context-select",
+        "metrics": {
+          "coefficients": 2,
+          "completeRows": 60,
+          "contextSelected": true
+        },
+        "mode": "context",
+        "modelCode": "ability-context-v1",
+        "output": {
+          "baselineModified": false,
+          "baselineTheta": 0,
+          "coefficients": [
+            {
+              "coefficient": 0.8790653924523425,
+              "interval95": [
+                0.4300782834766759,
+                1.3280525014280091
+              ],
+              "name": "sleep",
+              "posteriorSd": 0.22907505559982988
+            },
+            {
+              "coefficient": -0.5309332968139333,
+              "interval95": [
+                -1.302629208009194,
+                0.2407626143813273
+              ],
+              "name": "fatigue",
+              "posteriorSd": 0.3937224036710513
+            }
+          ],
+          "configHash": "0de9749412b4bb5d7159384a3f9834605e60292a2bf5855dd74360ac6bd998db",
+          "effectiveModel": "context",
+          "features": [
+            "sleep",
+            "fatigue"
+          ],
+          "fit": {
+            "converged": true,
+            "hessianConditionEstimate": 3.121279499235793,
+            "iterations": 50,
+            "lambda": 0.1,
+            "objective": 98.69156377552272,
+            "rowsUsed": 60
+          },
+          "holdout": {
+            "baselineLoss": 1.828116619043014,
+            "candidateLoss": 1.571756359648254,
+            "improvement": 0.2563602593947592,
+            "improvementInterval95": [
+              0.00004685008695110131,
+              0.5128866583935975
+            ],
+            "improvesBaseline": true,
+            "rows": 18
+          },
+          "limitations": [
+            "the long-term theta is fixed from a calibrated baseline and is never changed by context coefficients",
+            "context increments are observational associations, not causal effects",
+            "missing context is excluded from fitting and explicitly marginalized at prediction",
+            "a context model is used for frozen predictions only when held-out loss improves with a bootstrap interval above zero"
+          ],
+          "locked": {
+            "calibrated": true,
+            "calibrationVersion": "cal-2026-12",
+            "coefficientSd": [
+              0.22907505559982988,
+              0.3937224036710513
+            ],
+            "coefficients": [
+              0.8790653924523425,
+              -0.5309332968139333
+            ],
+            "configHash": "0de9749412b4bb5d7159384a3f9834605e60292a2bf5855dd74360ac6bd998db",
+            "configHashAlgorithm": "sha256",
+            "discrimination": 1.2,
+            "effectiveModel": "context",
+            "featureNames": [
+              "sleep",
+              "fatigue"
+            ],
+            "lambda": 0.1,
+            "model": "ability-context-v1",
+            "scaleVersion": "ability-0-4",
+            "standardization": {
+              "exerciseMean": 0,
+              "exerciseSd": 0,
+              "sleepMean": 6.216666666666667,
+              "sleepSd": 1.1231157059220964
+            },
+            "summaries": {
+              "fatigue": {
+                "count": 60,
+                "max": 10,
+                "mean": 4.833333333333333,
+                "min": 0,
+                "sd": null
+              },
+              "sleep": {
+                "count": 60,
+                "max": 16,
+                "mean": 6.216666666666667,
+                "min": 0,
+                "sd": 1.1231157059220964
+              }
+            },
+            "taskId": "task-logic",
+            "taskVersion": "rubric-v1",
+            "theta": 0,
+            "thresholds": [
+              -1.5,
+              -0.5,
+              0.5,
+              1.5
+            ],
+            "trainingCutoffMs": 5184000000
+          },
+          "modelVersion": "ability-context-0.1.0",
+          "participantKey": "p1",
+          "seriesKey": "ability.logic",
+          "standardization": {
+            "exerciseMean": 0,
+            "exerciseSd": 0,
+            "scales": {
+              "energy": [
+                0,
+                10
+              ],
+              "fatigue": [
+                0,
+                10
+              ],
+              "stress": [
+                0,
+                10
+              ]
+            },
+            "sleepMean": 6.216666666666667,
+            "sleepSd": 1.1231157059220964
+          },
+          "status": "OK",
+          "target": {
+            "completeContextRows": 60,
+            "cutoffMs": 5184000000,
+            "evidenceDays": 28,
+            "missingContextRows": 0,
+            "observations": 60,
+            "taskId": "task-logic",
+            "taskVersion": "rubric-v1"
+          },
+          "taskId": "task-logic",
+          "taskVersion": "rubric-v1"
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [],
+        "schemaVersion": 2,
+        "stage": "select",
+        "status": "OK"
+      }
+    },
+    "context-predict.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-context-predict",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 5184000000,
+          "dataOrigin": "synthetic",
+          "effectiveModel": "context",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-context-predict",
+        "metrics": {
+          "missingFeatures": 0,
+          "variants": 1
+        },
+        "mode": "context",
+        "modelCode": "ability-context-v1",
+        "output": {
+          "configHash": "0de9749412b4bb5d7159384a3f9834605e60292a2bf5855dd74360ac6bd998db",
+          "details": {
+            "baselineEta": 0,
+            "configHash": "0de9749412b4bb5d7159384a3f9834605e60292a2bf5855dd74360ac6bd998db",
+            "contextEta": -1.3436391718912195,
+            "contextProbabilities": [
+              0.4532288903064615,
+              0.28025423029760965,
+              0.16787146741574352,
+              0.06673421917860858,
+              0.03191119280157672
+            ],
+            "deltaEta": -1.3436391718912195,
+            "longTermTheta": 0,
+            "longTermThetaModified": false,
+            "marginalization": "none",
+            "missingFeatures": [],
+            "predictAtMs": 5270399999,
+            "selectedModel": "context",
+            "taskId": "task-logic",
+            "taskVersion": "rubric-v1"
+          },
+          "prediction": {
+            "baselineProbabilities": [
+              0.1418510649004877,
+              0.2124926288737169,
+              0.29131261245159085,
+              0.21249262887371673,
+              0.14185106490048782
+            ],
+            "predictAtMs": 5270399999,
+            "probabilities": [
+              0.4532288903064615,
+              0.28025423029760965,
+              0.16787146741574352,
+              0.06673421917860858,
+              0.03191119280157672
+            ],
+            "scale": "ordinal_0_4",
+            "targetFromMs": 5270400000,
+            "targetKey": "context-next-61",
+            "targetThroughMs": 5270400000
+          },
+          "status": "OK"
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [],
+        "schemaVersion": 2,
+        "stage": "predict",
+        "status": "OK"
+      }
+    },
+    "context-score.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-context-score",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 6048000000,
+          "dataOrigin": "synthetic",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true,
+          "targetsScored": 8
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-context-score",
+        "metrics": {
+          "baselineMeanOrdinalLogLoss": 1.8519452026126544,
+          "coverage": 1,
+          "improvement": 0.2314284409060079,
+          "improvementDefinition": "baseline loss minus candidate loss, positive favours the candidate",
+          "improvementInterval95": [
+            -0.3497983402403712,
+            0.8332164323758169
+          ],
+          "improvesBaseline": false,
+          "mae": 1.25,
+          "meanBrier": null,
+          "meanOrdinalLogLoss": 1.6205167617066465,
+          "meanRps": 0.9290893327789477,
+          "perTarget": [
+            {
+              "absoluteError": 0,
+              "actual": 0,
+              "baselineLogLoss": 1.9529776105260748,
+              "brier": null,
+              "correctTop": true,
+              "logLoss": 0.7913580044936429,
+              "rps": 0.3807391349292074,
+              "squaredError": 0,
+              "targetKey": "context-next-61",
+              "topCategory": 0
+            },
+            {
+              "absoluteError": 0,
+              "actual": 0,
+              "baselineLogLoss": 1.9529776105260748,
+              "brier": null,
+              "correctTop": true,
+              "logLoss": 0.9927495347334134,
+              "rps": 0.53054910619903,
+              "squaredError": 0,
+              "targetKey": "context-next-62",
+              "topCategory": 0
+            },
+            {
+              "absoluteError": 0,
+              "actual": 0,
+              "baselineLogLoss": 1.9529776105260748,
+              "brier": null,
+              "correctTop": true,
+              "logLoss": 1.2213478542498681,
+              "rps": 0.7081499411821258,
+              "squaredError": 0,
+              "targetKey": "context-next-63",
+              "topCategory": 0
+            },
+            {
+              "absoluteError": 2,
+              "actual": 0,
+              "baselineLogLoss": 1.9529776105260748,
+              "brier": null,
+              "correctTop": false,
+              "logLoss": 1.4742329891827715,
+              "rps": 0.9099441115029618,
+              "squaredError": 4,
+              "targetKey": "context-next-64",
+              "topCategory": 2
+            },
+            {
+              "absoluteError": 2,
+              "actual": 0,
+              "baselineLogLoss": 1.9529776105260748,
+              "brier": null,
+              "correctTop": false,
+              "logLoss": 2.414619815978741,
+              "rps": 1.6760010504963103,
+              "squaredError": 4,
+              "targetKey": "context-next-65",
+              "topCategory": 2
+            },
+            {
+              "absoluteError": 2,
+              "actual": 1,
+              "baselineLogLoss": 1.548847978872393,
+              "brier": null,
+              "correctTop": false,
+              "logLoss": 2.097185420749987,
+              "rps": 1.0625766956896654,
+              "squaredError": 4,
+              "targetKey": "context-next-66",
+              "topCategory": 3
+            },
+            {
+              "absoluteError": 3,
+              "actual": 0,
+              "baselineLogLoss": 1.9529776105260748,
+              "brier": null,
+              "correctTop": false,
+              "logLoss": 2.5748849573981687,
+              "rps": 1.8062996916277072,
+              "squaredError": 9,
+              "targetKey": "context-next-67",
+              "topCategory": 3
+            },
+            {
+              "absoluteError": 1,
+              "actual": 3,
+              "baselineLogLoss": 1.548847978872394,
+              "brier": null,
+              "correctTop": false,
+              "logLoss": 1.3977555168665796,
+              "rps": 0.35845493060457406,
+              "squaredError": 1,
+              "targetKey": "context-next-68",
+              "topCategory": 4
+            }
+          ],
+          "rmse": 1.6583123951777,
+          "targetsScored": 8,
+          "top1Accuracy": 0.375,
+          "zeroProbabilityHandling": "clamp at f64 EPSILON before log"
+        },
+        "mode": "context",
+        "modelCode": "ability-context-v1",
+        "output": {
+          "improvementDefinition": "baseline loss minus candidate loss; positive favours context",
+          "metrics": {
+            "baselineMeanOrdinalLogLoss": 1.8519452026126544,
+            "coverage": 1,
+            "improvement": 0.2314284409060079,
+            "improvementDefinition": "baseline loss minus candidate loss, positive favours the candidate",
+            "improvementInterval95": [
+              -0.3497983402403712,
+              0.8332164323758169
+            ],
+            "improvesBaseline": false,
+            "mae": 1.25,
+            "meanBrier": null,
+            "meanOrdinalLogLoss": 1.6205167617066465,
+            "meanRps": 0.9290893327789477,
+            "perTarget": [
+              {
+                "absoluteError": 0,
+                "actual": 0,
+                "baselineLogLoss": 1.9529776105260748,
+                "brier": null,
+                "correctTop": true,
+                "logLoss": 0.7913580044936429,
+                "rps": 0.3807391349292074,
+                "squaredError": 0,
+                "targetKey": "context-next-61",
+                "topCategory": 0
+              },
+              {
+                "absoluteError": 0,
+                "actual": 0,
+                "baselineLogLoss": 1.9529776105260748,
+                "brier": null,
+                "correctTop": true,
+                "logLoss": 0.9927495347334134,
+                "rps": 0.53054910619903,
+                "squaredError": 0,
+                "targetKey": "context-next-62",
+                "topCategory": 0
+              },
+              {
+                "absoluteError": 0,
+                "actual": 0,
+                "baselineLogLoss": 1.9529776105260748,
+                "brier": null,
+                "correctTop": true,
+                "logLoss": 1.2213478542498681,
+                "rps": 0.7081499411821258,
+                "squaredError": 0,
+                "targetKey": "context-next-63",
+                "topCategory": 0
+              },
+              {
+                "absoluteError": 2,
+                "actual": 0,
+                "baselineLogLoss": 1.9529776105260748,
+                "brier": null,
+                "correctTop": false,
+                "logLoss": 1.4742329891827715,
+                "rps": 0.9099441115029618,
+                "squaredError": 4,
+                "targetKey": "context-next-64",
+                "topCategory": 2
+              },
+              {
+                "absoluteError": 2,
+                "actual": 0,
+                "baselineLogLoss": 1.9529776105260748,
+                "brier": null,
+                "correctTop": false,
+                "logLoss": 2.414619815978741,
+                "rps": 1.6760010504963103,
+                "squaredError": 4,
+                "targetKey": "context-next-65",
+                "topCategory": 2
+              },
+              {
+                "absoluteError": 2,
+                "actual": 1,
+                "baselineLogLoss": 1.548847978872393,
+                "brier": null,
+                "correctTop": false,
+                "logLoss": 2.097185420749987,
+                "rps": 1.0625766956896654,
+                "squaredError": 4,
+                "targetKey": "context-next-66",
+                "topCategory": 3
+              },
+              {
+                "absoluteError": 3,
+                "actual": 0,
+                "baselineLogLoss": 1.9529776105260748,
+                "brier": null,
+                "correctTop": false,
+                "logLoss": 2.5748849573981687,
+                "rps": 1.8062996916277072,
+                "squaredError": 9,
+                "targetKey": "context-next-67",
+                "topCategory": 3
+              },
+              {
+                "absoluteError": 1,
+                "actual": 3,
+                "baselineLogLoss": 1.548847978872394,
+                "brier": null,
+                "correctTop": false,
+                "logLoss": 1.3977555168665796,
+                "rps": 0.35845493060457406,
+                "squaredError": 1,
+                "targetKey": "context-next-68",
+                "topCategory": 4
+              }
+            ],
+            "rmse": 1.6583123951777,
+            "targetsScored": 8,
+            "top1Accuracy": 0.375,
+            "zeroProbabilityHandling": "clamp at f64 EPSILON before log"
+          },
+          "zeroProbabilityHandling": "clamp at f64 EPSILON before log"
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [],
+        "schemaVersion": 2,
+        "stage": "score",
+        "status": "OK"
+      }
+    },
+    "context-low-sample.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-context-low-sample",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 5184000000,
+          "dataOrigin": "synthetic",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "requestedMaxThreads": 1,
+          "rowsDeleted": 0,
+          "rowsFutureExcluded": 0,
+          "rowsIdentityMismatch": 0,
+          "rowsLateContext": 0,
+          "rowsMissingValue": 0,
+          "rowsNoConsent": 0,
+          "rowsNotIndependent": 0,
+          "rowsTaskMismatch": 0,
+          "rowsWrongScale": 0,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-context-low",
+        "metrics": {
+          "completeRows": 6
+        },
+        "mode": "context",
+        "modelCode": "ability-context-v1",
+        "output": {
+          "configHash": null,
+          "limitations": [
+            "missing context values are never filled with zero"
+          ],
+          "locked": null,
+          "minimumDistinctDates": 8,
+          "minimumObservations": 12,
+          "modelVersion": "ability-context-0.1.0",
+          "participantKey": "p1",
+          "reason": "INSUFFICIENT_COMPLETE_CONTEXT_EVIDENCE",
+          "seriesKey": "ability.logic",
+          "status": "INSUFFICIENT",
+          "target": {
+            "completeContextRows": 6,
+            "cutoffMs": 5184000000,
+            "evidenceDays": 6,
+            "missingContextRows": 0,
+            "observations": 6,
+            "taskId": "task-logic",
+            "taskVersion": "rubric-v1"
+          },
+          "taskId": "task-logic",
+          "taskVersion": "rubric-v1"
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "INSUFFICIENT_COMPLETE_CONTEXT_EVIDENCE"
+        ],
+        "schemaVersion": 2,
+        "stage": "select",
+        "status": "INSUFFICIENT"
+      }
+    },
+    "context-missing-calibration.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-context-missing-calibration",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 5184000000,
+          "dataOrigin": "synthetic",
+          "engine": "rust",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "message": "baseline requires an active calibrated scale effective at asOfMs",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-context-cal",
+        "metrics": {},
+        "mode": "context",
+        "modelCode": "ability-context-v1",
+        "output": {},
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "INVALID_BASELINE"
+        ],
+        "schemaVersion": 2,
+        "stage": "select",
+        "status": "INVALID"
+      }
+    },
+    "context-invalid-context.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-context-invalid-context",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 5184000000,
+          "dataOrigin": "synthetic",
+          "engine": "rust",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "message": "ratings[0].context.fatigue is outside the declared fatigue scale",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-context-bad",
+        "metrics": {},
+        "mode": "context",
+        "modelCode": "ability-context-v1",
+        "output": {},
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "INVALID_INPUT"
+        ],
+        "schemaVersion": 2,
+        "stage": "select",
+        "status": "INVALID"
+      }
+    },
+    "context-bad-hash.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-context-bad-hash",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 5184000000,
+          "dataOrigin": "synthetic",
+          "engine": "rust",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "message": "locked.configHash does not match the canonical locked core",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "errorCode": "INVALID_LOCKED_CONFIG",
+        "inputRevision": "rev-1",
+        "jobKey": "job-context-hash",
+        "metrics": {},
+        "mode": "context",
+        "modelCode": "ability-context-v1",
+        "output": {},
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "CONFIG_HASH_MISMATCH"
+        ],
+        "schemaVersion": 2,
+        "stage": "predict",
+        "status": "INVALID"
+      }
+    },
+    "context-wrong-scale.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-context-wrong-scale",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 5184000000,
+          "dataOrigin": "synthetic",
+          "engine": "rust",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "message": "ability context target scale must be ordinal_0_4",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-context-scale",
+        "metrics": {},
+        "mode": "context",
+        "modelCode": "ability-context-v1",
+        "output": {},
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "SCALE_MISMATCH"
+        ],
+        "schemaVersion": 2,
+        "stage": "predict",
+        "status": "INVALID"
+      }
+    },
+    "learning-select.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-learning-select",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 13824000000,
+          "dataOrigin": "synthetic",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "requestedMaxThreads": 1,
+          "rowsFutureExcluded": 0,
+          "rowsNoConsent": 0,
+          "rowsSystemTestExcluded": 0,
+          "rowsTaskMismatch": 0,
+          "rowsVersionMismatch": 0,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-learning-select",
+        "metrics": {
+          "chosenModel": "dual",
+          "dualIdentifiable": true,
+          "tests": 10
+        },
+        "mode": "learning",
+        "modelCode": "learning-dual-v1",
+        "output": {
+          "chosenModel": "dual",
+          "comparison": {
+            "halfLifeDays": 7,
+            "holdout": {
+              "dualNll": 2.6413567305980594,
+              "halfLifeNll": 2.79619161349237,
+              "improvementInterval95": null,
+              "meanImprovementOverSingle": 0.06364620255800346,
+              "singleNll": 2.8959415408300733,
+              "tests": 4
+            },
+            "train": {
+              "dualNll": 6.2385166024620595,
+              "halfLifeNll": 7.985736487331567,
+              "singleNll": 6.5687073537434335
+            }
+          },
+          "configHash": "bd8339bd939964dd40865ad9453c6c6624befde9f930db97a89d4af50acbb2dd",
+          "dualIdentifiable": true,
+          "fit": {
+            "dualConverged": true,
+            "dualIterations": 298,
+            "hessianConditionEstimate": 137.0779483039321,
+            "singleConverged": true,
+            "singleIterations": 73,
+            "uncertaintyAvailable": true
+          },
+          "limitations": [
+            "the two-state model is a candidate, not a settled law of learning",
+            "practice dose must come from an explicit source and is not inferred from raw counts",
+            "transfer is unknown unless an independent untrained task was measured",
+            "holding a lock and predicting does not promote the model"
+          ],
+          "locked": {
+            "baselineHalfLifeDays": 7,
+            "configHash": "bd8339bd939964dd40865ad9453c6c6624befde9f930db97a89d4af50acbb2dd",
+            "configHashAlgorithm": "sha256",
+            "covariance": [
+              [
+                6.5660051045065515,
+                -0.04649029966997428,
+                24.073771255038736,
+                -5.404657830883279,
+                -2.9590932441444076
+              ],
+              [
+                -0.046490299669974755,
+                35.14643875929311,
+                -7.620784787038866,
+                -33.319746553641586,
+                -7.1355495633303665
+              ],
+              [
+                24.07377125503874,
+                -7.620784787038862,
+                156.53677820589755,
+                -13.518471181122843,
+                -7.165973162285961
+              ],
+              [
+                -5.404657830883279,
+                -33.319746553641586,
+                -13.518471181122846,
+                252.5843935201142,
+                11.770790790618625
+              ],
+              [
+                -2.9590932441444076,
+                -7.135549563330366,
+                -7.16597316228596,
+                11.770790790618623,
+                4.056280793868461
+              ]
+            ],
+            "guess": 0.1,
+            "initial": {
+              "f": 0,
+              "s": 0
+            },
+            "kFast": 0.8832698438372172,
+            "kSlow": 0.945620750524749,
+            "lambdaFast": 0.2704698082308976,
+            "lambdaSlow": 0.0054458609423544855,
+            "lapse": 0.1,
+            "model": "learning-dual-v1",
+            "stateModel": "dual",
+            "taskId": "nback-2",
+            "taskVersion": "v1",
+            "trainingCutoffMs": 13824000000,
+            "uncertaintyAvailable": true,
+            "w": 0.5955163202313034
+          },
+          "modelVersion": "learning-dual-0.1.0",
+          "parameters": {
+            "guess": 0.1,
+            "kFast": 0.8832698438372172,
+            "kSlow": 0.945620750524749,
+            "lambdaFast": 0.2704698082308976,
+            "lambdaOrderValid": true,
+            "lambdaSlow": 0.0054458609423544855,
+            "lapse": 0.1,
+            "w": 0.5955163202313034
+          },
+          "participantKey": "p1",
+          "reason": "dual_scale_beats_single_on_holdout",
+          "seriesKey": "learning.nback",
+          "status": "OK",
+          "target": {
+            "cutoffMs": 13824000000,
+            "distinctTestDates": 10,
+            "events": 15,
+            "intervalRatio": 15,
+            "practiceEvents": 5,
+            "taskId": "nback-2",
+            "taskVersion": "v1",
+            "tests": 10,
+            "transferTests": 0
+          }
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "DUAL_SCALE_SELECTED"
+        ],
+        "schemaVersion": 2,
+        "stage": "select",
+        "status": "OK"
+      }
+    },
+    "learning-predict.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-learning-predict",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 13824000000,
+          "dataOrigin": "synthetic",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true,
+          "stateModel": "dual"
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-learning-predict",
+        "metrics": {
+          "recallProbability": 0.8416649910543991
+        },
+        "mode": "learning",
+        "modelCode": "learning-dual-v1",
+        "output": {
+          "configHash": "bd8339bd939964dd40865ad9453c6c6624befde9f930db97a89d4af50acbb2dd",
+          "details": {
+            "baselineRecallProbability": 0.1,
+            "configHash": "bd8339bd939964dd40865ad9453c6c6624befde9f930db97a89d4af50acbb2dd",
+            "fastState": 0.8833007183556685,
+            "probabilityInterval95": [
+              0.10000187080415757,
+              0.8999998290135249
+            ],
+            "recallProbability": 0.8416649910543991,
+            "slowState": 0.9915387577429834,
+            "stateModel": "dual",
+            "transfer": "trained_task_only"
+          },
+          "diagnostics": {
+            "rowsFutureExcluded": 0,
+            "rowsNoConsent": 0,
+            "rowsSystemTestExcluded": 0,
+            "rowsTaskMismatch": 0,
+            "rowsVersionMismatch": 0
+          },
+          "prediction": {
+            "baselineProbabilities": [
+              0.9,
+              0.1
+            ],
+            "predictAtMs": 13910399999,
+            "probabilities": [
+              0.15833500894560093,
+              0.8416649910543991
+            ],
+            "scale": "binary",
+            "targetFromMs": 13910400000,
+            "targetKey": "recall-161",
+            "targetThroughMs": 13910400000
+          },
+          "status": "OK"
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [],
+        "schemaVersion": 2,
+        "stage": "predict",
+        "status": "OK"
+      }
+    },
+    "learning-score.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-learning-score",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 15552000000,
+          "dataOrigin": "synthetic",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true,
+          "targetsScored": 8
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-learning-score",
+        "metrics": {
+          "baselineMeanOrdinalLogLoss": 1.7532789486599905,
+          "coverage": 1,
+          "improvement": 1.163238490868752,
+          "improvementDefinition": "baseline loss minus candidate loss, positive favours the candidate",
+          "improvementInterval95": [
+            0.19626510551268284,
+            2.1302118762248203
+          ],
+          "improvesBaseline": true,
+          "mae": 0.25,
+          "meanBrier": 0.3918049411700061,
+          "meanOrdinalLogLoss": 0.5900404577912389,
+          "meanRps": null,
+          "perTarget": [
+            {
+              "absoluteError": 0,
+              "actual": 1,
+              "baselineLogLoss": 2.3025850929940455,
+              "brier": 0.050139950115607054,
+              "correctTop": true,
+              "logLoss": 0.1723732167692248,
+              "rps": null,
+              "squaredError": 0,
+              "targetKey": "recall-161",
+              "topCategory": 1
+            },
+            {
+              "absoluteError": 0,
+              "actual": 1,
+              "baselineLogLoss": 2.3025850929940455,
+              "brier": 0.050139950115607054,
+              "correctTop": true,
+              "logLoss": 0.1723732167692248,
+              "rps": null,
+              "squaredError": 0,
+              "targetKey": "recall-162",
+              "topCategory": 1
+            },
+            {
+              "absoluteError": 1,
+              "actual": 0,
+              "baselineLogLoss": 0.10536051565782628,
+              "brier": 1.4167999143332033,
+              "correctTop": false,
+              "logLoss": 1.8430421808572814,
+              "rps": null,
+              "squaredError": 1,
+              "targetKey": "recall-163",
+              "topCategory": 1
+            },
+            {
+              "absoluteError": 0,
+              "actual": 1,
+              "baselineLogLoss": 2.3025850929940455,
+              "brier": 0.050139950115607054,
+              "correctTop": true,
+              "logLoss": 0.1723732167692248,
+              "rps": null,
+              "squaredError": 0,
+              "targetKey": "recall-164",
+              "topCategory": 1
+            },
+            {
+              "absoluteError": 0,
+              "actual": 1,
+              "baselineLogLoss": 2.3025850929940455,
+              "brier": 0.050139950115607054,
+              "correctTop": true,
+              "logLoss": 0.1723732167692248,
+              "rps": null,
+              "squaredError": 0,
+              "targetKey": "recall-165",
+              "topCategory": 1
+            },
+            {
+              "absoluteError": 0,
+              "actual": 1,
+              "baselineLogLoss": 2.3025850929940455,
+              "brier": 0.050139950115607054,
+              "correctTop": true,
+              "logLoss": 0.1723732167692248,
+              "rps": null,
+              "squaredError": 0,
+              "targetKey": "recall-166",
+              "topCategory": 1
+            },
+            {
+              "absoluteError": 1,
+              "actual": 0,
+              "baselineLogLoss": 0.10536051565782628,
+              "brier": 1.4167999143332033,
+              "correctTop": false,
+              "logLoss": 1.8430421808572814,
+              "rps": null,
+              "squaredError": 1,
+              "targetKey": "recall-167",
+              "topCategory": 1
+            },
+            {
+              "absoluteError": 0,
+              "actual": 1,
+              "baselineLogLoss": 2.3025850929940455,
+              "brier": 0.050139950115607054,
+              "correctTop": true,
+              "logLoss": 0.1723732167692248,
+              "rps": null,
+              "squaredError": 0,
+              "targetKey": "recall-168",
+              "topCategory": 1
+            }
+          ],
+          "rmse": 0.5,
+          "targetsScored": 8,
+          "top1Accuracy": 0.75,
+          "zeroProbabilityHandling": "clamp at f64 EPSILON before log"
+        },
+        "mode": "learning",
+        "modelCode": "learning-dual-v1",
+        "output": {
+          "improvementDefinition": "baseline loss minus candidate loss; positive favours the learning model",
+          "metrics": {
+            "baselineMeanOrdinalLogLoss": 1.7532789486599905,
+            "coverage": 1,
+            "improvement": 1.163238490868752,
+            "improvementDefinition": "baseline loss minus candidate loss, positive favours the candidate",
+            "improvementInterval95": [
+              0.19626510551268284,
+              2.1302118762248203
+            ],
+            "improvesBaseline": true,
+            "mae": 0.25,
+            "meanBrier": 0.3918049411700061,
+            "meanOrdinalLogLoss": 0.5900404577912389,
+            "meanRps": null,
+            "perTarget": [
+              {
+                "absoluteError": 0,
+                "actual": 1,
+                "baselineLogLoss": 2.3025850929940455,
+                "brier": 0.050139950115607054,
+                "correctTop": true,
+                "logLoss": 0.1723732167692248,
+                "rps": null,
+                "squaredError": 0,
+                "targetKey": "recall-161",
+                "topCategory": 1
+              },
+              {
+                "absoluteError": 0,
+                "actual": 1,
+                "baselineLogLoss": 2.3025850929940455,
+                "brier": 0.050139950115607054,
+                "correctTop": true,
+                "logLoss": 0.1723732167692248,
+                "rps": null,
+                "squaredError": 0,
+                "targetKey": "recall-162",
+                "topCategory": 1
+              },
+              {
+                "absoluteError": 1,
+                "actual": 0,
+                "baselineLogLoss": 0.10536051565782628,
+                "brier": 1.4167999143332033,
+                "correctTop": false,
+                "logLoss": 1.8430421808572814,
+                "rps": null,
+                "squaredError": 1,
+                "targetKey": "recall-163",
+                "topCategory": 1
+              },
+              {
+                "absoluteError": 0,
+                "actual": 1,
+                "baselineLogLoss": 2.3025850929940455,
+                "brier": 0.050139950115607054,
+                "correctTop": true,
+                "logLoss": 0.1723732167692248,
+                "rps": null,
+                "squaredError": 0,
+                "targetKey": "recall-164",
+                "topCategory": 1
+              },
+              {
+                "absoluteError": 0,
+                "actual": 1,
+                "baselineLogLoss": 2.3025850929940455,
+                "brier": 0.050139950115607054,
+                "correctTop": true,
+                "logLoss": 0.1723732167692248,
+                "rps": null,
+                "squaredError": 0,
+                "targetKey": "recall-165",
+                "topCategory": 1
+              },
+              {
+                "absoluteError": 0,
+                "actual": 1,
+                "baselineLogLoss": 2.3025850929940455,
+                "brier": 0.050139950115607054,
+                "correctTop": true,
+                "logLoss": 0.1723732167692248,
+                "rps": null,
+                "squaredError": 0,
+                "targetKey": "recall-166",
+                "topCategory": 1
+              },
+              {
+                "absoluteError": 1,
+                "actual": 0,
+                "baselineLogLoss": 0.10536051565782628,
+                "brier": 1.4167999143332033,
+                "correctTop": false,
+                "logLoss": 1.8430421808572814,
+                "rps": null,
+                "squaredError": 1,
+                "targetKey": "recall-167",
+                "topCategory": 1
+              },
+              {
+                "absoluteError": 0,
+                "actual": 1,
+                "baselineLogLoss": 2.3025850929940455,
+                "brier": 0.050139950115607054,
+                "correctTop": true,
+                "logLoss": 0.1723732167692248,
+                "rps": null,
+                "squaredError": 0,
+                "targetKey": "recall-168",
+                "topCategory": 1
+              }
+            ],
+            "rmse": 0.5,
+            "targetsScored": 8,
+            "top1Accuracy": 0.75,
+            "zeroProbabilityHandling": "clamp at f64 EPSILON before log"
+          },
+          "taskId": "nback-2",
+          "taskVersion": "v1",
+          "zeroProbabilityHandling": "clamp at f64 EPSILON before log"
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [],
+        "schemaVersion": 2,
+        "stage": "score",
+        "status": "OK"
+      }
+    },
+    "learning-low-sample.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-learning-low-sample",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 13824000000,
+          "dataOrigin": "synthetic",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "requestedMaxThreads": 1,
+          "rowsFutureExcluded": 0,
+          "rowsNoConsent": 0,
+          "rowsSystemTestExcluded": 0,
+          "rowsTaskMismatch": 0,
+          "rowsVersionMismatch": 0,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-learning-low",
+        "metrics": {
+          "tests": 4
+        },
+        "mode": "learning",
+        "modelCode": "learning-dual-v1",
+        "output": {
+          "configHash": null,
+          "limitations": [
+            "practice counts are not used to claim general ability"
+          ],
+          "locked": null,
+          "minimumPracticeEvents": 3,
+          "minimumTestDates": 4,
+          "minimumTests": 8,
+          "modelVersion": "learning-dual-0.1.0",
+          "participantKey": "p1",
+          "reason": "INSUFFICIENT_INDEPENDENT_TESTS",
+          "seriesKey": "learning.nback",
+          "status": "INSUFFICIENT",
+          "target": {
+            "cutoffMs": 13824000000,
+            "distinctTestDates": 4,
+            "events": 8,
+            "intervalRatio": 5,
+            "practiceEvents": 4,
+            "taskId": "nback-2",
+            "taskVersion": "v1",
+            "tests": 4,
+            "transferTests": 0
+          }
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "INSUFFICIENT_INDEPENDENT_TESTS"
+        ],
+        "schemaVersion": 2,
+        "stage": "select",
+        "status": "INSUFFICIENT"
+      }
+    },
+    "learning-single-scale.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-learning-single-scale",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 3456000000,
+          "dataOrigin": "synthetic",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "requestedMaxThreads": 1,
+          "rowsFutureExcluded": 0,
+          "rowsNoConsent": 0,
+          "rowsSystemTestExcluded": 0,
+          "rowsTaskMismatch": 0,
+          "rowsVersionMismatch": 0,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-learning-single",
+        "metrics": {
+          "chosenModel": "single",
+          "dualIdentifiable": false,
+          "tests": 15
+        },
+        "mode": "learning",
+        "modelCode": "learning-dual-v1",
+        "output": {
+          "chosenModel": "single",
+          "comparison": {
+            "halfLifeDays": 120,
+            "holdout": {
+              "dualNll": 0.5274692343222656,
+              "halfLifeNll": 0.578113762158834,
+              "improvementInterval95": null,
+              "meanImprovementOverSingle": 1.3322676295501878e-16,
+              "singleNll": 0.5274692343222662,
+              "tests": 5
+            },
+            "train": {
+              "dualNll": 1.8232024530001212,
+              "halfLifeNll": 2.3118657146046804,
+              "singleNll": 1.8232024530001225
+            }
+          },
+          "configHash": "4e9caf141ef5119bf342324d3b085da111c4956c2a918210e8cdb9100957fcf3",
+          "dualIdentifiable": false,
+          "fit": {
+            "dualConverged": true,
+            "dualIterations": 95,
+            "hessianConditionEstimate": null,
+            "singleConverged": true,
+            "singleIterations": 38,
+            "uncertaintyAvailable": false
+          },
+          "limitations": [
+            "the two-state model is a candidate, not a settled law of learning",
+            "practice dose must come from an explicit source and is not inferred from raw counts",
+            "transfer is unknown unless an independent untrained task was measured",
+            "holding a lock and predicting does not promote the model"
+          ],
+          "locked": {
+            "baselineHalfLifeDays": 120,
+            "configHash": "4e9caf141ef5119bf342324d3b085da111c4956c2a918210e8cdb9100957fcf3",
+            "configHashAlgorithm": "sha256",
+            "covariance": null,
+            "guess": 0.1,
+            "initial": {
+              "f": 0,
+              "s": 0
+            },
+            "kFast": 1,
+            "kSlow": 1,
+            "lambdaFast": 0.0001,
+            "lambdaSlow": 0.0001,
+            "lapse": 0.1,
+            "model": "learning-dual-v1",
+            "stateModel": "single",
+            "taskId": "nback-2",
+            "taskVersion": "v1",
+            "trainingCutoffMs": 3456000000,
+            "uncertaintyAvailable": false,
+            "w": 0.5
+          },
+          "modelVersion": "learning-dual-0.1.0",
+          "parameters": {
+            "guess": 0.1,
+            "kFast": 1,
+            "kSlow": 1,
+            "lambdaFast": 0.0001,
+            "lambdaOrderValid": true,
+            "lambdaSlow": 0.0001,
+            "lapse": 0.1,
+            "w": 0.5
+          },
+          "participantKey": "p1",
+          "reason": "DUAL_SCALE_NOT_IDENTIFIABLE",
+          "seriesKey": "learning.nback",
+          "status": "INSUFFICIENT",
+          "target": {
+            "cutoffMs": 3456000000,
+            "distinctTestDates": 15,
+            "events": 30,
+            "intervalRatio": 1,
+            "practiceEvents": 15,
+            "taskId": "nback-2",
+            "taskVersion": "v1",
+            "tests": 15,
+            "transferTests": 0
+          }
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "DUAL_SCALE_NOT_IDENTIFIABLE"
+        ],
+        "schemaVersion": 2,
+        "stage": "select",
+        "status": "INSUFFICIENT"
+      }
+    },
+    "learning-transfer.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-learning-transfer",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 13824000000,
+          "dataOrigin": "synthetic",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true,
+          "transferSupported": false
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-learning-transfer",
+        "metrics": {},
+        "mode": "learning",
+        "modelCode": "learning-dual-v1",
+        "output": {
+          "configHash": "bd8339bd939964dd40865ad9453c6c6624befde9f930db97a89d4af50acbb2dd",
+          "details": {
+            "configHash": "bd8339bd939964dd40865ad9453c6c6624befde9f930db97a89d4af50acbb2dd",
+            "reason": "NO_INDEPENDENT_TRANSFER_EVIDENCE",
+            "trainedStateFast": 0.8833007183556685,
+            "trainedStateSlow": 0.9915387577429834,
+            "transfer": "unknown"
+          },
+          "diagnostics": {
+            "rowsFutureExcluded": 0,
+            "rowsNoConsent": 0,
+            "rowsSystemTestExcluded": 0,
+            "rowsTaskMismatch": 0,
+            "rowsVersionMismatch": 0
+          },
+          "prediction": null,
+          "status": "INSUFFICIENT"
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "NO_INDEPENDENT_TRANSFER_EVIDENCE"
+        ],
+        "schemaVersion": 2,
+        "stage": "predict",
+        "status": "INSUFFICIENT"
+      }
+    },
+    "learning-bad-hash.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-learning-bad-hash",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 13824000000,
+          "dataOrigin": "synthetic",
+          "engine": "rust",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "message": "locked.configHash does not match the canonical locked core",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "errorCode": "INVALID_LOCKED_CONFIG",
+        "inputRevision": "rev-1",
+        "jobKey": "job-learning-hash",
+        "metrics": {},
+        "mode": "learning",
+        "modelCode": "learning-dual-v1",
+        "output": {},
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "CONFIG_HASH_MISMATCH"
+        ],
+        "schemaVersion": 2,
+        "stage": "predict",
+        "status": "INVALID"
+      }
+    },
+    "learning-invalid-dose.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-learning-invalid-dose",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 13824000000,
+          "dataOrigin": "synthetic",
+          "engine": "rust",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "message": "events[0].dose must be within 0-1",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-learning-dose",
+        "metrics": {},
+        "mode": "learning",
+        "modelCode": "learning-dual-v1",
+        "output": {},
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "INVALID_INPUT"
+        ],
+        "schemaVersion": 2,
+        "stage": "select",
+        "status": "INVALID"
+      }
+    },
+    "learning-over-budget.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-learning-over-budget",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 13824000000,
+          "dataOrigin": "synthetic",
+          "engine": "rust",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 16,
+          "maxIterations": 500,
+          "maxObservations": 5,
+          "message": "events exceed maxObservations",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-learning-budget",
+        "metrics": {},
+        "mode": "learning",
+        "modelCode": "learning-dual-v1",
+        "output": {},
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "OBSERVATION_BUDGET_EXCEEDED"
+        ],
+        "schemaVersion": 2,
+        "stage": "select",
+        "status": "BUDGET_EXCEEDED"
+      }
+    },
+    "intervention-decide.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-intervention-decide",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 864000000,
+          "dataOrigin": "synthetic",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "policyHash": "bd92bc6b6e439d6fbdbf6b4136d49dc0d58de27a20e19c7a603314a2b092eefe",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "selectionBasis": "rule_only",
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-intervention-decide",
+        "metrics": {
+          "eligibleCandidates": 1,
+          "historyPresent": false,
+          "selectedUtility": null
+        },
+        "mode": "intervention",
+        "modelCode": "intervention-rule-v1",
+        "output": {
+          "adoptionAllowed": false,
+          "candidates": [
+            {
+              "burden": 25,
+              "candidateId": "task_decomposition",
+              "durationDays": 7,
+              "evidenceKeys": [
+                "goal",
+                "obstacle.task_size"
+              ],
+              "expectedProgress": null,
+              "matchedObstacles": [
+                {
+                  "evidenceRefs": [
+                    "evidence-size"
+                  ],
+                  "kind": "task_size",
+                  "obstacleKey": "size",
+                  "severity": 0.8,
+                  "source": "self_report"
+                }
+              ],
+              "netUtility": null,
+              "observedMeanProgress": null,
+              "preconditions": [
+                "goal approved",
+                "strategy whitelisted",
+                "burden within preference"
+              ],
+              "reasonCode": "OK",
+              "requiredObstacleKinds": [
+                "task_size"
+              ],
+              "risk": 5,
+              "rulePriorProgress": 0.55,
+              "status": "ELIGIBLE",
+              "uncertaintySd": null,
+              "utilityBasis": "rule_prior"
+            },
+            {
+              "burden": 15,
+              "candidateId": "difficulty_adjustment",
+              "durationDays": 5,
+              "evidenceKeys": [
+                "goal",
+                "obstacle.difficulty"
+              ],
+              "expectedProgress": null,
+              "matchedObstacles": [],
+              "netUtility": null,
+              "observedMeanProgress": null,
+              "preconditions": [
+                "goal approved",
+                "strategy whitelisted",
+                "burden within preference"
+              ],
+              "reasonCode": "NO_MATCHING_OBSTACLE",
+              "requiredObstacleKinds": [
+                "difficulty",
+                "energy"
+              ],
+              "risk": 8,
+              "rulePriorProgress": 0.5,
+              "status": "REJECTED",
+              "uncertaintySd": null,
+              "utilityBasis": "rule_prior"
+            },
+            {
+              "burden": 10,
+              "candidateId": "cue",
+              "durationDays": 7,
+              "evidenceKeys": [
+                "goal",
+                "obstacle.cue"
+              ],
+              "expectedProgress": null,
+              "matchedObstacles": [],
+              "netUtility": null,
+              "observedMeanProgress": null,
+              "preconditions": [
+                "goal approved",
+                "strategy whitelisted",
+                "burden within preference"
+              ],
+              "reasonCode": "NO_MATCHING_OBSTACLE",
+              "requiredObstacleKinds": [
+                "cue",
+                "time"
+              ],
+              "risk": 3,
+              "rulePriorProgress": 0.45,
+              "status": "REJECTED",
+              "uncertaintySd": null,
+              "utilityBasis": "rule_prior"
+            },
+            {
+              "burden": 8,
+              "candidateId": "feedback",
+              "durationDays": 5,
+              "evidenceKeys": [
+                "goal",
+                "obstacle.feedback"
+              ],
+              "expectedProgress": null,
+              "matchedObstacles": [],
+              "netUtility": null,
+              "observedMeanProgress": null,
+              "preconditions": [
+                "goal approved",
+                "strategy whitelisted",
+                "burden within preference"
+              ],
+              "reasonCode": "NO_MATCHING_OBSTACLE",
+              "requiredObstacleKinds": [
+                "feedback"
+              ],
+              "risk": 4,
+              "rulePriorProgress": 0.4,
+              "status": "REJECTED",
+              "uncertaintySd": null,
+              "utilityBasis": "rule_prior"
+            },
+            {
+              "burden": 3,
+              "candidateId": "rest",
+              "durationDays": 3,
+              "evidenceKeys": [
+                "goal",
+                "obstacle.energy"
+              ],
+              "expectedProgress": null,
+              "matchedObstacles": [],
+              "netUtility": null,
+              "observedMeanProgress": null,
+              "preconditions": [
+                "goal approved",
+                "strategy whitelisted",
+                "burden within preference"
+              ],
+              "reasonCode": "NO_MATCHING_OBSTACLE",
+              "requiredObstacleKinds": [
+                "energy",
+                "sensitive"
+              ],
+              "risk": 2,
+              "rulePriorProgress": 0.35,
+              "status": "REJECTED",
+              "uncertaintySd": null,
+              "utilityBasis": "rule_prior"
+            },
+            {
+              "burden": 20,
+              "candidateId": "replanning",
+              "durationDays": 7,
+              "evidenceKeys": [
+                "goal",
+                "obstacle.schedule"
+              ],
+              "expectedProgress": null,
+              "matchedObstacles": [],
+              "netUtility": null,
+              "observedMeanProgress": null,
+              "preconditions": [
+                "goal approved",
+                "strategy whitelisted",
+                "burden within preference"
+              ],
+              "reasonCode": "NO_MATCHING_OBSTACLE",
+              "requiredObstacleKinds": [
+                "schedule"
+              ],
+              "risk": 10,
+              "rulePriorProgress": 0.5,
+              "status": "REJECTED",
+              "uncertaintySd": null,
+              "utilityBasis": "rule_prior"
+            },
+            {
+              "burden": 0,
+              "candidateId": "no_action",
+              "durationDays": 0,
+              "evidenceKeys": [],
+              "expectedProgress": null,
+              "matchedObstacles": [],
+              "netUtility": null,
+              "observedMeanProgress": null,
+              "preconditions": [],
+              "reasonCode": "NO_ACTION_ALWAYS_AVAILABLE",
+              "requiredObstacleKinds": [],
+              "risk": 0,
+              "rulePriorProgress": 0,
+              "status": "AVAILABLE",
+              "uncertaintySd": null,
+              "utilityBasis": "rule_prior"
+            }
+          ],
+          "decision": "recommend",
+          "decisionIdentity": {
+            "burden": 25,
+            "decisionId": "b54ec373418c6d1f27e2be548f9615805ddaf122a44f35b6d5ed63680480c916",
+            "expectedProgress": null,
+            "expectedUtility": null,
+            "goalRef": "goal-reading",
+            "goalVersion": "goal-v1",
+            "ownerKey": "owner-1",
+            "policy": {
+              "catalog": [
+                {
+                  "burden": 25,
+                  "candidateId": "task_decomposition",
+                  "durationDays": 7,
+                  "evidenceKeys": [
+                    "goal",
+                    "obstacle.task_size"
+                  ],
+                  "requiredObstacleKinds": [
+                    "task_size"
+                  ],
+                  "risk": 5,
+                  "rulePriorProgress": 0.55
+                },
+                {
+                  "burden": 15,
+                  "candidateId": "difficulty_adjustment",
+                  "durationDays": 5,
+                  "evidenceKeys": [
+                    "goal",
+                    "obstacle.difficulty"
+                  ],
+                  "requiredObstacleKinds": [
+                    "difficulty",
+                    "energy"
+                  ],
+                  "risk": 8,
+                  "rulePriorProgress": 0.5
+                },
+                {
+                  "burden": 10,
+                  "candidateId": "cue",
+                  "durationDays": 7,
+                  "evidenceKeys": [
+                    "goal",
+                    "obstacle.cue"
+                  ],
+                  "requiredObstacleKinds": [
+                    "cue",
+                    "time"
+                  ],
+                  "risk": 3,
+                  "rulePriorProgress": 0.45
+                },
+                {
+                  "burden": 8,
+                  "candidateId": "feedback",
+                  "durationDays": 5,
+                  "evidenceKeys": [
+                    "goal",
+                    "obstacle.feedback"
+                  ],
+                  "requiredObstacleKinds": [
+                    "feedback"
+                  ],
+                  "risk": 4,
+                  "rulePriorProgress": 0.4
+                },
+                {
+                  "burden": 3,
+                  "candidateId": "rest",
+                  "durationDays": 3,
+                  "evidenceKeys": [
+                    "goal",
+                    "obstacle.energy"
+                  ],
+                  "requiredObstacleKinds": [
+                    "energy",
+                    "sensitive"
+                  ],
+                  "risk": 2,
+                  "rulePriorProgress": 0.35
+                },
+                {
+                  "burden": 20,
+                  "candidateId": "replanning",
+                  "durationDays": 7,
+                  "evidenceKeys": [
+                    "goal",
+                    "obstacle.schedule"
+                  ],
+                  "requiredObstacleKinds": [
+                    "schedule"
+                  ],
+                  "risk": 10,
+                  "rulePriorProgress": 0.5
+                },
+                {
+                  "burden": 0,
+                  "candidateId": "no_action",
+                  "durationDays": 0,
+                  "evidenceKeys": [],
+                  "requiredObstacleKinds": [],
+                  "risk": 0,
+                  "rulePriorProgress": 0
+                }
+              ],
+              "model": "intervention-rule-v1",
+              "policyVersion": "intervention-policy-2026-12",
+              "utility": {
+                "burdenWeight": 1,
+                "historyPriorStrength": 2,
+                "minimumNetUtility": 0,
+                "priorProgressSd": 0.25,
+                "progressWeight": 100,
+                "riskWeight": 1
+              },
+              "windowDays": 7
+            },
+            "policyHash": "bd92bc6b6e439d6fbdbf6b4136d49dc0d58de27a20e19c7a603314a2b092eefe",
+            "policyVersion": "intervention-policy-2026-12",
+            "risk": 5,
+            "rulePriorProgress": 0.55,
+            "selectedCandidateId": "task_decomposition",
+            "selectionBasis": "rule_only",
+            "windowEndMs": 1468800000,
+            "windowStartMs": 864000000
+          },
+          "historyCounters": {
+            "rowsFutureExcluded": 0,
+            "rowsOtherGoal": 0,
+            "rowsOtherOwner": 0
+          },
+          "limitations": [
+            "this is a rule-candidate layer, not a learned policy",
+            "no external message is sent and no goal or task is changed",
+            "the model never diagnoses and never treats engagement as the only reward",
+            "observational feedback does not establish a causal effect"
+          ],
+          "modelVersion": "intervention-rule-0.1.0",
+          "reasonCode": "RULE_ONLY_MATCH",
+          "selectedCandidateId": "task_decomposition",
+          "selectionBasis": "rule_only",
+          "stoppingRule": "stop when the user refuses, the goal changes, the window closes, or observed burden exceeds the preference",
+          "windowEndMs": 1468800000,
+          "windowStartMs": 864000000
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [],
+        "schemaVersion": 2,
+        "stage": "decide",
+        "status": "OK"
+      }
+    },
+    "intervention-history.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-intervention-history",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 864000000,
+          "dataOrigin": "synthetic",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "policyHash": "bd92bc6b6e439d6fbdbf6b4136d49dc0d58de27a20e19c7a603314a2b092eefe",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "selectionBasis": "history_shrunk",
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-intervention-history",
+        "metrics": {
+          "eligibleCandidates": 2,
+          "historyPresent": true,
+          "selectedUtility": 40
+        },
+        "mode": "intervention",
+        "modelCode": "intervention-rule-v1",
+        "output": {
+          "adoptionAllowed": false,
+          "candidates": [
+            {
+              "burden": 25,
+              "candidateId": "task_decomposition",
+              "durationDays": 7,
+              "evidenceKeys": [
+                "goal",
+                "obstacle.task_size"
+              ],
+              "expectedProgress": 0.7000000000000001,
+              "matchedObstacles": [
+                {
+                  "evidenceRefs": [
+                    "evidence-size"
+                  ],
+                  "kind": "task_size",
+                  "obstacleKey": "size",
+                  "severity": 0.8,
+                  "source": "self_report"
+                }
+              ],
+              "netUtility": 40,
+              "observedMeanProgress": 0.8500000000000001,
+              "preconditions": [
+                "goal approved",
+                "strategy whitelisted",
+                "burden within preference"
+              ],
+              "reasonCode": "OK",
+              "requiredObstacleKinds": [
+                "task_size"
+              ],
+              "risk": 5,
+              "rulePriorProgress": 0.55,
+              "status": "ELIGIBLE",
+              "uncertaintySd": 0.2091650066335189,
+              "utilityBasis": "history_shrunk"
+            },
+            {
+              "burden": 15,
+              "candidateId": "difficulty_adjustment",
+              "durationDays": 5,
+              "evidenceKeys": [
+                "goal",
+                "obstacle.difficulty"
+              ],
+              "expectedProgress": 0.5,
+              "matchedObstacles": [],
+              "netUtility": 27,
+              "observedMeanProgress": null,
+              "preconditions": [
+                "goal approved",
+                "strategy whitelisted",
+                "burden within preference"
+              ],
+              "reasonCode": "NO_MATCHING_OBSTACLE",
+              "requiredObstacleKinds": [
+                "difficulty",
+                "energy"
+              ],
+              "risk": 8,
+              "rulePriorProgress": 0.5,
+              "status": "REJECTED",
+              "uncertaintySd": 0.25,
+              "utilityBasis": "rule_prior"
+            },
+            {
+              "burden": 10,
+              "candidateId": "cue",
+              "durationDays": 7,
+              "evidenceKeys": [
+                "goal",
+                "obstacle.cue"
+              ],
+              "expectedProgress": 0.3166666666666667,
+              "matchedObstacles": [
+                {
+                  "evidenceRefs": [
+                    "evidence-trigger"
+                  ],
+                  "kind": "cue",
+                  "obstacleKey": "trigger",
+                  "severity": 0.5,
+                  "source": "self_report"
+                }
+              ],
+              "netUtility": 18.66666666666667,
+              "observedMeanProgress": 0.05,
+              "preconditions": [
+                "goal approved",
+                "strategy whitelisted",
+                "burden within preference"
+              ],
+              "reasonCode": "OK",
+              "requiredObstacleKinds": [
+                "cue",
+                "time"
+              ],
+              "risk": 3,
+              "rulePriorProgress": 0.45,
+              "status": "ELIGIBLE",
+              "uncertaintySd": 0.25567629997786334,
+              "utilityBasis": "history_shrunk"
+            },
+            {
+              "burden": 8,
+              "candidateId": "feedback",
+              "durationDays": 5,
+              "evidenceKeys": [
+                "goal",
+                "obstacle.feedback"
+              ],
+              "expectedProgress": 0.4,
+              "matchedObstacles": [],
+              "netUtility": 28,
+              "observedMeanProgress": null,
+              "preconditions": [
+                "goal approved",
+                "strategy whitelisted",
+                "burden within preference"
+              ],
+              "reasonCode": "NO_MATCHING_OBSTACLE",
+              "requiredObstacleKinds": [
+                "feedback"
+              ],
+              "risk": 4,
+              "rulePriorProgress": 0.4,
+              "status": "REJECTED",
+              "uncertaintySd": 0.25,
+              "utilityBasis": "rule_prior"
+            },
+            {
+              "burden": 3,
+              "candidateId": "rest",
+              "durationDays": 3,
+              "evidenceKeys": [
+                "goal",
+                "obstacle.energy"
+              ],
+              "expectedProgress": 0.35,
+              "matchedObstacles": [],
+              "netUtility": 30,
+              "observedMeanProgress": null,
+              "preconditions": [
+                "goal approved",
+                "strategy whitelisted",
+                "burden within preference"
+              ],
+              "reasonCode": "NO_MATCHING_OBSTACLE",
+              "requiredObstacleKinds": [
+                "energy",
+                "sensitive"
+              ],
+              "risk": 2,
+              "rulePriorProgress": 0.35,
+              "status": "REJECTED",
+              "uncertaintySd": 0.25,
+              "utilityBasis": "rule_prior"
+            },
+            {
+              "burden": 20,
+              "candidateId": "replanning",
+              "durationDays": 7,
+              "evidenceKeys": [
+                "goal",
+                "obstacle.schedule"
+              ],
+              "expectedProgress": 0.5,
+              "matchedObstacles": [],
+              "netUtility": 20,
+              "observedMeanProgress": null,
+              "preconditions": [
+                "goal approved",
+                "strategy whitelisted",
+                "burden within preference"
+              ],
+              "reasonCode": "NO_MATCHING_OBSTACLE",
+              "requiredObstacleKinds": [
+                "schedule"
+              ],
+              "risk": 10,
+              "rulePriorProgress": 0.5,
+              "status": "REJECTED",
+              "uncertaintySd": 0.25,
+              "utilityBasis": "rule_prior"
+            },
+            {
+              "burden": 0,
+              "candidateId": "no_action",
+              "durationDays": 0,
+              "evidenceKeys": [],
+              "expectedProgress": null,
+              "matchedObstacles": [],
+              "netUtility": null,
+              "observedMeanProgress": null,
+              "preconditions": [],
+              "reasonCode": "NO_ACTION_ALWAYS_AVAILABLE",
+              "requiredObstacleKinds": [],
+              "risk": 0,
+              "rulePriorProgress": 0,
+              "status": "AVAILABLE",
+              "uncertaintySd": null,
+              "utilityBasis": "rule_prior"
+            }
+          ],
+          "decision": "recommend",
+          "decisionIdentity": {
+            "burden": 25,
+            "decisionId": "b54ec373418c6d1f27e2be548f9615805ddaf122a44f35b6d5ed63680480c916",
+            "expectedProgress": 0.7000000000000001,
+            "expectedUtility": 40,
+            "goalRef": "goal-reading",
+            "goalVersion": "goal-v1",
+            "ownerKey": "owner-1",
+            "policy": {
+              "catalog": [
+                {
+                  "burden": 25,
+                  "candidateId": "task_decomposition",
+                  "durationDays": 7,
+                  "evidenceKeys": [
+                    "goal",
+                    "obstacle.task_size"
+                  ],
+                  "requiredObstacleKinds": [
+                    "task_size"
+                  ],
+                  "risk": 5,
+                  "rulePriorProgress": 0.55
+                },
+                {
+                  "burden": 15,
+                  "candidateId": "difficulty_adjustment",
+                  "durationDays": 5,
+                  "evidenceKeys": [
+                    "goal",
+                    "obstacle.difficulty"
+                  ],
+                  "requiredObstacleKinds": [
+                    "difficulty",
+                    "energy"
+                  ],
+                  "risk": 8,
+                  "rulePriorProgress": 0.5
+                },
+                {
+                  "burden": 10,
+                  "candidateId": "cue",
+                  "durationDays": 7,
+                  "evidenceKeys": [
+                    "goal",
+                    "obstacle.cue"
+                  ],
+                  "requiredObstacleKinds": [
+                    "cue",
+                    "time"
+                  ],
+                  "risk": 3,
+                  "rulePriorProgress": 0.45
+                },
+                {
+                  "burden": 8,
+                  "candidateId": "feedback",
+                  "durationDays": 5,
+                  "evidenceKeys": [
+                    "goal",
+                    "obstacle.feedback"
+                  ],
+                  "requiredObstacleKinds": [
+                    "feedback"
+                  ],
+                  "risk": 4,
+                  "rulePriorProgress": 0.4
+                },
+                {
+                  "burden": 3,
+                  "candidateId": "rest",
+                  "durationDays": 3,
+                  "evidenceKeys": [
+                    "goal",
+                    "obstacle.energy"
+                  ],
+                  "requiredObstacleKinds": [
+                    "energy",
+                    "sensitive"
+                  ],
+                  "risk": 2,
+                  "rulePriorProgress": 0.35
+                },
+                {
+                  "burden": 20,
+                  "candidateId": "replanning",
+                  "durationDays": 7,
+                  "evidenceKeys": [
+                    "goal",
+                    "obstacle.schedule"
+                  ],
+                  "requiredObstacleKinds": [
+                    "schedule"
+                  ],
+                  "risk": 10,
+                  "rulePriorProgress": 0.5
+                },
+                {
+                  "burden": 0,
+                  "candidateId": "no_action",
+                  "durationDays": 0,
+                  "evidenceKeys": [],
+                  "requiredObstacleKinds": [],
+                  "risk": 0,
+                  "rulePriorProgress": 0
+                }
+              ],
+              "model": "intervention-rule-v1",
+              "policyVersion": "intervention-policy-2026-12",
+              "utility": {
+                "burdenWeight": 1,
+                "historyPriorStrength": 2,
+                "minimumNetUtility": 0,
+                "priorProgressSd": 0.25,
+                "progressWeight": 100,
+                "riskWeight": 1
+              },
+              "windowDays": 7
+            },
+            "policyHash": "bd92bc6b6e439d6fbdbf6b4136d49dc0d58de27a20e19c7a603314a2b092eefe",
+            "policyVersion": "intervention-policy-2026-12",
+            "risk": 5,
+            "rulePriorProgress": 0.55,
+            "selectedCandidateId": "task_decomposition",
+            "selectionBasis": "history_shrunk",
+            "windowEndMs": 1468800000,
+            "windowStartMs": 864000000
+          },
+          "historyCounters": {
+            "rowsFutureExcluded": 0,
+            "rowsOtherGoal": 0,
+            "rowsOtherOwner": 0
+          },
+          "limitations": [
+            "this is a rule-candidate layer, not a learned policy",
+            "no external message is sent and no goal or task is changed",
+            "the model never diagnoses and never treats engagement as the only reward",
+            "observational feedback does not establish a causal effect"
+          ],
+          "modelVersion": "intervention-rule-0.1.0",
+          "reasonCode": "POSITIVE_SHRUNK_UTILITY",
+          "selectedCandidateId": "task_decomposition",
+          "selectionBasis": "history_shrunk",
+          "stoppingRule": "stop when the user refuses, the goal changes, the window closes, or observed burden exceeds the preference",
+          "windowEndMs": 1468800000,
+          "windowStartMs": 864000000
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [],
+        "schemaVersion": 2,
+        "stage": "decide",
+        "status": "OK"
+      }
+    },
+    "intervention-refused.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-intervention-refused",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 864000000,
+          "dataOrigin": "synthetic",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "gate": "USER_REFUSED",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-intervention-refused",
+        "metrics": {
+          "decision": "no_action"
+        },
+        "mode": "intervention",
+        "modelCode": "intervention-rule-v1",
+        "output": {
+          "adoptionAllowed": false,
+          "candidates": [],
+          "decision": "no_action",
+          "historyCounters": {
+            "rowsFutureExcluded": 0,
+            "rowsOtherGoal": 0,
+            "rowsOtherOwner": 0
+          },
+          "modelVersion": "intervention-rule-0.1.0",
+          "policy": {
+            "catalog": [
+              {
+                "burden": 25,
+                "candidateId": "task_decomposition",
+                "durationDays": 7,
+                "evidenceKeys": [
+                  "goal",
+                  "obstacle.task_size"
+                ],
+                "requiredObstacleKinds": [
+                  "task_size"
+                ],
+                "risk": 5,
+                "rulePriorProgress": 0.55
+              },
+              {
+                "burden": 15,
+                "candidateId": "difficulty_adjustment",
+                "durationDays": 5,
+                "evidenceKeys": [
+                  "goal",
+                  "obstacle.difficulty"
+                ],
+                "requiredObstacleKinds": [
+                  "difficulty",
+                  "energy"
+                ],
+                "risk": 8,
+                "rulePriorProgress": 0.5
+              },
+              {
+                "burden": 10,
+                "candidateId": "cue",
+                "durationDays": 7,
+                "evidenceKeys": [
+                  "goal",
+                  "obstacle.cue"
+                ],
+                "requiredObstacleKinds": [
+                  "cue",
+                  "time"
+                ],
+                "risk": 3,
+                "rulePriorProgress": 0.45
+              },
+              {
+                "burden": 8,
+                "candidateId": "feedback",
+                "durationDays": 5,
+                "evidenceKeys": [
+                  "goal",
+                  "obstacle.feedback"
+                ],
+                "requiredObstacleKinds": [
+                  "feedback"
+                ],
+                "risk": 4,
+                "rulePriorProgress": 0.4
+              },
+              {
+                "burden": 3,
+                "candidateId": "rest",
+                "durationDays": 3,
+                "evidenceKeys": [
+                  "goal",
+                  "obstacle.energy"
+                ],
+                "requiredObstacleKinds": [
+                  "energy",
+                  "sensitive"
+                ],
+                "risk": 2,
+                "rulePriorProgress": 0.35
+              },
+              {
+                "burden": 20,
+                "candidateId": "replanning",
+                "durationDays": 7,
+                "evidenceKeys": [
+                  "goal",
+                  "obstacle.schedule"
+                ],
+                "requiredObstacleKinds": [
+                  "schedule"
+                ],
+                "risk": 10,
+                "rulePriorProgress": 0.5
+              },
+              {
+                "burden": 0,
+                "candidateId": "no_action",
+                "durationDays": 0,
+                "evidenceKeys": [],
+                "requiredObstacleKinds": [],
+                "risk": 0,
+                "rulePriorProgress": 0
+              }
+            ],
+            "model": "intervention-rule-v1",
+            "policyVersion": "intervention-policy-2026-12",
+            "utility": {
+              "burdenWeight": 1,
+              "historyPriorStrength": 2,
+              "minimumNetUtility": 0,
+              "priorProgressSd": 0.25,
+              "progressWeight": 100,
+              "riskWeight": 1
+            },
+            "windowDays": 7
+          },
+          "policyHash": "bd92bc6b6e439d6fbdbf6b4136d49dc0d58de27a20e19c7a603314a2b092eefe",
+          "reasonCode": "USER_REFUSED",
+          "selectedCandidateId": null
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "USER_REFUSED"
+        ],
+        "schemaVersion": 2,
+        "stage": "decide",
+        "status": "OK"
+      }
+    },
+    "intervention-sensitive.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-intervention-sensitive",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 864000000,
+          "dataOrigin": "synthetic",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "gate": "SENSITIVE_NOT_CONSENTED",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-intervention-sensitive",
+        "metrics": {
+          "decision": "no_action"
+        },
+        "mode": "intervention",
+        "modelCode": "intervention-rule-v1",
+        "output": {
+          "adoptionAllowed": false,
+          "candidates": [],
+          "decision": "no_action",
+          "historyCounters": {
+            "rowsFutureExcluded": 0,
+            "rowsOtherGoal": 0,
+            "rowsOtherOwner": 0
+          },
+          "modelVersion": "intervention-rule-0.1.0",
+          "policy": {
+            "catalog": [
+              {
+                "burden": 25,
+                "candidateId": "task_decomposition",
+                "durationDays": 7,
+                "evidenceKeys": [
+                  "goal",
+                  "obstacle.task_size"
+                ],
+                "requiredObstacleKinds": [
+                  "task_size"
+                ],
+                "risk": 5,
+                "rulePriorProgress": 0.55
+              },
+              {
+                "burden": 15,
+                "candidateId": "difficulty_adjustment",
+                "durationDays": 5,
+                "evidenceKeys": [
+                  "goal",
+                  "obstacle.difficulty"
+                ],
+                "requiredObstacleKinds": [
+                  "difficulty",
+                  "energy"
+                ],
+                "risk": 8,
+                "rulePriorProgress": 0.5
+              },
+              {
+                "burden": 10,
+                "candidateId": "cue",
+                "durationDays": 7,
+                "evidenceKeys": [
+                  "goal",
+                  "obstacle.cue"
+                ],
+                "requiredObstacleKinds": [
+                  "cue",
+                  "time"
+                ],
+                "risk": 3,
+                "rulePriorProgress": 0.45
+              },
+              {
+                "burden": 8,
+                "candidateId": "feedback",
+                "durationDays": 5,
+                "evidenceKeys": [
+                  "goal",
+                  "obstacle.feedback"
+                ],
+                "requiredObstacleKinds": [
+                  "feedback"
+                ],
+                "risk": 4,
+                "rulePriorProgress": 0.4
+              },
+              {
+                "burden": 3,
+                "candidateId": "rest",
+                "durationDays": 3,
+                "evidenceKeys": [
+                  "goal",
+                  "obstacle.energy"
+                ],
+                "requiredObstacleKinds": [
+                  "energy",
+                  "sensitive"
+                ],
+                "risk": 2,
+                "rulePriorProgress": 0.35
+              },
+              {
+                "burden": 20,
+                "candidateId": "replanning",
+                "durationDays": 7,
+                "evidenceKeys": [
+                  "goal",
+                  "obstacle.schedule"
+                ],
+                "requiredObstacleKinds": [
+                  "schedule"
+                ],
+                "risk": 10,
+                "rulePriorProgress": 0.5
+              },
+              {
+                "burden": 0,
+                "candidateId": "no_action",
+                "durationDays": 0,
+                "evidenceKeys": [],
+                "requiredObstacleKinds": [],
+                "risk": 0,
+                "rulePriorProgress": 0
+              }
+            ],
+            "model": "intervention-rule-v1",
+            "policyVersion": "intervention-policy-2026-12",
+            "utility": {
+              "burdenWeight": 1,
+              "historyPriorStrength": 2,
+              "minimumNetUtility": 0,
+              "priorProgressSd": 0.25,
+              "progressWeight": 100,
+              "riskWeight": 1
+            },
+            "windowDays": 7
+          },
+          "policyHash": "bd92bc6b6e439d6fbdbf6b4136d49dc0d58de27a20e19c7a603314a2b092eefe",
+          "reasonCode": "SENSITIVE_NOT_CONSENTED",
+          "selectedCandidateId": null
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "SENSITIVE_NOT_CONSENTED"
+        ],
+        "schemaVersion": 2,
+        "stage": "decide",
+        "status": "OK"
+      }
+    },
+    "intervention-score.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-intervention-score",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 1728000000,
+          "dataOrigin": "synthetic",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "refusalsExcluded": 1,
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-intervention-score",
+        "metrics": {
+          "feedbackCount": 2,
+          "realizedUtility": 30
+        },
+        "mode": "intervention",
+        "modelCode": "intervention-rule-v1",
+        "output": {
+          "candidateId": "task_decomposition",
+          "causalClaim": false,
+          "decisionId": "b54ec373418c6d1f27e2be548f9615805ddaf122a44f35b6d5ed63680480c916",
+          "expectedProgress": null,
+          "expectedUtility": null,
+          "feedbackCount": 2,
+          "feedbackIds": [
+            "s1",
+            "s2",
+            "s3"
+          ],
+          "goalRef": "goal-reading",
+          "meanAbsoluteError": null,
+          "meanBurden": null,
+          "meanProgress": 0.6,
+          "observationalNote": "closed feedback describes this candidate window; it does not identify a causal effect",
+          "realizedUtility": 30,
+          "refusalPolicy": "a refusal is not counted as negative capability evidence",
+          "refusals": 1,
+          "utilityInterval95": null,
+          "windowEndMs": 1468800000,
+          "windowStartMs": 864000000
+        },
+        "protocolVersion": 1,
+        "reasonCodes": [],
+        "schemaVersion": 2,
+        "stage": "score",
+        "status": "OK"
+      }
+    },
+    "intervention-tampered-decision.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-intervention-tampered-decision",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 1728000000,
+          "dataOrigin": "synthetic",
+          "engine": "rust",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "message": "decision.decisionId does not match the canonical decision core",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-intervention-tampered",
+        "metrics": {},
+        "mode": "intervention",
+        "modelCode": "intervention-rule-v1",
+        "output": {},
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "DECISION_HASH_MISMATCH"
+        ],
+        "schemaVersion": 2,
+        "stage": "score",
+        "status": "INVALID"
+      }
+    },
+    "intervention-missing-decision-hash.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-intervention-missing-decision-hash",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 1728000000,
+          "dataOrigin": "synthetic",
+          "engine": "rust",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "message": "decision.decisionId is required",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-intervention-missing",
+        "metrics": {},
+        "mode": "intervention",
+        "modelCode": "intervention-rule-v1",
+        "output": {},
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "INVALID_DECISION"
+        ],
+        "schemaVersion": 2,
+        "stage": "score",
+        "status": "INVALID"
+      }
+    },
+    "intervention-duplicate-feedback.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-intervention-duplicate-feedback",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 1728000000,
+          "dataOrigin": "synthetic",
+          "engine": "rust",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "message": "feedbackId s1 appears more than once",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-intervention-duplicate",
+        "metrics": {},
+        "mode": "intervention",
+        "modelCode": "intervention-rule-v1",
+        "output": {},
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "DUPLICATE_FEEDBACK"
+        ],
+        "schemaVersion": 2,
+        "stage": "score",
+        "status": "INVALID"
+      }
+    },
+    "intervention-future-feedback.json": {
+      "ok": true,
+      "op": "run",
+      "protocolVersion": 1,
+      "requestId": "run-intervention-future-feedback",
+      "result": {
+        "adoptionAllowed": false,
+        "diagnostics": {
+          "asOfMs": 950400000,
+          "dataOrigin": "synthetic",
+          "engine": "rust",
+          "engineLanguage": "rust",
+          "engineVersion": "0.1.0",
+          "maxCandidates": 64,
+          "maxIterations": 2000,
+          "maxObservations": 5000,
+          "message": "feedback was not available at asOfMs",
+          "requestedMaxThreads": 1,
+          "seed": 20261202,
+          "singleThreaded": true
+        },
+        "engineLanguage": "rust",
+        "engineVersion": "0.1.0",
+        "inputRevision": "rev-1",
+        "jobKey": "job-intervention-future",
+        "metrics": {},
+        "mode": "intervention",
+        "modelCode": "intervention-rule-v1",
+        "output": {},
+        "protocolVersion": 1,
+        "reasonCodes": [
+          "FUTURE_FEEDBACK"
+        ],
+        "schemaVersion": 2,
+        "stage": "score",
+        "status": "INVALID"
       }
     },
     "invalid-duplicate-target.json": {

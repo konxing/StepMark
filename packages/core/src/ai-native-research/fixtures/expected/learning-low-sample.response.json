@@ -1,0 +1,68 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-learning-low-sample",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 13824000000,
+      "dataOrigin": "synthetic",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 64,
+      "maxIterations": 2000,
+      "maxObservations": 5000,
+      "requestedMaxThreads": 1,
+      "rowsFutureExcluded": 0,
+      "rowsNoConsent": 0,
+      "rowsSystemTestExcluded": 0,
+      "rowsTaskMismatch": 0,
+      "rowsVersionMismatch": 0,
+      "seed": 20261202,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-learning-low",
+    "metrics": {
+      "tests": 4
+    },
+    "mode": "learning",
+    "modelCode": "learning-dual-v1",
+    "output": {
+      "configHash": null,
+      "limitations": [
+        "practice counts are not used to claim general ability"
+      ],
+      "locked": null,
+      "minimumPracticeEvents": 3,
+      "minimumTestDates": 4,
+      "minimumTests": 8,
+      "modelVersion": "learning-dual-0.1.0",
+      "participantKey": "p1",
+      "reason": "INSUFFICIENT_INDEPENDENT_TESTS",
+      "seriesKey": "learning.nback",
+      "status": "INSUFFICIENT",
+      "target": {
+        "cutoffMs": 13824000000,
+        "distinctTestDates": 4,
+        "events": 8,
+        "intervalRatio": 5,
+        "practiceEvents": 4,
+        "taskId": "nback-2",
+        "taskVersion": "v1",
+        "tests": 4,
+        "transferTests": 0
+      }
+    },
+    "protocolVersion": 1,
+    "reasonCodes": [
+      "INSUFFICIENT_INDEPENDENT_TESTS"
+    ],
+    "schemaVersion": 2,
+    "stage": "select",
+    "status": "INSUFFICIENT"
+  }
+}

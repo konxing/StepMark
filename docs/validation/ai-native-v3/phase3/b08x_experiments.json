@@ -1,0 +1,45 @@
+{
+  "engine": "packages/core/native-research/target/release/stepmark-research-engine.exe",
+  "binaryBytes": 3198793,
+  "knownPosterior": {
+    "states": [
+      0.5,
+      0.5
+    ],
+    "priorEntropyNats": 0.6931471805599453,
+    "expectedPosteriorEntropyNats": 0.1985152433458726,
+    "expectedInformationGainNats": 0.4946319372140727
+  },
+  "cases": {
+    "informative": {
+      "decision": "ask",
+      "gainNats": 0.4946319372140727,
+      "reason": "INFORMATIVE"
+    },
+    "noInformation": {
+      "decision": "no_action",
+      "reasonCode": "NO_POSITIVE_NET_UTILITY"
+    },
+    "posteriorUnsupported": {
+      "decision": "no_action",
+      "reasonCode": "POSTERIOR_UNSUPPORTED"
+    },
+    "consentRefused": "NO_CONSENT",
+    "cooldown": "COOLDOWN_ACTIVE",
+    "privacyCost": {
+      "decision": "no_action",
+      "reasonCode": "NO_POSITIVE_NET_UTILITY"
+    },
+    "wrongPosterior": "INVALID_POSTERIOR",
+    "wrongAnswerScale": "INVALID_QUESTION",
+    "duplicateState": "DUPLICATE_STATE",
+    "unknownField": "UNKNOWN_FIELD"
+  },
+  "sourceGate": {
+    "implementedIn": "packages/core/src/ai-native-research/posterior.ts",
+    "testedIn": "packages/core/test/ai-native-research-fixtures.test.ts",
+    "doesNotEnableProduction": true
+  },
+  "descriptiveOnly": true,
+  "note": "synthetic known-posterior mechanism checks; not product-validity evidence"
+}

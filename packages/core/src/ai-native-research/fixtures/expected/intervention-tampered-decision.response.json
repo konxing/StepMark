@@ -1,0 +1,38 @@
+{
+  "ok": true,
+  "op": "run",
+  "protocolVersion": 1,
+  "requestId": "run-intervention-tampered-decision",
+  "result": {
+    "adoptionAllowed": false,
+    "diagnostics": {
+      "asOfMs": 1728000000,
+      "dataOrigin": "synthetic",
+      "engine": "rust",
+      "engineLanguage": "rust",
+      "engineVersion": "0.1.0",
+      "maxCandidates": 64,
+      "maxIterations": 2000,
+      "maxObservations": 5000,
+      "message": "decision.decisionId does not match the canonical decision core",
+      "requestedMaxThreads": 1,
+      "seed": 20261202,
+      "singleThreaded": true
+    },
+    "engineLanguage": "rust",
+    "engineVersion": "0.1.0",
+    "inputRevision": "rev-1",
+    "jobKey": "job-intervention-tampered",
+    "metrics": {},
+    "mode": "intervention",
+    "modelCode": "intervention-rule-v1",
+    "output": {},
+    "protocolVersion": 1,
+    "reasonCodes": [
+      "DECISION_HASH_MISMATCH"
+    ],
+    "schemaVersion": 2,
+    "stage": "score",
+    "status": "INVALID"
+  }
+}

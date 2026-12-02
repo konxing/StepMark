@@ -10,14 +10,13 @@ const IMPLEMENTED_MODELS: &[(&str, &[&str])] = &[
     ("stacking-time-v1", &["fusion"]),
     ("evidence-utility-v1", &["utility"]),
     ("habit-ability-lag-v1", &["lagged"]),
+    ("habit-hier-map-v1", &["hierarchical"]),
+    ("ability-context-v1", &["context"]),
+    ("learning-dual-v1", &["learning"]),
+    ("intervention-rule-v1", &["intervention"]),
 ];
 
-const PENDING_MODELS: &[&str] = &[
-    "habit-hier-map-v1",
-    "ability-context-v1",
-    "learning-dual-v1",
-    "intervention-rule-v1",
-];
+const PENDING_MODELS: &[&str] = &[];
 
 const STAGES: &[&str] = &["select", "predict", "score", "decide"];
 
@@ -37,7 +36,7 @@ pub fn describe() -> Outcome {
         Status::Ok,
         output,
         json!({}),
-        json!({"mode": "describe", "implementedModels": 5, "pendingModels": PENDING_MODELS.len()}),
+        json!({"mode": "describe", "implementedModels": IMPLEMENTED_MODELS.len(), "pendingModels": PENDING_MODELS.len()}),
     )
 }
 
@@ -76,6 +75,10 @@ pub fn validate_route(payload: &CommonPayload) -> Result<(), ProtoError> {
         ("stacking-time-v1", "fusion") => &["select", "predict", "score"],
         ("evidence-utility-v1", "utility") => &["decide", "score"],
         ("habit-ability-lag-v1", "lagged") => &["select", "score"],
+        ("habit-hier-map-v1", "hierarchical") => &["select", "predict", "score"],
+        ("ability-context-v1", "context") => &["select", "predict", "score"],
+        ("learning-dual-v1", "learning") => &["select", "predict", "score"],
+        ("intervention-rule-v1", "intervention") => &["decide", "score"],
         _ => &[],
     };
     if !allowed.contains(&payload.stage.as_str()) {
@@ -105,6 +108,10 @@ pub fn run(payload: &CommonPayload) -> Result<Outcome, ModelError> {
         "stacking-time-v1" => models::fusion::run(payload),
         "evidence-utility-v1" => models::utility::run(payload),
         "habit-ability-lag-v1" => models::lagged::run(payload),
+        "habit-hier-map-v1" => models::hier::run(payload),
+        "ability-context-v1" => models::context::run(payload),
+        "learning-dual-v1" => models::learning::run(payload),
+        "intervention-rule-v1" => models::intervention::run(payload),
         code if PENDING_MODELS.contains(&code) => Ok(Outcome::new(
             Status::Unsupported,
             json!({

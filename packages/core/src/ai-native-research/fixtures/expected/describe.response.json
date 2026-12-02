@@ -7,7 +7,7 @@
     "adoptionAllowed": false,
     "engineLanguage": "rust",
     "engineVersion": "0.1.0",
-    "implementedModelCount": 5,
+    "implementedModelCount": 9,
     "models": [
       {
         "goal": "B06 ability measurement and process-variance (q) study with locked future scoring",
@@ -98,9 +98,77 @@
           }
         ],
         "researchStatus": "RESEARCH"
+      },
+      {
+        "goal": "B03 hierarchical habit individualization with leave-one-topic-out priors",
+        "modelCode": "habit-hier-map-v1",
+        "modelVersion": "0.1.0",
+        "modes": [
+          {
+            "goal": "fit identifiable alpha/beta/rho with MAP and Laplace diagnostics, then freeze a transfer-or-incumbent prediction",
+            "mode": "hierarchical",
+            "stages": [
+              "select",
+              "predict",
+              "score"
+            ]
+          }
+        ],
+        "researchStatus": "RESEARCH"
+      },
+      {
+        "goal": "B05 separate long-term calibrated ability from temporary context effects",
+        "modelCode": "ability-context-v1",
+        "modelVersion": "0.1.0",
+        "modes": [
+          {
+            "goal": "fit ridge-penalized ordinal context increments against a fixed calibrated baseline and marginalize missing context explicitly",
+            "mode": "context",
+            "stages": [
+              "select",
+              "predict",
+              "score"
+            ]
+          }
+        ],
+        "researchStatus": "RESEARCH"
+      },
+      {
+        "goal": "B07 fast and slow learning, retention and transfer research candidate",
+        "modelCode": "learning-dual-v1",
+        "modelVersion": "0.1.0",
+        "modes": [
+          {
+            "goal": "fit two-timescale state dynamics, compare with single-state and half-life baselines, and freeze a pre-test recall prediction",
+            "mode": "learning",
+            "stages": [
+              "select",
+              "predict",
+              "score"
+            ]
+          }
+        ],
+        "researchStatus": "RESEARCH"
+      },
+      {
+        "goal": "B09 conservative, explainable intervention candidates with authorization gates",
+        "modelCode": "intervention-rule-v1",
+        "modelVersion": "0.1.0",
+        "modes": [
+          {
+            "goal": "return a bounded candidate or no_action, freeze the decision identity, and score only closed independent feedback",
+            "mode": "intervention",
+            "stages": [
+              "decide",
+              "score"
+            ]
+          }
+        ],
+        "researchStatus": "RESEARCH"
       }
     ],
-    "pendingModelCount": 4,
+    "pendingModelCount": 0,
+    "pendingModels": [],
     "protocolVersion": 1,
     "schemaVersion": 2
   }
