@@ -1,10 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { WORK_EVIDENCE_RUBRIC, type groundedWorkEvidence } from "./work-evidence";
-import {
-  enqueueAbilityEvidenceResearch,
-  enqueueHabitAbilityResearch,
-  type FitRequestSource
-} from "./model-fit-queue";
+import { enqueueAbilityEvidenceResearch, enqueueHabitAbilityResearch } from "./model-fit/enqueue";
+import type { FitRequestSource } from "./model-fit/contracts";
 import type { ModelFitQueueWriteDb } from "./model-fit-queue-budget";
 import { HABIT_ABILITY_CODES } from "./research/habit-ability-research-repository";
 

@@ -13,9 +13,10 @@ import {
 } from "@/server/security";
 import { assistantProviderConfig, parseAssistantProposalPayload, proposeAssistantCommand } from "@/server/assistant-provider";
 import {
-  claimAssistantDecisionRequest, executeAssistantDecision, prepareAssistantDecision,
+  executeAssistantDecision, prepareAssistantDecision,
   readAssistantDecisionReceipt, readAssistantResearchCatalog
 } from "@/server/assistant-decision-application";
+import { claimAssistantRequest } from "@/server/assistant-request-claim";
 import {
   authorizeAssistantCommand,
   validateClientLocalDate,
@@ -27,7 +28,7 @@ import {
   buildAssistantEvidenceUtilityInput,
   persistAssistantFollowUpResult
 } from "@/server/assistant-evidence-utility";
-import { enqueueEvidenceUtilityResearch } from "@/server/model-fit-queue";
+import { enqueueEvidenceUtilityResearch } from "@/server/model-fit/enqueue";
 import {
   evaluateEvidenceUtilityFollowUp,
   evaluateFollowUp,
@@ -125,7 +126,7 @@ export async function POST(request: NextRequest) {
       throw new ApiError(503, "ASSISTANT_NOT_CONFIGURED");
     }
     await enforceRateLimit("assistant-chat", principal.userId, 30, 60 * 60 * 1000);
-    if (body.consentToResearch && !await claimAssistantDecisionRequest(db, principal.userId, body.requestId)) {
+    if (!await claimAssistantRequest(db, principal.userId, body.requestId)) {
       const receipt = await findReceipt();
       if (receipt) return replay(receipt);
       throw new ApiError(409, "ASSISTANT_REQUEST_ALREADY_ATTEMPTED");

@@ -7,7 +7,7 @@ import { refreshHabitShadowSnapshot } from "@/server/quant-snapshots";
 import {
   enqueueHabitEvidenceResearch,
   enqueueHabitFitCheck
-} from "@/server/model-fit-queue";
+} from "@/server/model-fit/enqueue";
 import { invalidateHabitPredictionEvidence } from "@/server/prediction-record-service";
 import {
   ApiError,

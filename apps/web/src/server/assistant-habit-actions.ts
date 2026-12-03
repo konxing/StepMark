@@ -6,7 +6,7 @@ import {
   type SafeAssistantCommand
 } from "./assistant-command";
 import { readChatAutomaticity } from "./chat-automaticity";
-import { enqueueHabitEvidenceResearch, enqueueHabitFitCheck } from "./model-fit-queue";
+import { enqueueHabitEvidenceResearch, enqueueHabitFitCheck } from "./model-fit/enqueue";
 import {
   habitSelfRatingEvidence,
   MAX_ACTIVE_HABITS,

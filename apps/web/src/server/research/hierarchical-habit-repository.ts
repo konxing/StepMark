@@ -1,7 +1,7 @@
 import { join, resolve } from "node:path";
 import type { Prisma } from "@/generated/prisma/client";
 import { canonicalJsonText, sha256Text } from "../evidence-trace";
-import { readDualHabitEvidenceSnapshot } from "./dual-habit-research-repository";
+import { readDualHabitEvidenceSnapshot } from "./habit-research-evidence";
 import {
   hierarchicalCalibration,
   type HierarchicalCalibration, type HierarchicalForecastJob

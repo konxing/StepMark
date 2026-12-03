@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getDb } from "@/server/db";
 import { findOwnHabit, listOwnEvents } from "@/server/habit-service";
 import { refreshHabitShadowSnapshot } from "@/server/quant-snapshots";
-import { enqueueHabitEvidenceResearch } from "@/server/model-fit-queue";
+import { enqueueHabitEvidenceResearch } from "@/server/model-fit/enqueue";
 import {
   ApiError,
   boundedJson,

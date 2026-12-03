@@ -11,7 +11,7 @@ import { ApiError } from "./security";
 import type { groundedWorkEvidence } from "./work-evidence";
 import { saveAssistantWorkEvidence } from "./work-evidence-store";
 import { invalidateAllAbilitySnapshots, refreshHabitShadowSnapshot } from "./quant-snapshots";
-import { enqueueHabitFitCheck } from "./model-fit-queue";
+import { enqueueHabitFitCheck } from "./model-fit/enqueue";
 import { executeGoalAction } from "./goal-service";
 import { writeComBHypotheses, type SourcedComBHypothesis } from "./habit-com-b";
 import type { DecisionReceipt } from "./assistant-decision";

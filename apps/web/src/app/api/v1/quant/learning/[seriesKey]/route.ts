@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/server/db";
-import { ModelFitQueueFullError } from "@/server/model-fit-queue";
+import { ModelFitQueueFullError } from "@/server/model-fit-queue-budget";
 import { requestLearningDualStudy } from "@/server/research/learning-dual-application";
 import { learningDualRequest, learningSeriesKey } from "@/server/research/learning-dual-input";
 import { LearningDualUnavailable } from "@/server/research/learning-dual-repository";

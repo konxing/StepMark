@@ -1,5 +1,5 @@
-import type { PrismaClient } from "@/generated/prisma/client";
-import type { ResearchRunner } from "../model-fit-queue";
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import type { FitRequestSource, JobHandler, PreparedJob, QueueAttempt, ResearchRunner } from "../model-fit/contracts";
 import {
   runAbilityVolatilityResearch,
   type AbilityResearchRuntime
@@ -14,7 +14,10 @@ import {
   LEARNING_DUAL_MODEL,
   HIERARCHICAL_HABIT_MODEL,
   INTERVENTION_RULE_MODEL,
-  researchDefinitionForJob
+  RESEARCH_JOB_DEFINITIONS,
+  researchDefinitionForJob,
+  type ResearchJobDefinition,
+  type ResearchJobType
 } from "./research-job-definitions";
 import { runDualHabitResearch } from "./dual-habit-research-service";
 import { runPredictionFusionResearch } from "./prediction-fusion-service";
@@ -27,7 +30,15 @@ import { runAbilityContext } from "./ability-context-service";
 import { parseLearningDualJob } from "./learning-dual-input";
 import { runLearningDual } from "./learning-dual-service";
 import { isAbilityCode } from "./research-capabilities";
-import { runInterventionRuleJob } from "./intervention-rule-worker";
+import { parseInterventionRuleJob } from "./intervention-rule-input";
+import { commitInterventionRuleJob, runInterventionRuleJob } from "./intervention-rule-worker";
+import { assistantResearchOwnerWhere, isAssistantResearchAuthorized } from "./assistant-research-authorization";
+import { AbilityContextUnavailable } from "./ability-context-repository";
+import { HierarchicalHabitUnavailable } from "./hierarchical-habit-repository";
+import { InterventionRuleUnavailable } from "./intervention-rule-repository";
+import { LearningDualUnavailable } from "./learning-dual-repository";
+import type { NativeResearchBatchOutcome } from "./native-research-outcome";
+import { prepareResearchJobPersistence } from "./research-job-persistence";
 
 /**
  * One adapter/control pair, shared by registered job/mode routes. This
@@ -125,4 +136,113 @@ export function createResearchRunner(runtime: AbilityResearchRuntime): ResearchR
       }
     }
   };
+}
+
+type AuthorizedStudy = {
+  authorizedAtMs: number;
+  commit?: (result: unknown) => Promise<{ count: number }>;
+};
+type StudyPolicy = {
+  source: FitRequestSource;
+  invalidInputCode: string;
+  prepare: (attempt: QueueAttempt) => AuthorizedStudy;
+  unavailable: (error: unknown) => boolean;
+};
+
+const studyPolicies: Partial<Record<ResearchJobType, StudyPolicy>> = {
+  [HIERARCHICAL_HABIT_MODEL.jobType]: {
+    source: "hierarchical_request",
+    invalidInputCode: "HIERARCHICAL_INPUT_INVALID",
+    prepare: ({ job }) => parseHierarchicalHabitJob(job.inputPayload),
+    unavailable: (error) => error instanceof HierarchicalHabitUnavailable
+  },
+  [ABILITY_CONTEXT_MODEL.jobType]: {
+    source: "ability_context_request",
+    invalidInputCode: "ABILITY_CONTEXT_INPUT_INVALID",
+    prepare: ({ job }) => parseAbilityContextJob(job.inputPayload),
+    unavailable: (error) => error instanceof AbilityContextUnavailable
+  },
+  [LEARNING_DUAL_MODEL.jobType]: {
+    source: "learning_dual_request",
+    invalidInputCode: "LEARNING_INPUT_INVALID",
+    prepare: ({ job }) => parseLearningDualJob(job.inputPayload),
+    unavailable: (error) => error instanceof LearningDualUnavailable
+  },
+  [INTERVENTION_RULE_MODEL.jobType]: {
+    source: "intervention_request",
+    invalidInputCode: "INTERVENTION_INPUT_INVALID",
+    prepare: ({ db, job, fence }) => {
+      const input = parseInterventionRuleJob(job.inputPayload);
+      return {
+        authorizedAtMs: input.authorizedAtMs,
+        commit: (result) => commitInterventionRuleJob(db, {
+          ownerId: job.userId, habitId: job.subjectId, job: input, signal: fence.signal, fence
+        }, result as NativeResearchBatchOutcome)
+      };
+    },
+    unavailable: (error) => error instanceof InterventionRuleUnavailable
+  }
+};
+
+function researchJobHandler(definition: ResearchJobDefinition, runResearch: ResearchRunner | undefined): JobHandler {
+  const policy = studyPolicies[definition.jobType];
+  return {
+    matches: (job) => researchDefinitionForJob(job) === definition,
+    available: runResearch !== undefined,
+    async prepare(attempt): Promise<PreparedJob> {
+      if (!runResearch) throw new Error("RESEARCH_JOB_MISMATCH");
+      const { db, job, fence } = attempt;
+      const decision = job.requestSource === "assistant_decision"
+        ? parseVersionedResearchInputPayload(job.inputPayload).assistantDecision
+        : undefined;
+      if (job.requestSource === "assistant_decision" && (!definition.assistant || !decision)) {
+        throw new Error("RESEARCH_INPUT_INVALID");
+      }
+      const study = policy?.prepare(attempt);
+      if (policy && job.requestSource !== policy.source) throw new Error(policy.invalidInputCode);
+      const authorization = decision ?? (study ? { authorizedAtMs: study.authorizedAtMs, goalRevisions: [] } : undefined);
+      const verifyAuthorization = authorization ? async () => {
+        if (!await isAssistantResearchAuthorized(db, job.userId, authorization)) {
+          throw new Error("ASSISTANT_RESEARCH_REVOKED");
+        }
+      } : undefined;
+      await verifyAuthorization?.();
+      const commit = study?.commit;
+      return {
+        run: (asOf) => runResearch(db, {
+          userId: job.userId,
+          subjectType: job.subjectType,
+          subjectId: job.subjectId,
+          abilityCode: job.subjectId,
+          jobType: job.jobType,
+          modelCode: job.modelCode,
+          jobId: job.id,
+          asOfMs: asOf.getTime(),
+          requestedRevision: job.requestedRevision,
+          inputPayload: job.inputPayload,
+          requestSource: job.requestSource
+        }, fence),
+        completion: (result, now) => commit
+          ? { data: { result: result as Prisma.InputJsonValue }, commit: () => commit(result) }
+          : {
+              data: prepareResearchJobPersistence(result, job, definition, fence, now),
+              requireJobIdentity: true,
+              ...(authorization ? { authorizedOwner: assistantResearchOwnerWhere(authorization) } : {})
+            },
+        ...(verifyAuthorization ? { verifyAfterConflict: verifyAuthorization } : {})
+      };
+    },
+    terminalStatus: (error) => {
+      const code = error instanceof Error ? error.message : undefined;
+      if (code === "ASSISTANT_RESEARCH_REVOKED") return "CANCELLED";
+      if (code === "ASSISTANT_RESEARCH_STALE" || policy?.unavailable(error)) return "SKIPPED";
+      return undefined;
+    }
+  };
+}
+
+export function registerResearchJobHandlers(runResearch: ResearchRunner | undefined) {
+  return RESEARCH_JOB_DEFINITIONS.map((definition) =>
+    [definition.jobType, researchJobHandler(definition, runResearch)] as const
+  );
 }

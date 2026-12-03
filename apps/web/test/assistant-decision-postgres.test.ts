@@ -11,6 +11,7 @@ import { GET as measurementRead } from "../src/app/api/v1/measurement-evidence/r
 import { GET as habitFitRead } from "../src/app/api/v1/quant/habits/[id]/fit/route";
 import { PUT as revokeFitConsent } from "../src/app/api/v1/quant/model-ai-consent/route";
 import { getDb } from "../src/server/db";
+import { claimAssistantRequest } from "../src/server/assistant-request-claim";
 import { sha256Text } from "../src/server/evidence-trace";
 import { issueHabitPredictions, resolveHabitPredictions } from "../src/server/prediction-record-service";
 import { issueSession } from "../src/server/security";
@@ -75,11 +76,12 @@ async function owner(t: TestContext) {
 const seedHabit = (userId: string, habitTitle = title) => seedDecisionHabit(db, userId, habitTitle, start);
 const seedAbility = (userId: string) => seedDecisionAbility(db, userId, start);
 
-function request(path: string, token: string, body?: Record<string, unknown>, method = body ? "POST" : "GET") {
+function request(path: string, token: string, body?: Record<string, unknown>, method = body ? "POST" : "GET", signal?: AbortSignal) {
   return new NextRequest(APP + path, {
     method,
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-    ...(body ? { body: JSON.stringify(body) } : {})
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    ...(signal ? { signal } : {})
   });
 }
 
@@ -164,6 +166,90 @@ test("concurrent replay and ready receipt share one opted-in Provider attempt", 
   assert.equal(original.decision.providerCall?.provider, "openai");
   assert.equal(original.decision.providerCall.calls, 1);
   assert.equal(provider.mock.callCount(), 1);
+});
+
+test("ordinary chat shares one paid claim across consent modes and processes without a receipt", { timeout: 20_000 }, async (t) => {
+  const user = await owner(t);
+  const requestId = randomUUID();
+  const body = {
+    message: "这次只聊一聊日常计划", requestId, consentToAI: true,
+    localDate: new Date().toISOString().slice(0, 10)
+  };
+  const held = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const provider = mockProvider(t, async () => {
+    started.resolve();
+    await held.promise;
+    return [noAction];
+  }, []);
+  const pending = assistantPost(request("/api/v1/assistant", user.token, body));
+  try {
+    await Promise.race([started.promise, pending.then(() => assert.fail("Provider did not wait"))]);
+    const results = await Promise.all([
+      assistantPost(request("/api/v1/assistant", user.token, body)),
+      assistantPost(request("/api/v1/assistant", user.token, {
+        ...body, requestId: requestId.toUpperCase(), consentToResearch: true
+      }))
+    ]);
+    for (const duplicate of results) {
+      assert.equal(duplicate.status, 409);
+      assert.equal((await duplicate.json()).error.code, "ASSISTANT_REQUEST_ALREADY_ATTEMPTED");
+    }
+    const child = spawnSync(process.execPath, ["--import", "tsx", "test/assistant-request-claim-child.ts", user.id, requestId], {
+      cwd: appRoot, encoding: "utf8", windowsHide: true, timeout: 10_000
+    });
+    assert.equal(child.status, 0, child.stderr || child.error?.message);
+    assert.equal(child.stdout.trim(), "duplicate");
+  } finally {
+    held.resolve();
+    await pending;
+  }
+  assert.equal((await pending).status, 200);
+  assert.equal((await assistantPost(request("/api/v1/assistant", user.token, body))).status, 409);
+  assert.equal(provider.mock.callCount(), 1);
+  assert.equal(await db.assistantAction.count({ where: { userId: user.id, requestId } }), 0);
+
+  const legacyId = randomUUID().toUpperCase();
+  const legacyKey = sha256Text(`assistant-decision-request:${user.id}:${legacyId}`);
+  await db.rateLimitBucket.create({ data: { key: legacyKey, hits: 1, expiresAt: new Date(Date.now() + DAY) } });
+  assert.equal(await claimAssistantRequest(db, user.id, legacyId), false);
+  const key = sha256Text(`assistant-decision-request:${user.id}:${requestId}`);
+  await db.rateLimitBucket.update({ where: { key }, data: { expiresAt: new Date(Date.now() - DAY) } });
+  const reclaimed = await Promise.all([
+    claimAssistantRequest(db, user.id, requestId), claimAssistantRequest(db, user.id, requestId)
+  ]);
+  assert.deepEqual(reclaimed.sort(), [false, true]);
+});
+
+test("an ordinary request canceled after Provider dispatch remains occupied", { timeout: 20_000 }, async (t) => {
+  const user = await owner(t);
+  const body = {
+    message: "这次只聊一聊学习计划", requestId: randomUUID(), consentToAI: true,
+    localDate: new Date().toISOString().slice(0, 10)
+  };
+  const held = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const provider = mockProvider(t, async () => {
+    started.resolve();
+    await held.promise;
+    return [noAction];
+  }, []);
+  const controller = new AbortController();
+  const pending = assistantPost(request("/api/v1/assistant", user.token, body, "POST", controller.signal));
+  try {
+    await Promise.race([started.promise, pending.then(() => assert.fail("Provider did not wait"))]);
+    controller.abort();
+  } finally {
+    held.resolve();
+    await pending;
+  }
+  const canceled = await pending;
+  assert.equal(canceled.status, 408);
+  const retry = await assistantPost(request("/api/v1/assistant", user.token, body));
+  assert.equal(retry.status, 409);
+  assert.equal((await retry.json()).error.code, "ASSISTANT_REQUEST_ALREADY_ATTEMPTED");
+  assert.equal(provider.mock.callCount(), 1);
+  assert.equal(await db.assistantAction.count({ where: { userId: user.id, requestId: body.requestId } }), 0);
 });
 
 function runWorker(overrides: NodeJS.ProcessEnv = {}) {

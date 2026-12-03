@@ -16,7 +16,7 @@ import { refreshHabitShadowSnapshot } from "@/server/quant-snapshots";
 import {
   enqueueHabitEvidenceResearch,
   enqueueHabitFitCheck
-} from "@/server/model-fit-queue";
+} from "@/server/model-fit/enqueue";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ id: string }> };

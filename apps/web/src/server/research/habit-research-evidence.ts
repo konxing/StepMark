@@ -19,7 +19,7 @@ export function dualHabitEvidenceRevision(snapshot: DualHabitEvidenceSnapshot): 
 }
 
 /**
- * Owner-scoped, as-of evidence. Notes, AI quotes and identifiers of other owners
+ * Shared owner-scoped, as-of evidence for habit research. Notes, AI quotes and identifiers of other owners
  * are never selected. Hard-deleted rows disappear; a later correction makes the
  * linked reflection unavailable until that correction is visible at asOfMs.
  */

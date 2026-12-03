@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import type { AiCompletionDiagnostics } from "./ai-completion-contract";
 import {
@@ -16,8 +16,7 @@ import {
 import type { OwnedHabit } from "./assistant-command";
 import { titleGrounded, type OwnedGoal } from "./assistant-goal-command";
 import { evaluateFollowUp, hasDurableAssistantReceipt } from "./assistant-follow-up-gate";
-import { ModelFitQueueFullError } from "./model-fit-queue";
-import { lockModelFitQueue } from "./model-fit-queue-budget";
+import { lockModelFitQueue, ModelFitQueueFullError } from "./model-fit-queue-budget";
 import { readWorkerConfig } from "./model-fit-worker-config";
 import { readTrustedResearchDescribe } from "./native/research-runtime";
 import { abilityContextAssistantHandler } from "./research/ability-context-assistant";
@@ -38,7 +37,6 @@ import {
 import { ApiError, enforceRateLimit } from "./security";
 
 const DAY_MS = 86_400_000;
-const DECISION_REQUEST_RETENTION_MS = 30 * DAY_MS;
 const MAX_OWNER_DAILY_RESEARCH = 3;
 const MAX_GLOBAL_DAILY_RESEARCH = 60;
 const declined = /(?:不(?:要|必|用|想)?|别|停止)(?:再)?(?:研究|分析|安排后台)|只(?:想)?聊天/u;
@@ -425,18 +423,4 @@ export async function executeAssistantDecision(
     },
     followUp: gate?.followUp ?? null
   };
-}
-
-/** Reserve one paid attempt per opted-in request across Web processes, outside the write transaction. */
-export async function claimAssistantDecisionRequest(
-  db: Pick<Prisma.TransactionClient, "rateLimitBucket">,
-  ownerId: string,
-  requestId: string
-) {
-  const key = createHash("sha256").update(`assistant-decision-request:${ownerId}:${requestId}`).digest("hex");
-  const inserted = await db.rateLimitBucket.createMany({
-    data: { key, hits: 1, expiresAt: new Date(Date.now() + DECISION_REQUEST_RETENTION_MS) },
-    skipDuplicates: true
-  });
-  return inserted.count === 1;
 }

@@ -12,7 +12,7 @@ import {
   runDualHabitResearch,
   type DualHabitResearchOutcome
 } from "../src/server/research/dual-habit-research-service";
-import { readDualHabitEvidenceSnapshot } from "../src/server/research/dual-habit-research-repository";
+import { readDualHabitEvidenceSnapshot } from "../src/server/research/habit-research-evidence";
 
 const db = getDb();
 const { binaryPath, expectedSha256 } = resolveResearchEngine(resolveRuntimePaths(import.meta.url));

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/server/db";
-import { cancelModelFitJobs } from "@/server/model-fit-queue";
+import { cancelModelFitJobs } from "@/server/model-fit/job-store";
 import {
   readPersonalModelAiConsent,
   writePersonalModelAiConsent

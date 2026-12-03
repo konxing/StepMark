@@ -52,6 +52,8 @@ jobs:
         run: node --test deploy/scripts/production-preflight.test.mjs
       - name: Typecheck
         run: npm run typecheck
+      - name: Verify module dependency boundaries
+        run: npm run test:boundaries --workspace @stepmark/web
       - name: Verify local latency probe counts only successful responses
         run: node --test apps/web/scripts/perf-http.test.mjs
       - name: Original public logic-bank source freeze and structure regression tests

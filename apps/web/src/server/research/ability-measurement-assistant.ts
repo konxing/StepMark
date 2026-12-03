@@ -1,4 +1,4 @@
-import { enqueueAbilityResearchJob } from "../model-fit-queue";
+import { enqueueAbilityResearchJob } from "../model-fit/enqueue";
 import {
   MEASUREMENT_MIN_INDEPENDENT_TASKS,
   readAbilityEvidenceSnapshot

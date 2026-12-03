@@ -19,7 +19,7 @@ import {
   dualHabitEvidenceRevision,
   readDualHabitEvidenceSnapshot,
   type DualHabitEvidenceSnapshot
-} from "./dual-habit-research-repository";
+} from "./habit-research-evidence";
 
 export const DUAL_HABIT_MODEL_CODE = "habit-dual-v1" as const;
 const DAY = 86_400_000;

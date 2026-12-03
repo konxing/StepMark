@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { enqueueAbilityContextResearch } from "../model-fit-queue";
+import { enqueueAbilityContextResearch } from "../model-fit/enqueue";
 import { readWorkerConfig } from "../model-fit-worker-config";
 import { requireModelFitQueueCapacity } from "../model-fit-queue-budget";
 import { readTrustedResearchDescribe } from "../native/research-runtime";

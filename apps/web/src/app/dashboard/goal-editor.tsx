@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import type { GoalSummaryRow } from "./goal-panel";
+import type { GoalSummaryRow } from "./goal-view-types";
 
 type EditableGoal = GoalSummaryRow & { completionCriterion: string | null };
 

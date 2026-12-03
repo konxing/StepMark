@@ -1,5 +1,4 @@
 import type { ResearchStage } from "@stepmark/core/ai-native";
-import { INTERVENTION_RULE_MODEL } from "./intervention-rule-input";
 
 export const RESEARCH_ABILITY_CODES = ["thinking", "expression", "observation", "prediction"] as const;
 
@@ -19,7 +18,16 @@ export const ABILITY_CONTEXT_MODEL = {
   stages: ["select", "predict", "score"]
 } as const;
 
-export { INTERVENTION_RULE_MODEL } from "./intervention-rule-input";
+export const INTERVENTION_RULE_MODEL = {
+  jobType: "intervention_rule",
+  code: "intervention-rule-v1",
+  version: "0.1.0",
+  mode: "intervention",
+  stages: ["decide", "score"],
+  subjectType: "habit",
+  requestSource: "intervention_request",
+  policyVersion: "intervention-policy-2026-12"
+} as const;
 
 export const LEARNING_DUAL_MODEL = {
   jobType: "learning_dual",

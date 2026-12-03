@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/server/db";
-import { ModelFitQueueFullError } from "@/server/model-fit-queue";
+import { ModelFitQueueFullError } from "@/server/model-fit-queue-budget";
 import { requestAbilityContextStudy } from "@/server/research/ability-context-application";
 import { abilityContextRequest } from "@/server/research/ability-context-input";
 import { AbilityContextUnavailable } from "@/server/research/ability-context-repository";

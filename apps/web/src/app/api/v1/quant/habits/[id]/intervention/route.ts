@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/server/db";
-import { ModelFitQueueFullError } from "@/server/model-fit-queue";
+import { ModelFitQueueFullError } from "@/server/model-fit-queue-budget";
 import {
   recordInterventionRuleFeedback,
   requestInterventionRuleStudy,

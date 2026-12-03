@@ -1,9 +1,9 @@
 import { readHabitPredictionDiagnostics } from "../habit-prediction-diagnostics";
-import { enqueueDualHabitResearch } from "../model-fit-queue";
+import { enqueueDualHabitResearch } from "../model-fit/enqueue";
 import {
   dualHabitEvidenceRevision,
   readDualHabitEvidenceSnapshot
-} from "./dual-habit-research-repository";
+} from "./habit-research-evidence";
 import {
   decisionCandidate,
   type AssistantFeedbackInput,

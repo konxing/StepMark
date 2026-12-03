@@ -19,7 +19,7 @@ import {
 import { validateClientLocalDate } from "@/server/assistant-command";
 import { WORK_EVIDENCE_RUBRIC, workDomains, workEvidenceSelect } from "@/server/work-evidence";
 import { enqueueWorkEvidenceHabitAbilityResearch } from "@/server/work-evidence-store";
-import { enqueueAbilityEvidenceResearch } from "@/server/model-fit-queue";
+import { enqueueAbilityEvidenceResearch } from "@/server/model-fit/enqueue";
 
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "private, no-store" };

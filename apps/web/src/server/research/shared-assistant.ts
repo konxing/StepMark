@@ -7,7 +7,7 @@ import {
   type DecisionScoreMetrics
 } from "../assistant-decision";
 import { canonicalJsonText, sha256Text } from "../evidence-trace";
-import type { ResearchJobReceipt } from "../model-fit-queue";
+import type { ResearchJobReceipt } from "../model-fit/contracts";
 import type { AssistantResearchGrant } from "./research-job-input";
 import type { ResearchJobType } from "./research-job-definitions";
 import type { AssistantResearchCapability } from "./research-capabilities";

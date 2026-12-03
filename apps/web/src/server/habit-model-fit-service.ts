@@ -17,6 +17,7 @@ import { ApiError } from "./security";
 import { QUANT_MODELS } from "./quant-models";
 import { prepareHabitModelFit, type HabitFitNativeEngine } from "./habit-fit-engine";
 import type { NativeExecutionControl } from "./native/native-compute-port";
+import type { FitJobFence } from "./model-fit/contracts";
 import { readHabitObservationSnapshot } from "./quant-snapshots";
 import { canonicalJsonText, sha256Text } from "./evidence-trace";
 import { issueHabitPredictions } from "./prediction-record-service";
@@ -29,6 +30,7 @@ import {
 
 export type { HabitRateProposal } from "@stepmark/core";
 export type { HabitFitAiStatus, HabitFitDecision } from "./habit-model-fit-persistence";
+export type { FitJobFence } from "./model-fit/contracts";
 
 export type HabitModelFitResult = {
   source: "ai" | "math";
@@ -67,22 +69,6 @@ type AdaptRunner = (
   durationMs: number;
 }>;
 export type FitProposer = ProposeRates | { adapt: AdaptRunner };
-/**
- * Attempt-scoped lease identity. A fit may only commit while this exact attempt
- * still owns the job; an expired or re-claimed attempt is rejected.
- * `consentScope` records whether this job may call the AI at execution time.
- */
-export type FitJobFence = {
-  jobId: string;
-  leaseToken: string;
-  attempt: number;
-  /** Present for every claimed queue execution; optional for legacy direct callers. */
-  requestedRevision?: number;
-  computeThreads?: number;
-  consentScope?: "persistent" | "one_shot" | null;
-  /** Attempt-scoped cancellation; aborting it cancels the native execution tree. */
-  signal?: AbortSignal;
-};
 export type HabitFitRuntime = Readonly<{
   native: HabitFitNativeEngine;
   control: NativeExecutionControl;

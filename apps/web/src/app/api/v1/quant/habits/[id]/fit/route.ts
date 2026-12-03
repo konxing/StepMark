@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/server/db";
-import { enqueueHabitFitCheck, ModelFitQueueFullError } from "@/server/model-fit-queue";
+import { enqueueHabitFitCheck, ModelFitQueueFullError } from "@/server/model-fit/enqueue";
 import { readWorkerConfig } from "@/server/model-fit-worker-config";
 import { readPersonalModelAiConsent } from "@/server/personal-model-ai-consent";
 import { readHabitPredictionDiagnostics } from "@/server/habit-prediction-diagnostics";

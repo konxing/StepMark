@@ -4,7 +4,7 @@ import { observationCorrectionSchema } from "@stepmark/contracts";
 import { getDb } from "@/server/db";
 import { refreshHabitShadowSnapshot } from "@/server/quant-snapshots";
 import { invalidateHabitPredictionEvidence } from "@/server/prediction-record-service";
-import { enqueueHabitEvidenceResearch } from "@/server/model-fit-queue";
+import { enqueueHabitEvidenceResearch } from "@/server/model-fit/enqueue";
 import {
   ApiError,
   boundedJson,

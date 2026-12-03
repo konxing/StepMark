@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/server/db";
-import { ModelFitQueueFullError } from "@/server/model-fit-queue";
+import { ModelFitQueueFullError } from "@/server/model-fit-queue-budget";
 import { requestHierarchicalHabitStudy } from "@/server/research/hierarchical-habit-application";
 import { hierarchicalHabitRequest } from "@/server/research/hierarchical-habit-input";
 import { HierarchicalHabitUnavailable } from "@/server/research/hierarchical-habit-repository";

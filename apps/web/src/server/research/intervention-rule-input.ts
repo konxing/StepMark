@@ -242,16 +242,7 @@ export type InterventionFeedbackContext = z.infer<typeof interventionFeedbackCon
 export type InterventionCandidate = z.infer<typeof candidate>;
 export type InterventionActionableCandidate = z.infer<typeof actionableCandidate>;
 
-export const INTERVENTION_RULE_MODEL = {
-  jobType: "intervention_rule",
-  code: "intervention-rule-v1",
-  version: "0.1.0",
-  mode: "intervention",
-  stages: ["decide", "score"],
-  subjectType: "habit",
-  requestSource: "intervention_request",
-  policyVersion: "intervention-policy-2026-12"
-} as const;
+export { INTERVENTION_RULE_MODEL } from "./research-job-definitions";
 
 export function parseInterventionRuleJob(value: unknown): InterventionRuleJob {
   const parsed = job.safeParse(value);
