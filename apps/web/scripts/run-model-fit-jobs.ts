@@ -10,7 +10,14 @@ import {
 } from "../src/server/model-fit-queue";
 import type { AbilityResearchRuntime } from "../src/server/ability-research-service";
 import { createResearchRunner } from "../src/server/research/research-runner";
-import { readWorkerConfig, type WorkerConfig } from "../src/server/model-fit-worker-config";
+import {
+  applyWindowsWorkerResourceLimits, readWorkerConfig, type WorkerConfig
+} from "../src/server/model-fit-worker-config";
+import { runtimeResourceSnapshot } from "./runtime-resource-snapshot.mjs";
+import {
+  acquireModelFitWorkerSingleton,
+  type ModelFitWorkerSingleton
+} from "../src/server/model-fit-worker-singleton";
 import { isAiProviderConfigured } from "../src/server/ai-gateway";
 import { proposeAiResearchPlan } from "../src/server/research/research-ai-planner";
 import { resolveHabitPredictions } from "../src/server/prediction-record-service";
@@ -33,9 +40,14 @@ loadEnvironment({
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error("DATABASE_URL required");
 const db = new PrismaClient({
-  adapter: new PrismaPg({ connectionString, max: 2, connectionTimeoutMillis: 3000 })
+  adapter: new PrismaPg({
+    connectionString, max: 2, connectionTimeoutMillis: 3000, idleTimeoutMillis: 20_000,
+    application_name: "stepmark-model-fit-pool"
+  })
 });
 let habitFitRuntime: HabitFitRuntime | undefined;
+let workerSingleton: ModelFitWorkerSingleton | undefined;
+const workerAbort = new AbortController();
 
 function createConfiguredResearchRunner(config: WorkerConfig) {
   let native: ReturnType<typeof readPinnedResearchAdapter>;
@@ -59,7 +71,9 @@ function createConfiguredResearchRunner(config: WorkerConfig) {
 }
 
 async function main() {
-  const config = readWorkerConfig();
+  const requestedConfig = readWorkerConfig();
+  const windowsConfig = process.platform === "win32" ? applyWindowsWorkerResourceLimits(requestedConfig) : null;
+  const config = windowsConfig ?? requestedConfig;
   if (!config.enabled) {
     process.stdout.write(JSON.stringify({ enabled: false, skipped: true }) + "\n");
     return;
@@ -70,14 +84,21 @@ async function main() {
   if ((!loop && intervalArgument !== undefined) || !Number.isSafeInteger(intervalMs) || intervalMs < 10 || intervalMs > 60_000) {
     throw new Error("WORKER_LOOP_INTERVAL_INVALID");
   }
+  workerSingleton = await acquireModelFitWorkerSingleton(connectionString);
+  if (!workerSingleton) {
+    process.stdout.write(JSON.stringify({ enabled: true, skipped: true, reason: "WORKER_ALREADY_RUNNING" }) + "\n");
+    return;
+  }
   habitFitRuntime = readHabitFitRuntime(config, paths);
   const runResearch = createConfiguredResearchRunner(config);
   let stopping = false;
   let wakeUp: (() => void) | undefined;
   const stop = () => {
     stopping = true;
+    workerAbort.abort(new Error("WORKER_STOPPED"));
     wakeUp?.();
   };
+  workerSingleton.onLost(stop);
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, stop);
   }
@@ -112,6 +133,7 @@ async function main() {
         computeThreads: config.computeThreads,
         fitTimeoutMs: config.fitTimeoutMs,
         habitFitRuntime,
+        signal: workerAbort.signal,
         shouldStop: () => stopping,
         runResearch
       });
@@ -124,12 +146,17 @@ async function main() {
             maxQueueDepth: config.maxQueueDepth,
             fitTimeoutMs: config.fitTimeoutMs,
             memoryBudgetMb: config.memoryBudgetMb,
-            habitEngine: config.habitEngine
+            habitEngine: config.habitEngine,
+            ...(windowsConfig ? {
+              computeThreadLimit: windowsConfig.computeThreadLimit,
+              nativeCommitLimitMb: windowsConfig.nativeCommitLimitMb
+            } : {})
           },
           driftQueued,
           abilityQueued,
           settled,
-          ...summary
+          ...summary,
+          ...(process.env.STEPMARK_RESOURCE_DIAGNOSTICS === "1" ? { resources: runtimeResourceSnapshot() } : {})
         }) + "\n"
       );
       if (loop && !stopping) {
@@ -148,6 +175,9 @@ async function main() {
     } while (loop && !stopping);
   } finally {
     control?.close();
+    for (const signal of ["SIGINT", "SIGTERM"] as const) {
+      process.off(signal, stop);
+    }
     process.stdin.pause();
   }
 }
@@ -161,6 +191,10 @@ main()
     try {
       await habitFitRuntime?.native.close?.();
     } finally {
-      await db.$disconnect();
+      try {
+        await workerSingleton?.release();
+      } finally {
+        await db.$disconnect();
+      }
     }
   });

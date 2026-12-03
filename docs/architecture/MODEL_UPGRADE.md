@@ -1,6 +1,6 @@
 # 模型新增、升级、禁用与回滚指南
 
-更新时间：2026-12-01。原则：模型数学版本、引擎编译版本、参数版本、量表/量规版本和证据修订分别管理；任何研究模型默认不晋级。
+更新时间：2026-12-03。原则：模型数学版本、引擎编译版本、参数版本、量表/量规版本和证据修订分别管理；任何研究模型默认不晋级。
 
 ## 1. 版本字段
 
@@ -28,6 +28,8 @@
 7. 复用 `RustResearchAdapter` 和 `runNativeJsonLine`；不要绕过统一端口另写 shell 调用。保存结果、精确 trace、输入修订和全部版本字段。
 8. 在隔离 PostgreSQL 上验证 Worker、重试/fencing、owner 隔离、证据更正/删除、缺失校准和 native 失败。UI 只读持久化投影，不同步运行原生计算。
 
+需要助手自动选择时，在现有 `research-job-definitions.ts` 声明 stage，并在 `assistant-decision-application.ts` 注册领域 handler。例如 B09 的 handler 复核目标、控制范围和证据修订，以 `decide` 入现有队列，并在结果投影携带闭合独立反馈。
+
 `habit-ability-lag-v1` 的 score 保持默认 `minimumParticipants:5` 和 `minimumTestTargets:8`。产品中的单 owner 路径可显式传 `minimumParticipants:1`，只开放本人配对误差；此时 `improvementInterval95` 必须为 `null`、`interpretation` 为 `insufficient_evidence`，不得生成或展示跨参与者区间。升级时不得把这一参数覆盖解释为真实用户效度或放宽测试目标下限。
 
 Rust 独立门禁：
@@ -49,7 +51,7 @@ python -B packages/core/scripts/ai-native-research-reference.py
 3. 用 `node packages/core/scripts/build-habit-fit-c.mjs --test` 生成版本化 binary 和 manifest。将实际 SHA-256 交给 Worker 配置，禁止更新期望值来接受未知二进制。
 4. 跑完整 personal-fit 对照，不只比较最终参数：逐日分布、全部基线、训练摘要、指标、Bootstrap 区间和最终决策都要在声明容差内。
 5. 运行原生故障测试、真实 adapter 测试、真实 Worker+隔离 PostgreSQL 测试。指定 C17 失败不得触发 TS 计算。
-6. 对 pure C、IPC 和 Worker+DB 使用同精度测量，保留不利数据。RSS 预算和实测 maxRSS 不可混为一谈。
+6. 对 pure C、IPC 和 Worker+DB 使用同精度测量，保留不利数据。Windows 独立记录 Job 私有提交内存峰值、进程 RSS 和 V8 堆。
 
 相关测试与矩阵（从仓库根执行）：
 
@@ -88,5 +90,5 @@ C17 习惯 Worker 当前提供显式回滚：设置 `HABIT_FIT_ENGINE=ts` 才使
 - [ ] 真实 Worker 使用实际二进制，DB 中 request/response hash 与精确文本一致。
 - [ ] 同精度性能、CPU、吞吐、可获取的 maxRSS/peak RSS 有原始报告；未测项明确标记。
 - [ ] 真实浏览器、设备、真实 Provider 和真实数据效度分别验收，不用 mock 或合成 fixture 代替。
-- [ ] 核对原生实现、应用注册与实际数据门槛。已接应用的 B03 与其余研究模型均不可采用。
+- [ ] 核对原生实现、应用注册与实际数据门槛。已接应用的 B03/B05/B07/B09 与其余研究模型均不可采用。
 - [ ] 更新模块索引、数据流、原生接口和实际测试报告；保留失败和无法验收项。

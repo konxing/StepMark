@@ -39,3 +39,15 @@ export function readWorkerConfig(
     habitEngine
   };
 }
+
+/** One DB-owned Windows Worker shares its native budget with its reusable C17 session. */
+export function applyWindowsWorkerResourceLimits(config: WorkerConfig, cpus = availableParallelism()) {
+  const computeThreadLimit = Math.min(8, Math.max(1, cpus - 1));
+  const nativeCommitLimitMb = 1024;
+  const memoryBudgetMb = Math.min(config.memoryBudgetMb, nativeCommitLimitMb / 2);
+  const idleSessionSlots = config.habitEngine === "c17" ? 1 : 0;
+  const jobConcurrency = Math.min(config.jobConcurrency, computeThreadLimit,
+    Math.floor(nativeCommitLimitMb / memoryBudgetMb) - idleSessionSlots);
+  const computeThreads = Math.min(config.computeThreads, Math.floor(computeThreadLimit / jobConcurrency));
+  return { ...config, jobConcurrency, computeThreads, memoryBudgetMb, computeThreadLimit, nativeCommitLimitMb };
+}

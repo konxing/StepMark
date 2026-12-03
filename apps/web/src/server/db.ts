@@ -10,6 +10,7 @@ function createClient() {
   const adapter = new PrismaPg({
     connectionString,
     max: poolSize,
+    application_name: "stepmark-web-pool",
     connectionTimeoutMillis: 3000,
     idleTimeoutMillis: 20000,
     maxUses: 10000

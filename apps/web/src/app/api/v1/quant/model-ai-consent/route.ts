@@ -22,7 +22,12 @@ const headers = { "Cache-Control": "private, no-store" };
 export async function GET(request: NextRequest) {
   try {
     const principal = await principalFromRequest(request);
-    if (principal.kind === "WEB") requireSameOrigin(request);
+    // Browsers omit Origin on same-origin reads. Fetch Metadata supplies that
+    // proof without weakening the Origin requirement on PUT or foreign reads.
+    if (principal.kind === "WEB" &&
+      (request.headers.has("origin") || request.headers.get("sec-fetch-site") !== "same-origin")) {
+      requireSameOrigin(request);
+    }
     const consent = await readPersonalModelAiConsent(getDb(), principal.userId);
     return NextResponse.json(consent, { headers });
   } catch (error) {

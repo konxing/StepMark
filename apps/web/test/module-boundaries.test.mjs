@@ -103,3 +103,15 @@ test("decision contract and Node-only runtime stay behind their module boundarie
     }
   }
 });
+
+test("domain assistant handlers delegate external AI and process execution to application ports", () => {
+  const handlers = sourceFiles(resolve(webRoot, "src/server/research"))
+    .filter((path) => path.endsWith("-assistant.ts") && !path.endsWith("shared-assistant.ts"));
+  assert.ok(handlers.some((path) => path.endsWith("intervention-rule-assistant.ts")));
+  for (const path of handlers) {
+    for (const specifier of moduleSpecifiers(path)) {
+      assert.doesNotMatch(specifier, /ai-gateway|assistant-provider|node:(?:child_process|net|http|https)|native\/(?!native-compute-port)/);
+    }
+    assert.doesNotMatch(readFileSync(path, "utf8"), /\b(?:fetch|spawn|execFile)\s*\(/u);
+  }
+});

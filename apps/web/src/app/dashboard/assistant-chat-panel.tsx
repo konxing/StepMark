@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { aiErrorMessage } from "@/lib/ai-errors";
 import WorkEvidencePanel from "./work-evidence-panel";
 
@@ -25,10 +25,120 @@ type Reply = {
   } | null;
   workEvidenceAdded?: number;
   goal?: unknown;
+  decision?: ResearchDecision;
 };
+type ResearchOutcome = {
+  kind: string;
+  status: string;
+  capabilityRef: string;
+  targetRef: string;
+  jobId?: string;
+  jobRevision?: number;
+  jobStatus?: string;
+  reason?: string;
+  errorCode?: string;
+  modelVersion?: string;
+  resultSummary?: unknown;
+};
+type ResearchDecision = { decisionId: string; outcomes: ResearchOutcome[] };
 type Bubble = { id: string; role: "assistant" | "user"; text: string };
-type ChatPreferences = { consent: boolean; recordEvidence: boolean };
-const defaultPreferences: ChatPreferences = { consent: false, recordEvidence: true };
+type ChatPreferences = { consent: boolean; recordEvidence: boolean; researchConsent: boolean };
+const defaultPreferences: ChatPreferences = {
+  consent: false,
+  recordEvidence: true,
+  researchConsent: false
+};
+const researchStatusLabels: Record<string, string> = {
+  PENDING: "排队等待",
+  CLAIMED: "正在研究",
+  DONE: "已完成",
+  FAILED: "失败，可在下次对话重试",
+  SKIPPED: "未执行",
+  CANCELLED: "已取消",
+  SUPERSEDED: "已被更新任务替代"
+};
+
+function hasActiveResearch(decision: ResearchDecision | null) {
+  return decision?.outcomes.some((outcome) =>
+    outcome.status === "queued" && ["PENDING", "CLAIMED"].includes(outcome.jobStatus ?? "PENDING")
+  ) === true;
+}
+
+function resultRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+export function researchResultText(summary: unknown): string {
+  if (typeof summary === "string") return summary;
+  const value = resultRecord(summary);
+  if (!value) return "";
+  if (value.status === "UNAVAILABLE") return "结果不可用";
+  const parts: string[] = [];
+  const decision = resultRecord(value.decision);
+  const hasDecision = decision?.decision === "no_action" || decision?.available === true;
+  if (hasDecision) {
+    parts.push(decision.decision === "no_action"
+      ? "建议：本次不采取行动"
+      : `建议：${typeof decision.selectedCandidateId === "string" ? decision.selectedCandidateId : "已生成"}`);
+  }
+  if (value.forecastAvailable === true) parts.push("预测结果已生成");
+  const score = resultRecord(value.score);
+  const targetsScored = score?.targetsScored;
+  if (score && typeof targetsScored === "number" && Number.isInteger(targetsScored) && targetsScored > 0) {
+    parts.push(`已评分 ${targetsScored} 个目标`);
+    for (const [key, label] of [["meanLogLoss", "平均对数损失"], ["meanBrier", "平均 Brier"], ["meanRps", "平均 RPS"]] as const) {
+      const metric = score[key];
+      if (typeof metric === "number" && Number.isFinite(metric)) parts.push(`${label} ${metric.toFixed(3)}`);
+    }
+  }
+  const outcome = resultRecord(value.outcomeScore);
+  const feedbackCount = outcome?.feedbackCount;
+  const refusals = outcome?.refusals;
+  const hasOutcome = outcome !== null && typeof feedbackCount === "number" && Number.isInteger(feedbackCount) && feedbackCount >= 0 &&
+    typeof refusals === "number" && Number.isInteger(refusals) && refusals >= 0;
+  if (outcome && hasOutcome) {
+    parts.push(`反馈 ${feedbackCount} 条，拒绝 ${refusals} 次`);
+    for (const [key, label] of [["meanProgress", "平均进展"], ["meanBurden", "平均负担"]] as const) {
+      const metric = outcome[key];
+      if (typeof metric === "number" && Number.isFinite(metric)) parts.push(`${label} ${metric.toFixed(3)}`);
+    }
+  }
+  if (parts.length === 0 && value.status === "INSUFFICIENT") {
+    const reasons = Array.isArray(value.reasonCodes)
+      ? value.reasonCodes.filter((reason): reason is string => typeof reason === "string").slice(0, 3).join("、")
+      : "";
+    parts.push(`证据不足${reasons ? `：${reasons}` : ""}`);
+  }
+  if (value.transfer === "unknown") parts.push("迁移效果未知");
+  if (value.causalClaim === false && (hasDecision || hasOutcome)) parts.push("不作因果结论");
+  return parts.join(" · ");
+}
+
+function validResearchDecision(value: unknown): ResearchDecision | null {
+  if (!value || typeof value !== "object") return null;
+  const decision = value as Partial<ResearchDecision>;
+  return typeof decision.decisionId === "string" && Array.isArray(decision.outcomes)
+    ? decision as ResearchDecision
+    : null;
+}
+
+function waitForResearchPoll(signal: AbortSignal, delayMs: number) {
+  return new Promise<void>((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const timer = setTimeout(done, delayMs);
+    function done() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    }
+    signal.addEventListener("abort", done, { once: true });
+  });
+}
 
 function preferencesStorageKey(userId: string) {
   return `stepmark:assistant-preferences:v1:${userId}`;
@@ -41,7 +151,8 @@ function readPreferences(userId: string): ChatPreferences {
       | null;
     return {
       consent: stored?.consent === true && stored.scope === "goals-v1",
-      recordEvidence: stored?.recordEvidence !== false
+      recordEvidence: stored?.recordEvidence !== false,
+      researchConsent: stored?.researchConsent === true && stored.scope === "goals-v1"
     };
   } catch {
     return defaultPreferences;
@@ -65,21 +176,28 @@ function rateLimitMessage(response: Response) {
     : "请求已达到限制，请稍后再试。";
 }
 
+const welcome: Bubble = {
+  id: "welcome",
+  role: "assistant",
+  text: "说说你做了什么、怎么做的、最后怎么样了。你也可以聊习惯或问我下一步怎么验证。"
+};
+
+const researchRequestKey = (owner: string) => `stepmark-assistant-research-request:${owner}`;
+
 export default function AssistantChatPanel({
   onChanged
 }: {
   onChanged: (habitId: string | null) => Promise<void>;
 }) {
-  const [messages, setMessages] = useState<Bubble[]>([
-    {
-      id: "welcome",
-      role: "assistant",
-      text: "说说你做了什么、怎么做的、最后怎么样了。你也可以聊习惯或问我下一步怎么验证。"
-    }
-  ]);
+  const [messages, setMessages] = useState<Bubble[]>([welcome]);
   const [draft, setDraft] = useState("");
   const [selectedGoalId, setSelectedGoalId] = useState<string>();
   const [preferences, setPreferences] = useState(defaultPreferences);
+  const [researchBusy, setResearchBusy] = useState(false);
+  const [researchDecision, setResearchDecision] = useState<ResearchDecision | null>(null);
+  const researchPoll = useRef<{ requestId: string; controller: AbortController } | null>(null);
+  const activeRequest = useRef<AbortController | null>(null);
+  const researchAllowed = useRef(false);
   const [consentUser, setConsentUser] = useState<string | null>(null);
   const [availability, setAvailability] = useState<Availability>("checking");
   const [statusCheck, setStatusCheck] = useState(0);
@@ -91,7 +209,10 @@ export default function AssistantChatPanel({
     requestId: string;
     history: { role: Bubble["role"]; text: string }[];
   } | null>(null);
-  const { consent, recordEvidence } = preferences;
+  const { consent, recordEvidence, researchConsent } = preferences;
+  useEffect(() => {
+    researchAllowed.current = researchConsent;
+  }, [researchConsent]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -110,9 +231,20 @@ export default function AssistantChatPanel({
         ) {
           throw new Error("Assistant status response was invalid");
         }
+        const preferences = readPreferences(data.userId);
+        const researchResponse = await fetch("/api/v1/quant/model-ai-consent", {
+          cache: "no-store",
+          signal: controller.signal
+        }).catch(() => null);
+        const research = researchResponse?.ok
+          ? await researchResponse.json().catch(() => null) as { granted?: unknown } | null
+          : null;
         if (controller.signal.aborted) return;
         setConsentUser(data.userId);
-        setPreferences(readPreferences(data.userId));
+        setPreferences({
+          ...preferences,
+          researchConsent: preferences.researchConsent && research?.granted === true
+        });
         setAvailability(data.configured ? "ready" : "unconfigured");
       } catch {
         if (!controller.signal.aborted) setAvailability("unavailable");
@@ -153,6 +285,117 @@ export default function AssistantChatPanel({
     }
   }
 
+  async function changeResearchConsent(granted: boolean) {
+    if (!consentUser || researchBusy) return;
+    if (!granted) {
+      researchAllowed.current = false;
+      stopResearchPolling();
+      changePreferences({ ...preferences, researchConsent: false });
+      setResearchDecision(null);
+      try { sessionStorage.removeItem(researchRequestKey(consentUser)); } catch {}
+    }
+    setResearchBusy(true);
+    setNotice("");
+    try {
+      const response = await fetch("/api/v1/quant/model-ai-consent", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ granted })
+      });
+      const saved = await response.json().catch(() => null) as { granted?: unknown } | null;
+      if (!response.ok || saved?.granted !== granted) throw new Error("CONSENT_FAILED");
+      changePreferences({ ...preferences, researchConsent: granted });
+    } catch {
+      setNotice("研究授权未能更新，请稍后重试。撤回时，本页面已停止发送新的研究授权。");
+    } finally {
+      setResearchBusy(false);
+    }
+  }
+
+  function stopResearchPolling() {
+    researchPoll.current?.controller.abort();
+    researchPoll.current = null;
+  }
+
+  async function watchResearchDecision(requestId: string, value: unknown) {
+    const decision = validResearchDecision(value);
+    if (!decision) return;
+    stopResearchPolling();
+    setResearchDecision(decision);
+    if (!hasActiveResearch(decision)) return;
+    const controller = new AbortController();
+    researchPoll.current = { requestId, controller };
+    const current = () =>
+      researchPoll.current?.requestId === requestId &&
+      researchPoll.current.controller === controller && !controller.signal.aborted;
+    for (let attempt = 0; attempt < 40 && current(); attempt += 1) {
+      try {
+        await waitForResearchPoll(controller.signal, Math.min(5000, 1000 + attempt * 250));
+        if (!current()) return;
+        const response = await fetch(
+          `${assistantEndpoint}?requestId=${encodeURIComponent(requestId)}`,
+          { cache: "no-store", signal: controller.signal }
+        );
+        if (!response.ok) continue;
+        const body = await response.json() as { decision?: unknown };
+        const latest = validResearchDecision(body.decision);
+        if (!latest || latest.decisionId !== decision.decisionId || !current()) continue;
+        setResearchDecision(latest);
+        if (!hasActiveResearch(latest)) {
+          stopResearchPolling();
+          return;
+        }
+      } catch {
+        if (!current()) return;
+      }
+    }
+    if (current()) {
+      stopResearchPolling();
+      setNotice("研究仍在后台进行，稍后重新进入页面可查看真实状态。");
+    }
+  }
+
+  useEffect(() => () => {
+    stopResearchPolling();
+    activeRequest.current?.abort();
+    activeRequest.current = null;
+  }, []);
+  useEffect(() => {
+    stopResearchPolling();
+    setResearchDecision(null);
+    activeRequest.current?.abort();
+    activeRequest.current = null;
+    setMessages([welcome]);
+    setRetry(null);
+    setDraft("");
+    setSelectedGoalId(undefined);
+    setBusy(false);
+  }, [consentUser]);
+  useEffect(() => {
+    if (!researchConsent) {
+      stopResearchPolling();
+      setResearchDecision(null);
+    }
+  }, [researchConsent]);
+
+  useEffect(() => {
+    if (!consentUser || !researchConsent) return;
+    let requestId: string | null;
+    try { requestId = sessionStorage.getItem(researchRequestKey(consentUser)); } catch { return; }
+    if (!requestId) return;
+    const controller = new AbortController();
+    void fetch(`${assistantEndpoint}?requestId=${encodeURIComponent(requestId)}`, {
+      cache: "no-store", signal: controller.signal
+    }).then(async (response) => {
+      if (!response.ok) return;
+      const body = await response.json() as { decision?: unknown };
+      if (!controller.signal.aborted && researchAllowed.current && !activeRequest.current && !researchPoll.current) {
+        void watchResearchDecision(requestId, body.decision);
+      }
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [consentUser, researchConsent]);
+
   useEffect(() => {
     function prefill(event: Event) {
       const detail = (event as CustomEvent<{ id: string; text: string }>).detail;
@@ -168,7 +411,7 @@ export default function AssistantChatPanel({
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const message = draft.trim();
-    if (busy || message.length < 2 || availability !== "ready" || !consent || !consentUser) return;
+    if (busy || activeRequest.current || message.length < 2 || availability !== "ready" || !consent || !consentUser) return;
 
     const sameRetry = retry?.message === message;
     const requestId = sameRetry ? retry.requestId : crypto.randomUUID();
@@ -189,15 +432,19 @@ export default function AssistantChatPanel({
       );
     }
 
+    const controller = new AbortController();
+    activeRequest.current = controller;
     try {
       const response = await fetch(assistantEndpoint, {
         method: "POST",
+        signal: controller.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message,
           requestId,
           localDate: localDay(),
           consentToAI: true,
+          ...(researchConsent ? { consentToResearch: true } : {}),
           includeGoalContext: true,
           selectedGoalId,
           consentUserId: consentUser,
@@ -208,6 +455,7 @@ export default function AssistantChatPanel({
       const data = (await response.json().catch(() => null)) as
         | (Reply & { error?: { code: string } })
         | null;
+      if (controller.signal.aborted) return;
       if (!response.ok) {
         const code = data?.error?.code;
         if (code === "ASSISTANT_NOT_CONFIGURED") {
@@ -222,12 +470,20 @@ export default function AssistantChatPanel({
           throw new Error("登录账户已切换。请确认当前账户与授权后再发送。");
         }
         if (code === "RATE_LIMITED") throw new Error(rateLimitMessage(response));
+        if (code === "ASSISTANT_REQUEST_ALREADY_ATTEMPTED") {
+          setRetry(null);
+          throw new Error("这条请求已尝试过。请先查看已有记录，再决定是否发起新请求。");
+        }
         throw new Error(
           aiErrorMessage(code) ?? "本次请求未确认保存，请检查记录后重试，避免重复登记。"
         );
       }
       if (!data || typeof data.reply !== "string") {
         throw new Error("AI 返回的数据无效，请稍后重试。");
+      }
+      if (data.decision && researchAllowed.current) {
+        try { sessionStorage.setItem(researchRequestKey(consentUser), requestId); } catch {}
+        void watchResearchDecision(requestId, data.decision);
       }
       setRetry(null);
       setSelectedGoalId(undefined);
@@ -252,10 +508,14 @@ export default function AssistantChatPanel({
         }
       }
     } catch (error) {
+      if (controller.signal.aborted) return;
       setDraft(message);
       setNotice(error instanceof Error ? error.message : "网络错误，请检查连接。");
     } finally {
-      setBusy(false);
+      if (activeRequest.current === controller) {
+        activeRequest.current = null;
+        setBusy(false);
+      }
     }
   }
 
@@ -322,6 +582,44 @@ export default function AssistantChatPanel({
             />
             <span>从我报告的行动自动保存成长证据（仅保留相关原话）。</span>
           </label>
+        )}
+        {consent && (
+          <label className="assistant-consent">
+            <input
+              type="checkbox"
+              checked={researchConsent}
+              disabled={busy || researchBusy || !consentUser}
+              onChange={(event) => void changeResearchConsent(event.target.checked)}
+            />
+            <span>
+              允许 AI 在已认可目标和已有证据范围内选择后台研究。研究结果仅供复核，不改变正式能力分；关闭会撤回授权并请求取消所属任务。
+            </span>
+          </label>
+        )}
+        {researchDecision && (
+          <div className="assistant-chat-help" aria-live="polite" aria-label="本次研究任务">
+            <p>本次研究 · 研究结论不会自动采用</p>
+            {researchDecision.outcomes.map((outcome, index) => (
+              <div key={outcome.jobId ?? `${outcome.capabilityRef}:${outcome.targetRef}:${index}`}>
+                <p>
+                  {outcome.capabilityRef} · {outcome.status === "queued"
+                    ? researchStatusLabels[outcome.jobStatus ?? "PENDING"] ?? "状态未知"
+                    : outcome.status === "rejected"
+                      ? "未排队"
+                      : outcome.status === "no_action"
+                        ? "无需后台研究"
+                        : outcome.status}
+                </p>
+                {outcome.modelVersion && <p>研究模型版本：{outcome.modelVersion}</p>}
+                {(outcome.errorCode || outcome.reason) && (
+                  <p>原因：{outcome.errorCode ?? outcome.reason}</p>
+                )}
+                {researchResultText(outcome.resultSummary) && (
+                  <p>{researchResultText(outcome.resultSummary)}</p>
+                )}
+              </div>
+            ))}
+          </div>
         )}
         {(availability === "unconfigured" || availability === "unavailable") && (
           <p className="assistant-chat-help">

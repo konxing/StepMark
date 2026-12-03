@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { resolveResearchEngine, resolveRuntimePaths } from "@stepmark/core/node/runtime-paths";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -40,12 +41,8 @@ const DAY_MS = 86_400_000;
 const asOfMs = Date.parse("2026-12-01T00:00:00.000Z");
 const startMs = Date.parse("2026-09-01T00:00:00.000Z");
 const coreRoot = resolve(import.meta.dirname, "../../../packages/core");
-const binaryPath = resolve(
-  coreRoot,
-  "native-research/target/release",
-  process.platform === "win32" ? "stepmark-research-engine.exe" : "stepmark-research-engine"
-);
-const binarySha256 = createHash("sha256").update(readFileSync(binaryPath)).digest("hex");
+const { binaryPath, expectedSha256: binarySha256 } = resolveResearchEngine(resolveRuntimePaths(import.meta.url));
+assert.equal(createHash("sha256").update(readFileSync(binaryPath)).digest("hex"), binarySha256);
 const native = new RustResearchAdapter({ binaryPath, expectedSha256: binarySha256 });
 const runtime = { native, control: { timeoutMs: 30_000, maxThreads: 1, memoryBudgetMb: 256 } };
 
@@ -298,7 +295,8 @@ test("repository keeps one owner, excludes future rows and never selects raw not
 });
 
 test("real Rust select passes its exact locked config and hash into score", async () => {
-  assert.equal(binarySha256, "ddea94a3022dbd53e88474d2ddc470220004b7bab5b5115fb828d1789fcf8042");
+  assert.match(process.env.RESEARCH_NATIVE_SHA256 ?? "", /^[a-f0-9]{64}$/u);
+  assert.equal(binarySha256, process.env.RESEARCH_NATIVE_SHA256);
   const outcome = await runHabitAbilityLaggedStages(fixtureSnapshot(), runtime, {
     jobId: "synthetic-lagged-job",
     minimumTestTargets: 8,
@@ -636,8 +634,8 @@ test("single-owner Worker research persists a real Rust score and returns its me
     fitTimeoutMs: 30_000,
     runResearch: createResearchRunner(runtime)
   });
-  assert.equal(summary.failed, 0);
-  assert.equal(summary.completed, 1);
+  assert.equal(summary.failed, 0, JSON.stringify(summary));
+  assert.equal(summary.completed, 1, JSON.stringify(summary));
   const stored = await db.modelFitJob.findUniqueOrThrow({ where: { id: enqueued.jobId } });
   assert.equal(stored.status, "DONE", stored.lastError ?? "single-owner B10 Worker failed");
   assert.equal(stored.lastError, null);

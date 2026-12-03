@@ -142,6 +142,7 @@ model WorkEvidence {
   confidence              Float?
   timePrecision           String   @default("unknown") @db.VarChar(16)
   revision                Int      @default(0)
+  context                 Json?
   createdAt               DateTime @default(now())
   user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 

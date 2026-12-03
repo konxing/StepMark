@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { resolveResearchEngine, resolveRuntimePaths } from "@stepmark/core/node/runtime-paths";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -14,13 +15,7 @@ import {
 import { readDualHabitEvidenceSnapshot } from "../src/server/research/dual-habit-research-repository";
 
 const db = getDb();
-const coreRoot = resolve(import.meta.dirname, "../../../packages/core");
-const binaryPath = resolve(
-  coreRoot,
-  "native-research/target/release",
-  process.platform === "win32" ? "stepmark-research-engine.exe" : "stepmark-research-engine"
-);
-const expectedSha256 = "ddea94a3022dbd53e88474d2ddc470220004b7bab5b5115fb828d1789fcf8042";
+const { binaryPath, expectedSha256 } = resolveResearchEngine(resolveRuntimePaths(import.meta.url));
 assert.equal(createHash("sha256").update(readFileSync(binaryPath)).digest("hex"), expectedSha256);
 const runtime = {
   native: new RustResearchAdapter({ binaryPath, expectedSha256 }),
@@ -132,9 +127,10 @@ async function claimedJob(userId: string, habitId: string) {
   });
 }
 
-test("service runs real Rust select/predict/score and fences the complete isolated-DB result", async () => {
+test("service runs real Rust select/predict/score and fences the complete isolated-DB result", async (t) => {
   const ownerFixture = await owner();
   const other = await owner();
+  t.after(() => db.user.deleteMany({ where: { id: { in: [ownerFixture.userId, other.userId] } } }));
   for (let index = 0; index < 30; index++) {
     await addLinkedRating({
       userId: ownerFixture.userId,
@@ -345,9 +341,10 @@ test("the application refuses to predict from a selected dual config without its
   assert.deepEqual(runs, ["select"]);
 });
 
-test("another owner cannot execute or persist a dual habit job", async () => {
+test("another owner cannot execute or persist a dual habit job", async (t) => {
   const fixture = await owner();
   const other = await owner();
+  t.after(() => db.user.deleteMany({ where: { id: { in: [fixture.userId, other.userId] } } }));
   await assert.rejects(
     runDualHabitResearch(db, {
       userId: other.userId,

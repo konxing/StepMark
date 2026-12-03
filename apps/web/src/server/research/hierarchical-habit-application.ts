@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { enqueueHierarchicalHabitResearch, ModelFitQueueFullError } from "../model-fit-queue";
+import { enqueueHierarchicalHabitResearch } from "../model-fit-queue";
 import { readWorkerConfig } from "../model-fit-worker-config";
+import { requireModelFitQueueCapacity } from "../model-fit-queue-budget";
 import { readTrustedResearchDescribe } from "../native/research-runtime";
 import { isAssistantResearchAuthorized } from "./assistant-research-authorization";
 import { type HierarchicalHabitJob, type HierarchicalHabitRequest } from "./hierarchical-habit-input";
@@ -30,8 +31,7 @@ export async function requestHierarchicalHabitStudy(
     if (!await tx.habit.findFirst({ where: { id: habitId, userId: ownerId, archivedAt: null }, select: { id: true } })) {
       throw new HierarchicalHabitUnavailable("HIERARCHICAL_HABIT_NOT_FOUND");
     }
-    const depth = await tx.modelFitJob.count({ where: { status: { in: ["PENDING", "CLAIMED"] } } });
-    if (depth >= worker.maxQueueDepth) throw new ModelFitQueueFullError();
+    await requireModelFitQueueCapacity(tx, worker.maxQueueDepth);
     let job: HierarchicalHabitJob;
     if (study.stage === "forecast") {
       if (study.target.targetFromMs <= Date.now()) {

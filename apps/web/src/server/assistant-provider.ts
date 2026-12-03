@@ -1,4 +1,5 @@
 import { callAiJson, resolveAiProvider } from "./ai-gateway";
+import type { AiCompletionDiagnostics } from "./ai-completion-contract";
 import { commandSchema, type OwnedHabit, type ParsedAssistantCommand } from "./assistant-command";
 import { goalActionSchema, type OwnedGoal, type ParsedGoalAction } from "./assistant-goal-command";
 import type { AssistantHistory } from "@stepmark/contracts";
@@ -66,13 +67,15 @@ export async function proposeAssistantCommand(
   recordGrowthEvidence = false,
   history: AssistantHistory = [],
   goals: readonly OwnedGoal[] = [],
-  decision?: DecisionRequest
+  decision?: DecisionRequest,
+  request?: { signal: AbortSignal; onCompletion?: (diagnostics: AiCompletionDiagnostics) => void }
 ) {
   const config = assistantProviderConfig();
   const parsed = await callAiJson(config, {
     timeoutMs: 15000,
     maxTokens: 2200,
     maxResponseBytes: 16000,
+    ...request,
     messages: [
       {
         role: "system",

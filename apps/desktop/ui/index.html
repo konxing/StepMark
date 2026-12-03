@@ -57,19 +57,28 @@
               <textarea
                 id="question"
                 name="question"
-                maxlength="4000"
+                maxlength="600"
                 rows="3"
                 placeholder="例如，遇到了什么现象？你希望产出什么？"
                 required
               ></textarea>
+              <label for="ai-consent">
+                <input id="ai-consent" type="checkbox" />
+                允许将当前问题和最近对话发送给当前 StepMark 账号配置的 AI 服务。
+              </label>
+              <label for="research-consent">
+                <input id="research-consent" type="checkbox" disabled />
+                允许 AI 在已认可目标和已有证据范围内选择后台研究；结果仅供复核，不改变正式能力分。
+              </label>
               <div class="composer-actions">
-                <span id="composer-help">发送后，当前问题和最近对话会发给 DeepSeek。</span>
+                <span id="composer-help">AI 与研究授权相互独立；撤回研究会请求取消所属任务。</span>
                 <button id="send" type="submit" class="primary">交给 AI</button>
               </div>
               <div id="ai-unavailable" class="inline-notice" hidden>
-                <span id="ai-unavailable-copy">连接 DeepSeek 后即可开始。</span>
+                <span id="ai-unavailable-copy">连接 StepMark 账号并确认 AI 授权后即可开始。</span>
                 <button id="open-connection" type="button" class="quiet">连接设置</button>
               </div>
+              <div id="research-receipt" class="inline-notice" role="status" aria-live="polite" hidden></div>
               <p id="work-status" class="status-line" role="status" aria-live="polite"></p>
             </form>
           </div>
@@ -117,28 +126,10 @@
           <div class="connection-panels">
             <section class="panel" aria-labelledby="ai-title">
               <div class="panel-heading">
-                <h2 id="ai-title">DeepSeek Flash</h2>
+                <h2 id="ai-title">StepMark AI</h2>
                 <span id="provider-label" class="subtle"></span>
               </div>
-              <p>本机直接连接 DeepSeek。密钥经验证后保存在 Windows 凭据管理器。</p>
-              <form id="key-form" autocomplete="off">
-                <label for="api-key">DeepSeek API Key</label>
-                <input
-                  id="api-key"
-                  name="api-key"
-                  type="password"
-                  autocomplete="off"
-                  spellcheck="false"
-                  maxlength="180"
-                  placeholder="sk-…"
-                  required
-                />
-                <div class="actions">
-                  <button id="save-key" type="submit" class="primary">验证并保存</button>
-                  <button id="test-key" type="button" class="quiet" hidden>测试连接</button>
-                  <button id="clear-key" type="button" class="quiet" hidden>移除密钥</button>
-                </div>
-              </form>
+              <p>对话通过当前账号的 StepMark API 处理，模型和密钥仅由服务器管理。本机不保存第三方模型密钥。</p>
               <p id="key-status" class="status-line" role="status" aria-live="polite"></p>
             </section>
             <section class="panel" aria-labelledby="account-title">

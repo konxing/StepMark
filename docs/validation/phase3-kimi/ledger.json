@@ -1,0 +1,775 @@
+{
+  "schemaVersion": 1,
+  "head": "f0439c8bb875c0441dc100db6365f9b480b1ec62",
+  "localDate": "2026-12-03",
+  "timezone": "Asia/Shanghai",
+  "input": "StepMark_V3.6.2_Kimi_K3.1_Pro_Final_Integration.md plus Windows resource supplement",
+  "digestFormat": "Raw SHA-256 for individual files. Sets hash sorted relative paths, a space and each file digest joined by LF. Current source set excludes docs and includes pending user work and tests.",
+  "sourceSnapshot": "3ccc80092b622d955a460384533376001c468aa577e9ae9c72f6852e7dfd7009",
+  "fixtureDigest": "c026f8b5a00d1903991ec90d2addea00d723ad1bf71436184fe87fc7f02d9b6b",
+  "locks": {
+    "npm": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+    "research": "74a64a2fe35dcb765499b7c3ca55ccc010df78204e617776f2699f219250b3b8",
+    "desktop": "8268ef9b8cd56defc7ba3e34d4059ecbbea85aa82e58c13e8ed7cf004830ce2e"
+  },
+  "artifacts": {
+    "rustCodex": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+    "rustQwen": "9463d535b7886ff306a3000fc0b1166c007d954c7522f8b4834bb407a9de654f",
+    "c17Codex": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+    "c17Prior": "de385ce27f116b6be8879551a7af9c203ed879c621daa5efc5e1cc7bd3e7900b",
+    "windowsHost": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df",
+    "serverManager": "428da6f61a6488dae9cf65844dff0567256e83342cb44e8582ae653b58615149",
+    "desktopLocal": "f09e0cb994bbdf9c08533d6c61dbc3b924329c3d5797a96fb90f01e6c6c644a0",
+    "nextBuildId": "1b1fcb093eb28d288db92cd09fa950d0d4974cea05484dd7cffcc954437f9c04"
+  },
+  "references": [
+    "docs/validation/phase3-codex/ledger.json",
+    "docs/research/ai-native-v3/phase3/HANDOFF.md"
+  ],
+  "worktreeFiles": {
+    "modified": [
+      ".gitignore",
+      "apps/desktop/scripts/verify-desktop.test.mjs",
+      "apps/desktop/src-tauri/src/ai_workspace.rs",
+      "apps/desktop/src-tauri/src/lib.rs",
+      "apps/desktop/ui/app.js",
+      "apps/desktop/ui/index.html",
+      "apps/web/next-env.d.ts",
+      "apps/web/package.json",
+      "apps/web/prisma/schema.prisma",
+      "apps/web/scripts/create-local-account.ts",
+      "apps/web/scripts/run-model-fit-jobs.ts",
+      "apps/web/scripts/with-isolated-postgres.mjs",
+      "apps/web/src/app/api/v1/assistant/route.ts",
+      "apps/web/src/app/api/v1/measurement-evidence/route.ts",
+      "apps/web/src/app/api/v1/quant/habits/[id]/fit/route.ts",
+      "apps/web/src/app/api/v1/quant/model-ai-consent/route.ts",
+      "apps/web/src/app/dashboard/assistant-chat-panel.tsx",
+      "apps/web/src/app/dashboard/measurement-evidence-panel.tsx",
+      "apps/web/src/server/ai-gateway.ts",
+      "apps/web/src/server/assistant-decision-application.ts",
+      "apps/web/src/server/assistant-decision.ts",
+      "apps/web/src/server/assistant-provider.ts",
+      "apps/web/src/server/db.ts",
+      "apps/web/src/server/habit-model-fit-service.ts",
+      "apps/web/src/server/model-engines.ts",
+      "apps/web/src/server/model-fit-queue.ts",
+      "apps/web/src/server/model-fit-worker-config.ts",
+      "apps/web/src/server/native/c-habit-fit-adapter.ts",
+      "apps/web/src/server/native/exact-research-lock.ts",
+      "apps/web/src/server/native/native-compute-port.ts",
+      "apps/web/src/server/native/native-process.ts",
+      "apps/web/src/server/native/native-resource-monitor.ts",
+      "apps/web/src/server/quant-models.ts",
+      "apps/web/src/server/research/habit-ability-research-read.ts",
+      "apps/web/src/server/research/hierarchical-habit-application.ts",
+      "apps/web/src/server/research/hierarchical-habit-result.ts",
+      "apps/web/src/server/research/native-research-outcome.ts",
+      "apps/web/src/server/research/research-capabilities.ts",
+      "apps/web/src/server/research/research-job-definitions.ts",
+      "apps/web/src/server/research/research-runner.ts",
+      "apps/web/src/server/security.ts",
+      "apps/web/test/assistant-decision-postgres.test.ts",
+      "apps/web/test/assistant-decision.test.ts",
+      "apps/web/test/assistant-provider-context.test.ts",
+      "apps/web/test/dual-habit-research.test.ts",
+      "apps/web/test/evidence-utility-research.test.ts",
+      "apps/web/test/habit-ability-research.test.ts",
+      "apps/web/test/hierarchical-habit-postgres.test.ts",
+      "apps/web/test/measurement-evidence-research.test.ts",
+      "apps/web/test/migration-upgrade.test.ts",
+      "apps/web/test/model-engines.test.ts",
+      "apps/web/test/model-fit-queue-postgres.test.ts",
+      "apps/web/test/model-fit-queue.test.ts",
+      "apps/web/test/model-fit-worker-config.test.ts",
+      "apps/web/test/module-boundaries.test.mjs",
+      "apps/web/test/native-process-child.mjs",
+      "apps/web/test/native-process.test.ts",
+      "apps/web/test/prediction-fusion-research.test.ts",
+      "apps/web/test/runtime-paths.test.ts",
+      "apps/wechat-miniapp/lib/api.js",
+      "apps/wechat-miniapp/pages/index/assistant.js",
+      "apps/wechat-miniapp/pages/index/index.js",
+      "apps/wechat-miniapp/pages/index/index.wxml",
+      "apps/wechat-miniapp/pages/index/session.js",
+      "apps/wechat-miniapp/scripts/verify-layout.test.mjs",
+      "deploy/windows/README.md",
+      "deploy/windows/ServerManager.cs",
+      "deploy/windows/build-manager.ps1",
+      "deploy/windows/local-site.test.mjs",
+      "deploy/windows/start-site.mjs",
+      "docs/architecture/AI_CORE.md",
+      "docs/architecture/DATA_FLOW.md",
+      "docs/architecture/MODEL_UPGRADE.md",
+      "docs/architecture/NATIVE_COMPUTE.md",
+      "docs/architecture/README.md",
+      "docs/architecture/RUNTIME_PATHS.md",
+      "package-lock.json",
+      "package.json",
+      "packages/core/node/runtime-paths.mjs"
+    ],
+    "untracked": [
+      "apps/desktop/src-tauri/Cargo.lock",
+      "apps/web/prisma/migrations/20261203120000_ability_context_evidence/migration.sql",
+      "apps/web/scripts/runtime-resource-snapshot.mjs",
+      "apps/web/src/app/api/v1/quant/abilities/[code]/context/route.ts",
+      "apps/web/src/app/api/v1/quant/habits/[id]/intervention/route.ts",
+      "apps/web/src/app/api/v1/quant/learning/[seriesKey]/route.ts",
+      "apps/web/src/server/ai-completion-contract.ts",
+      "apps/web/src/server/model-fit-queue-budget.ts",
+      "apps/web/src/server/model-fit-worker-singleton.ts",
+      "apps/web/src/server/research/ability-context-application.ts",
+      "apps/web/src/server/research/ability-context-assistant.ts",
+      "apps/web/src/server/research/ability-context-input.ts",
+      "apps/web/src/server/research/ability-context-repository.ts",
+      "apps/web/src/server/research/ability-context-result.ts",
+      "apps/web/src/server/research/ability-context-service.ts",
+      "apps/web/src/server/research/ability-measurement-assistant.ts",
+      "apps/web/src/server/research/dual-habit-assistant.ts",
+      "apps/web/src/server/research/hierarchical-habit-assistant.ts",
+      "apps/web/src/server/research/intervention-rule-application.ts",
+      "apps/web/src/server/research/intervention-rule-assistant.ts",
+      "apps/web/src/server/research/intervention-rule-exact.ts",
+      "apps/web/src/server/research/intervention-rule-input.ts",
+      "apps/web/src/server/research/intervention-rule-repository.ts",
+      "apps/web/src/server/research/intervention-rule-result.ts",
+      "apps/web/src/server/research/intervention-rule-service.ts",
+      "apps/web/src/server/research/intervention-rule-worker.ts",
+      "apps/web/src/server/research/learning-dual-application.ts",
+      "apps/web/src/server/research/learning-dual-assistant.ts",
+      "apps/web/src/server/research/learning-dual-input.ts",
+      "apps/web/src/server/research/learning-dual-repository.ts",
+      "apps/web/src/server/research/learning-dual-result.ts",
+      "apps/web/src/server/research/learning-dual-service.ts",
+      "apps/web/src/server/research/shared-assistant.ts",
+      "apps/web/test/ability-context-postgres.test.ts",
+      "apps/web/test/intervention-rule-postgres.test.ts",
+      "apps/web/test/learning-dual-postgres.test.ts",
+      "apps/web/test/model-fit-worker-singleton-postgres.test.ts",
+      "deploy/windows/NativeResourceHost.cs",
+      "deploy/windows/OwnedServiceProcess.cs",
+      "deploy/windows/build-release.mjs",
+      "deploy/windows/deployment-contract.test.mjs",
+      "deploy/windows/release-smoke.test.mjs",
+      "deploy/windows/service-lifetime.mjs",
+      "deploy/windows/service-lifetime.test.mjs",
+      "deploy/windows/test-fixtures/ManagerOwnershipHarness.cs",
+      "deploy/windows/test-fixtures/controlled-assistant-fetch.mjs",
+      "deploy/windows/test-fixtures/edge-assistant-journey.mjs",
+      "deploy/windows/test-fixtures/owned-process-observability.mjs",
+      "deploy/windows/test-fixtures/service-root.mjs",
+      "deploy/windows/test-fixtures/tree-fixture.mjs",
+      "docs/engineering/AI_NATIVE_PHASE3_KIMI_REPORT.md",
+      "docs/validation/phase3-kimi/ledger.json"
+    ]
+  },
+  "cases": [
+    {
+      "caseId": "K0-BASELINE",
+      "risk": "核对交接、保全既有科研与受信产物",
+      "coveragePaths": [
+        "docs/engineering/PHASE3_CODEX_HANDOFF.md",
+        "docs/research/ai-native-v3/phase3/checksums.sha256"
+      ],
+      "command": "git rev-parse HEAD · git status --short --branch · Get-FileHash on the approved engines",
+      "completedAt": null,
+      "sourceHead": "f0439c8bb875c0441dc100db6365f9b480b1ec62",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": "c026f8b5a00d1903991ec90d2addea00d723ad1bf71436184fe87fc7f02d9b6b",
+      "relevantEnvironment": {
+        "platform": "Windows x64 26H2 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch",
+        "rust": "Cargo 1.100.1 stable windows-gnu",
+        "provider": "controlled synthetic transport"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "priorCases": [
+          "G1-C17-BUILD",
+          "G1-RUST-BUILD",
+          "G1-PATHS",
+          "G2B-ROUTE-WORKER",
+          "G3-ROUTE-WORKER"
+        ]
+      },
+      "logPath": null
+    },
+    {
+      "caseId": "K1-K2-WEB-INTEGRATION",
+      "risk": "隔离真实 PostgreSQL 与 29 个迁移，助手、Rust、C17、权限和原生故障",
+      "coveragePaths": [
+        "apps/web/test",
+        "apps/web/src/server/research",
+        "apps/web/src/server/assistant-decision-application.ts",
+        "apps/web/prisma/migrations"
+      ],
+      "command": "npm run test:integration --workspace @stepmark/web",
+      "completedAt": "2026-12-03T09:08:36.0291321+08:00",
+      "sourceHead": "f0439c8bb875c0441dc100db6365f9b480b1ec62",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df",
+        "rustHistoricalTestDefault": "9463d535b7886ff306a3000fc0b1166c007d954c7522f8b4834bb407a9de654f"
+      },
+      "fixtureDigest": "c026f8b5a00d1903991ec90d2addea00d723ad1bf71436184fe87fc7f02d9b6b",
+      "relevantEnvironment": {
+        "platform": "Windows x64 26H2 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch",
+        "rust": "Cargo 1.100.1 stable windows-gnu",
+        "provider": "controlled synthetic transport"
+      },
+      "result": {
+        "status": "FAILED",
+        "exitCode": 1,
+        "passed": 433,
+        "failed": 5,
+        "skipped": 1,
+        "migrations": 29,
+        "detail": "三套定路径测试与一项锁验证使用不同的已批准 Rust 产物。另一断言发现重放响应形状改变，随后修复。缺原生产物变量的搬迁检查由定向验证补齐。B03、B05、B07、B09 实链、资源故障、短序列 V8 采样和 4 项积压排空通过。"
+      },
+      "logPath": "node_modules/.cache/stepmark-phase3-acceptance/web-integration.log"
+    },
+    {
+      "caseId": "K1-K2-WEB-RECHECK",
+      "risk": "恢复重放兼容，使用配置的真实 Rust pin 复验受影响的模型链",
+      "coveragePaths": [
+        "apps/web/test",
+        "apps/web/src/server/research",
+        "apps/web/src/server/assistant-decision-application.ts",
+        "apps/web/prisma/migrations"
+      ],
+      "command": "with-isolated-postgres.mjs --migrate --seed node --import tsx --test --test-concurrency=1 <assistant-decision,dual-habit,evidence-utility,habit-ability,prediction-fusion>",
+      "completedAt": "2026-12-03T09:12:04.2454328+08:00",
+      "sourceHead": "f0439c8bb875c0441dc100db6365f9b480b1ec62",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": "c026f8b5a00d1903991ec90d2addea00d723ad1bf71436184fe87fc7f02d9b6b",
+      "relevantEnvironment": {
+        "platform": "Windows x64 26H2 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch",
+        "rust": "Cargo 1.100.1 stable windows-gnu",
+        "provider": "controlled synthetic transport"
+      },
+      "result": {
+        "status": "FAILED",
+        "exitCode": 1,
+        "passed": 40,
+        "failed": 1,
+        "detail": "重放和三个先前无法加载的测试文件已验证。共享夹具遗留的双维研究租约改变 B10 测试资格，由后两项复验覆盖。"
+      },
+      "logPath": "node_modules/.cache/stepmark-phase3-acceptance/web-integration-recheck.log"
+    },
+    {
+      "caseId": "K2-B10-RELOCATED-PATHS",
+      "risk": "B10 独立实链与 C17/Rust 路径",
+      "coveragePaths": [
+        "apps/web/test/habit-ability-research.test.ts",
+        "apps/web/test/runtime-paths.test.ts"
+      ],
+      "command": "with-isolated-postgres.mjs --migrate node --import tsx --test --test-name-pattern 'single-owner Worker research persists|run in one relocated release layout' test/habit-ability-research.test.ts test/runtime-paths.test.ts",
+      "completedAt": "2026-12-03T09:15:05.0370322+08:00",
+      "sourceHead": "f0439c8bb875c0441dc100db6365f9b480b1ec62",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": "c026f8b5a00d1903991ec90d2addea00d723ad1bf71436184fe87fc7f02d9b6b",
+      "relevantEnvironment": {
+        "platform": "Windows x64 26H2 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch",
+        "rust": "Cargo 1.100.1 stable windows-gnu",
+        "provider": "controlled synthetic transport"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "passed": 2,
+        "failed": 0
+      },
+      "logPath": "node_modules/.cache/stepmark-phase3-acceptance/b10-path-recheck.log"
+    },
+    {
+      "caseId": "K2-SHARED-QUEUE-FIXTURES",
+      "risk": "合成数据在共享测试库里释放本用例所有权后复验 B10",
+      "coveragePaths": [
+        "apps/web/test/dual-habit-research.test.ts",
+        "apps/web/test/evidence-utility-research.test.ts",
+        "apps/web/test/habit-ability-research.test.ts"
+      ],
+      "command": "with-isolated-postgres.mjs --migrate node --import tsx --test --test-concurrency=1 --test-name-pattern 'complete isolated-DB result|another owner cannot execute|real decide/score persists a proposal|single-owner Worker research persists' test/dual-habit-research.test.ts test/evidence-utility-research.test.ts test/habit-ability-research.test.ts",
+      "completedAt": "2026-12-03T09:20:17.6798240+08:00",
+      "sourceHead": "f0439c8bb875c0441dc100db6365f9b480b1ec62",
+      "inputsDigest": "0cada650f24be565fb452298c35200e8db567b93d5f215937d300729c711289b",
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": "c026f8b5a00d1903991ec90d2addea00d723ad1bf71436184fe87fc7f02d9b6b",
+      "relevantEnvironment": {
+        "platform": "Windows x64 26H2 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch",
+        "rust": "Cargo 1.100.1 stable windows-gnu",
+        "provider": "controlled synthetic transport"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "passed": 4,
+        "failed": 0
+      },
+      "logPath": "node_modules/.cache/stepmark-phase3-acceptance/shared-isolated-queue-recheck.log"
+    },
+    {
+      "caseId": "K5-WINDOWS-OWNERSHIP",
+      "risk": "正常及异常回收、重启、重复启动与 pin",
+      "coveragePaths": [
+        "deploy/windows/NativeResourceHost.cs",
+        "deploy/windows/service-lifetime.mjs",
+        "deploy/windows/service-lifetime.test.mjs"
+      ],
+      "command": "node --test deploy/windows/service-lifetime.test.mjs",
+      "completedAt": "2026-12-03T09:04:10.4538077+08:00",
+      "sourceHead": "f0439c8bb875c0441dc100db6365f9b480b1ec62",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "Windows x64 26H2 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch",
+        "rust": "Cargo 1.100.1 stable windows-gnu",
+        "provider": "controlled synthetic transport"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "passed": 10,
+        "failed": 0,
+        "detail": "首次检查误把复用 PID 的 postgres 当成遗留宿主，按创建时间绑定身份后全部通过。"
+      },
+      "logPath": "node_modules/.cache/stepmark-phase3-acceptance/windows-ownership-recheck.log"
+    },
+    {
+      "caseId": "K5-IPC-AND-MEMORY",
+      "risk": "创建前的硬限制、64 MiB 超限、进程树回收、下一次请求与 V8 样本",
+      "coveragePaths": [
+        "apps/web/src/server/native",
+        "apps/web/test/native-process.test.ts"
+      ],
+      "command": "native-process.test.ts within npm run test:integration --workspace @stepmark/web",
+      "completedAt": "2026-12-03T09:08:36.0291321+08:00",
+      "sourceHead": "f0439c8bb875c0441dc100db6365f9b480b1ec62",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "Windows x64 26H2 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch",
+        "rust": "Cargo 1.100.1 stable windows-gnu",
+        "provider": "controlled synthetic transport"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 1,
+        "scopeNote": "Native case outcomes passed. The parent suite exited 1 for the integration cases recorded separately.",
+        "repeatCycles": 3,
+        "ownedChildrenAfterClose": 0,
+        "parentThreadCountsAfterClose": [
+          19,
+          19,
+          19
+        ],
+        "parentRssBytesAfterClose": [
+          101048320,
+          92631040,
+          113123328
+        ],
+        "clearedDbPoolsInRelease": true
+      },
+      "logPath": "node_modules/.cache/stepmark-phase3-acceptance/web-integration.log"
+    },
+    {
+      "caseId": "K4-K5-RELEASE",
+      "risk": "搬迁发布、副本启动、真实 Edge 回执、独立反馈、撤权与停止重启",
+      "coveragePaths": [
+        "deploy/windows/build-release.mjs",
+        "deploy/windows/release-smoke.test.mjs",
+        "deploy/windows/local-site.test.mjs",
+        "deploy/windows/test-fixtures/edge-assistant-journey.mjs"
+      ],
+      "command": "node apps/web/scripts/with-isolated-postgres.mjs --migrate --seed node --test --test-concurrency=1 deploy/windows/release-smoke.test.mjs",
+      "completedAt": "2026-12-03T09:18:18.7095647+08:00",
+      "sourceHead": "f0439c8bb875c0441dc100db6365f9b480b1ec62",
+      "inputsDigest": "b0925fadaa941ebc5911f871700d02609189dac50741db60e70f6739e8fed361",
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df",
+        "nextBuildId": "1b1fcb093eb28d288db92cd09fa950d0d4974cea05484dd7cffcc954437f9c04"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "Windows x64 26H2 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch",
+        "rust": "Cargo 1.100.1 stable windows-gnu",
+        "provider": "controlled synthetic transport"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "passed": 1,
+        "failed": 0,
+        "edgeReceiptAfterReload": true,
+        "generations": 2,
+        "ownedProcessesAfterStop": [
+          0,
+          0
+        ],
+        "pgConnectionsAfterStop": [
+          0,
+          0
+        ],
+        "workerLeadersPerGeneration": [
+          1,
+          1
+        ]
+      },
+      "logPath": "node_modules/.cache/stepmark-phase3-acceptance/windows-release-accepted.log"
+    },
+    {
+      "caseId": "K4-RELEASE-DIAGNOSTICS",
+      "risk": "保留放行前可复现失败",
+      "coveragePaths": [
+        "deploy/windows/build-release.mjs",
+        "deploy/windows/release-smoke.test.mjs",
+        "deploy/windows/local-site.test.mjs",
+        "deploy/windows/test-fixtures/edge-assistant-journey.mjs"
+      ],
+      "command": "release-smoke.test.mjs, preliminary runs",
+      "completedAt": "2026-12-03T09:15:34.2115275+08:00",
+      "sourceHead": "f0439c8bb875c0441dc100db6365f9b480b1ec62",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df",
+        "nextBuildId": "1b1fcb093eb28d288db92cd09fa950d0d4974cea05484dd7cffcc954437f9c04"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "Windows x64 26H2 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch",
+        "rust": "Cargo 1.100.1 stable windows-gnu",
+        "provider": "controlled synthetic transport"
+      },
+      "result": {
+        "status": "FAILED",
+        "exitCode": 1,
+        "detail": "依次纠正 inet 文本格式、Windows 浏览器文件清理及同源 GET、瞬时 esbuild 数量测量。各次失败保留原始日志。",
+        "relatedLogs": [
+          "node_modules/.cache/stepmark-phase3-acceptance/windows-release.log",
+          "node_modules/.cache/stepmark-phase3-acceptance/windows-release-recheck.log",
+          "node_modules/.cache/stepmark-phase3-acceptance/windows-release-final.log"
+        ]
+      },
+      "logPath": "node_modules/.cache/stepmark-phase3-acceptance/windows-release-post-consent.log"
+    },
+    {
+      "caseId": "K3-CLIENTS",
+      "risk": "桌面与小程序契约，停止轮询和独立研究授权",
+      "coveragePaths": [
+        "apps/desktop/scripts/verify-desktop.test.mjs",
+        "apps/wechat-miniapp/scripts/verify-layout.test.mjs"
+      ],
+      "command": "node --test deploy/windows/deployment-contract.test.mjs deploy/windows/service-lifetime.test.mjs apps/desktop/scripts/verify-desktop.test.mjs apps/wechat-miniapp/scripts/verify-layout.test.mjs",
+      "completedAt": "2026-12-03T08:59:11.9312785+08:00",
+      "sourceHead": "f0439c8bb875c0441dc100db6365f9b480b1ec62",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": null,
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "Windows x64 26H2 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch",
+        "rust": "Cargo 1.100.1 stable windows-gnu",
+        "provider": "controlled synthetic transport"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 1,
+        "scopeNote": "Client and deployment contract outcomes passed. The parent suite exited 1 for the Windows PID witness, which passed on recheck.",
+        "desktopJS": 7,
+        "miniappJS": 8,
+        "deploymentContract": 3
+      },
+      "logPath": "node_modules/.cache/stepmark-phase3-acceptance/windows-and-clients.log"
+    },
+    {
+      "caseId": "K3-DESKTOP-NATIVE",
+      "risk": "Windows Tauri 离线构建、服务地址、PKCE 约束和响应上限",
+      "coveragePaths": [
+        "apps/desktop/src-tauri",
+        "apps/desktop/ui"
+      ],
+      "command": "STEPMARK_API_ORIGIN=http://127.0.0.1:8080 cargo build --locked --offline --release --features custom-protocol and cargo test --locked --offline --release --features custom-protocol --lib",
+      "completedAt": "2026-12-03T09:11:28.1267769+08:00",
+      "sourceHead": "f0439c8bb875c0441dc100db6365f9b480b1ec62",
+      "inputsDigest": null,
+      "dependencyLockDigest": "8268ef9b8cd56defc7ba3e34d4059ecbbea85aa82e58c13e8ed7cf004830ce2e",
+      "artifactDigest": {
+        "desktop": "f09e0cb994bbdf9c08533d6c61dbc3b924329c3d5797a96fb90f01e6c6c644a0"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "Windows x64 26H2 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch",
+        "rust": "Cargo 1.100.1 stable windows-gnu",
+        "provider": "controlled synthetic transport"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "passed": 6,
+        "failed": 0,
+        "buildLog": "node_modules/.cache/stepmark-phase3-acceptance/desktop-local.log"
+      },
+      "logPath": "node_modules/.cache/stepmark-phase3-acceptance/desktop-tests.log"
+    },
+    {
+      "caseId": "K3-DESKTOP-WINDOW",
+      "risk": "从本地便携版启动实际窗口并正常关闭",
+      "coveragePaths": [
+        "apps/desktop/src-tauri/tauri.conf.json",
+        "apps/desktop/ui"
+      ],
+      "command": "Start-Process local stepmark-desktop.exe with a temporary WebView2 profile; verify responsive window and WaitForExit after CloseMainWindow",
+      "completedAt": "2026-12-03T09:20:24.4779455+08:00",
+      "sourceHead": "f0439c8bb875c0441dc100db6365f9b480b1ec62",
+      "inputsDigest": null,
+      "dependencyLockDigest": "8268ef9b8cd56defc7ba3e34d4059ecbbea85aa82e58c13e8ed7cf004830ce2e",
+      "artifactDigest": {
+        "desktop": "f09e0cb994bbdf9c08533d6c61dbc3b924329c3d5797a96fb90f01e6c6c644a0"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "Windows x64 26H2 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch",
+        "rust": "Cargo 1.100.1 stable windows-gnu",
+        "provider": "controlled synthetic transport"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "gracefulExit": true,
+        "relatedWebView2PidsAfterExit": 0
+      },
+      "logPath": "node_modules/.cache/stepmark-phase3-acceptance/desktop-window.log"
+    },
+    {
+      "caseId": "K6-TYPECHECK",
+      "risk": "TypeScript 根工作区检查和 Web 变更复验",
+      "coveragePaths": [
+        "packages/core",
+        "packages/contracts",
+        "apps/web/src"
+      ],
+      "command": "npm run typecheck and npm run typecheck --workspace @stepmark/web",
+      "completedAt": "2026-12-03T09:03:47.7350048+08:00",
+      "sourceHead": "f0439c8bb875c0441dc100db6365f9b480b1ec62",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": null,
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "Windows x64 26H2 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch",
+        "rust": "Cargo 1.100.1 stable windows-gnu",
+        "provider": "controlled synthetic transport"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "rootInitialExitCode": 2,
+        "core": "PASS",
+        "contracts": "PASS",
+        "webRecheck": "PASS",
+        "initialLog": "node_modules/.cache/stepmark-phase3-acceptance/typecheck.log"
+      },
+      "logPath": "node_modules/.cache/stepmark-phase3-acceptance/web-types-recheck.log"
+    },
+    {
+      "caseId": "K6-BOUNDARIES",
+      "risk": "现有静态用例、公共契约及新增领域 handler 边界",
+      "coveragePaths": [
+        "apps/web/test/module-boundaries.test.mjs",
+        "apps/web/src/server/ai-completion-contract.ts"
+      ],
+      "command": "node --test apps/web/test/*.test.mjs with module-boundaries.test.mjs and newly added handler gate rechecks",
+      "completedAt": "2026-12-03T09:14:34.1840858+08:00",
+      "sourceHead": "f0439c8bb875c0441dc100db6365f9b480b1ec62",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": null,
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "Windows x64 26H2 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch",
+        "rust": "Cargo 1.100.1 stable windows-gnu",
+        "provider": "controlled synthetic transport"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "initialPassed": 25,
+        "initialFailed": 1,
+        "boundaryRecheckPassed": 4,
+        "newHandlerGatePassed": 1,
+        "previousLogs": [
+          "node_modules/.cache/stepmark-phase3-acceptance/web-static.log",
+          "node_modules/.cache/stepmark-phase3-acceptance/web-boundary-recheck.log"
+        ]
+      },
+      "logPath": "node_modules/.cache/stepmark-phase3-acceptance/handler-boundary.log"
+    },
+    {
+      "caseId": "K6-PRODUCTION-BUILD",
+      "risk": "实际交付源码的 Web 生产模式产物",
+      "coveragePaths": [
+        "apps/web",
+        "package-lock.json"
+      ],
+      "command": "npm run build",
+      "completedAt": "2026-12-03T09:14:41.8118145+08:00",
+      "sourceHead": "f0439c8bb875c0441dc100db6365f9b480b1ec62",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "nextBuildId": "1b1fcb093eb28d288db92cd09fa950d0d4974cea05484dd7cffcc954437f9c04"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "Windows x64 26H2 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch",
+        "rust": "Cargo 1.100.1 stable windows-gnu",
+        "provider": "controlled synthetic transport"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "staticPages": 43
+      },
+      "logPath": "node_modules/.cache/stepmark-phase3-acceptance/production-build-post-consent.log"
+    },
+    {
+      "caseId": "K3-EXTERNAL-EVIDENCE",
+      "risk": "真实 Provider、科学效度、签名安装及微信真机",
+      "coveragePaths": [
+        "apps/desktop",
+        "apps/wechat-miniapp",
+        "docs/research/ai-native-v3/phase3"
+      ],
+      "command": null,
+      "completedAt": null,
+      "sourceHead": "f0439c8bb875c0441dc100db6365f9b480b1ec62",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": null,
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "Windows x64 26H2 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch",
+        "rust": "Cargo 1.100.1 stable windows-gnu",
+        "provider": "controlled synthetic transport"
+      },
+      "result": {
+        "status": "BLOCKED",
+        "exitCode": null,
+        "detail": "缺本轮明确 Provider 网络授权、真实校准及受许可长期数据、NSIS 打包环境、微信开发工具或设备凭据。Windows 便携版与受控 Provider 证据已单列。"
+      },
+      "logPath": null
+    },
+    {
+      "caseId": "K6-DEFERRED",
+      "risk": "非 Windows、B06X、B10X、完整 B08X",
+      "coveragePaths": [
+        "docs/research/ai-native-v3/phase3"
+      ],
+      "command": null,
+      "completedAt": null,
+      "sourceHead": "f0439c8bb875c0441dc100db6365f9b480b1ec62",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": null,
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "Windows x64 26H2 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch",
+        "rust": "Cargo 1.100.1 stable windows-gnu",
+        "provider": "controlled synthetic transport"
+      },
+      "result": {
+        "status": "DEFERRED_BY_USER",
+        "exitCode": null,
+        "detail": "此轮按 V3.6.2 的科学门槛与 Windows 范围验收。"
+      },
+      "logPath": null
+    }
+  ],
+  "publicationCleanup": {
+    "snapshotScope": "The source digest and worktree lists above record the Windows acceptance snapshot before publication cleanup.",
+    "frameworkGeneratedChangeRemoved": "apps/web/next-env.d.ts",
+    "previouslyIgnoredSourceIncluded": "apps/web/src/app/api/v1/quant/habits/[id]/coverage/route.ts"
+  },
+  "cleanup": {
+    "legacySyntheticEdgeProfiles": [
+      "stepmark-edge-fixture-QqqkCP",
+      "stepmark-edge-fixture-eLbI0u"
+    ],
+    "browserProcessesRemaining": 0,
+    "detail": "The early fixture cleanup returned EPERM. The directly requested old-directory cleanup was auto-rejected. The accepted journey used asynchronous cleanup. Portable test WebView2 storage and raw logs are in the ignored workspace verification cache."
+  }
+}

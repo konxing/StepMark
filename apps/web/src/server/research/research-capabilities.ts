@@ -111,7 +111,7 @@ export type AssistantResearchCapability = Readonly<{
   modelCode: string;
   modelVersion: string;
   mode: string;
-  stage: "select";
+  stage: "select" | "decide";
   purpose: string;
   requirements: string;
   calibration: string;
@@ -131,8 +131,8 @@ export function assistantResearchCatalog(described: DescribeResult | null) {
         modelCode: job.code,
         modelVersion: job.version,
         mode: job.mode,
-        stage: "select",
         ...job.assistant,
+        stage: job.assistant.stage,
         adoptionAllowed: false
       };
       const available = !!engine?.executable && engine.status === "RESEARCH" &&

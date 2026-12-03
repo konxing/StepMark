@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
@@ -47,14 +48,32 @@ async function runSession() {
   }
 }
 
-if (mode === "session") {
+if (mode === "process-limit") {
+  // Run before reading a request. The kernel must apply the Job at creation.
+  for (let index = 0; index < 4; index++) {
+    const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+      detached: true, stdio: "ignore", windowsHide: true
+    });
+    child.on("error", () => {});
+    child.unref();
+  }
+  setInterval(() => {}, 1000);
+} else if (mode === "session") {
   await runSession();
 } else {
   let input = "";
   for await (const chunk of process.stdin) input += chunk;
 
   if (mode === "exit") process.exit(7);
-  if (mode === "hang") {
+  if (mode === "tree") {
+    const grandchild = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true
+    });
+    writeFileSync(process.argv[3], JSON.stringify({ parent: process.pid, child: grandchild.pid }));
+    setInterval(() => {}, 1000);
+  } else if (mode === "hang") {
     if (process.argv[3]) writeFileSync(process.argv[3], "ready");
     setInterval(() => {}, 1000);
   } else if (mode === "memory") {

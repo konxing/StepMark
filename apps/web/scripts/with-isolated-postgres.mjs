@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -113,17 +113,22 @@ process.on("SIGTERM", onSigterm);
 
 try {
   const port = await freePort();
+  const password = randomBytes(24).toString("base64url");
+  const passwordFile = join(directory, "pg-password");
+  writeFileSync(passwordFile, password, { mode: 0o600 });
   runTool("initdb", [
-    "--auth=trust",
+    "--auth=scram-sha-256",
     "--no-locale",
     "--encoding=UTF8",
     "--username=stepmark",
+    `--pwfile=${passwordFile}`,
     `--pgdata=${dataDirectory}`
   ]);
-  appendFileSync(join(dataDirectory, "postgresql.conf"), `\nlisten_addresses = '127.0.0.1'\nport = ${port}\nmax_connections = 40\n`);
+  rmSync(passwordFile, { force: true });
+  appendFileSync(join(dataDirectory, "postgresql.conf"), `\nlisten_addresses = '127.0.0.1'\nport = ${port}\nmax_connections = 40\ntimezone = 'UTC'\n`);
   runTool("pg_ctl", ["-D", dataDirectory, "-l", logPath, "-w", "start"]);
   started = true;
-  const databaseUrl = `postgresql://stepmark@127.0.0.1:${port}/postgres`;
+  const databaseUrl = `postgresql://stepmark:${encodeURIComponent(password)}@127.0.0.1:${port}/postgres`;
   process.env.DATABASE_URL = databaseUrl;
   process.env.DIRECT_URL = databaseUrl;
   await verifyIsolatedTarget("DATABASE_URL", databaseUrl, port);

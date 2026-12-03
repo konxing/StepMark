@@ -4,7 +4,11 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { getDb } from "../src/server/db";
-import { enqueueHabitFitCheck, processModelFitJobs } from "../src/server/model-fit-queue";
+import {
+  enqueueAbilityResearchJob,
+  enqueueHabitFitCheck,
+  processModelFitJobs
+} from "../src/server/model-fit-queue";
 
 const db = getDb();
 const webRoot = resolve(import.meta.dirname, "..");
@@ -251,4 +255,103 @@ test("two independent workers claim once and preserve per-user serialization", a
   const second = results.find((result) => result.userId === secondOwner.userId)!;
   assert.ok(first.startedAt < second.finishedAt && second.startedAt < first.finishedAt, "different owners should make independent progress");
   assert.equal(new Set(results.map((result) => result.workerPid)).size, 2, "both operating-system processes must participate");
+});
+
+test("an assistant authorization created after batch start uses the execution time", async () => {
+  const owner = await db.user.create({ data: {}, select: { id: true } });
+  let jobId = "";
+  let authorizedAtMs = 0;
+  let observedAsOfMs = 0;
+  let injected = false;
+  const modelFitJob = db.modelFitJob as any;
+  const originalFindFirst = modelFitJob.findFirst;
+  modelFitJob.findFirst = async (args: any) => {
+    if (!injected && args?.where?.status === "PENDING" && args?.where?.user) {
+      injected = true;
+      authorizedAtMs = Date.now() + 10;
+      const receipt = await enqueueAbilityResearchJob(db, {
+        userId: owner.id,
+        abilityCode: "all",
+        assistantDecision: {
+          decisionId: randomUUID(),
+          authorizedAtMs,
+          triggerRevision: "a".repeat(64),
+          evidenceRevision: "b".repeat(64),
+          goalRevisions: []
+        }
+      });
+      assert.ok(receipt);
+      jobId = receipt.jobId;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    return originalFindFirst(args);
+  };
+  let summary;
+  try {
+    summary = await processModelFitJobs(db, {
+      batchSize: 1,
+      jobConcurrency: 1,
+      runResearch: async (_db, input) => {
+        observedAsOfMs = input.asOfMs;
+        if (authorizedAtMs > input.asOfMs) throw new Error("ASSISTANT_RESEARCH_STALE");
+        return { usable: false, reason: "queue_time_test" };
+      }
+    });
+  } finally {
+    modelFitJob.findFirst = originalFindFirst;
+  }
+  const stored = await db.modelFitJob.findUniqueOrThrow({ where: { id: jobId } });
+  assert.ok(observedAsOfMs >= authorizedAtMs);
+  assert.equal(summary.completed, 1);
+  assert.equal(summary.skipped, 0);
+  assert.equal(stored.status, "DONE");
+  assert.equal(stored.lastError, null);
+});
+
+test("a fit timeout aborts the C17 control and retains FIT_TIMEOUT persistence", async () => {
+  const { userId, habitIds } = await ownerWithHabits(1);
+  const receipt = await enqueue(userId, habitIds[0]!);
+  assert.ok(receipt);
+  let observedSignal: AbortSignal | undefined;
+  let aborts = 0;
+  let markNativeStarted!: () => void;
+  const nativeStarted = new Promise<void>((resolve) => { markNativeStarted = resolve; });
+  const native = {
+    engineVersion: "queue-timeout-test",
+    prepare: async (_observations: unknown, _prior: unknown, _options: unknown, control: { signal?: AbortSignal }) => {
+      observedSignal = control.signal;
+      return new Promise<never>((_resolve, reject) => {
+        const onAbort = () => {
+          aborts++;
+          reject(new Error("NATIVE_CANCELLED"));
+        };
+        if (control.signal?.aborted) onAbort();
+        else control.signal?.addEventListener("abort", onAbort, { once: true });
+        markNativeStarted();
+      });
+    }
+  };
+  const running = processModelFitJobs(db, {
+    batchSize: 1,
+    jobConcurrency: 1,
+    fitTimeoutMs: 50,
+    habitFitRuntime: {
+      native: native as any,
+      control: { timeoutMs: 60_000, maxThreads: 1, memoryBudgetMb: 128 }
+    }
+  });
+  let startupTimer: NodeJS.Timeout | undefined;
+  await Promise.race([
+    nativeStarted,
+    new Promise<never>((_resolve, reject) => {
+      startupTimer = setTimeout(() => reject(new Error("C17_CONTROL_NOT_REACHED")), 1000);
+    })
+  ]).finally(() => clearTimeout(startupTimer));
+  const summary = await running;
+  const stored = await db.modelFitJob.findUniqueOrThrow({ where: { id: receipt.jobId } });
+  assert.equal(aborts, 1);
+  assert.equal(observedSignal?.aborted, true);
+  assert.equal(summary.failed, 1);
+  assert.equal(stored.status, "PENDING");
+  assert.equal(stored.lastError, "FIT_TIMEOUT");
 });

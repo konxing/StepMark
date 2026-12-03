@@ -4,7 +4,7 @@ import { DELIVERED_RESEARCH_MODELS } from "./research/research-job-definitions";
 export type QuantModelDefinition = {
   code: string;
   version: string;
-  kind: "habit" | "ability" | "assistant";
+  kind: "habit" | "ability" | "assistant" | "learning";
   status: "RESEARCH" | "SHADOW" | "ACTIVE" | "RETIRED";
   config: Prisma.InputJsonValue;
 };

@@ -1,6 +1,7 @@
 import {isIP} from "node:net";
 import {z} from "zod";
 import {configureAiNetwork,safeAiErrorCode} from "./ai-network";
+import type {AiCompletionDiagnostics} from "./ai-completion-contract";
 
 /**
  * The server owns AI credentials and egress policy. Neither a client request nor
@@ -68,60 +69,99 @@ const envelopeSchema=z.object({
   }).passthrough()).min(1)
 }).passthrough();
 
+function usageFromProvider(value: unknown): AiCompletionDiagnostics["usage"] {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const count = (entry: unknown) =>
+    typeof entry === "number" && Number.isSafeInteger(entry) && entry >= 0 ? entry : null;
+  const usage = {
+    promptTokens: count(raw.prompt_tokens),
+    completionTokens: count(raw.completion_tokens),
+    totalTokens: count(raw.total_tokens)
+  };
+  return Object.values(usage).some((entry) => entry !== null) ? usage : null;
+}
+
 /**
- * One bounded, non-streaming JSON completion. A redirect must not forward an
- * Authorization header to a different origin. Cap bytes while reading, not
- * after response.text()/response.json() has already allocated arbitrary data.
+ * One bounded, non-streaming JSON completion. Only fixed provider names and
+ * numeric diagnostics leave this gateway. Always release the body and timeout.
  */
 export async function callAiJson(config:AiProviderConfig,args:{
   messages:readonly {role:"system"|"user";content:string}[];
   timeoutMs:number;maxTokens:number;maxResponseBytes:number;
   disableThinking?:boolean;
+  signal?:AbortSignal;
+  onCompletion?:(diagnostics:AiCompletionDiagnostics)=>void;
 }):Promise<unknown>{
-  await configureAiNetwork();
-  const isDeepSeekFlash=config.url===endpoints.deepseek &&
-    ["deepseek-flash","deepseek-v4-flash","deepseek-v4-flash-vision-exp"].includes(config.model);
-  const response=await fetch(config.url,{
-    method:"POST",cache:"no-store",redirect:"error",
-    signal:AbortSignal.timeout(args.timeoutMs),
-    headers:{"Authorization":"Bearer "+config.key,"Content-Type":"application/json"},
-    body:JSON.stringify({model:config.model,temperature:0,max_tokens:args.maxTokens,
-      ...(args.disableThinking||isDeepSeekFlash?{thinking:{type:"disabled"}}:{}),
-      response_format:{type:"json_object"},messages:args.messages})
-  }).catch((error:unknown)=>{throw new Error(safeAiErrorCode(error)??"AI_CONNECTION_FAILED");});
-  if(!response.ok){
-    await response.body?.cancel();
-    const code=response.status===401||response.status===403?"AI_AUTHENTICATION_FAILED":
-      response.status===402?"AI_INSUFFICIENT_BALANCE":response.status===429?"AI_RATE_LIMITED":
-      [400,404,422].includes(response.status)?"AI_MODEL_UNAVAILABLE":"AI_UPSTREAM_FAILED";
-    throw new Error(code);
-  }
-  const contentLength=response.headers.get("content-length");
-  if(contentLength!==null && Number(contentLength)>args.maxResponseBytes)
-    throw new Error("AI_RESPONSE_TOO_LARGE");
-  if(!response.body)throw new Error("AI_RESPONSE_INVALID");
-  const reader=response.body.getReader();
-  const decoder=new TextDecoder("utf-8",{fatal:true});
-  let output="",size=0;
-  try{
-    while(true){
-      const chunk=await reader.read();
-      if(chunk.done)break;
-      size+=chunk.value.byteLength;
-      if(size>args.maxResponseBytes){
-        await reader.cancel();
-        throw new Error("AI_RESPONSE_TOO_LARGE");
-      }
-      output+=decoder.decode(chunk.value,{stream:true});
+  const started = performance.now();
+  const controller = new AbortController();
+  const abort = () => controller.abort(args.signal?.reason);
+  const timeout = setTimeout(() => controller.abort(new DOMException("AI request timed out", "TimeoutError")), args.timeoutMs);
+  timeout.unref();
+  if (args.signal?.aborted) abort();
+  else args.signal?.addEventListener("abort", abort, { once: true });
+  let calls: 0 | 1 = 0;
+  let usage: AiCompletionDiagnostics["usage"] = null;
+  try {
+    await configureAiNetwork();
+    if (controller.signal.aborted) throw new Error("AI_TIMEOUT");
+    const isDeepSeekFlash=config.url===endpoints.deepseek &&
+      ["deepseek-flash","deepseek-v4-flash","deepseek-v4-flash-vision-exp"].includes(config.model);
+    calls = 1;
+    const response=await fetch(config.url,{
+      method:"POST",cache:"no-store",redirect:"error",signal:controller.signal,
+      headers:{"Authorization":"Bearer "+config.key,"Content-Type":"application/json"},
+      body:JSON.stringify({model:config.model,temperature:0,max_tokens:args.maxTokens,
+        ...(args.disableThinking||isDeepSeekFlash?{thinking:{type:"disabled"}}:{}),
+        response_format:{type:"json_object"},messages:args.messages})
+    }).catch((error:unknown)=>{throw new Error(safeAiErrorCode(error)??"AI_CONNECTION_FAILED");});
+    const contentLength = response.headers.get("content-length");
+    const tooLarge = contentLength !== null && Number(contentLength) > args.maxResponseBytes;
+    if (!response.ok || tooLarge) {
+      await response.body?.cancel().catch(() => {});
+      if (response.ok) throw new Error("AI_RESPONSE_TOO_LARGE");
+      const code=response.status===401||response.status===403?"AI_AUTHENTICATION_FAILED":
+        response.status===402?"AI_INSUFFICIENT_BALANCE":response.status===429?"AI_RATE_LIMITED":
+        [400,404,422].includes(response.status)?"AI_MODEL_UNAVAILABLE":"AI_UPSTREAM_FAILED";
+      throw new Error(code);
     }
-    output+=decoder.decode();
-  }finally{reader.releaseLock();}
-  let raw:unknown;
-  try{raw=JSON.parse(output);}catch{throw new Error("AI_RESPONSE_INVALID_JSON");}
-  const envelope=envelopeSchema.safeParse(raw);
-  if(!envelope.success)throw new Error("AI_RESPONSE_INVALID");
-  const choice=envelope.data.choices[0]!;
-  if(choice.finish_reason!=null&&choice.finish_reason!=="stop")throw new Error("AI_RESPONSE_INCOMPLETE");
-  try{return JSON.parse(choice.message.content);}
-  catch{throw new Error("AI_RESPONSE_INVALID_JSON");}
+    if(!response.body)throw new Error("AI_RESPONSE_INVALID");
+    const reader=response.body.getReader();
+    const decoder=new TextDecoder("utf-8",{fatal:true});
+    let output="",size=0,complete=false;
+    try {
+      while (true) {
+        const chunk=await reader.read();
+        if (chunk.done) {
+          complete = true;
+          break;
+        }
+        size += chunk.value.byteLength;
+        if (size > args.maxResponseBytes) throw new Error("AI_RESPONSE_TOO_LARGE");
+        output += decoder.decode(chunk.value,{stream:true});
+      }
+      output += decoder.decode();
+    } finally {
+      if (!complete) await reader.cancel().catch(() => {});
+      reader.releaseLock();
+    }
+    let raw:unknown;
+    try{raw=JSON.parse(output);}catch{throw new Error("AI_RESPONSE_INVALID_JSON");}
+    const envelope=envelopeSchema.safeParse(raw);
+    if(!envelope.success)throw new Error("AI_RESPONSE_INVALID");
+    usage = usageFromProvider(envelope.data.usage);
+    const choice=envelope.data.choices[0]!;
+    if(choice.finish_reason!=null&&choice.finish_reason!=="stop")throw new Error("AI_RESPONSE_INCOMPLETE");
+    try{return JSON.parse(choice.message.content);}
+    catch{throw new Error("AI_RESPONSE_INVALID_JSON");}
+  } finally {
+    clearTimeout(timeout);
+    args.signal?.removeEventListener("abort", abort);
+    if (args.onCompletion) {
+      const provider = config.url === endpoints.openai ? "openai" :
+        config.url === endpoints.openrouter ? "openrouter" :
+        config.url === endpoints.deepseek ? "deepseek" : "compatible";
+      args.onCompletion({ provider, calls, usage, elapsedMs: Math.round(performance.now() - started) });
+    }
+  }
 }

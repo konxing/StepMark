@@ -39,7 +39,10 @@ test("delivered Rust models are registered independently and remain non-adoptabl
     "stacking-time-v1",
     "evidence-utility-v1",
     "habit-ability-lag-v1",
-    "habit-hier-map-v1"
+    "habit-hier-map-v1",
+    "ability-context-v1",
+    "learning-dual-v1",
+    "intervention-rule-v1"
   ];
   for (const code of delivered) {
     assert.ok(QUANT_MODELS.some((model) => model.code === code && model.status === "RESEARCH"), code);
@@ -52,16 +55,10 @@ test("delivered Rust models are registered independently and remain non-adoptabl
   }
 });
 
-test("pending B05/B07/B09 stay explicitly unimplemented and non-executable", () => {
-  for (const code of [
-    "ability-context-v1",
-    "learning-dual-v1",
-    "intervention-rule-v1"
-  ]) {
-    const engine = modelEngineByCode(code) as any;
-    assert.equal(engine?.status, "NOT_IMPLEMENTED", code);
-    assert.equal(engine?.unsupportedStatus, "UNSUPPORTED", code);
-    assert.equal(engine?.executable, false, code);
-    assert.equal(engine?.adoptionAllowed, false, code);
-  }
+test("B09 is executable only as research and never adoptable", () => {
+  const engine = modelEngineByCode("intervention-rule-v1") as any;
+  assert.equal(engine?.status, "RESEARCH");
+  assert.equal(engine?.executable, true);
+  assert.equal(engine?.adoptionAllowed, false);
+  assert.deepEqual(engine?.researchModes, [{ mode: "intervention", stages: ["decide", "score"] }]);
 });

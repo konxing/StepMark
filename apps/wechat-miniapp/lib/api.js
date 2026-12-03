@@ -3,7 +3,7 @@
  * own authentication headers, provider URLs or error parsing.
  * No backend credentials or AI API keys belong in the mini-program bundle.
  */
-function requestApi({apiBase,path,method="GET",data,accessToken,authenticated=true}){
+function requestApi({apiBase,path,method="GET",data,accessToken,authenticated=true,onTask}){
   if(typeof apiBase!=="string"||
      !/^https:\/\/[a-z0-9.-]+(?::443)?$/i.test(apiBase)||
      apiBase.includes("..")||apiBase.includes("--")){
@@ -19,7 +19,7 @@ function requestApi({apiBase,path,method="GET",data,accessToken,authenticated=tr
     return Promise.reject(new Error("登录信息已过期"));
   }
   return new Promise((resolve,reject)=>{
-    wx.request({
+    const task=wx.request({
       url:apiBase+path,method,
       header:Object.assign({"content-type":"application/json"},
         authenticated?{"Authorization":"Bearer "+accessToken}:{}),
@@ -41,6 +41,7 @@ function requestApi({apiBase,path,method="GET",data,accessToken,authenticated=tr
       },
       fail:()=>reject(new Error("网络请求失败"))
     });
+    if(typeof onTask==="function")onTask(task);
   });
 }
 module.exports={requestApi};

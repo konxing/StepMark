@@ -13,7 +13,8 @@ import {
 } from "@/server/security";
 import { assistantProviderConfig, parseAssistantProposalPayload, proposeAssistantCommand } from "@/server/assistant-provider";
 import {
-  executeAssistantDecision, prepareAssistantDecision, readAssistantDecisionReceipt, readAssistantResearchCatalog
+  claimAssistantDecisionRequest, executeAssistantDecision, prepareAssistantDecision,
+  readAssistantDecisionReceipt, readAssistantResearchCatalog
 } from "@/server/assistant-decision-application";
 import {
   authorizeAssistantCommand,
@@ -37,6 +38,7 @@ import { groundedWorkEvidence } from "@/server/work-evidence";
 import { groundedComBHypotheses } from "@/server/com-b-grounding";
 import { listAssistantGoals } from "@/server/goal-service";
 import { safeAiErrorCode } from "@/server/ai-network";
+import type { AiCompletionDiagnostics } from "@/server/ai-completion-contract";
 export const runtime = "nodejs";
 const requestSchema = z
   .object({
@@ -102,16 +104,19 @@ export async function POST(request: NextRequest) {
     }
     // Return an identical completed request without paying for a second model call.
     const digest = assistantMessageDigest(body.message);
-    const earlier = await getDb().assistantAction.findUnique({
+    const db = getDb();
+    const findReceipt = () => db.assistantAction.findUnique({
       where: { userId_requestId: { userId: principal.userId, requestId: body.requestId } },
       select: { messageDigest: true, result: true }
     });
-    if (earlier) {
-      if (earlier.messageDigest !== digest) throw new ApiError(409, "ASSISTANT_REQUEST_ID_REUSED");
-      return NextResponse.json(earlier.result, {
+    const replay = (receipt: NonNullable<Awaited<ReturnType<typeof findReceipt>>>) => {
+      if (receipt.messageDigest !== digest) throw new ApiError(409, "ASSISTANT_REQUEST_ID_REUSED");
+      return NextResponse.json(receipt.result, {
         headers: { "Cache-Control": "private, no-store" }
       });
-    }
+    };
+    const earlier = await findReceipt();
+    if (earlier) return replay(earlier);
     // Fail safely BEFORE using any external provider when consent or server
     // configuration is missing. No raw user text is logged.
     try {
@@ -120,7 +125,11 @@ export async function POST(request: NextRequest) {
       throw new ApiError(503, "ASSISTANT_NOT_CONFIGURED");
     }
     await enforceRateLimit("assistant-chat", principal.userId, 30, 60 * 60 * 1000);
-    const db = getDb();
+    if (body.consentToResearch && !await claimAssistantDecisionRequest(db, principal.userId, body.requestId)) {
+      const receipt = await findReceipt();
+      if (receipt) return replay(receipt);
+      throw new ApiError(409, "ASSISTANT_REQUEST_ALREADY_ATTEMPTED");
+    }
     const habits = await listOwnHabits(principal.userId);
     const history = body.history ?? [];
     const goals = body.includeGoalContext
@@ -137,15 +146,19 @@ export async function POST(request: NextRequest) {
         selectedGoalId: body.includeGoalContext ? body.selectedGoalId : undefined
       }) : undefined;
       let decisionError: string | undefined;
+      let providerCall: AiCompletionDiagnostics | undefined;
       const proposal = await proposeAssistantCommand(
         body.message,
         habits,
         body.recordGrowthEvidence,
         history,
         goals,
-        decision
+        decision,
+        { signal: request.signal, ...(decision ? {
+          onCompletion: (diagnostics) => { providerCall = diagnostics; }
+        } : {}) }
       ).catch((error: unknown) => {
-        if (!decision) throw error;
+        if (!decision || request.signal.aborted) throw error;
         decisionError = safeAiErrorCode(error) ?? "ASSISTANT_PROPOSAL_UNAVAILABLE";
         return parseAssistantProposalPayload({
           intent: "chat", habitId: null, title: null, action: null, cue: null, status: null,
@@ -166,6 +179,7 @@ export async function POST(request: NextRequest) {
       if (decision && /(?:已(?:经)?(?:排队|入队|提交研究|安排后台)|(?:研究|分析)已完成)/u.test(allowed.reply)) {
         allowed.reply = "研究请求状态见本次回执。";
       }
+      if (request.signal.aborted) throw new ApiError(408, "ASSISTANT_REQUEST_CANCELLED");
       const executed = await executeAssistantCommand({
         userId: principal.userId,
         requestId: body.requestId,
@@ -182,7 +196,7 @@ export async function POST(request: NextRequest) {
           decide: (tx, executed) => executeAssistantDecision(tx, {
             ownerId: principal.userId, request: decision, proposal: proposal.decision,
             capabilities: currentCapabilities, model: decisionError ? null : proposal.model,
-            errorCode: decisionError, reply: executed.reply, message: body.message, intent: allowed.intent,
+            errorCode: decisionError, providerCall, reply: executed.reply, message: body.message, intent: allowed.intent,
             wrote: Boolean(executed.change || executed.progress || executed.goal || executed.workEvidenceAdded),
             followUp: allowedGoal?.followUp ?? proposal.followUp ?? null
           })

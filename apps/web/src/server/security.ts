@@ -60,7 +60,10 @@ export function requireJson(request: Request): void {
 export async function boundedJson<S extends z.ZodType>(request: Request, schema: S, maxBytes = 8192): Promise<z.infer<S>> {
   requireJson(request);
   const len = Number(request.headers.get("content-length") ?? 0);
-  if (Number.isFinite(len) && len > maxBytes) throw new ApiError(413, "REQUEST_TOO_LARGE");
+  if (Number.isFinite(len) && len > maxBytes) {
+    await request.body?.cancel().catch(() => {});
+    throw new ApiError(413, "REQUEST_TOO_LARGE");
+  }
   const reader = request.body?.getReader();
   if (!reader) throw new ApiError(400, "INVALID_JSON");
   let count = 0;
@@ -71,7 +74,7 @@ export async function boundedJson<S extends z.ZodType>(request: Request, schema:
       if (result.done) break;
       count += result.value.byteLength;
       if (count > maxBytes) {
-        await reader.cancel();
+        await reader.cancel().catch(() => {});
         throw new ApiError(413, "REQUEST_TOO_LARGE");
       }
       chunks.push(result.value);

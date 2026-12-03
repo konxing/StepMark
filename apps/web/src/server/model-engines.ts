@@ -12,7 +12,7 @@ export type ModelEngineRole = "baseline" | "evidence" | "fitter" | "research";
 export type ModelEngine = {
   code: string;
   version: string;
-  kind: "habit" | "ability" | "assistant";
+  kind: "habit" | "ability" | "assistant" | "learning";
   status: "RESEARCH" | "SHADOW" | "ACTIVE" | "RETIRED" | "NOT_IMPLEMENTED";
   role: ModelEngineRole;
   /** Executable in its declared bounded worker role; research remains non-adoptable. */
@@ -51,7 +51,7 @@ const ROLES: Record<string, Pick<ModelEngine, "role" | "executable" | "predictio
 
 /**
  * Single registry DTO for every quant model. Actual Rust model/mode metadata is
- * shared with job dispatch; B05/B07/B09 are metadata-only pending entries.
+ * shared with job dispatch; pending entries remain non-executable.
  */
 export const MODEL_ENGINES: readonly ModelEngine[] = [
   ...QUANT_MODELS.map((model): ModelEngine => {

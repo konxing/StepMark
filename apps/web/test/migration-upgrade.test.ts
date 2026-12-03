@@ -20,7 +20,8 @@ const migrationNames = readdirSync(migrationsPath, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)
   .sort();
-assert.equal(migrationNames.length, 28, "V3.2 adds exactly one ModelFitJob inputPayload migration");
+assert.equal(migrationNames.length, 29, "current schema includes the B05 evidence migration");
+assert.ok(migrationNames.includes("20261203120000_ability_context_evidence"));
 const baseUrl = new URL(process.env.DATABASE_URL ?? "");
 assert.equal(baseUrl.hostname, "127.0.0.1", "migration tests require a loopback-only isolated database");
 assert.notEqual(baseUrl.port, "5432", "migration tests must not use the default PostgreSQL port");

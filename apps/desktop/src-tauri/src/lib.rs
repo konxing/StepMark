@@ -490,10 +490,9 @@ pub fn run() {
             open_goal_workspace,
             open_assessments,
             sign_out,
-            ai_workspace::deepseek_status,
-            ai_workspace::check_deepseek,
-            ai_workspace::save_deepseek_key,
-            ai_workspace::clear_deepseek_key,
+            ai_workspace::assistant_status,
+            ai_workspace::set_research_consent,
+            ai_workspace::get_assistant_receipt,
             ai_workspace::work_on_problem
         ])
         .run(tauri::generate_context!())

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { proposeAssistantCommand } from "../src/server/assistant-provider.js";
+import { callAiJson } from "../src/server/ai-gateway.js";
 
 const plan = {
   intent: "clarify",
@@ -64,5 +65,27 @@ test("provider receives bounded history but returns a separately validated follo
     else process.env.AI_ASSISTANT_API_KEY = old.key;
     if (old.model === undefined) delete process.env.AI_ASSISTANT_MODEL;
     else process.env.AI_ASSISTANT_MODEL = old.model;
+  }
+});
+
+test("provider bodies are cancelled before settling on declared overflow and malformed UTF-8", async (t) => {
+  const config = { url: "https://api.openai.com/v1/chat/completions", key: "synthetic", model: "test-model" };
+  const options = { messages: [], timeoutMs: 1000, maxTokens: 50, maxResponseBytes: 16 };
+  for (const headers of [{ "content-length": "32" }, {}]) {
+    let cancelled = false;
+    const body = new ReadableStream({
+      start(controller) { controller.enqueue(Uint8Array.of(0xff)); },
+      cancel() { cancelled = true; }
+    });
+    const fake = t.mock.method(globalThis, "fetch", async () => new Response(body, { headers }));
+    try {
+      const controller = new AbortController();
+      await assert.rejects(callAiJson(config, { ...options, signal: controller.signal }));
+      assert.equal(cancelled, true);
+      assert.equal(body.locked, false);
+      assert.equal(controller.signal.aborted, false);
+    } finally {
+      fake.mock.restore();
+    }
   }
 });

@@ -2,6 +2,7 @@ node_modules/
 .next/
 dist/
 coverage/
+!/apps/web/src/app/api/v1/quant/habits/\[id\]/coverage/
 .env
 .env.*
 !.env.example
@@ -22,6 +23,7 @@ packages/core/native/bin/
 # Native Windows desktop build output (never commit local credentials)
 apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/.tauri/
+apps/desktop/src-tauri/gen/schemas/
 
 # ECS production runtime secrets must never be committed.
 deploy/production.env

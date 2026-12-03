@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 const root = new URL("../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf8");
 test("desktop uses bundled local assets with no remote scripts or network-capable webview", () => {
@@ -37,6 +38,28 @@ test("native commands do not expose a session token to the webview", () => {
   assert.match(rust, /fn get_habits\(/);
   assert.match(rust, /fn sign_out\(/);
   assert.doesNotMatch(rust, /tauri_plugin_shell|tauri_plugin_http|window\.eval/);
+});
+
+test("research formatter shows native no_action without treating unavailable recommendations as advice", () => {
+  const source = read("ui/app.js");
+  const formatter = source.match(/function researchResultText\(summary\) \{[\s\S]*?\n\}/u)?.[0];
+  assert.ok(formatter);
+  const render = (decision) => runInNewContext(
+    `${formatter}; researchResultText(${JSON.stringify({
+      status: "OK",
+      causalClaim: false,
+      decision
+    })})`
+  );
+  assert.equal(render({
+    decision: "no_action",
+    reasonCode: "goal_paused",
+    selectedCandidateId: null,
+    suggestion: null,
+    available: false,
+    availabilityReasons: ["goal_paused"]
+  }), "建议：本次不采取行动 · 不作因果结论");
+  assert.equal(render({ decision: "recommend", selectedCandidateId: "stale", available: false }), "");
 });
 
 test("workbench starters guide the user's own task and preserve drafts and follow-up context", async (t) => {
@@ -78,16 +101,50 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   const result = {
     analysis: "One conditional finding",
     deliverable: "A reusable draft",
-    nextStep: "Check the next observation"
+    nextStep: "Check the next observation",
+    requestId: "11111111-1111-4111-8111-111111111111",
+    decision: {
+      decisionId: "decision-1",
+      outcomes: [{ kind: "research", status: "queued", jobStatus: "PENDING", capabilityRef: "learning-dual-v1/learning", targetRef: "task-1" }]
+    }
   };
   let shouldFail = true;
   let copied;
+  const consentWrites = [];
   const invoke = async (command, args) => {
-    if (command === "deepseek_status") return { configured: true, savedHere: true };
-    if (command === "get_status") return { signedIn: false, apiOrigin: "https://stepmark.xin" };
+    if (command === "assistant_status") return { configured: true, signedIn: true, researchGranted: false };
+    if (command === "get_status") return { signedIn: true, apiOrigin: "https://stepmark.xin" };
+    if (command === "get_me") return { user: { email: "owner@example.test" } };
+    if (command === "get_habits") return { habits: [] };
+    if (command === "set_research_consent") {
+      consentWrites.push(args.granted);
+      return { granted: args.granted };
+    }
+    if (command === "get_assistant_receipt") {
+      return {
+        decision: {
+          decisionId: "decision-1",
+          outcomes: [{
+            kind: "research",
+            status: "completed",
+            jobStatus: "DONE",
+            capabilityRef: "intervention-rule-v1/intervention",
+            targetRef: "habit-1",
+            resultSummary: {
+              status: "OK",
+              forecastAvailable: false,
+              transfer: "not_applicable",
+              causalClaim: false,
+              decision: { decision: "recommend", selectedCandidateId: "task_decomposition", available: true },
+              outcomeScore: { feedbackCount: 2, refusals: 1, meanProgress: 0.5, meanBurden: 0.25 }
+            }
+          }]
+        }
+      };
+    }
     if (command === "work_on_problem") {
       calls.push(structuredClone(args));
-      if (shouldFail) throw "DeepSeek connection failed";
+      if (shouldFail) throw "StepMark assistant connection failed";
       return result;
     }
     throw Error("Unexpected command: " + command);
@@ -115,6 +172,9 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   }
   await import(new URL("ui/app.js", root));
   await new Promise((resolve) => setImmediate(resolve));
+  nodes.get("ai-consent").checked = true;
+  nodes.get("research-consent").checked = true;
+  await nodes.get("research-consent").events.change();
   const input = nodes.get("question");
   const submit = () => nodes.get("composer").events.submit({ preventDefault() {} });
   starters[0].events.click();
@@ -144,15 +204,30 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   assert.deepEqual(calls.at(-1).history, [
     { question: "Investigate why the result changed", result }
   ]);
+  assert.equal(calls.at(-1).consentToResearch, true);
+  assert.match(calls.at(-1).localDate, /^\d{4}-\d{2}-\d{2}$/);
+  await new Promise((resolve) => setImmediate(resolve));
+  const receiptText = nodes.get("research-receipt").textContent;
+  assert.match(receiptText, /建议：task_decomposition/);
+  assert.match(receiptText, /反馈 2 条，拒绝 1 次/);
+  assert.match(receiptText, /不作因果结论/);
+  assert.doesNotMatch(receiptText, /\[object Object\]/);
+  nodes.get("research-consent").checked = false;
+  await nodes.get("research-consent").events.change();
+  assert.deepEqual(consentWrites, [true, false]);
 });
 
-test("DeepSeek is pinned to the official Flash endpoint, with a separate native credential", () => {
+test("desktop AI uses only the authenticated StepMark assistant and consent APIs", () => {
   const native = read("src-tauri/src/ai_workspace.rs");
-  assert.match(native, /const ENDPOINT: &str = "https:\/\/api\.deepseek\.com\/chat\/completions";/);
-  assert.match(native, /const MODEL: &str = "deepseek-flash";/);
-  assert.match(native, /const ACCOUNT: &str = "deepseek-workspace";/);
-  assert.match(native, /reqwest::redirect::Policy::none\(\)/);
-  assert.match(native, /verify_key\(key\)\.await\?;\s*credential\(\)\?\.set_password\(key\)/);
+  assert.doesNotMatch(native, /deepseek|DEEPSEEK|api\.deepseek\.com/i);
+  assert.match(native, /\/api\/v1\/assistant/);
+  assert.match(native, /\/api\/v1\/quant\/model-ai-consent/);
+  assert.match(native, /saved_token\(\)/);
+  assert.match(native, /consentToResearch/);
+  const rust = read("src-tauri/src/lib.rs");
+  assert.match(rust, /ai_workspace::assistant_status/);
+  assert.match(rust, /ai_workspace::set_research_consent/);
+  assert.doesNotMatch(rust, /save_deepseek_key|check_deepseek|deepseek_status/);
 });
 
 test("goal view uses the shared backend without any local progress calculation or token exposure", () => {

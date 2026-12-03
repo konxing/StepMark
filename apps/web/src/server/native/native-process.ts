@@ -1,6 +1,6 @@
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFile, stat } from "node:fs/promises";
+import { open } from "node:fs/promises";
 import { isAbsolute, dirname } from "node:path";
 import { canonicalJsonText, sha256Text } from "../evidence-trace";
 import type {
@@ -9,12 +9,17 @@ import type {
   NativeResourceUsage
 } from "./native-compute-port";
 import {
-  startNativeResourceMonitor,
-  type NativeResourceMonitor
+  launchWindowsNativeProcess,
+  startLinuxResourceMonitor
 } from "./native-resource-monitor";
 
 const MAX_FRAME_BYTES = 8 * 1024 * 1024;
 const MAX_STDERR_BYTES = 64 * 1024;
+const MAX_BINARY_BYTES = 256 * 1024 * 1024;
+const MAX_PENDING_REQUESTS = 8;
+const MAX_PENDING_BYTES = 16 * 1024 * 1024;
+const HOST_START_TIMEOUT_MS = 5_000;
+const EMPTY_BUFFER = Buffer.alloc(0);
 const SHA256 = /^[0-9a-f]{64}$/;
 
 export type NativeJsonEnvelope = {
@@ -50,6 +55,7 @@ export type NativeJsonLineSessionOptions = Omit<
 > & Readonly<{
   idleTimeoutMs?: number;
   shutdownTimeoutMs?: number;
+  initialMemoryBudgetMb?: number;
 }>;
 
 export type NativeJsonLineSession = Readonly<{
@@ -69,28 +75,50 @@ function nativeError(code: string): Error & { code: string; stopLatencyMs?: numb
   return error;
 }
 
+function validMemoryBudget(mb: number) {
+  return Number.isSafeInteger(mb) && mb >= 16 && mb <= 65_536;
+}
+
 function validControl(control: NativeExecutionControl) {
   return Number.isSafeInteger(control.timeoutMs) && control.timeoutMs >= 1 && control.timeoutMs <= 600_000 &&
     Number.isSafeInteger(control.maxThreads) && control.maxThreads >= 1 && control.maxThreads <= 8 &&
-    Number.isSafeInteger(control.memoryBudgetMb) && control.memoryBudgetMb >= 16 &&
-    control.memoryBudgetMb <= 65_536;
+    validMemoryBudget(control.memoryBudgetMb);
+}
+
+function validArguments(args: readonly string[] = []) {
+  return args.length <= 16 && args.every((argument) => argument.length <= 512 && !argument.includes("\0"));
 }
 
 async function verifyBinary(binaryPath: string, expectedSha256: string) {
   if (!isAbsolute(binaryPath) || !SHA256.test(expectedSha256)) {
     throw nativeError("NATIVE_BINARY_UNAVAILABLE");
   }
-  let metadata;
+  let file;
   try {
-    metadata = await stat(binaryPath);
+    file = await open(binaryPath, "r");
   } catch {
     throw nativeError("NATIVE_BINARY_UNAVAILABLE");
   }
-  if (!metadata.isFile() || metadata.size <= 0 || metadata.size > 256 * 1024 * 1024) {
+  let digest: string;
+  try {
+    const metadata = await file.stat();
+    if (!metadata.isFile() || metadata.size <= 0 || metadata.size > MAX_BINARY_BYTES) {
+      throw nativeError("NATIVE_BINARY_UNAVAILABLE");
+    }
+    const hash = createHash("sha256");
+    let length = 0;
+    for await (const bytes of file.createReadStream({ autoClose: false })) {
+      length += bytes.length;
+      if (length > metadata.size) throw nativeError("NATIVE_BINARY_UNAVAILABLE");
+      hash.update(bytes);
+    }
+    if (length !== metadata.size) throw nativeError("NATIVE_BINARY_UNAVAILABLE");
+    digest = hash.digest("hex");
+  } catch {
     throw nativeError("NATIVE_BINARY_UNAVAILABLE");
+  } finally {
+    await file.close();
   }
-  const bytes = await readFile(binaryPath);
-  const digest = createHash("sha256").update(bytes).digest("hex");
   if (digest !== expectedSha256) throw nativeError("NATIVE_BINARY_HASH_MISMATCH");
   return digest;
 }
@@ -102,12 +130,10 @@ function parseRequest(input: NativeJsonLineInput) {
     /[\r\n]/.test(input.requestText) ||
     !Number.isSafeInteger(input.protocolVersion) || input.protocolVersion < 1 ||
     !input.expectedEngineVersion || input.expectedEngineVersion.length > 80 ||
-    !validControl(input.control) ||
-    !(input.args ?? []).every((argument) => argument.length <= 512 && !argument.includes("\0"))
+    !validControl(input.control) || !validArguments(input.args)
   ) {
     throw nativeError("NATIVE_INVALID_REQUEST");
   }
-  if ((input.args?.length ?? 0) > 16) throw nativeError("NATIVE_INVALID_REQUEST");
   try {
     const parsed = JSON.parse(input.requestText) as Record<string, unknown>;
     canonicalJsonText(parsed);
@@ -124,6 +150,72 @@ function parseRequest(input: NativeJsonLineInput) {
     return parsed.requestId as number | string;
   } catch {
     throw nativeError("NATIVE_INVALID_REQUEST");
+  }
+}
+
+function launchEngine(
+  options: Pick<NativeJsonLineInput, "binaryPath" | "args">,
+  budgetMb: number | (() => number),
+  oneShot: boolean,
+  onExceeded: () => void
+) {
+  const { binaryPath, args = [] } = options;
+  const environment: NodeJS.ProcessEnv = { NODE_ENV: process.env.NODE_ENV ?? "production" };
+  for (const key of ["PATH", "SystemRoot", "SystemDrive", "windir"]) {
+    const value = process.env[key];
+    if (value !== undefined) environment[key] = value;
+  }
+  if (process.platform === "win32") {
+    return launchWindowsNativeProcess(
+      binaryPath, args, typeof budgetMb === "function" ? budgetMb() : budgetMb,
+      oneShot, environment
+    );
+  }
+  const child = spawn(binaryPath, [...args], {
+    shell: false, windowsHide: true, cwd: dirname(binaryPath), env: environment,
+    stdio: ["pipe", "pipe", "pipe"]
+  });
+  let stderrLength = 0;
+  child.stderr.on("data", (chunk: Buffer) => {
+    stderrLength += chunk.length;
+    if (stderrLength > MAX_STDERR_BYTES) child.kill();
+  });
+  return {
+    child,
+    monitor: child.pid === undefined ? null : startLinuxResourceMonitor(child.pid, budgetMb, onExceeded),
+    processId: child.pid ?? null,
+    exitError: () => "NATIVE_PROCESS_EXIT",
+    stopLatencyMs: (_code: number | null): number | undefined => undefined,
+    sendRequest(request: string) {
+      if (oneShot) child.stdin.end(request, "utf8");
+      else child.stdin.write(request, "utf8");
+    }
+  };
+}
+
+/** Holds a single partial frame with geometric growth and drops it at completion or failure. */
+class NativeFrameBuffer {
+  private bytes = EMPTY_BUFFER;
+  private length = 0;
+
+  append(chunk: Buffer) {
+    const needed = this.length + chunk.length;
+    if (needed > MAX_FRAME_BYTES + 1) return false;
+    if (needed > this.bytes.length) {
+      const grown = Buffer.allocUnsafe(Math.min(MAX_FRAME_BYTES + 1, Math.max(4096, needed, this.bytes.length * 2)));
+      this.bytes.copy(grown, 0, 0, this.length);
+      this.bytes = grown;
+    }
+    chunk.copy(this.bytes, this.length);
+    this.length = needed;
+    return true;
+  }
+
+  take() {
+    const result = this.bytes.subarray(0, this.length);
+    this.bytes = EMPTY_BUFFER;
+    this.length = 0;
+    return result;
   }
 }
 
@@ -179,21 +271,7 @@ export async function runNativeJsonLine(input: NativeJsonLineInput): Promise<Nat
   const startedAt = new Date().toISOString();
 
   return new Promise((resolvePromise, rejectPromise) => {
-    const environment: NodeJS.ProcessEnv = { NODE_ENV: process.env.NODE_ENV ?? "production" };
-    for (const key of ["PATH", "SystemRoot", "SystemDrive", "windir"]) {
-      const value = process.env[key];
-      if (value !== undefined) environment[key] = value;
-    }
-    const child = spawn(input.binaryPath, [...(input.args ?? [])], {
-      shell: false,
-      windowsHide: true,
-      cwd: dirname(input.binaryPath),
-      env: environment,
-      stdio: ["pipe", "pipe", "pipe"]
-    });
-    const stdout: Buffer[] = [];
-    let stdoutLength = 0;
-    let stderrLength = 0;
+    const stdout = new NativeFrameBuffer();
     let terminalError: (Error & { code: string; stopLatencyMs?: number }) | null = null;
     let terminationStarted: bigint | null = null;
     let spawnError = false;
@@ -202,17 +280,16 @@ export async function runNativeJsonLine(input: NativeJsonLineInput): Promise<Nat
       cpuTimeSeconds: null,
       source: "unavailable"
     };
-    const terminate = (error: Error & { code: string; stopLatencyMs?: number }) => {
+    const terminate = (error: NativeProcessError) => {
       if (terminalError) return;
       terminalError = error;
       terminationStarted = process.hrtime.bigint();
       child.kill();
     };
-    const resourceMonitor = child.pid === undefined ? null : startNativeResourceMonitor(
-      child.pid,
-      input.control.memoryBudgetMb,
+    const launched = launchEngine(input, input.control.memoryBudgetMb, true,
       () => terminate(nativeError("NATIVE_MEMORY_BUDGET_EXCEEDED"))
     );
+    const { child, monitor: resourceMonitor } = launched;
     resourceMonitor?.onUnavailable(() => {
       terminate(nativeError("NATIVE_RESOURCE_MONITOR_UNAVAILABLE"));
     });
@@ -224,29 +301,20 @@ export async function runNativeJsonLine(input: NativeJsonLineInput): Promise<Nat
     else input.control.signal?.addEventListener("abort", onAbort, { once: true });
 
     child.stdout.on("data", (chunk: Buffer) => {
-      stdoutLength += chunk.length;
-      if (stdoutLength > MAX_FRAME_BYTES + 1) {
-        terminate(nativeError("NATIVE_INVALID_RESPONSE"));
-        return;
-      }
-      stdout.push(chunk);
-    });
-    child.stderr.on("data", (chunk: Buffer) => {
-      stderrLength += chunk.length;
-      if (stderrLength > MAX_STDERR_BYTES) {
-        terminate(nativeError("NATIVE_PROCESS_EXIT"));
-      }
+      if (!terminalError && !stdout.append(chunk)) terminate(nativeError("NATIVE_INVALID_RESPONSE"));
     });
     child.on("error", () => {
       spawnError = true;
     });
     child.stdin.on("error", () => {});
-    child.stdin.end(`${input.requestText}\n`, "utf8");
-    child.on("close", async (code) => {
+    void (resourceMonitor?.ready() ?? Promise.resolve()).then(() => {
+      if (!terminalError && !child.killed) launched.sendRequest(`${input.requestText}\n`, input.control.memoryBudgetMb);
+    }).catch(() => terminate(nativeError("NATIVE_RESOURCE_MONITOR_UNAVAILABLE")));
+    child.once("close", (code) => {
       clearTimeout(timeout);
       resourceUsage = resourceMonitor?.stop() ?? resourceUsage;
-      await resourceMonitor?.wait();
       input.control.signal?.removeEventListener("abort", onAbort);
+      const bytes = stdout.take();
       if (terminalError) {
         if (terminationStarted !== null) {
           terminalError.stopLatencyMs = Number(process.hrtime.bigint() - terminationStarted) / 1e6;
@@ -259,11 +327,14 @@ export async function runNativeJsonLine(input: NativeJsonLineInput): Promise<Nat
         return;
       }
       if (code !== 0) {
-        rejectPromise(nativeError("NATIVE_PROCESS_EXIT"));
+        const error = nativeError(launched.exitError(code));
+        const stopLatencyMs = launched.stopLatencyMs(code);
+        if (stopLatencyMs !== undefined) error.stopLatencyMs = stopLatencyMs;
+        rejectPromise(error);
         return;
       }
       try {
-        const decoded = decodeResponse(Buffer.concat(stdout), input, requestId);
+        const decoded = decodeResponse(bytes, input, requestId);
         const finishedAt = new Date().toISOString();
         resolvePromise({
           response: decoded.response,
@@ -291,6 +362,7 @@ export async function runNativeJsonLine(input: NativeJsonLineInput): Promise<Nat
 type NativeProcessError = ReturnType<typeof nativeError>;
 type PendingNativeRequest = {
   requestText: string;
+  requestBytes: number;
   requestId: number | string;
   control: NativeExecutionControl;
   validateResponse: ((response: NativeJsonEnvelope) => void) | undefined;
@@ -305,12 +377,11 @@ type PendingNativeRequest = {
 };
 
 class PersistentNativeJsonLineSession implements NativeJsonLineSession {
-  private readonly child: ChildProcessWithoutNullStreams;
-  private readonly resourceMonitor: NativeResourceMonitor | null;
+  private readonly launched: ReturnType<typeof launchEngine>;
   private readonly queue: PendingNativeRequest[] = [];
+  private queuedBytes = 0;
   private active: PendingNativeRequest | null = null;
-  private stdout: Buffer = Buffer.alloc(0);
-  private stderrLength = 0;
+  private readonly stdout = new NativeFrameBuffer();
   private spawnError = false;
   private failed = false;
   private closed = false;
@@ -321,41 +392,25 @@ class PersistentNativeJsonLineSession implements NativeJsonLineSession {
   private closePromise: Promise<void> | null = null;
   private closeResolve: (() => void) | null = null;
   private pumpScheduled = false;
-  private lastMemoryBudgetMb = 65_536;
+  private lastMemoryBudgetMb;
 
   constructor(
     private readonly options: NativeJsonLineSessionOptions,
     private readonly engineSha256: string,
     private readonly idleTimeoutMs: number,
-    private readonly shutdownTimeoutMs: number
+    private readonly shutdownTimeoutMs: number,
+    initialMemoryBudgetMb: number
   ) {
-    const environment: NodeJS.ProcessEnv = { NODE_ENV: process.env.NODE_ENV ?? "production" };
-    for (const key of ["PATH", "SystemRoot", "SystemDrive", "windir"]) {
-      const value = process.env[key];
-      if (value !== undefined) environment[key] = value;
-    }
-    this.child = spawn(options.binaryPath, [...(options.args ?? [])], {
-      shell: false,
-      windowsHide: true,
-      cwd: dirname(options.binaryPath),
-      env: environment,
-      stdio: ["pipe", "pipe", "pipe"]
-    });
-    this.resourceMonitor = this.child.pid === undefined ? null : startNativeResourceMonitor(
-      this.child.pid,
+    this.lastMemoryBudgetMb = initialMemoryBudgetMb;
+    this.launched = launchEngine(options,
       () => this.active?.control.memoryBudgetMb ?? this.lastMemoryBudgetMb,
+      false,
       () => this.terminate(nativeError("NATIVE_MEMORY_BUDGET_EXCEEDED"))
     );
     this.resourceMonitor?.onUnavailable(() => {
       this.terminate(nativeError("NATIVE_RESOURCE_MONITOR_UNAVAILABLE"));
     });
     this.child.stdout.on("data", (chunk: Buffer) => this.consumeStdout(chunk));
-    this.child.stderr.on("data", (chunk: Buffer) => {
-      this.stderrLength += chunk.length;
-      if (this.stderrLength > MAX_STDERR_BYTES) {
-        this.terminate(nativeError("NATIVE_PROCESS_EXIT"));
-      }
-    });
     this.child.stdin.on("error", () => {
       if (!this.closing) this.terminate(nativeError("NATIVE_PROCESS_EXIT"));
     });
@@ -363,13 +418,35 @@ class PersistentNativeJsonLineSession implements NativeJsonLineSession {
       this.spawnError = true;
       this.terminate(nativeError("NATIVE_BINARY_UNAVAILABLE"));
     });
-    this.child.on("close", (code) => this.onChildClose(code));
-    this.setActive(false);
-    this.scheduleIdle();
+    this.child.once("close", (code) => this.onChildClose(code));
+  }
+
+  private get child() { return this.launched.child; }
+  private get resourceMonitor() { return this.launched.monitor; }
+
+  async start() {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([
+        this.resourceMonitor?.ready() ?? Promise.resolve(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(nativeError("NATIVE_RESOURCE_MONITOR_UNAVAILABLE")), HOST_START_TIMEOUT_MS);
+        })
+      ]);
+      if (!this.reusable) throw nativeError(this.spawnError ? "NATIVE_BINARY_UNAVAILABLE" : "NATIVE_PROCESS_EXIT");
+      this.setActive(false);
+      this.scheduleIdle();
+    } catch {
+      this.terminate(nativeError("NATIVE_RESOURCE_MONITOR_UNAVAILABLE"));
+      await this.close();
+      throw nativeError(this.spawnError ? "NATIVE_BINARY_UNAVAILABLE" : "NATIVE_RESOURCE_MONITOR_UNAVAILABLE");
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   get processId(): number | null {
-    return this.child.pid ?? null;
+    return this.launched.processId;
   }
 
   get reusable(): boolean {
@@ -390,9 +467,14 @@ class PersistentNativeJsonLineSession implements NativeJsonLineSession {
     } catch (error) {
       return Promise.reject(error);
     }
+    const requestBytes = Buffer.byteLength(requestText);
+    if (this.queue.length >= MAX_PENDING_REQUESTS || this.queuedBytes + requestBytes > MAX_PENDING_BYTES) {
+      return Promise.reject(nativeError("NATIVE_SESSION_QUEUE_FULL"));
+    }
     return new Promise((resolve, reject) => {
       const pending: PendingNativeRequest = {
         requestText,
+        requestBytes,
         requestId,
         control,
         validateResponse,
@@ -420,6 +502,7 @@ class PersistentNativeJsonLineSession implements NativeJsonLineSession {
       }
       control.signal?.addEventListener("abort", pending.onAbort, { once: true });
       this.queue.push(pending);
+      this.queuedBytes += requestBytes;
       this.pump();
     });
   }
@@ -428,17 +511,13 @@ class PersistentNativeJsonLineSession implements NativeJsonLineSession {
     if (this.closePromise) return this.closePromise;
     this.closing = true;
     this.clearIdle();
-    for (const pending of [...this.queue]) this.rejectPending(pending, nativeError("NATIVE_CANCELLED"));
-    this.queue.length = 0;
+    this.rejectQueued("NATIVE_CANCELLED");
     this.closePromise = new Promise((resolve) => {
       this.closeResolve = resolve;
       if (this.childClosed) {
         this.closed = true;
-        if (this.resourceMonitor) {
-          void this.resourceMonitor.wait().then(resolve, resolve);
-        } else {
-          resolve();
-        }
+        this.closeResolve = null;
+        resolve();
         return;
       }
       this.setActive(true);
@@ -470,7 +549,10 @@ class PersistentNativeJsonLineSession implements NativeJsonLineSession {
 
   private removeQueued(pending: PendingNativeRequest) {
     const index = this.queue.indexOf(pending);
-    if (index >= 0) this.queue.splice(index, 1);
+    if (index >= 0) {
+      this.queue.splice(index, 1);
+      this.queuedBytes -= pending.requestBytes;
+    }
   }
 
   private clearPending(pending: PendingNativeRequest) {
@@ -490,12 +572,14 @@ class PersistentNativeJsonLineSession implements NativeJsonLineSession {
   private rejectQueued(code: string) {
     for (const pending of this.queue) this.rejectPending(pending, nativeError(code));
     this.queue.length = 0;
+    this.queuedBytes = 0;
   }
 
   private pump() {
     if (this.active || this.failed || this.closed || this.closing) return;
     while (this.queue.length > 0) {
       const pending = this.queue.shift()!;
+      this.queuedBytes -= pending.requestBytes;
       if (pending.state !== "queued") continue;
       this.clearIdle();
       this.active = pending;
@@ -504,9 +588,8 @@ class PersistentNativeJsonLineSession implements NativeJsonLineSession {
       this.lastMemoryBudgetMb = pending.control.memoryBudgetMb;
       this.setActive(true);
       this.resourceMonitor?.beginRequest(pending.control.memoryBudgetMb);
-      if (this.failed) return;
       try {
-        this.child.stdin.write(`${pending.requestText}\n`, "utf8");
+        this.launched.sendRequest(`${pending.requestText}\n`, pending.control.memoryBudgetMb);
       } catch {
         this.terminate(nativeError("NATIVE_PROCESS_EXIT"));
       }
@@ -527,23 +610,19 @@ class PersistentNativeJsonLineSession implements NativeJsonLineSession {
 
   private consumeStdout(chunk: Buffer) {
     if (this.closed || this.failed) return;
-    this.stdout = this.stdout.length === 0 ? chunk : Buffer.concat([this.stdout, chunk]);
-    for (;;) {
-      const newline = this.stdout.indexOf(10);
-      if (newline < 0) {
-        if (this.stdout.length > MAX_FRAME_BYTES + 1) {
-          this.terminate(nativeError("NATIVE_INVALID_RESPONSE"));
-        }
-        break;
-      }
-      const frame = this.stdout.subarray(0, newline + 1);
-      this.stdout = this.stdout.subarray(newline + 1);
-      if (frame.length > MAX_FRAME_BYTES + 1) {
+    let offset = 0;
+    while (offset < chunk.length) {
+      const newline = chunk.indexOf(10, offset);
+      const end = newline < 0 ? chunk.length : newline + 1;
+      if (!this.stdout.append(chunk.subarray(offset, end))) {
         this.terminate(nativeError("NATIVE_INVALID_RESPONSE"));
         return;
       }
-      this.handleFrame(frame);
-      if (this.failed) return;
+      if (newline >= 0) {
+        this.handleFrame(this.stdout.take());
+        if (this.failed) return;
+      }
+      offset = end;
     }
     if (!this.active) this.schedulePump();
   }
@@ -617,6 +696,7 @@ class PersistentNativeJsonLineSession implements NativeJsonLineSession {
     if (this.childClosed) return;
     this.childClosed = true;
     this.closed = true;
+    this.stdout.take();
     this.clearIdle();
     if (this.shutdownTimer) clearTimeout(this.shutdownTimer);
     this.shutdownTimer = null;
@@ -625,10 +705,13 @@ class PersistentNativeJsonLineSession implements NativeJsonLineSession {
     this.active = null;
     if (pending) {
       const error = pending.terminalError ?? nativeError(
-        this.spawnError ? "NATIVE_BINARY_UNAVAILABLE" : "NATIVE_PROCESS_EXIT"
+        this.spawnError ? "NATIVE_BINARY_UNAVAILABLE" : this.launched.exitError(code)
       );
       if (pending.terminationStarted !== null) {
         error.stopLatencyMs = Number(process.hrtime.bigint() - pending.terminationStarted) / 1e6;
+      } else {
+        const stopLatencyMs = this.launched.stopLatencyMs(code);
+        if (stopLatencyMs !== undefined) error.stopLatencyMs = stopLatencyMs;
       }
       this.rejectPending(pending, error);
     }
@@ -636,14 +719,7 @@ class PersistentNativeJsonLineSession implements NativeJsonLineSession {
     this.setActive(false);
     const closeResolve = this.closeResolve;
     this.closeResolve = null;
-    if (closeResolve) {
-      if (this.resourceMonitor) {
-        void this.resourceMonitor.wait().then(closeResolve, closeResolve);
-      } else {
-        closeResolve();
-      }
-    }
-    void code;
+    closeResolve?.();
   }
 
   private scheduleIdle() {
@@ -684,17 +760,22 @@ export async function openNativeJsonLineSession(
   }
   const idleTimeoutMs = options.idleTimeoutMs ?? 30_000;
   const shutdownTimeoutMs = options.shutdownTimeoutMs ?? 1000;
+  const memoryBudgetMb = options.initialMemoryBudgetMb ?? 128;
   if (
     !Number.isSafeInteger(idleTimeoutMs) || idleTimeoutMs < 1 || idleTimeoutMs > 600_000 ||
-    !Number.isSafeInteger(shutdownTimeoutMs) || shutdownTimeoutMs < 1 || shutdownTimeoutMs > 30_000
+    !Number.isSafeInteger(shutdownTimeoutMs) || shutdownTimeoutMs < 1 || shutdownTimeoutMs > 30_000 ||
+    !validMemoryBudget(memoryBudgetMb) || !validArguments(options.args)
   ) {
     throw nativeError("NATIVE_INVALID_REQUEST");
   }
   const engineSha256 = await verifyBinary(options.binaryPath, options.expectedSha256);
-  return new PersistentNativeJsonLineSession(
+  const session = new PersistentNativeJsonLineSession(
     options,
     engineSha256,
     idleTimeoutMs,
-    shutdownTimeoutMs
+    shutdownTimeoutMs,
+    memoryBudgetMb
   );
+  await session.start();
+  return session;
 }

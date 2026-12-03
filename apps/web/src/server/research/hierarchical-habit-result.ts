@@ -2,8 +2,13 @@ import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { canonicalJsonText } from "../evidence-trace";
 import { parseHierarchicalHabitJob } from "./hierarchical-habit-input";
-import { HierarchicalHabitUnavailable, readIndependentHierarchicalLabel } from "./hierarchical-habit-repository";
+import {
+  HierarchicalHabitUnavailable,
+  readHierarchicalStudy,
+  readIndependentHierarchicalLabel
+} from "./hierarchical-habit-repository";
 import { validateNativeResearchBatch } from "./native-research-outcome";
+import { isAssistantResearchAuthorized } from "./assistant-research-authorization";
 import { HIERARCHICAL_HABIT_MODEL as MODEL } from "./research-job-definitions";
 
 const ordinalDistribution = z.array(z.number().min(0).max(1)).length(5)
@@ -22,7 +27,9 @@ const selection = {
   modelVersion: true, engineVersion: true, engineSha256: true
 } as const;
 type StudyJob = Prisma.ModelFitJobGetPayload<{ select: typeof selection }>;
-type Repository = Pick<Prisma.TransactionClient, "modelFitJob">;
+type Repository = Pick<
+  Prisma.TransactionClient, "modelFitJob" | "habit" | "habitReflection" | "modelVersion" | "user" | "$queryRaw"
+>;
 
 function jobScope(ownerId: string, habitId: string) {
   return { userId: ownerId, subjectType: "habit", subjectId: habitId, jobType: MODEL.jobType, modelCode: MODEL.code };
@@ -75,20 +82,50 @@ function frozenForecast(row: StudyJob, verified?: ReturnType<typeof validatedRes
 }
 
 export async function readFrozenHierarchicalForecast(
-  db: Repository, ownerId: string, habitId: string, jobId: string
+  db: Pick<Repository, "modelFitJob">, ownerId: string, habitId: string, jobId: string
 ) {
   const row = await db.modelFitJob.findFirst({ where: { ...jobScope(ownerId, habitId), id: jobId }, select: selection });
   if (!row) throw new HierarchicalHabitUnavailable("HIERARCHICAL_FORECAST_NOT_FOUND");
   return frozenForecast(row);
 }
 
+async function staleForecastReason(
+  db: Repository,
+  ownerId: string,
+  habitId: string,
+  payload: Extract<ReturnType<typeof parseHierarchicalHabitJob>, { stage: "forecast" }>
+): Promise<string | null> {
+  try {
+    const study = await readHierarchicalStudy(db, {
+      ownerId, targetId: habitId, asOfMs: payload.authorizedAtMs,
+      calibrationVersion: payload.calibrationVersion, dimension: payload.dimension, topics: payload.topics
+    });
+    return study.calibrationDigest === payload.calibrationDigest && study.evidenceDigest === payload.evidenceDigest
+      ? null
+      : "HIERARCHICAL_EVIDENCE_STALE";
+  } catch (error) {
+    if (error instanceof HierarchicalHabitUnavailable ||
+        (error instanceof Error && error.message === "RESEARCH_HABIT_NOT_FOUND")) {
+      return error instanceof HierarchicalHabitUnavailable ? error.code : "HIERARCHICAL_EVIDENCE_STALE";
+    }
+    throw error;
+  }
+}
+
 /** Owner projection reads the persisted envelopes and does not expose research inputs. */
 export async function readHierarchicalHabitProjection(
-  db: Repository & Pick<Prisma.TransactionClient, "habit" | "habitReflection">, ownerId: string, habitId: string
+  db: Repository & Pick<Prisma.TransactionClient, "habit" | "habitReflection">,
+  ownerId: string,
+  habitId: string,
+  jobId?: string
 ) {
   const scope = jobScope(ownerId, habitId);
   const row = await db.modelFitJob.findFirst({
-    where: { ...scope, inputPayload: { path: ["stage"], equals: "forecast" } },
+    where: {
+      ...scope,
+      ...(jobId ? { id: jobId } : {}),
+      inputPayload: { path: ["stage"], equals: "forecast" }
+    },
     orderBy: [{ createdAt: "desc" }, { id: "asc" }], select: selection
   });
   if (!row) return null;
@@ -97,6 +134,21 @@ export async function readHierarchicalHabitProjection(
     const reasonCodes = row.lastError && /^(?:HIERARCHICAL_[A-Z0-9_]+|NATIVE_[A-Z0-9_]+|cancelled_by_owner)$/u.test(row.lastError)
       ? [row.lastError] : [];
     return { ...base, status: row.status, forecast: null, score: null, reasonCodes };
+  }
+  const payload = parseHierarchicalHabitJob(row.inputPayload);
+  if (!await isAssistantResearchAuthorized(db, ownerId, {
+    authorizedAtMs: payload.authorizedAtMs, goalRevisions: []
+  })) {
+    return {
+      ...base, status: "UNAVAILABLE", forecast: null, score: null,
+      reasonCodes: ["HIERARCHICAL_AUTHORIZATION_REVOKED"]
+    };
+  }
+  if (payload.stage === "forecast") {
+    const staleReason = await staleForecastReason(db, ownerId, habitId, payload);
+    if (staleReason) {
+      return { ...base, status: "STALE", forecast: null, score: null, reasonCodes: [staleReason] };
+    }
   }
   try {
     const verified = validatedResult(row);

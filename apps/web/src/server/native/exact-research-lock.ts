@@ -25,9 +25,11 @@ export function exactResearchLock(
   const result = response?.result;
   const hash = result?.output?.configHash;
   const locked = result?.output?.locked;
+  const singleLearningFallback = request.modelCode === "learning-dual-v1" && request.mode === "learning" &&
+    result?.status === "INSUFFICIENT" && result?.output?.chosenModel === "single" && locked?.stateModel === "single";
   if (
     response?.ok !== true || response.op !== "run" || response.protocolVersion !== 1 ||
-    result?.stage !== "select" || result.status !== "OK" || result.adoptionAllowed !== false ||
+    result?.stage !== "select" || (result.status !== "OK" && !singleLearningFallback) || result.adoptionAllowed !== false ||
     result.engineVersion !== expectedEngine.version || result.schemaVersion !== 2 ||
     result.jobKey !== request.jobKey || result.modelCode !== request.modelCode ||
     result.mode !== request.mode || result.inputRevision !== request.inputRevision ||

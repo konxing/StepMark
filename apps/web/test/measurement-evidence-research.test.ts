@@ -62,6 +62,10 @@ type MeasurementBody = {
     trace?: Record<string, unknown>;
     lastError?: string;
   };
+  contextResearch?: {
+    abilityCode: string;
+    research: { status: string; jobId: string | null; longTerm: unknown; forecast: unknown };
+  }[];
   volatilityResearch?: {
     abilityCode: string;
     status: string;
@@ -229,6 +233,11 @@ test("real Rust Worker persists four abilities and only the owner reads the proj
   const before = await projection(user.id);
   assert.equal(before.research?.status, "insufficient");
   assert.equal(before.research?.output, undefined);
+  assert.equal(before.contextResearch?.length, 4);
+  assert.ok(before.contextResearch?.every((item) =>
+    item.research.status === "UNAVAILABLE" && item.research.jobId === null &&
+    item.research.longTerm === null && item.research.forecast === null
+  ));
   for (const [abilityIndex, abilityCode] of abilityCodes.entries()) {
     for (let index = 0; index < 3; index++) {
       const task = await makeTask(`rubric-${abilityCode}-v2`, `${abilityCode}-${index}`);
@@ -320,6 +329,10 @@ test("the owner API and panel expose the real volatility result without sharing 
   );
   assert.match(panel, /volatilityResearch/);
   assert.match(panel, /过程失败/);
+  assert.match(panel, /contextResearch/);
+  assert.match(panel, /长期校准/);
+  assert.match(panel, /短期情境/);
+  assert.match(panel, /没有能力校准/);
 });
 
 test("assisted-only and one-ability fixtures never lift the other abilities", async () => {

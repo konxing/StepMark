@@ -68,6 +68,19 @@
         <switch checked="{{recordGrowthEvidence}}" disabled="{{chatBusy}}" color="#317655" bindchange="onGrowthEvidenceConsent"/>
         <text>从我报告的行动自动保存成长证据（仅保留相关原话）。</text>
       </view>
+      <view wx:if="{{chatConsent}}" class="chat-consent">
+        <switch checked="{{researchConsent}}" disabled="{{chatBusy || researchBusy || !chatConsentUser}}" color="#317655" bindchange="onResearchConsent"/>
+        <text>允许 AI 在已认可目标和已有证据范围内选择后台研究。研究结果仅供复核，不改变正式能力分；关闭会撤回授权并请求取消所属任务。</text>
+      </view>
+      <view wx:if="{{researchDecision}}" class="chat-status" aria-live="polite">
+        <text>本次研究 · 不自动采用研究结论</text>
+        <view wx:for="{{researchDecision.outcomes}}" wx:key="jobId">
+          <text>{{item.capabilityRef}} · {{item.statusText}}</text>
+          <text wx:if="{{item.modelVersion}}" class="meta">研究模型版本 {{item.modelVersion}}</text>
+          <text wx:if="{{item.errorCode}}" class="meta">原因：{{item.errorCode}}</text>
+          <text wx:if="{{item.resultText}}">{{item.resultText}}</text>
+        </view>
+      </view>
       <button class="progress-button" bindtap="toggleWorkEvidence">{{workEvidenceOpen ? '收起成长证据' : '查看成长证据'}}</button>
       <view wx:if="{{workEvidenceOpen}}">
         <text class="meta">近 30 天按本地报告日期计数。同一天、同一方向只计一天。相同的行动原话保留首次归类。</text>

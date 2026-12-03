@@ -1,6 +1,6 @@
 # 原生计算接口与追溯契约
 
-更新时间：2026-12-01。本文只描述当前代码中存在的接口；性能数字以 `docs/validation/evidence/` 的实际报告为准。
+更新时间：2026-12-03。本文只描述当前代码中存在的接口；性能数字以 `docs/validation/evidence/` 的实际报告为准。
 
 ## 1. 统一应用端口
 
@@ -10,21 +10,21 @@
 - `NativeExecutionControl`：`timeoutMs`、`maxThreads`、`memoryBudgetMb` 和可选 `AbortSignal`。
 - `NativeExecutionTrace`：精确请求/响应 UTF-8 文本、各自 SHA-256、引擎版本、二进制 SHA-256、协议版本、研究 schema 版本和起止时间。
 
-`memoryBudgetMb` 同时约束输入并用于子进程 RSS 监测：Windows 通过独立、无凭据环境的 PowerShell 只读采样，Linux 通过 procfs 采样；观测到超限后只终止所属计算子进程。它是轮询式超限终止，不是预先限制地址空间的 OS 硬上限，极短进程的峰值也可能没有样本。Windows 超额/后续健康任务已有实测；Linux procfs 路径尚未在本机验收。
+`memoryBudgetMb` 是 Windows 原生任务所属 Job 的私有提交内存硬上限。经 SHA-256 校验的 C# 宿主使用 Windows 进程创建属性在引擎运行前原子加入 Job。原生 Job 最多 4 个活动进程，包含引擎和后代。硬限通知、超时、取消、宿主或父进程退出均依赖同一所有权边界回收。Windows trace 的 `peakJobCommitBytes` 为 Job 生命周期提交内存峰值，`peakRssBytes` 仅用于实际 RSS 采样。
 
 ## 2. 通用 JSON Lines 进程边界
 
 实现：`apps/web/src/server/native/native-process.ts` 的 `runNativeJsonLine` 与 `openNativeJsonLineSession`。一次性调用和持久会话共用同一套二进制、帧、身份与资源边界；C17 适配器在一个 session 内严格串行执行请求，跨 prepare/evaluate 和连续任务复用同一 PID。
 
 1. 请求必须是单个规范化 JSON 值；请求文本不得包含 CR/LF，UTF-8 长度最多 8 MiB。
-2. 二进制必须为绝对路径的常规文件，启动前读取实际文件并核对 SHA-256。
+2. 二进制必须为绝对路径的常规文件，启动前流式读取实际文件并核对 SHA-256。
 3. `spawn` 使用 `shell:false`、固定工作目录、受控环境和有限参数；不向子进程传递应用凭据。
 4. stdout 只接受一个换行终止的 JSON 帧；兼容 Windows 单个 CRLF 终止符，但哈希覆盖不含终止符的精确响应文本。
 5. 校验 `requestId`、`protocolVersion` 和成功响应的 `engineVersion`。stderr 最多 64 KiB；超时、取消、退出、非法 UTF-8、多帧和超限分别失败。
 6. 指定 C/Rust 后，原生失败由上层记录为失败或可重试任务，不允许静默改算 TypeScript。
 7. 持久会话可接收业务 DTO validator；validator 在请求结算前运行，成功信封中的畸形业务数据会 poison 当前进程。合法领域错误仍按原错误码映射，不伪装成传输损坏。
-8. 每个排队请求有独立 timeout/cancel；尚未写入的请求可单独终止而不破坏健康 session。运行中的 timeout/cancel/RSS、错误身份、非法或额外帧会终止进程，后续调用使用新 session。
-9. idle 计时从 session 创建即生效；显式/idle close 在 Promise 解决前等待 native child 和资源 monitor 均退出。monitor 意外退出或 Linux procfs 读取异常且 native child 仍存活时，当前请求以 `NATIVE_RESOURCE_MONITOR_UNAVAILABLE` fail-stop。
+8. 持久 session 排队最多 8 项及 16 MiB UTF-8 请求文本，每项独立计时和取消。完成或失败时释放响应缓冲区及请求监听器。超时、取消、资源硬限和非法响应会使当前进程退出，下一次使用健康 session。
+9. Windows 宿主先应用当前请求的上限，再通过受限继承的匿名管道转交原始 JSONL。原生宿主在所有者退出时关闭 Job。空闲关闭默认为 30 秒，显式或空闲关闭等待宿主与所属进程退出。
 
 独立验证：`apps/web/test/native-process.test.ts`；真实模型适配验证为 `c-habit-fit-adapter.test.ts` 与 `rust-research-adapter.test.ts`。pure-C 性能脚本也复用该生产 session，不再维护私有关联/帧解析实现；纯计算时延仍只累加原生 `elapsedMs`。
 
@@ -43,6 +43,8 @@
 | `packages/core/native/main.c` | 有界 CLI 入口 |
 
 `SmHabitFitWorkspace` 由调用方创建和销毁，可串行复用但不可并发共享。无全局拟合状态。自定义 allocator 的释放收到原始大小和 context。线程按候选索引计算并在主线程有序归约；等待或联结失败采用进程 fail-stop，避免线程继续引用已失效栈或 workspace。
+
+C17 主程序复用 workspace 和请求缓冲，每批临时结果由原模块释放。Rust 的模型数据随单次进程终止回收。现有证据尚未显示值得替换分配器的持续碎片或分配开销，本轮沿用 C17 与 Rust 的现有分配器及 ABI。
 
 ### 3.2 C ABI
 
@@ -94,8 +96,11 @@ crate：`packages/core/native-research/`。`src/lib.rs` 暴露：
 | `evidence-utility-v1` | `utility` | decide/score |
 | `habit-ability-lag-v1` | `lagged` | select/score |
 | `habit-hier-map-v1` | `hierarchical` | select/predict/score |
+| `ability-context-v1` | `context` | select/predict/score |
+| `learning-dual-v1` | `learning` | select/predict/score |
+| `intervention-rule-v1` | `intervention` | decide/score |
 
-`ability-context-v1`（B05）、`learning-dual-v1`（B07）和 `intervention-rule-v1`（B09）已由原生引擎公布，应用 Worker 尚未接入。B03 的 `predict` 使用同一引擎的真实 `select` 锁定对象，并保留原始 JSON 数值 token 以通过原生哈希验证。所有研究响应保持 `adoptionAllowed:false`。B10 score 允许调用方显式设置 `minimumParticipants:1`；这不改变多人 bootstrap，单 owner 在 cluster 不足时返回空区间和 `insufficient_evidence`，`minimumParticipants:0` 仍为 INVALID。
+B03/B05/B07/B09 均已接入应用 Worker、owner 投影和独立反馈；B09 只允许建议或 `no_action`，其 outcomeScore 与预测评分字段分离。B03 的 `predict` 使用同一引擎的真实 `select` 锁定对象，并保留原始 JSON 数值 token 以通过原生哈希验证。所有研究响应保持 `adoptionAllowed:false`。B10 score 允许调用方显式设置 `minimumParticipants:1`；这不改变多人 bootstrap，单 owner 在 cluster 不足时返回空区间和 `insufficient_evidence`，`minimumParticipants:0` 仍为 INVALID。
 
 ## 5. 配置哈希和输入修订
 
@@ -110,4 +115,4 @@ Rust 锁定配置使用既有 canonical hash：对象键排序；整数保持整
 - 二进制缺失、hash 改变、版本不兼容、非法响应、超时和取消均 fail closed。
 - 真实 C17 Worker + 隔离 PostgreSQL 已验证结果、精确追踪和跨 owner 隔离；B02/B04/B06/B08/B10 的 Rust 垂直链也分别由真实 Worker/DB/owner 读取测试覆盖，完整 Web 集成为 394/394。
 - 原生生命周期、真实 C17/Rust adapter 与基准门禁组合 47/47；6 类故障 PASS。当前 C17 100 样本 Worker+DB 的 P95 降低 16.3020%（子项 FAIL），顺序吞吐提高 36.6258%（PASS），按 OR 规则总体 PASS，详见 `docs/validation/evidence/habit-fit-ipc-performance.json`。
-- 操作系统 RSS 硬限制、sanitizer、真实用户数据效度和浏览器/设备验收不因上述接口存在而视为通过。Linux/部署镜像按用户最新要求延后，未修改 Dockerfile/Compose，也不宣称其实机或 Worker 入口已验收。真实 Provider 的 4 次有界选择/优化/误差反馈另有 `docs/validation/v3.2/ai-provider.json`，它不证明真实网络负载或模型效度。
+- Windows Job Object 的 Job 内存硬限制、故障隔离与后续恢复已由原生套件验证；短生命周期样本不能证明所有长期泄漏不存在。sanitizer、真实用户数据效度和浏览器/设备验收不因上述接口存在而视为通过。Linux/部署镜像按用户最新要求延后，未修改 Dockerfile/Compose，也不宣称其实机或 Worker 入口已验收。真实 Provider 的既有有界选择/优化/误差反馈证据不证明本轮真实网络负载或模型效度。

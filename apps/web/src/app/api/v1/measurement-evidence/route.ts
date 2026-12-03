@@ -7,6 +7,8 @@ import {
   readMeasurementResearchProjection,
   readVolatilityResearchProjections
 } from "@/server/research/ability-research-projection";
+import { readAbilityContextProjection } from "@/server/research/ability-context-result";
+import { ABILITY_CODES } from "@/server/research/research-capabilities";
 export const runtime = "nodejs";
 /** No item payloads, reviewer data or uncalibrated latent scores. */
 export async function GET(request: NextRequest) {
@@ -14,7 +16,7 @@ export async function GET(request: NextRequest) {
     const principal = await principalFromRequest(request);
     const nowMs = Date.now();
     const db = getDb();
-    const [overview, rows, research, volatilityResearch] = await Promise.all([
+    const [overview, rows, research, volatilityResearch, contextResearch] = await Promise.all([
       getLogicFormOverview(principal.userId),
       db.workEvidence.findMany({
         where: { userId: principal.userId },
@@ -37,7 +39,11 @@ export async function GET(request: NextRequest) {
         }
       }),
       readMeasurementResearchProjection(db, { userId: principal.userId, asOfMs: nowMs }),
-      readVolatilityResearchProjections(db, { userId: principal.userId, asOfMs: nowMs })
+      readVolatilityResearchProjections(db, { userId: principal.userId, asOfMs: nowMs }),
+      Promise.all(ABILITY_CODES.map(async (abilityCode) => ({
+        abilityCode,
+        research: await readAbilityContextProjection(db, principal.userId, abilityCode)
+      })))
     ]);
     return NextResponse.json(
       {
@@ -45,7 +51,8 @@ export async function GET(request: NextRequest) {
         abilities: buildAbilityEvidenceStates(rows, nowMs),
         abilityModelVersion: "ability-behavior-evidence-v1",
         research,
-        volatilityResearch
+        volatilityResearch,
+        contextResearch
       },
       {
         headers: { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" }

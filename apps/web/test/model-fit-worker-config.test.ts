@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readWorkerConfig } from "../src/server/model-fit-worker-config";
+import { applyWindowsWorkerResourceLimits, readWorkerConfig } from "../src/server/model-fit-worker-config";
 
 test("worker defaults keep a compute unit free and stay low-resource", () => {
   const config = readWorkerConfig({}, 8);
@@ -45,4 +45,13 @@ test("native engine rollback is explicit and unknown engines fail closed", () =>
     () => readWorkerConfig({ HABIT_FIT_ENGINE: "misspelled" }, 8),
     /WORKER_ENGINE_UNSUPPORTED/
   );
+});
+
+test("Windows applies a shared thread and commit limit with room for an idle native session", () => {
+  const requested = readWorkerConfig({ JOB_CONCURRENCY: "5", COMPUTE_THREADS: "8", MEMORY_BUDGET_MB: "256" }, 9);
+  const config = applyWindowsWorkerResourceLimits(requested, 9);
+  assert.equal(config.jobConcurrency, 3);
+  assert.equal(config.computeThreads, 2);
+  assert.ok(config.jobConcurrency * config.computeThreads <= config.computeThreadLimit);
+  assert.equal((config.jobConcurrency + 1) * config.memoryBudgetMb, config.nativeCommitLimitMb);
 });

@@ -31,14 +31,14 @@ export async function POST(request: NextRequest, context: Context) {
     const db = getDb();
     const consent = await readPersonalModelAiConsent(db, principal.userId);
     const consentScope = consent.granted ? "persistent" : body.consentToAI ? "one_shot" : null;
-    const receipt = await enqueueHabitFitCheck(db, {
+    const receipt = await db.$transaction((tx) => enqueueHabitFitCheck(tx, {
       userId: principal.userId,
       habitId: id,
       source: "ai_request",
       scope: consentScope ?? "none",
       consentScope,
       maxQueueDepth: readWorkerConfig().maxQueueDepth
-    });
+    }));
     if (!receipt) throw new ApiError(404, "NOT_FOUND");
     // Fitting is deferred to the bounded worker; this request never calls the AI
     // or runs the grid/bootstrap computation.

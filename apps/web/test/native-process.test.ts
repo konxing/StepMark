@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { getHeapStatistics } from "node:v8";
 import * as nativeProcess from "../src/server/native/native-process";
 import { runNativeJsonLine } from "../src/server/native/native-process";
 
@@ -106,6 +107,52 @@ test("timeout terminates only the spawned child and returns a bounded error", as
   assert.ok(Date.now() - started < 1500);
 });
 
+function windowsProcessExists(pid: number): boolean {
+  const output = execFileSync("powershell.exe", [
+    "-NoProfile", "-NonInteractive", "-Command",
+    `$p = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}"; if ($null -eq $p) { "false" } else { "true" }`
+  ], { encoding: "utf8", timeout: 5000, windowsHide: true });
+  return output.trim() === "true";
+}
+
+test("Windows timeout reaps the owned native process tree", {
+  skip: process.platform !== "win32"
+}, async () => {
+  const directory = mkdtempSync(join(tmpdir(), "stepmark-native-tree-"));
+  const marker = join(directory, "tree.json");
+  let descendantPid: number | null = null;
+  const pending = runNativeJsonLine(options("tree", {
+    args: [helper, "tree", marker],
+    control: { timeoutMs: 500, maxThreads: 1, memoryBudgetMb: 128 }
+  }));
+  try {
+    const deadline = Date.now() + 2000;
+    while (!existsSync(marker)) {
+      if (Date.now() >= deadline) assert.fail("native child did not create its descendant");
+      await new Promise((resolveWait) => setTimeout(resolveWait, 5));
+    }
+    descendantPid = JSON.parse(readFileSync(marker, "utf8")).child;
+    assert.equal(windowsProcessExists(descendantPid!), true);
+    await assert.rejects(pending, (error: any) => error.code === "NATIVE_TIMEOUT");
+    const reapDeadline = Date.now() + 2000;
+    while (windowsProcessExists(descendantPid!)) {
+      if (Date.now() >= reapDeadline) assert.fail("detached descendant survived its owning job");
+      await new Promise((resolveWait) => setTimeout(resolveWait, 25));
+    }
+  } finally {
+    await pending.catch(() => undefined);
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("Windows enforces the native process limit before the engine reads input", {
+  skip: process.platform !== "win32"
+}, async () => {
+  await assert.rejects(runNativeJsonLine(options("process-limit", {
+    control: { timeoutMs: 2000, maxThreads: 1, memoryBudgetMb: 512 }
+  })), (error: any) => error.code === "NATIVE_PROCESS_LIMIT_EXCEEDED");
+});
+
 test("cancellation aborts an in-flight native request", async () => {
   const directory = mkdtempSync(join(tmpdir(), "stepmark-native-cancel-"));
   const marker = join(directory, "ready");
@@ -136,7 +183,7 @@ test("cancellation aborts an in-flight native request", async () => {
   }
 });
 
-test("an owned child exceeding its RSS budget is stopped without blocking a healthy request", async () => {
+test("an owned child exceeding its memory budget is stopped without blocking a healthy request", async () => {
   const started = Date.now();
   await assert.rejects(
     runNativeJsonLine(options("memory", {
@@ -470,8 +517,9 @@ test("an unused session with a pre-aborted request still idles out", async () =>
 
 function windowsMonitorPid(nativePid: number): number {
   const command = `
-    Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" |
-      Where-Object { $_.ParentProcessId -eq ${process.pid} -and $_.CommandLine -like '*Get-Process -Id ${nativePid} *' } |
+    $engine = Get-CimInstance Win32_Process -Filter "ProcessId = ${nativePid}"
+    Get-CimInstance Win32_Process -Filter "ProcessId = $($engine.ParentProcessId)" |
+      Where-Object { $_.ParentProcessId -eq ${process.pid} -and $_.Name -eq 'StepMark-Native-Resource-Host.exe' } |
       Select-Object -First 1 -ExpandProperty ProcessId
   `;
   const output = execFileSync(
@@ -495,8 +543,10 @@ test("an unexpected monitor exit fails the active session and close reaps both p
     memoryBudgetMb: 128
   });
   const rejected = assert.rejects(pending, (error: any) => {
-    assert.equal(error.code, "NATIVE_RESOURCE_MONITOR_UNAVAILABLE");
-    assert.ok(Number.isFinite(error.stopLatencyMs) && error.stopLatencyMs >= 0);
+    assert.ok(["NATIVE_RESOURCE_MONITOR_UNAVAILABLE", "NATIVE_PROCESS_EXIT"].includes(error.code));
+    if (error.code === "NATIVE_RESOURCE_MONITOR_UNAVAILABLE") {
+      assert.ok(Number.isFinite(error.stopLatencyMs) && error.stopLatencyMs >= 0);
+    }
     return true;
   });
   try {
@@ -522,4 +572,59 @@ test("session close resolves only after its monitor has exited", {
   await session.close();
   await waitForProcessExit(nativePid);
   assert.throws(() => process.kill(monitorPid, 0));
+});
+
+function resourceSnapshot(label: string, ownedPids: number[]) {
+  const ids = [process.pid, ...ownedPids];
+  const command = `
+    $ids = @(${ids.join(",")});
+    @(Get-CimInstance Win32_Process | Where-Object { $ids -contains $_.ProcessId } |
+      Select-Object ProcessId,ThreadCount,WorkingSetSize) | ConvertTo-Json -Compress
+  `;
+  const output = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], {
+    encoding: "utf8", timeout: 5000, windowsHide: true
+  });
+  const parsed = JSON.parse(output.trim()) as { ProcessId: number; ThreadCount: number; WorkingSetSize: string }[] | { ProcessId: number; ThreadCount: number; WorkingSetSize: string };
+  const processes = Array.isArray(parsed) ? parsed : [parsed];
+  const heap = getHeapStatistics();
+  return {
+    label,
+    processes,
+    memoryUsage: process.memoryUsage(),
+    v8: {
+      heapSizeLimit: heap.heap_size_limit,
+      totalHeapSize: heap.total_heap_size,
+      usedHeapSize: heap.used_heap_size,
+      nativeContexts: heap.number_of_native_contexts
+    }
+  };
+}
+
+test("repeated owned sessions return to the process baseline and report bounded memory metrics", {
+  skip: process.platform !== "win32",
+  timeout: 15_000
+}, async () => {
+  const snapshots = [resourceSnapshot("before", [])];
+  for (let generation = 1; generation <= 3; generation += 1) {
+    const session = await nativeProcess.openNativeJsonLineSession(sessionOptions("session"));
+    const nativePid = session.processId!;
+    const monitorPid = windowsMonitorPid(nativePid);
+    try {
+      const executed = await session.execute(sessionRequest(`resource-${generation}`), {
+        timeoutMs: 1000, maxThreads: 1, memoryBudgetMb: 128
+      });
+      assert.equal(executed.trace.resourceUsage.source, "windows-job-object");
+      assert.equal(executed.trace.resourceUsage.peakRssBytes, null);
+      assert.ok((executed.trace.resourceUsage.peakJobCommitBytes ?? 0) > 0);
+      snapshots.push(resourceSnapshot(`running-${generation}`, [nativePid, monitorPid]));
+    } finally {
+      await session.close();
+    }
+    await waitForProcessExit(nativePid);
+    await waitForProcessExit(monitorPid);
+    const stopped = resourceSnapshot(`stopped-${generation}`, [nativePid, monitorPid]);
+    assert.deepEqual(stopped.processes.map((item) => item.ProcessId), [process.pid]);
+    snapshots.push(stopped);
+  }
+  console.log("STEPMARK_RESOURCE_SAMPLE " + JSON.stringify(snapshots));
 });

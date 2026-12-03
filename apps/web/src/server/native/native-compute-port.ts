@@ -7,8 +7,10 @@ export type NativeExecutionControl = Readonly<{
 
 export type NativeResourceUsage = Readonly<{
   peakRssBytes: number | null;
+  /** Windows Job aggregate private commit high-water mark for the process lifetime. */
+  peakJobCommitBytes?: number | null;
   cpuTimeSeconds: number | null;
-  source: "windows-powershell" | "linux-procfs" | "unavailable";
+  source: "windows-job-object" | "linux-procfs" | "unavailable";
 }>;
 
 export type NativeExecutionTrace = Readonly<{

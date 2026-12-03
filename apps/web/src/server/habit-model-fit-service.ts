@@ -80,6 +80,8 @@ export type FitJobFence = {
   requestedRevision?: number;
   computeThreads?: number;
   consentScope?: "persistent" | "one_shot" | null;
+  /** Attempt-scoped cancellation; aborting it cancels the native execution tree. */
+  signal?: AbortSignal;
 };
 export type HabitFitRuntime = Readonly<{
   native: HabitFitNativeEngine;

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
+import * as runtimePaths from "@stepmark/core/node/runtime-paths";
 import {
   habitFitBinaryName,
   resolveHabitFitManifest,
@@ -48,6 +49,35 @@ test("source layout uses workspace markers and root-relative overrides without G
         assert.throws(() => resolveResearchEngine(paths, { RESEARCH_NATIVE_BINARY: path, RESEARCH_NATIVE_SHA256: sha }), unavailable);
       }
     }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Windows resource host uses a root-anchored pinned executable", () => {
+  const root = mkdtempSync(join(tmpdir(), "StepMark 资源宿主-"));
+  try {
+    for (const name of ["package.json", "apps/web/package.json", "packages/core/package.json"]) {
+      writeJson(join(root, name), {});
+    }
+    const paths = resolveRuntimePaths(pathToFileURL(join(root, "apps/web/scripts/worker.mjs")));
+    assert.equal(typeof runtimePaths.resolveWindowsResourceHost, "function");
+    const binaryPath = join(
+      root, "node_modules", ".cache", "stepmark-server-manager", "StepMark-Native-Resource-Host.exe"
+    );
+    mkdirSync(dirname(binaryPath), { recursive: true });
+    writeFileSync(binaryPath, "test host");
+    writeFileSync(binaryPath + ".sha256", sha + "\n");
+    assert.deepEqual(runtimePaths.resolveWindowsResourceHost(paths, {}), {
+      binaryPath, expectedSha256: sha
+    });
+    assert.throws(() => runtimePaths.resolveWindowsResourceHost(paths, {
+      STEPMARK_NATIVE_RESOURCE_HOST: "override.exe"
+    }), unavailable);
+    assert.equal(runtimePaths.resolveWindowsResourceHost(paths, {
+      STEPMARK_NATIVE_RESOURCE_HOST: "override.exe",
+      STEPMARK_NATIVE_RESOURCE_HOST_SHA256: sha
+    }).binaryPath, join(root, "override.exe"));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

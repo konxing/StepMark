@@ -29,6 +29,8 @@ internal sealed class ServerManager : Form
 {
     private const string Launcher = @"deploy\windows\start-site.mjs";
     private const string ProductionBuild = @"apps\web\.next\BUILD_ID";
+    private const string ResourceHostBinary = "StepMark-Native-Resource-Host.exe";
+    private const string ResourceHostPin = "StepMark-Native-Resource-Host.exe.sha256";
     private static readonly Uri LocalHealth = new Uri("http://127.0.0.1:8080/api/health");
     private static readonly Uri PublicHealth = new Uri("https://stepmark.xin/api/health");
     private static readonly string SettingsFile = Path.Combine(
@@ -40,6 +42,7 @@ internal sealed class ServerManager : Form
         Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill
     };
     private readonly Label processStatus = StatusLabel();
+    private readonly Label workerStatus = StatusLabel();
     private readonly Label localStatus = StatusLabel();
     private readonly Label publicStatus = StatusLabel();
     private readonly Button choose = ActionButton("选择项目目录");
@@ -51,8 +54,9 @@ internal sealed class ServerManager : Form
     private readonly Timer timer = new Timer { Interval = 4000 };
     private readonly HttpClient localClient = HealthClient(false);
     private readonly HttpClient publicClient = HealthClient(true);
-    private Process site;
+    private readonly OwnedServiceProcess site = new OwnedServiceProcess();
     private bool busy;
+    private bool workerFailed;
     private bool localCheck;
     private bool portOccupied;
     private bool aiCheck;
@@ -84,11 +88,12 @@ internal sealed class ServerManager : Form
         layout.Controls.Add(root, 0, 1);
         layout.Controls.Add(choose, 1, 1);
 
-        var status = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, RowCount = 1 };
-        for (int index = 0; index < 3; index++) status.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.333f));
+        var status = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 4, RowCount = 1 };
+        for (int index = 0; index < 4; index++) status.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
         status.Controls.Add(processStatus, 0, 0);
-        status.Controls.Add(localStatus, 1, 0);
-        status.Controls.Add(publicStatus, 2, 0);
+        status.Controls.Add(workerStatus, 1, 0);
+        status.Controls.Add(localStatus, 2, 0);
+        status.Controls.Add(publicStatus, 3, 0);
         layout.Controls.Add(status, 0, 2);
         layout.SetColumnSpan(status, 2);
 
@@ -104,6 +109,7 @@ internal sealed class ServerManager : Form
         Controls.Add(layout);
 
         root.Text = FindInitialRoot();
+        workerStatus.Text = "后台 Worker\n未启动";
         publicStatus.Text = "公网 HTTPS\n待检查";
         choose.Click += delegate { ChooseRoot(); };
         start.Click += async delegate { await RunAction(StartSite); };
@@ -127,7 +133,15 @@ internal sealed class ServerManager : Form
             if (args.CloseReason == CloseReason.UserClosing && (busy || aiCheck || OwnsSite())) {
                 args.Cancel = true;
                 WindowState = FormWindowState.Minimized;
-                Log("管理器已最小化。停止网站后可关闭窗口。");
+                Log("管理器已最小化。停止网站与 Worker 后可关闭窗口。");
+                return;
+            }
+            if (!args.Cancel && OwnsSite()) {
+                Log("正在回收管理器拥有的网站与 Worker。");
+                if (!site.StopSynchronously(2000, 3000)) {
+                    Log("服务仍在退出，暂不能安全关闭管理器。");
+                    args.Cancel = true;
+                }
             }
         };
         UpdateControls();
@@ -210,7 +224,7 @@ internal sealed class ServerManager : Form
         UpdateControls();
     }
 
-    private bool OwnsSite() { return site != null && !site.HasExited; }
+    private bool OwnsSite() { return site.IsRunning; }
 
     private void UpdateControls()
     {
@@ -219,7 +233,7 @@ internal sealed class ServerManager : Form
         testAi.Enabled = !busy && !aiCheck && IsProject(root.Text);
         start.Enabled = !busy && !owned && !portOccupied && IsProject(root.Text);
         stop.Enabled = restart.Enabled = !busy && owned;
-        processStatus.Text = "网站进程\n" + (owned ? "正在运行 · PID " + site.Id : "未启动");
+        processStatus.Text = "网站进程\n" + (owned ? "正在运行 · PID " + site.ProcessId : "未启动");
     }
 
     private async Task RefreshLocal()
@@ -227,10 +241,10 @@ internal sealed class ServerManager : Form
         if (localCheck || busy || IsDisposed) return;
         localCheck = true;
         try {
-            if (site != null && site.HasExited) {
-                Log("网站进程已退出，代码 " + site.ExitCode + "。");
-                site.Dispose();
-                site = null;
+            int exitCode;
+            if (site.TryTakeExitCode(out exitCode)) {
+                Log("网站 launcher 已退出，代码 " + exitCode + "；其 Job 中的 Worker 已回收。");
+                workerStatus.Text = workerFailed ? "后台 Worker\n已退出 · 服务已停止" : "后台 Worker\n已停止";
             }
             portOccupied = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners()
                 .Any(endpoint => endpoint.Port == 8080);
@@ -265,6 +279,29 @@ internal sealed class ServerManager : Form
         return null;
     }
 
+    private bool ConfigureAdjacentResourceHost(ProcessStartInfo startInfo)
+    {
+        string binary = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ResourceHostBinary);
+        string pin = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ResourceHostPin);
+        if (!File.Exists(binary) && !File.Exists(pin)) return true;
+        try {
+            string hash = File.Exists(pin) ? File.ReadAllText(pin).Trim().Trim('\uFEFF').ToLowerInvariant() : "";
+            if (!File.Exists(binary) || !Regex.IsMatch(hash, "^[0-9a-f]{64}$")) {
+                Log("相邻 NativeResourceHost 或 SHA256 pin 缺失/无效；为避免失去进程回收保护，本次不启动。");
+                return false;
+            }
+            startInfo.EnvironmentVariables["STEPMARK_NATIVE_RESOURCE_HOST"] = binary;
+            startInfo.EnvironmentVariables["STEPMARK_NATIVE_RESOURCE_HOST_SHA256"] = hash;
+            return true;
+        } catch (IOException) {
+            Log("无法读取 NativeResourceHost SHA256 pin；本次不启动。");
+            return false;
+        } catch (UnauthorizedAccessException) {
+            Log("无权读取 NativeResourceHost SHA256 pin；本次不启动。");
+            return false;
+        }
+    }
+
     private Task StartSite()
     {
         if (OwnsSite()) return Task.FromResult(false);
@@ -278,21 +315,25 @@ internal sealed class ServerManager : Form
         }
         string node = FindNode();
         if (node == null) { Log("PATH 里没有 Node.js，请安装 Node.js 22 或更新版本。"); return Task.FromResult(false); }
-        if (site != null) { site.Dispose(); site = null; }
-        var child = new Process {
-            StartInfo = new ProcessStartInfo(node, Launcher) {
-                WorkingDirectory = root.Text, UseShellExecute = false, CreateNoWindow = true,
-                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-                StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
-            }
+        var startInfo = new ProcessStartInfo(node, Launcher) {
+            WorkingDirectory = root.Text, UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
-        child.OutputDataReceived += delegate(object sender, DataReceivedEventArgs args) { QueueLog(args.Data); };
-        child.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs args) { QueueLog(args.Data); };
-        if (!child.Start()) { child.Dispose(); throw new InvalidOperationException(); }
-        site = child;
-        site.BeginOutputReadLine();
-        site.BeginErrorReadLine();
-        Log("已请求启动，等待站点预检和本机回源检查。");
+        if (!ConfigureAdjacentResourceHost(startInfo)) return Task.FromResult(false);
+        DataReceivedEventHandler outputHandler = delegate(object sender, DataReceivedEventArgs args) { QueueLog(args.Data); };
+        workerFailed = false;
+        workerStatus.Text = "后台 Worker\n正在启动";
+        try {
+            if (!site.Start(startInfo, outputHandler, outputHandler)) {
+                Log("网站与 Worker 已由本管理器运行，忽略重复启动。");
+                return Task.FromResult(false);
+            }
+        } catch {
+            workerStatus.Text = "后台 Worker\n未启动";
+            throw;
+        }
+        Log("已请求启动统一服务；Worker 将在 Job Object 首条有效采样后启动。");
         return Task.FromResult(true);
     }
 
@@ -336,28 +377,50 @@ internal sealed class ServerManager : Form
 
     private async Task<bool> StopSite()
     {
-        if (!OwnsSite()) return true;
-        var child = site;
-        Log("正在停止管理器启动的网站。");
-        try { child.StandardInput.WriteLine("stop"); child.StandardInput.Flush(); }
-        catch (IOException) { } catch (InvalidOperationException) { }
-        if (!await Task.Run(() => child.WaitForExit(8000))) {
-            if (!child.HasExited) child.Kill();
-            if (!await Task.Run(() => child.WaitForExit(3000))) {
-                Log("进程仍在退出，请稍后重试。");
-                return false;
-            }
+        if (!OwnsSite()) {
+            int ignored;
+            site.TryTakeExitCode(out ignored);
+            return true;
         }
-        child.Dispose();
-        site = null;
-        Log("网站已停止。");
+        Log("正在停止管理器启动的网站与 Worker。");
+        if (!await site.StopAsync(8000, 3000)) {
+            Log("launcher 仍在退出，请稍后重试；不要启动第二个服务实例。");
+            return false;
+        }
+        workerStatus.Text = workerFailed ? "后台 Worker\n已退出 · 服务已停止" : "后台 Worker\n已停止";
+        Log("网站与 Worker 已停止，所属进程树已交由 Job Object 回收。");
         return true;
     }
 
     private void QueueLog(string line)
     {
         if (String.IsNullOrEmpty(line) || IsDisposed || !IsHandleCreated) return;
-        try { BeginInvoke((Action)(() => Log(line))); } catch (InvalidOperationException) { }
+        try {
+            BeginInvoke((Action)(() => {
+                if (!HandleWorkerState(line)) Log(line);
+            }));
+        } catch (InvalidOperationException) { }
+    }
+
+    private bool HandleWorkerState(string line)
+    {
+        if (!line.StartsWith("STEPMARK_WORKER ", StringComparison.Ordinal)) return false;
+        string[] parts = line.Split(' ');
+        int value;
+        if (parts.Length != 3 || !Int32.TryParse(parts[2], out value)) return true;
+        if (parts[1] == "running" && value > 0) {
+            workerFailed = false;
+            workerStatus.Text = "后台 Worker\n正在运行 · PID " + value;
+            Log("后台 Worker 正在运行，PID " + value + "。");
+        } else if (parts[1] == "exited") {
+            workerFailed = true;
+            workerStatus.Text = "后台 Worker\n已退出 · 正在停止服务";
+            Log("后台 Worker 异常退出，代码 " + value + "；服务不会自动无限重启。");
+        } else if (parts[1] == "stopped") {
+            workerStatus.Text = workerFailed ? "后台 Worker\n已退出 · 服务已停止" : "后台 Worker\n已停止";
+            if (!workerFailed) Log("后台 Worker 已停止。");
+        }
+        return true;
     }
 
     private void Log(string line)
@@ -374,7 +437,7 @@ internal sealed class ServerManager : Form
             timer.Dispose();
             localClient.Dispose();
             publicClient.Dispose();
-            if (site != null) site.Dispose();
+            site.Dispose();
         }
         base.Dispose(disposing);
     }

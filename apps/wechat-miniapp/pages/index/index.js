@@ -24,6 +24,9 @@ Page({
     chatInput: "",
     chatBusy: false,
     chatConsent: false,
+    researchConsent: false,
+    researchBusy: false,
+    researchDecision: null,
     chatConsentUser: "",
     chatAvailability: "checking",
     chatStatus: "",
@@ -92,7 +95,21 @@ Page({
     if (this.data.authenticated) {
       this.loadHabits();
       this.loadGoals();
+      const decision = this.data.researchDecision;
+      const active = decision?.outcomes?.some((outcome) =>
+        outcome.status === "queued" && ["PENDING", "CLAIMED"].includes(outcome.jobStatus || "PENDING")
+      );
+      if (active && this.data.researchConsent && this.researchPollTimer == null) {
+        const token = wx.getStorageSync("stepmark_mobile_access");
+        if (token) void this.pollResearchDecision(decision.decisionId, token);
+      }
     }
+  },
+  onHide() {
+    this.stopResearchPolling();
+  },
+  onUnload() {
+    this.stopResearchPolling();
   },
   toggleAdvanced() {
     this.setData({ showAdvanced: !this.data.showAdvanced });

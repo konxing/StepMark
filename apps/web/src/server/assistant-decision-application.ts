@@ -1,31 +1,63 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
+import type { AiCompletionDiagnostics } from "./ai-completion-contract";
 import {
-  assessResearchActions, DECISION_MAX_ACTIONS, DECISION_PROMPT_VERSION, DECISION_SCHEMA_VERSION,
-  rejectResearchAction, type DecisionCandidate, type DecisionOutcome, type DecisionReceipt,
-  type DecisionRequest, type ProposedDecision
+  assessResearchActions,
+  DECISION_MAX_ACTIONS,
+  DECISION_PROMPT_VERSION,
+  DECISION_SCHEMA_VERSION,
+  rejectResearchAction,
+  type DecisionCandidate,
+  type DecisionOutcome,
+  type DecisionReceipt,
+  type DecisionRequest,
+  type ProposedDecision
 } from "./assistant-decision";
 import type { OwnedHabit } from "./assistant-command";
 import { titleGrounded, type OwnedGoal } from "./assistant-goal-command";
 import { evaluateFollowUp, hasDurableAssistantReceipt } from "./assistant-follow-up-gate";
-import { canonicalJsonText, sha256Text } from "./evidence-trace";
-import { readHabitPredictionDiagnostics } from "./habit-prediction-diagnostics";
-import { enqueueAbilityResearchJob, enqueueDualHabitResearch } from "./model-fit-queue";
+import { ModelFitQueueFullError } from "./model-fit-queue";
+import { lockModelFitQueue } from "./model-fit-queue-budget";
 import { readWorkerConfig } from "./model-fit-worker-config";
 import { readTrustedResearchDescribe } from "./native/research-runtime";
-import { MEASUREMENT_MIN_INDEPENDENT_TASKS, readAbilityEvidenceSnapshot } from "./research/ability-research-repository";
+import { abilityContextAssistantHandler } from "./research/ability-context-assistant";
+import { abilityMeasurementAssistantHandler } from "./research/ability-measurement-assistant";
 import { isAssistantResearchAuthorized } from "./research/assistant-research-authorization";
-import { dualHabitEvidenceRevision, readDualHabitEvidenceSnapshot } from "./research/dual-habit-research-repository";
-import { assistantResearchCatalog, type AssistantResearchCapability } from "./research/research-capabilities";
+import { dualHabitAssistantHandler } from "./research/dual-habit-assistant";
+import { hierarchicalHabitAssistantHandler } from "./research/hierarchical-habit-assistant";
+import { interventionRuleAssistantHandler } from "./research/intervention-rule-assistant";
+import { learningDualAssistantHandler } from "./research/learning-dual-assistant";
+import { assistantResearchCatalog, isAbilityCode, type AssistantResearchCapability } from "./research/research-capabilities";
 import type { AssistantResearchGrant } from "./research/research-job-input";
+import {
+  feedbackResultSummary,
+  prepareHandlerCandidates,
+  type AssistantHandlerContext,
+  type AssistantResearchHandler
+} from "./research/shared-assistant";
 import { ApiError, enforceRateLimit } from "./security";
 
 const DAY_MS = 86_400_000;
+const DECISION_REQUEST_RETENTION_MS = 30 * DAY_MS;
 const MAX_OWNER_DAILY_RESEARCH = 3;
 const MAX_GLOBAL_DAILY_RESEARCH = 60;
-const MIN_DUAL_SELF_REPORT_DAYS = 16;
 const declined = /(?:不(?:要|必|用|想)?|别|停止)(?:再)?(?:研究|分析|安排后台)|只(?:想)?聊天/u;
 const activeJob = ["PENDING", "CLAIMED"] as const;
+
+/** Exact jobType dispatch is closed: registering metadata alone is never executable. */
+export const ASSISTANT_RESEARCH_HANDLERS: ReadonlyMap<string, AssistantResearchHandler> = new Map([
+  dualHabitAssistantHandler,
+  abilityMeasurementAssistantHandler,
+  hierarchicalHabitAssistantHandler,
+  abilityContextAssistantHandler,
+  learningDualAssistantHandler,
+  interventionRuleAssistantHandler
+].map((handler) => [handler.jobType, handler]));
+
+function handlerFor(capability: AssistantResearchCapability) {
+  const handler = ASSISTANT_RESEARCH_HANDLERS.get(capability.jobType);
+  return handler?.jobType === capability.jobType ? handler : undefined;
+}
 
 export async function readAssistantResearchCatalog() {
   try {
@@ -35,82 +67,69 @@ export async function readAssistantResearchCatalog() {
   }
 }
 
-async function readCandidate(
+async function linkedTargets(
+  db: Pick<Prisma.TransactionClient, "goalLink">,
+  goalRevisions: DecisionRequest["goalRevisions"]
+) {
+  if (goalRevisions.length === 0) return [];
+  return db.goalLink.findMany({
+    where: {
+      goalId: { in: goalRevisions.map(({ id }) => id) },
+      targetType: { in: ["habit", "ability", "work_evidence"] }
+    },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    take: 12,
+    select: { targetType: true, targetId: true }
+  });
+}
+
+async function preparationTargets(
   db: Prisma.TransactionClient,
-  input: {
-    capability: AssistantResearchCapability; targetRef: string; ownerId: string; asOfMs: number;
-    goalRevisions: DecisionRequest["goalRevisions"];
-  }
-): Promise<DecisionCandidate | null> {
-  const { capability, targetRef, ownerId, asOfMs, goalRevisions } = input;
-  let evidenceRevision: string;
-  let evidenceCount: number;
-  let feedback: DecisionCandidate["feedback"] = null;
-  if (capability.jobType === "dual_habit_research") {
-    const snapshot = await readDualHabitEvidenceSnapshot(db, {
-      userId: ownerId, habitId: targetRef, asOfMs
-    }).catch((error: unknown) => {
-      if (error instanceof Error && error.message === "RESEARCH_HABIT_NOT_FOUND") return null;
-      throw error;
-    });
-    if (!snapshot) return null;
-    const days = ["initiation", "execution"].map((dimension) =>
-      new Set(snapshot.ratings
-        .filter((row) => row.target === dimension && row.source === "self_report" && row.value !== null)
-        .map((row) => row.localDate)).size
-    );
-    evidenceCount = Math.max(...days);
-    if (evidenceCount < MIN_DUAL_SELF_REPORT_DAYS) return null;
-    evidenceRevision = dualHabitEvidenceRevision(snapshot);
-    const closed = await readHabitPredictionDiagnostics(db, {
-      userId: ownerId, habitId: targetRef, limit: 20, closedAsOf: new Date(asOfMs)
-    });
-    if (closed.scoredCount > 0) {
-      feedback = {
-        scoredDays: closed.scoredCount,
-        meanLogLoss: closed.meanLogLoss,
-        lastScoredThrough: closed.lastScoredThrough
-      };
-    }
-  } else if (capability.jobType === "ability_measurement" && targetRef === "all") {
-    const snapshot = await readAbilityEvidenceSnapshot(db, { userId: ownerId, asOfMs });
-    const groups = new Map<string, Set<string>>();
-    for (const { abilityCode, evidence } of snapshot.abilities) {
-      for (const row of evidence) {
-        if (!row.taskId || row.value === null || !row.independentContribution ||
-            !row.subdimension || row.subdimension === "unclassified" ||
-            !row.difficulty || row.difficulty === "unknown" ||
-            (row.assistance !== "independent" && row.assistance !== "tool_assisted") ||
-            (row.reviewStatus !== "system_verified" && row.reviewStatus !== "user_confirmed")) continue;
-        const key = JSON.stringify([abilityCode, row.rubricVersion, row.subdimension, row.difficulty, row.assistance]);
-        const tasks = groups.get(key) ?? new Set<string>();
-        tasks.add(row.taskId);
-        groups.set(key, tasks);
-      }
-    }
-    evidenceCount = Math.max(0, ...Array.from(groups.values(), (tasks) => tasks.size));
-    if (evidenceCount < MEASUREMENT_MIN_INDEPENDENT_TASKS) return null;
-    evidenceRevision = snapshot.evidenceRevisionHash;
-  } else {
-    return null;
-  }
+  input: { message: string; habits: readonly OwnedHabit[] },
+  goalRevisions: DecisionRequest["goalRevisions"]
+) {
+  const links = await linkedTargets(db, goalRevisions);
+  const owned = new Set(input.habits.map(({ id }) => id));
+  const habitIds = [...new Set([
+    ...input.habits.filter((habit) => titleGrounded(habit.title, input.message)).map(({ id }) => id),
+    ...links.filter((link) => link.targetType === "habit" && owned.has(link.targetId)).map(({ targetId }) => targetId)
+  ])].slice(0, 3);
+  const abilityCodes = [...new Set(links
+    .filter((link) => link.targetType === "ability" && isAbilityCode(link.targetId))
+    .map(({ targetId }) => targetId))].slice(0, 4);
+  const evidenceIds = [...new Set(links
+    .filter((link) => link.targetType === "work_evidence")
+    .map(({ targetId }) => targetId))].slice(0, 8);
+  return { habitIds, abilityCodes, evidenceIds };
+}
+
+async function executionTargets(
+  db: Prisma.TransactionClient,
+  request: DecisionRequest
+): Promise<Pick<AssistantHandlerContext, "habitIds" | "abilityCodes" | "evidenceIds">> {
+  const links = await linkedTargets(db, request.goalRevisions);
+  const habitIds = [...new Set(request.candidates.flatMap((candidate) => {
+    const capability = request.capabilities.find(({ ref }) => ref === candidate.capabilityRef);
+    return capability?.subjectType === "habit" ? [candidate.targetRef] : [];
+  }))].slice(0, 3);
   return {
-    capabilityRef: capability.ref,
-    targetRef,
-    evidenceRevision,
-    evidenceCount,
-    feedback,
-    revision: sha256Text(canonicalJsonText({
-      capabilityRef: capability.ref, modelVersion: capability.modelVersion, targetRef,
-      evidenceRevision, goalRevisions, feedback
-    }))
+    habitIds,
+    abilityCodes: [...new Set(links
+      .filter((link) => link.targetType === "ability" && isAbilityCode(link.targetId))
+      .map(({ targetId }) => targetId))].slice(0, 4),
+    evidenceIds: [...new Set(links
+      .filter((link) => link.targetType === "work_evidence")
+      .map(({ targetId }) => targetId))].slice(0, 8)
   };
 }
 
 export async function prepareAssistantDecision(
   db: Prisma.TransactionClient,
   input: {
-    ownerId: string; message: string; habits: readonly OwnedHabit[]; goals: readonly OwnedGoal[];
+    ownerId: string;
+    message: string;
+    habits: readonly OwnedHabit[];
+    goals: readonly OwnedGoal[];
     selectedGoalId?: string | undefined;
   }
 ): Promise<DecisionRequest> {
@@ -125,17 +144,27 @@ export async function prepareAssistantDecision(
   const authorized = !declined.test(input.message) &&
     (!input.selectedGoalId || goalRevisions.some(({ id }) => id === input.selectedGoalId)) &&
     await isAssistantResearchAuthorized(db, input.ownerId, { authorizedAtMs: startedAtMs, goalRevisions });
-  const capabilities = catalog.filter((row) => row.available).map((row) => row.capability);
-  const candidates = authorized ? (await Promise.all(capabilities.flatMap((capability) => {
-    const targets = capability.subjectType === "habit"
-      ? input.habits.filter((habit) => titleGrounded(habit.title, input.message)).slice(0, 3).map((habit) => habit.id)
-      : ["all"];
-    return targets.map((targetRef) => readCandidate(db, {
-      capability, targetRef, ownerId: input.ownerId, goalRevisions, asOfMs: Date.now()
-    }));
-  }))).filter((candidate): candidate is DecisionCandidate => candidate !== null) : [];
+  const capabilities = catalog
+    .filter((row) => row.available && handlerFor(row.capability))
+    .map((row) => row.capability);
+  let candidates: DecisionCandidate[] = [];
+  const reasons = new Map<string, "insufficient_evidence" | "calibration_unavailable">();
+  if (authorized && capabilities.length > 0) {
+    const targets = await preparationTargets(db, input, goalRevisions);
+    const prepared = await prepareHandlerCandidates(capabilities, ASSISTANT_RESEARCH_HANDLERS, {
+      db,
+      ownerId: input.ownerId,
+      asOfMs: startedAtMs,
+      message: input.message,
+      goalRevisions,
+      ...targets
+    });
+    candidates = prepared.batches.flatMap((batch) => batch.candidates);
+    for (const [ref, reason] of prepared.reasons) reasons.set(ref, reason);
+  }
   const stillAuthorized = authorized && await isAssistantResearchAuthorized(db, input.ownerId, {
-    authorizedAtMs: startedAtMs, goalRevisions
+    authorizedAtMs: startedAtMs,
+    goalRevisions
   });
   const disclosed = stillAuthorized ? candidates : [];
   return {
@@ -148,44 +177,86 @@ export async function prepareAssistantDecision(
     unavailable: catalog.flatMap(({ available, capability }) =>
       disclosed.some((item) => item.capabilityRef === capability.ref) ? [] : [{
         capabilityRef: capability.ref,
-        reason: available ? "insufficient_evidence" as const : "native_unavailable" as const
+        reason: available && handlerFor(capability)
+          ? reasons.get(capability.ref) ?? "insufficient_evidence" as const
+          : "native_unavailable" as const
       }]
     ),
     budget: { maxResearchActions: Math.min(DECISION_MAX_ACTIONS, disclosed.length), maxQuestions: 1 }
   };
 }
 
-/** Job IDs are only projected through the owner's receipt and exact queued revision. */
+/** Job IDs are projected only through owner, exact revision and typed domain summaries. */
 export async function readAssistantDecisionReceipt(
-  db: Pick<Prisma.TransactionClient, "assistantAction" | "modelFitJob">,
+  db: Prisma.TransactionClient,
   ownerId: string,
   requestId: string
 ) {
   const row = await db.assistantAction.findUnique({
-    where: { userId_requestId: { userId: ownerId, requestId } }, select: { result: true }
+    where: { userId_requestId: { userId: ownerId, requestId } },
+    select: { result: true, createdAt: true }
   });
   const receipt = (row?.result as { decision?: DecisionReceipt } | null)?.decision;
-  if (receipt?.schemaVersion !== DECISION_SCHEMA_VERSION) return null;
-  const jobs = receipt.outcomes.flatMap((outcome) =>
-    outcome.status === "queued" ? [outcome.jobId] : []
-  );
-  const states = jobs.length === 0 ? [] : await db.modelFitJob.findMany({
-    where: { userId: ownerId, id: { in: jobs }, requestSource: "assistant_decision" },
-    select: { id: true, status: true, requestedRevision: true, lastError: true }
+  if (!row || receipt?.schemaVersion !== DECISION_SCHEMA_VERSION) return null;
+  const receiptAuthorized = await isAssistantResearchAuthorized(db, ownerId, {
+    authorizedAtMs: row.createdAt.getTime(),
+    goalRevisions: []
   });
-  return {
-    ...receipt,
-    outcomes: receipt.outcomes.map((outcome) => {
-      if (outcome.status !== "queued") return outcome;
-      const state = states.find((item) => item.id === outcome.jobId && item.requestedRevision === outcome.jobRevision);
-      const errorCode = state?.lastError;
-      return {
-        ...outcome, jobStatus: state?.status ?? "SUPERSEDED",
-        ...(errorCode && /^(?:NATIVE_[A-Z_]+|RESEARCH_[A-Z_]+|ASSISTANT_RESEARCH_[A-Z_]+|cancelled_by_owner)$/u.test(errorCode)
-          ? { errorCode } : {})
-      };
-    })
-  };
+  const jobs = receipt.outcomes.flatMap((outcome) => outcome.status === "queued" ? [outcome.jobId] : []);
+  const states = jobs.length === 0 ? [] : await db.modelFitJob.findMany({
+    where: { userId: ownerId, id: { in: jobs } },
+    select: {
+      id: true,
+      status: true,
+      requestedRevision: true,
+      lastError: true,
+      jobType: true,
+      subjectId: true
+    }
+  });
+  const capabilities = assistantResearchCatalog(null).map(({ capability }) => capability);
+  const outcomes = [];
+  for (const outcome of receipt.outcomes) {
+    if (outcome.status !== "queued") {
+      outcomes.push(outcome);
+      continue;
+    }
+    const capability = capabilities.find(({ ref }) => ref === outcome.capabilityRef);
+    const handler = capability ? handlerFor(capability) : undefined;
+    const state = states.find((item) => item.id === outcome.jobId &&
+      item.requestedRevision === outcome.jobRevision &&
+      item.jobType === capability?.jobType && item.subjectId === outcome.targetRef);
+    const jobStatus = state?.status ?? "SUPERSEDED";
+    const errorCode = state?.lastError;
+    const safeError = errorCode &&
+      /^(?:NATIVE_[A-Z_]+|RESEARCH_[A-Z_]+|ASSISTANT_RESEARCH_[A-Z_]+|cancelled_by_owner)$/u.test(errorCode)
+      ? errorCode
+      : undefined;
+    const feedback = receiptAuthorized && state?.status === "DONE" && capability && handler
+      ? await handler.projectFeedback({
+          db,
+          capability,
+          ownerId,
+          targetRef: outcome.targetRef,
+          asOfMs: Date.now(),
+          jobId: outcome.jobId
+        })
+      : null;
+    outcomes.push({
+      ...outcome,
+      jobStatus,
+      ...(safeError ? { errorCode: safeError } : {}),
+      resultSummary: feedbackResultSummary({
+        jobStatus,
+        modelCode: capability?.modelCode ?? "unknown",
+        modelVersion: capability?.modelVersion ?? "unknown",
+        feedback,
+        errorCode: safeError ?? (!receiptAuthorized ? "ASSISTANT_RESEARCH_REVOKED" : undefined),
+        available: receiptAuthorized
+      })
+    });
+  }
+  return { ...receipt, outcomes };
 }
 
 async function claimResearchBudget(tx: Prisma.TransactionClient, ownerId: string): Promise<boolean> {
@@ -202,42 +273,72 @@ async function claimResearchBudget(tx: Prisma.TransactionClient, ownerId: string
 export async function executeAssistantDecision(
   tx: Prisma.TransactionClient,
   input: {
-    ownerId: string; request: DecisionRequest; proposal: ProposedDecision;
-    capabilities: readonly AssistantResearchCapability[]; model: string | null; errorCode?: string | undefined;
-    reply: string; message: string; intent: string; wrote: boolean; followUp: string | null;
+    ownerId: string;
+    request: DecisionRequest;
+    proposal: ProposedDecision;
+    capabilities: readonly AssistantResearchCapability[];
+    model: string | null;
+    providerCall?: AiCompletionDiagnostics | undefined;
+    errorCode?: string | undefined;
+    reply: string;
+    message: string;
+    intent: string;
+    wrote: boolean;
+    followUp: string | null;
   }
 ): Promise<{ decision: DecisionReceipt; followUp: string | null }> {
   const { request, proposal, ownerId, capabilities } = input;
+  const nowMs = Date.now();
   const authorized = ownerId === request.ownerId && !declined.test(input.message) &&
     await isAssistantResearchAuthorized(tx, ownerId, {
-      authorizedAtMs: request.startedAtMs, goalRevisions: request.goalRevisions
+      authorizedAtMs: request.startedAtMs,
+      goalRevisions: request.goalRevisions
     });
   const requested = new Set(proposal.actions.flatMap((action) =>
     action.kind === "request_research" ? [`${action.capabilityRef}:${action.targetRef}`] : []
   ));
+  const targets = await executionTargets(tx, request);
   const refreshed: DecisionCandidate[] = [];
   if (authorized && requested.size > 0) {
     for (const candidate of request.candidates) {
       if (!requested.has(`${candidate.capabilityRef}:${candidate.targetRef}`)) continue;
       const capability = capabilities.find(({ ref }) => ref === candidate.capabilityRef);
-      if (!capability) continue;
-      const latest = await readCandidate(tx, {
-        capability, targetRef: candidate.targetRef, ownerId, asOfMs: Date.now(),
-        goalRevisions: request.goalRevisions
+      const handler = capability ? handlerFor(capability) : undefined;
+      if (!capability || !handler) continue;
+      const latest = await handler.revalidate({
+        db: tx,
+        capability,
+        ownerId,
+        asOfMs: nowMs,
+        message: input.message,
+        goalRevisions: request.goalRevisions,
+        ...targets,
+        targetRef: candidate.targetRef
       });
       if (latest) refreshed.push(latest);
     }
   }
+  if (requested.size > 0) await lockModelFitQueue(tx);
   const budget = requested.size
     ? Math.max(0, readWorkerConfig().maxQueueDepth - await tx.modelFitJob.count({ where: { status: { in: [...activeJob] } } }))
     : 0;
   const outcomes: DecisionOutcome[] = [];
   for (const evaluated of assessResearchActions(request, proposal, {
-    ownerId, nowMs: Date.now(), authorized, candidates: refreshed, capabilities, budget
+    ownerId,
+    nowMs,
+    authorized,
+    candidates: refreshed,
+    capabilities,
+    budget
   })) {
     const { action } = evaluated;
     if (evaluated.rejection !== null) {
       outcomes.push(rejectResearchAction(action, evaluated.rejection));
+      continue;
+    }
+    const handler = handlerFor(evaluated.capability);
+    if (!handler) {
+      outcomes.push(rejectResearchAction(action, "capability_unavailable"));
       continue;
     }
     if (!await claimResearchBudget(tx, ownerId)) {
@@ -245,39 +346,66 @@ export async function executeAssistantDecision(
       continue;
     }
     const grant: AssistantResearchGrant = {
-      decisionId: request.decisionId, authorizedAtMs: request.startedAtMs,
+      decisionId: request.decisionId,
+      authorizedAtMs: request.startedAtMs,
       triggerRevision: evaluated.candidate.revision,
-      evidenceRevision: evaluated.candidate.evidenceRevision, goalRevisions: [...request.goalRevisions]
+      evidenceRevision: evaluated.candidate.evidenceRevision,
+      goalRevisions: [...request.goalRevisions]
     };
-    const job = evaluated.capability.jobType === "dual_habit_research"
-      ? await enqueueDualHabitResearch(tx, { userId: ownerId, habitId: action.targetRef, assistantDecision: grant })
-      : await enqueueAbilityResearchJob(tx, { userId: ownerId, abilityCode: action.targetRef, assistantDecision: grant });
-    if (!job || job.deduplicated) {
-      outcomes.push(rejectResearchAction(action, job ? "duplicate" : "target_unavailable"));
-      continue;
+    try {
+      const job = await handler.enqueue({
+        db: tx,
+        capability: evaluated.capability,
+        ownerId,
+        asOfMs: nowMs,
+        message: input.message,
+        goalRevisions: request.goalRevisions,
+        ...targets,
+        candidate: evaluated.candidate,
+        grant
+      });
+      if (!job || job.deduplicated) {
+        outcomes.push(rejectResearchAction(action, job ? "duplicate" : "target_unavailable"));
+        continue;
+      }
+      outcomes.push({
+        kind: action.kind,
+        status: "queued",
+        capabilityRef: action.capabilityRef,
+        targetRef: action.targetRef,
+        reason: action.reason,
+        jobId: job.jobId,
+        jobRevision: job.jobRevision
+      });
+    } catch (error) {
+      if (error instanceof ModelFitQueueFullError) {
+        outcomes.push(rejectResearchAction(action, "budget_exceeded"));
+        continue;
+      }
+      throw error;
     }
-    outcomes.push({
-      kind: action.kind, status: "queued", capabilityRef: action.capabilityRef,
-      targetRef: action.targetRef, reason: action.reason, jobId: job.jobId, jobRevision: job.jobRevision
-    });
   }
   const question = proposal.actions.some((action) => action.kind === "ask_clarification");
   const durable = hasDurableAssistantReceipt(input);
   const gate = authorized && durable && (question || proposal.status === "legacy") && input.followUp
     ? evaluateFollowUp({
-        ...input, durable,
+        ...input,
+        durable,
         recentFollowUpCount: await tx.assistantAction.count({
-          where: { userId: ownerId, followUpAsked: true, createdAt: { gte: new Date(Date.now() - DAY_MS) } }
+          where: { userId: ownerId, followUpAsked: true, createdAt: { gte: new Date(nowMs - DAY_MS) } }
         })
       })
     : null;
   if (question) outcomes.push({
-    kind: "ask_clarification", status: gate?.allowed ? "executed" : "rejected", reason: "follow_up_gate"
+    kind: "ask_clarification",
+    status: gate?.allowed ? "executed" : "rejected",
+    reason: "follow_up_gate"
   });
   if (outcomes.length === 0) {
     const noAction = proposal.actions.find((action) => action.kind === "no_action");
     outcomes.push({
-      kind: "no_action", status: "no_action",
+      kind: "no_action",
+      status: "no_action",
       reason: input.errorCode ? "provider_unavailable"
         : proposal.status === "invalid" ? "invalid_proposal"
         : proposal.status === "legacy" ? "legacy_proposal"
@@ -288,10 +416,27 @@ export async function executeAssistantDecision(
     decision: {
       decisionId: request.decisionId,
       source: proposal.status === "valid" ? "api_llm" : "deterministic",
-      model: input.model, schemaVersion: DECISION_SCHEMA_VERSION, promptVersion: DECISION_PROMPT_VERSION,
+      model: input.model,
+      schemaVersion: DECISION_SCHEMA_VERSION,
+      promptVersion: DECISION_PROMPT_VERSION,
+      ...(input.providerCall ? { providerCall: input.providerCall } : {}),
       ...(input.errorCode ? { errorCode: input.errorCode } : {}),
       outcomes
     },
     followUp: gate?.followUp ?? null
   };
+}
+
+/** Reserve one paid attempt per opted-in request across Web processes, outside the write transaction. */
+export async function claimAssistantDecisionRequest(
+  db: Pick<Prisma.TransactionClient, "rateLimitBucket">,
+  ownerId: string,
+  requestId: string
+) {
+  const key = createHash("sha256").update(`assistant-decision-request:${ownerId}:${requestId}`).digest("hex");
+  const inserted = await db.rateLimitBucket.createMany({
+    data: { key, hits: 1, expiresAt: new Date(Date.now() + DECISION_REQUEST_RETENTION_MS) },
+    skipDuplicates: true
+  });
+  return inserted.count === 1;
 }

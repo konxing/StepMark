@@ -44,6 +44,18 @@ type VolatilityResearchProjection = {
     improvement?: [number, number] | null;
   };
 };
+type ContextResearch = {
+  abilityCode: string;
+  research: {
+    jobId: string | null;
+    status: string;
+    reasonCodes: string[];
+    longTerm: { theta: number; calibrationVersion: string; scaleVersion: string; modified: false } | null;
+    context: { effectiveModel: "context" | "baseline"; causalClaim: false } | null;
+    forecast: { targetFromMs: number } | null;
+    score: { status: string; metrics: { targetsScored?: number } | null } | null;
+  };
+};
 type Evidence = {
   evidenceGrade: "E0";
   evidenceGradeLabel: string;
@@ -55,6 +67,7 @@ type Evidence = {
   abilityModelVersion?: string;
   research?: ResearchProjection;
   volatilityResearch?: VolatilityResearchProjection[];
+  contextResearch?: ContextResearch[];
 };
 const trendLabels: Record<string, string> = {
   improving: "改善",
@@ -228,6 +241,37 @@ export default function MeasurementEvidencePanel() {
                   </article>
                 ))}
               </div>
+            </section>
+          )}
+          {data.contextResearch && (
+            <section aria-label="长期能力与短期情境研究">
+              <h3>长期能力与短期情境（研究）</h3>
+              <p className="progress-caveat">长期校准保持固定，短期情境只描述关联；不修改正式能力分，也不作因果或诊断结论。</p>
+              {data.contextResearch.every((item) => item.research.status === "UNAVAILABLE") ? (
+                <p>这四项能力都没有能力校准或有效任务版本，因此不提供长期 theta 或短期情境预测。</p>
+              ) : (
+                <div className="ability-evidence-grid">
+                  {data.contextResearch.map(({ abilityCode, research }) => (
+                    <article key={abilityCode} className="ability-evidence-card">
+                      <h4>{abilityLabels[abilityCode] ?? abilityCode}</h4>
+                      {research.longTerm ? (
+                        <p>长期校准：研究 theta {research.longTerm.theta.toFixed(3)} · {research.longTerm.scaleVersion} · 未被情境修改</p>
+                      ) : (
+                        <p>长期校准不可用：{research.reasonCodes.join("、") || "缺少已批准校准"}</p>
+                      )}
+                      {research.context ? (
+                        <p>短期情境：{research.context.effectiveModel === "context" ? "有情境关联结果" : "仅使用长期基线"}</p>
+                      ) : (
+                        <p>短期情境：{research.jobId ? "等待或未能形成冻结预测" : "尚无短期预测"}</p>
+                      )}
+                      {research.score && <small>独立结算：{research.score.status} · {research.score.metrics?.targetsScored ?? 0} 个目标</small>}
+                      {["STALE", "FAILED", "CANCELLED"].includes(research.status) && (
+                        <small>结果当前不可用：{research.reasonCodes.join("、") || research.status}</small>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              )}
             </section>
           )}
           <p>

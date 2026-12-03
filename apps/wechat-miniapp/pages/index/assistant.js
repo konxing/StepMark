@@ -1,5 +1,82 @@
 const { getAccessToken } = require("./session");
 const assistantEndpoint = "/api/v1/assistant";
+const activeResearchStatuses = new Set(["PENDING", "CLAIMED"]);
+const researchStatusLabels = {
+  PENDING: "排队等待",
+  CLAIMED: "正在研究",
+  DONE: "已完成",
+  FAILED: "失败，可在下次对话重试",
+  SKIPPED: "未执行",
+  CANCELLED: "已取消",
+  SUPERSEDED: "已被更新任务替代"
+};
+
+function hasActiveResearch(decision) {
+  return decision?.outcomes?.some((outcome) =>
+    outcome.status === "queued" && activeResearchStatuses.has(outcome.jobStatus || "PENDING")
+  ) === true;
+}
+
+function researchResultText(summary) {
+  if (typeof summary === "string") return summary;
+  if (!summary || typeof summary !== "object" || Array.isArray(summary)) return "";
+  if (summary.status === "UNAVAILABLE") return "结果不可用";
+  const parts = [];
+  const decision = summary.decision;
+  const hasDecision = decision && typeof decision === "object" &&
+    (decision.decision === "no_action" || decision.available === true);
+  if (hasDecision) {
+    parts.push(decision.decision === "no_action"
+      ? "建议：本次不采取行动"
+      : `建议：${typeof decision.selectedCandidateId === "string" ? decision.selectedCandidateId : "已生成"}`);
+  }
+  if (summary.forecastAvailable === true) parts.push("预测结果已生成");
+  const score = summary.score;
+  if (score && typeof score === "object" && Number.isInteger(score.targetsScored) && score.targetsScored > 0) {
+    parts.push(`已评分 ${score.targetsScored} 个目标`);
+    for (const [key, label] of [["meanLogLoss", "平均对数损失"], ["meanBrier", "平均 Brier"], ["meanRps", "平均 RPS"]]) {
+      if (Number.isFinite(score[key])) parts.push(`${label} ${score[key].toFixed(3)}`);
+    }
+  }
+  const outcome = summary.outcomeScore;
+  const hasOutcome = outcome && typeof outcome === "object" &&
+    Number.isInteger(outcome.feedbackCount) && outcome.feedbackCount >= 0 &&
+    Number.isInteger(outcome.refusals) && outcome.refusals >= 0;
+  if (hasOutcome) {
+    parts.push(`反馈 ${outcome.feedbackCount} 条，拒绝 ${outcome.refusals} 次`);
+    if (Number.isFinite(outcome.meanProgress)) parts.push(`平均进展 ${outcome.meanProgress.toFixed(3)}`);
+    if (Number.isFinite(outcome.meanBurden)) parts.push(`平均负担 ${outcome.meanBurden.toFixed(3)}`);
+  }
+  if (parts.length === 0 && summary.status === "INSUFFICIENT") {
+    const reasons = Array.isArray(summary.reasonCodes)
+      ? summary.reasonCodes.filter((reason) => typeof reason === "string").slice(0, 3).join("、")
+      : "";
+    parts.push(`证据不足${reasons ? `：${reasons}` : ""}`);
+  }
+  if (summary.transfer === "unknown") parts.push("迁移效果未知");
+  if (summary.causalClaim === false && (hasDecision || hasOutcome)) parts.push("不作因果结论");
+  return parts.join(" · ");
+}
+
+function presentResearchDecision(decision) {
+  if (!decision || typeof decision.decisionId !== "string" || !Array.isArray(decision.outcomes)) {
+    return null;
+  }
+  return {
+    ...decision,
+    outcomes: decision.outcomes.map((outcome) => ({
+      ...outcome,
+      statusText: outcome.status === "queued"
+        ? researchStatusLabels[outcome.jobStatus || "PENDING"] || "状态未知"
+        : outcome.status === "rejected"
+          ? `未排队：${outcome.status}`
+          : outcome.status === "no_action"
+            ? "无需后台研究"
+            : outcome.status,
+      resultText: researchResultText(outcome.resultSummary)
+    }))
+  };
+}
 
 function preferencesKey(userId) {
   return `stepmark:assistant-preferences:v1:${getApp().globalData.apiBase}:${userId}`;
@@ -10,10 +87,11 @@ function readPreferences(userId) {
     const stored = wx.getStorageSync(preferencesKey(userId));
     return {
       chatConsent: stored?.chatConsent === true && stored.scope === "goals-v1",
-      recordGrowthEvidence: stored?.recordGrowthEvidence !== false
+      recordGrowthEvidence: stored?.recordGrowthEvidence !== false,
+      researchConsent: stored?.researchConsent === true && stored.scope === "goals-v1"
     };
   } catch {
-    return { chatConsent: false, recordGrowthEvidence: true };
+    return { chatConsent: false, recordGrowthEvidence: true, researchConsent: false };
   }
 }
 
@@ -24,6 +102,7 @@ function updatePreferences(page, preferences) {
   const next = {
     chatConsent: page.data.chatConsent,
     recordGrowthEvidence: page.data.recordGrowthEvidence,
+    researchConsent: page.data.researchConsent,
     ...preferences
   };
   page.setData({ ...next, chatStatus: "" });
@@ -53,8 +132,12 @@ const assistantHandlers = {
       ) {
         throw new Error("Invalid assistant status");
       }
+      const preferences = readPreferences(status.userId);
+      const research = await this.api("/api/v1/quant/model-ai-consent", "GET").catch(() => null);
+      if (!isCurrent()) return;
       this.setData({
-        ...readPreferences(status.userId),
+        ...preferences,
+        researchConsent: preferences.researchConsent && research?.granted === true,
         chatConsentUser: status.userId,
         chatAvailability: status.configured ? "ready" : "unconfigured"
       });
@@ -70,6 +153,24 @@ const assistantHandlers = {
   },
   onGrowthEvidenceConsent(e) {
     updatePreferences(this, { recordGrowthEvidence: e.detail.value === true });
+  },
+  async onResearchConsent(e) {
+    const granted = e.detail.value === true;
+    if (this.data.researchBusy || !this.data.chatConsentUser) return;
+    if (!granted) {
+      this.stopResearchPolling();
+      updatePreferences(this, { researchConsent: false });
+    }
+    this.setData({ researchBusy: true, chatStatus: "" });
+    try {
+      const saved = await this.api("/api/v1/quant/model-ai-consent", "PUT", { granted });
+      if (saved?.granted !== granted) throw new Error("授权状态未确认");
+      updatePreferences(this, { researchConsent: granted });
+    } catch (error) {
+      this.setData({ chatStatus: error.message || "研究授权未能更新，请稍后重试。" });
+    } finally {
+      this.setData({ researchBusy: false });
+    }
   },
   appendChat(role, text) {
     const id = "chat-" + Date.now() + "-" + Math.floor(Math.random() * 1000000);
@@ -92,6 +193,55 @@ const assistantHandlers = {
       String(d.getMonth() + 1).padStart(2, "0"),
       String(d.getDate()).padStart(2, "0")
     ].join("-");
+  },
+  stopResearchPolling() {
+    this.researchPollGeneration = (this.researchPollGeneration || 0) + 1;
+    this.finishResearchWait?.();
+    this.researchPollTask?.abort();
+    this.researchPollTask = null;
+  },
+  async pollResearchDecision(requestId, decisionId, token) {
+    const generation = this.researchPollGeneration || 0;
+    const current = () =>
+      generation === (this.researchPollGeneration || 0) &&
+      token === getAccessToken() &&
+      this.data.researchConsent &&
+      this.data.researchDecision?.decisionId === decisionId;
+    for (let attempt = 0; attempt < 40 && current(); attempt += 1) {
+      await new Promise((resolve) => {
+        let timer;
+        const finish = () => {
+          clearTimeout(timer);
+          if (this.finishResearchWait === finish) this.finishResearchWait = null;
+          resolve();
+        };
+        this.finishResearchWait = finish;
+        timer = setTimeout(finish, Math.min(5000, 1000 + attempt * 250));
+      });
+      if (!current()) return;
+      let task;
+      try {
+        const receipt = await this.api(`${assistantEndpoint}?requestId=${encodeURIComponent(requestId)}`, "GET",
+          undefined, true, (started) => { task = started; this.researchPollTask = started; });
+        if (!current()) return;
+        const decision = presentResearchDecision(receipt.decision);
+        if (!decision || decision.decisionId !== decisionId) continue;
+        this.setData({ researchDecision: decision });
+        if (!hasActiveResearch(decision)) {
+          this.researchPollTask = null;
+          this.stopResearchPolling();
+          return;
+        }
+      } catch {
+        if (!current()) return;
+      } finally {
+        if (this.researchPollTask === task) this.researchPollTask = null;
+      }
+    }
+    if (current()) {
+      this.stopResearchPolling();
+      this.setData({ chatStatus: "研究仍在后台进行，可在相关记录中查看结果。" });
+    }
   },
   async sendChat() {
     const message = this.data.chatInput.trim();
@@ -133,6 +283,7 @@ const assistantHandlers = {
         requestId,
         localDate: this.localCalendarDay(),
         consentToAI: true,
+        ...(this.data.researchConsent ? { consentToResearch: true } : {}),
         includeGoalContext: true,
         ...(this.data.selectedGoalId ? { selectedGoalId: this.data.selectedGoalId } : {}),
         consentUserId: userId,
@@ -141,6 +292,12 @@ const assistantHandlers = {
       });
       if (token !== getAccessToken()) return;
       if (typeof result.reply !== "string") throw new Error("AI 响应不完整");
+      const decision = presentResearchDecision(result.decision);
+      if (decision && this.data.researchConsent) {
+        this.stopResearchPolling();
+        this.setData({ researchDecision: decision });
+        if (hasActiveResearch(decision)) void this.pollResearchDecision(requestId, decision.decisionId, token);
+      }
       const followUp =
         typeof result.followUp === "string" && result.followUp.trim() ? result.followUp.trim() : "";
       const reply = result.workEvidenceAdded
@@ -186,6 +343,13 @@ const assistantHandlers = {
       }
       if (e.code === "ASSISTANT_NOT_CONFIGURED") {
         this.setData({ chatAvailability: "unconfigured" });
+      }
+      if (e.code === "ASSISTANT_REQUEST_ALREADY_ATTEMPTED") {
+        this.setData({
+          chatInput: message, chatRetryId: "", chatRetryMessage: "", chatRetryHistory: [],
+          chatStatus: "这条请求已尝试过。请先查看已有记录，再决定是否发起新请求。"
+        });
+        return;
       }
       this.setData({
         chatInput: message,

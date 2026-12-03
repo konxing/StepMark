@@ -11,14 +11,15 @@ function clearSession() {
 }
 
 const sessionHandlers = {
-  api(path, method, data, authenticated = true) {
+  api(path, method, data, authenticated = true, onTask) {
     return requestApi({
       apiBase: getApp().globalData.apiBase,
       path,
       method,
       data,
       accessToken: authenticated ? getAccessToken() : null,
-      authenticated
+      authenticated,
+      onTask
     });
   },
   async bootstrap() {
@@ -51,6 +52,7 @@ const sessionHandlers = {
     }
   },
   async logout() {
+    this.stopResearchPolling?.();
     this.chatAvailabilityCheck = null;
     this.goalLoad = null;
     this.setData({ chatAvailability: "checking", chatConsentUser: "", chatConsent: false });
@@ -74,6 +76,9 @@ const sessionHandlers = {
       chatInput: "",
       chatBusy: false,
       chatConsent: false,
+      researchConsent: false,
+      researchBusy: false,
+      researchDecision: null,
       chatConsentUser: "",
       chatAvailability: "checking",
       chatRetryId: "",

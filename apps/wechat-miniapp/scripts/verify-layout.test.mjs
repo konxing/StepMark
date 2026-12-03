@@ -211,3 +211,170 @@ test("configured chat requires explicit consent and remembers preferences only f
     globalThis.getApp = originalGetApp;
   }
 });
+
+test("research consent is explicit, revocable, and never implied by chat consent", async () => {
+  const originalWx = globalThis.wx;
+  const originalGetApp = globalThis.getApp;
+  const storage = new Map([["stepmark_mobile_access", "mock-token"]]);
+  const requests = [];
+  let granted = false;
+  globalThis.wx = {
+    getStorageSync(name) {
+      return storage.get(name);
+    },
+    setStorageSync(name, value) {
+      storage.set(name, value);
+    }
+  };
+  globalThis.getApp = () => ({ globalData: { apiBase: "https://stepmark.xin" } });
+  const chat = {
+    ...page,
+    data: { ...structuredClone(page.data), authenticated: true, chatInput: "分析我的学习习惯" },
+    setData(update) {
+      Object.assign(this.data, update);
+    },
+    async api(path, method, data) {
+      requests.push({ path, method, data });
+      if (path === "/api/v1/quant/model-ai-consent") {
+        if (method === "PUT") granted = data.granted;
+        return { granted };
+      }
+      assert.equal(path, "/api/v1/assistant");
+      if (method === "GET") return { configured: true, userId: "account-a" };
+      return { reply: "已收到。" };
+    }
+  };
+
+  try {
+    await chat.loadChatAvailability();
+    assert.equal(chat.data.researchConsent, false);
+    chat.onChatConsent({ detail: { value: true } });
+    await chat.sendChat();
+    assert.notEqual(requests.at(-1).data.consentToResearch, true);
+
+    await chat.onResearchConsent({ detail: { value: true } });
+    assert.equal(granted, true);
+    chat.data.chatInput = "只研究这个目标";
+    await chat.sendChat();
+    assert.equal(requests.at(-1).data.consentToResearch, true);
+
+    await chat.onResearchConsent({ detail: { value: false } });
+    assert.equal(granted, false);
+    assert.equal(chat.data.researchConsent, false);
+    chat.data.chatInput = "继续普通聊天";
+    await chat.sendChat();
+    assert.notEqual(requests.at(-1).data.consentToResearch, true);
+  } finally {
+    globalThis.wx = originalWx;
+    globalThis.getApp = originalGetApp;
+  }
+});
+
+test("research formatter shows native no_action without treating unavailable recommendations as advice", () => {
+  const source = readFileSync(resolve(pageDir, "assistant.js"), "utf8");
+  const formatter = source.match(/function researchResultText\(summary\) \{[\s\S]*?\n\}/u)?.[0];
+  assert.ok(formatter);
+  const render = (decision) => runInNewContext(
+    `${formatter}; researchResultText(${JSON.stringify({
+      status: "OK",
+      causalClaim: false,
+      decision
+    })})`
+  );
+  assert.equal(render({
+    decision: "no_action",
+    reasonCode: "goal_paused",
+    selectedCandidateId: null,
+    suggestion: null,
+    available: false,
+    availabilityReasons: ["goal_paused"]
+  }), "建议：本次不采取行动 · 不作因果结论");
+  assert.equal(render({ decision: "recommend", selectedCandidateId: "stale", available: false }), "");
+});
+
+test("research receipt polling stops at a terminal job status", async () => {
+  const originalWx = globalThis.wx;
+  const originalGetApp = globalThis.getApp;
+  const originalSetTimeout = globalThis.setTimeout;
+  const originalClearTimeout = globalThis.clearTimeout;
+  const requests = [];
+  const queued = {
+    kind: "request_research",
+    status: "queued",
+    capabilityRef: "stepmark.research.habit-dual-v1.dual",
+    targetRef: "habit-1",
+    jobId: "job-1",
+    jobRevision: 1
+  };
+  globalThis.wx = {
+    getStorageSync() {
+      return "mock-token";
+    },
+    setStorageSync() {}
+  };
+  globalThis.getApp = () => ({ globalData: { apiBase: "https://stepmark.xin" } });
+  globalThis.setTimeout = (callback) => {
+    callback();
+    return 1;
+  };
+  globalThis.clearTimeout = () => {};
+  const chat = {
+    ...page,
+    data: {
+      ...structuredClone(page.data),
+      authenticated: true,
+      chatInput: "研究这个习惯",
+      chatAvailability: "ready",
+      chatConsent: true,
+      researchConsent: true,
+      chatConsentUser: "account-a"
+    },
+    setData(update) {
+      Object.assign(this.data, update);
+    },
+    async api(path, method, data) {
+      requests.push({ path, method, data });
+      if (method === "POST") {
+        return { reply: "已排队。", decision: { decisionId: "decision-1", outcomes: [queued] } };
+      }
+      const sent = requests.find(({ method }) => method === "POST");
+      assert.notEqual(sent.data.requestId, "decision-1");
+      assert.equal(path, `/api/v1/assistant?requestId=${sent.data.requestId}`);
+      return {
+        decision: {
+          decisionId: "decision-1",
+          outcomes: [{
+            ...queued,
+            jobStatus: "DONE",
+            resultSummary: {
+              status: "OK",
+              forecastAvailable: false,
+              transfer: "not_applicable",
+              causalClaim: false,
+              decision: { decision: "recommend", selectedCandidateId: "task_decomposition", available: true },
+              outcomeScore: { feedbackCount: 2, refusals: 1, meanProgress: 0.5, meanBurden: 0.25 }
+            }
+          }]
+        }
+      };
+    }
+  };
+
+  try {
+    await chat.sendChat();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(chat.data.researchDecision.outcomes[0].jobStatus, "DONE");
+    assert.equal(
+      chat.data.researchDecision.outcomes[0].resultText,
+      "建议：task_decomposition · 反馈 2 条，拒绝 1 次 · 平均进展 0.500 · 平均负担 0.250 · 不作因果结论"
+    );
+    assert.equal(chat.finishResearchWait, null);
+    assert.equal(chat.researchPollTask, null);
+    assert.equal(requests.filter(({ method }) => method === "GET").length, 1);
+  } finally {
+    globalThis.wx = originalWx;
+    globalThis.getApp = originalGetApp;
+    globalThis.setTimeout = originalSetTimeout;
+    globalThis.clearTimeout = originalClearTimeout;
+  }
+});

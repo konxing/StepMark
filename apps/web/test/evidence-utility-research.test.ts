@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { resolveResearchEngine, resolveRuntimePaths } from "@stepmark/core/node/runtime-paths";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { getDb } from "../src/server/db";
 import { RustResearchAdapter } from "../src/server/native/rust-research-adapter";
 import { evaluateEvidenceUtilityFollowUp } from "../src/server/assistant-follow-up-gate";
@@ -14,13 +14,7 @@ import {
 } from "../src/server/research/evidence-utility-service";
 
 const db = getDb();
-const coreRoot = resolve(import.meta.dirname, "../../../packages/core");
-const binaryPath = resolve(
-  coreRoot,
-  "native-research/target/release",
-  process.platform === "win32" ? "stepmark-research-engine.exe" : "stepmark-research-engine"
-);
-const expectedSha256 = "ddea94a3022dbd53e88474d2ddc470220004b7bab5b5115fb828d1789fcf8042";
+const { binaryPath, expectedSha256 } = resolveResearchEngine(resolveRuntimePaths(import.meta.url));
 assert.equal(createHash("sha256").update(readFileSync(binaryPath)).digest("hex"), expectedSha256);
 const runtime = {
   native: new RustResearchAdapter({ binaryPath, expectedSha256 }),
@@ -105,8 +99,9 @@ function gateInput(outcome: EvidenceUtilityOutcome) {
   };
 }
 
-test("real decide/score persists a proposal that still passes through the existing follow-up gate", async () => {
+test("real decide/score persists a proposal that still passes through the existing follow-up gate", async (t) => {
   const user = await db.user.create({ data: {}, select: { id: true } });
+  t.after(() => db.user.delete({ where: { id: user.id } }));
   const job = await db.modelFitJob.create({
     data: {
       userId: user.id,

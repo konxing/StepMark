@@ -109,6 +109,33 @@ export function resolveManifestSibling(manifestPath, binary) {
 }
 
 /** @param {ReturnType<typeof resolveRuntimePaths>} paths @param {NodeJS.ProcessEnv} [env] */
+export function resolveWindowsResourceHost(paths, env = process.env) {
+  const override = env.STEPMARK_NATIVE_RESOURCE_HOST;
+  const overrideHash = env.STEPMARK_NATIVE_RESOURCE_HOST_SHA256;
+  const released = paths.layout?.windowsResourceHost;
+  if (released !== undefined && (
+    !released || typeof released.binarySha256 !== "string" || !sha256.test(released.binarySha256)
+  )) throw unavailable();
+  if (override || overrideHash) {
+    if (!override || typeof overrideHash !== "string" || !sha256.test(overrideHash)) throw unavailable();
+    return { binaryPath: resolveOperatorPath(paths.root, override), expectedSha256: overrideHash };
+  }
+  if (paths.layout) {
+    return { binaryPath: releasePath(paths.root, released?.binary), expectedSha256: released?.binarySha256 };
+  }
+  const binaryPath = join(
+    paths.root, "node_modules", ".cache", "stepmark-server-manager", "StepMark-Native-Resource-Host.exe"
+  );
+  let expectedSha256;
+  try {
+    const pin = readFileSync(`${binaryPath}.sha256`, "ascii").trim();
+    if (sha256.test(pin)) expectedSha256 = pin;
+  } catch {}
+  if (!expectedSha256) throw unavailable();
+  return { binaryPath, expectedSha256 };
+}
+
+/** @param {ReturnType<typeof resolveRuntimePaths>} paths @param {NodeJS.ProcessEnv} [env] */
 export function resolveResearchEngine(paths, env = process.env) {
   const released = paths.layout?.research;
   const override = env.RESEARCH_NATIVE_BINARY;

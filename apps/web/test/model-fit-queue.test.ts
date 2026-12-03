@@ -10,6 +10,7 @@ import {
   habitFitDedupeKey,
   processModelFitJobs
 } from "../src/server/model-fit-queue";
+import { createResearchRunner } from "../src/server/research/research-runner";
 
 const userId = "00000000-0000-4000-8000-000000000001";
 const otherUserId = "00000000-0000-4000-8000-000000000009";
@@ -614,14 +615,86 @@ test("a stop signal halts claiming before the next job", async () => {
   assert.equal(summary.claimed, 0);
 });
 
-test("a fit timeout is recorded as a retryable failure", async () => {
+test("an external stop aborts the active attempt and prevents later claims", async () => {
+  const { db, jobs } = jobStore([
+    { id: "active" },
+    { id: "later", userId: otherUserId }
+  ]);
+  const worker = new AbortController();
+  let runs = 0;
+  let aborts = 0;
+  const summary = await processModelFitJobs(db, {
+    now,
+    batchSize: 2,
+    jobConcurrency: 1,
+    fitTimeoutMs: 100,
+    signal: worker.signal,
+    runFit: async (_db, _input, fence) => {
+      runs++;
+      await new Promise<void>((_resolve, reject) => {
+        const fallback = setTimeout(() => reject(new Error("STOP_NOT_PROPAGATED")), 20);
+        fence?.signal?.addEventListener("abort", () => {
+          aborts++;
+          clearTimeout(fallback);
+          reject(new Error("NATIVE_CANCELLED"));
+        }, { once: true });
+        worker.abort(new Error("WORKER_STOPPED"));
+      });
+      return { source: "unexpected" } as any;
+    }
+  });
+  assert.equal(runs, 1);
+  assert.equal(aborts, 1);
+  assert.equal(summary.claimed, 1);
+  assert.equal(summary.failed, 1);
+  assert.equal(jobs[1]!.status, "PENDING");
+  assert.equal(jobs[1]!.attempts, 0);
+});
+
+test("owner cancellation aborts the in-flight attempt and persists CANCELLED", async () => {
+  const { db, jobs } = jobStore([{ id: "cancel-running" }]);
+  let aborts = 0;
+  const summary = await processModelFitJobs(db, {
+    now,
+    batchSize: 1,
+    leaseRenewIntervalMs: 5,
+    cancelPollIntervalMs: 5,
+    runFit: async (_db, _input, fence) => {
+      jobs[0]!.cancelRequestedAt = new Date(now);
+      await new Promise<void>((_resolve, reject) => {
+        const fallback = setTimeout(() => reject(new Error("OWNER_CANCEL_NOT_PROPAGATED")), 60);
+        fence?.signal?.addEventListener("abort", () => {
+          aborts++;
+          clearTimeout(fallback);
+          reject(new Error("NATIVE_CANCELLED"));
+        }, { once: true });
+      });
+      return { source: "unexpected" } as any;
+    }
+  });
+  assert.equal(aborts, 1);
+  assert.equal(summary.skipped, 1);
+  assert.equal(summary.failed, 0);
+  assert.equal(jobs[0]!.status, "CANCELLED");
+  assert.equal(jobs[0]!.lastError, "cancelled_by_owner");
+});
+
+test("a fit timeout aborts the attempt and is recorded as a retryable failure", async () => {
   const { db, jobs } = jobStore([{ id: "slow" }]);
+  let attemptSignal: AbortSignal | undefined;
   const summary = await processModelFitJobs(db, {
     now,
     batchSize: 1,
     fitTimeoutMs: 5,
-    runFit: async () => {
-      await new Promise((resolve) => setTimeout(resolve, 40));
+    runFit: async (_db, _input, fence) => {
+      attemptSignal = fence?.signal;
+      await new Promise<void>((resolve, reject) => {
+        const late = setTimeout(resolve, 40);
+        attemptSignal?.addEventListener("abort", () => {
+          clearTimeout(late);
+          reject(new Error("NATIVE_CANCELLED"));
+        }, { once: true });
+      });
       return { source: "late" } as any;
     }
   });
@@ -629,6 +702,7 @@ test("a fit timeout is recorded as a retryable failure", async () => {
   assert.equal(jobs[0]!.status, "PENDING");
   assert.equal(jobs[0]!.lastError, "FIT_TIMEOUT");
   assert.ok(jobs[0]!.notBefore!.getTime() > now.getTime());
+  assert.equal(attemptSignal?.aborted, true);
 });
 
 test("ability research jobs run through the research runner and persist only a report", async () => {
@@ -790,4 +864,57 @@ test("pending or unknown research jobTypes fail closed without entering either r
   assert.equal(summary.skipped, 1);
   assert.equal(jobs[0]!.status, "SKIPPED");
   assert.equal(jobs[0]!.lastError, "unsupported_job");
+});
+
+test("the research runner passes the attempt signal to native execution control", async () => {
+  const controller = new AbortController();
+  let receivedSignal: AbortSignal | undefined;
+  const runtime: any = {
+    native: {
+      describe: async () => ({
+        engineLanguage: "rust",
+        protocolVersion: 1,
+        schemaVersion: 2,
+        adoptionAllowed: false,
+        models: [{
+          modelCode: "evidence-utility-v1",
+          modelVersion: "0.1.0",
+          researchStatus: "RESEARCH",
+          modes: [{ mode: "utility", stages: ["decide", "score"] }]
+        }]
+      }),
+      run: async (_request: unknown, control: { signal?: AbortSignal }) => {
+        receivedSignal = control.signal;
+        throw new Error("NATIVE_STOP");
+      }
+    },
+    control: { timeoutMs: 1000, maxThreads: 1, memoryBudgetMb: 128 }
+  };
+  const runResearch = createResearchRunner(runtime);
+  await assert.rejects(runResearch({} as PrismaClient, {
+    userId,
+    subjectType: "assistant",
+    subjectId: "follow-up",
+    abilityCode: "follow-up",
+    jobType: "evidence_utility",
+    modelCode: "evidence-utility-v1",
+    jobId: "research-signal",
+    asOfMs: now.getTime(),
+    requestedRevision: 1,
+    inputPayload: {
+      schemaVersion: 1,
+      states: [],
+      questions: [],
+      posteriorSupported: false,
+      questionTextByKey: {},
+      dataOrigin: "authorized_product_sample"
+    }
+  }, {
+    jobId: "research-signal",
+    leaseToken: "signal-lease",
+    attempt: 1,
+    requestedRevision: 1,
+    signal: controller.signal
+  }), /NATIVE_STOP/);
+  assert.equal(receivedSignal, controller.signal);
 });

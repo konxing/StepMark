@@ -1,12 +1,16 @@
 import {z} from "zod";
 import {loadEnvConfig} from "@next/env";
+import {config as loadEnvironment} from "dotenv";
+import {resolveRuntimePaths} from "@stepmark/core/node/runtime-paths";
 import {getDb} from "../src/server/db";
 import {hashPassword,normalizedEmail} from "../src/server/security";
 
 async function main(){
   const email=z.email().max(254).safeParse(normalizedEmail(process.argv[2]??""));
   if(!email.success||process.argv.length!==3||process.stdin.isTTY)throw new Error("INVALID_INPUT");
-  loadEnvConfig(process.cwd(),false,{info(){},error(){}});
+  const paths=resolveRuntimePaths(import.meta.url);
+  if(paths.layout)loadEnvironment({path:paths.envFiles,quiet:true});
+  else loadEnvConfig(process.cwd(),false,{info(){},error(){}});
   if(!process.env.DATABASE_URL)throw new Error("DATABASE_NOT_CONFIGURED");
   const database=new URL(process.env.DATABASE_URL);
   if(!["postgresql:","postgres:"].includes(database.protocol)||

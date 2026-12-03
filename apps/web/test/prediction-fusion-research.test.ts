@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { resolveResearchEngine, resolveRuntimePaths } from "@stepmark/core/node/runtime-paths";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -19,13 +20,7 @@ import {
 } from "../src/server/research/prediction-fusion-repository";
 
 const db = getDb();
-const coreRoot = resolve(import.meta.dirname, "../../../packages/core");
-const binaryPath = resolve(
-  coreRoot,
-  "native-research/target/release",
-  process.platform === "win32" ? "stepmark-research-engine.exe" : "stepmark-research-engine"
-);
-const expectedSha256 = "ddea94a3022dbd53e88474d2ddc470220004b7bab5b5115fb828d1789fcf8042";
+const { binaryPath, expectedSha256 } = resolveResearchEngine(resolveRuntimePaths(import.meta.url));
 assert.equal(createHash("sha256").update(readFileSync(binaryPath)).digest("hex"), expectedSha256);
 const runtime = {
   native: new RustResearchAdapter({ binaryPath, expectedSha256 }),

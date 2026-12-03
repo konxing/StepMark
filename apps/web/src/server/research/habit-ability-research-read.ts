@@ -79,7 +79,7 @@ function isResourceUsage(value: unknown): value is NativeResourceUsage {
   if (!isRecord(value)) return false;
   return (value.peakRssBytes === null || typeof value.peakRssBytes === "number") &&
     (value.cpuTimeSeconds === null || typeof value.cpuTimeSeconds === "number") &&
-    ["windows-powershell", "linux-procfs", "unavailable"].includes(String(value.source));
+    ["windows-job-object", "linux-procfs", "unavailable"].includes(String(value.source));
 }
 
 function isTrace(value: unknown): value is NativeExecutionTrace {

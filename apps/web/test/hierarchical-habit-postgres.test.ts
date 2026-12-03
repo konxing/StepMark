@@ -213,10 +213,28 @@ test("B03 issues a real forward forecast and scores one later independent label 
   assert.equal((scoredJob.inputPayload as any).labelId, label.id);
   assert.equal((await projection(user.token, study.habitId)).score.metrics.targetsScored, 1);
   assert.equal((await db.modelFitJob.findUniqueOrThrow({ where: selector })).responseHash, job.responseHash);
+  await db.user.update({
+    where: { id: user.id },
+    data: { personalModelAiConsentRevokedAt: new Date((job.inputPayload as any).authorizedAtMs + 1) }
+  });
+  const revoked = await projection(user.token, study.habitId);
+  assert.equal(revoked.status, "UNAVAILABLE");
+  assert.equal(revoked.forecast, null);
+  assert.equal(revoked.score, null);
+  assert.deepEqual(revoked.reasonCodes, ["HIERARCHICAL_AUTHORIZATION_REVOKED"]);
+  await db.user.update({ where: { id: user.id }, data: { personalModelAiConsentRevokedAt: null } });
   await db.habitReflection.update({ where: { id: label.id }, data: { revision: 1, initiationLevel: 3 } });
   assert.equal((await projection(user.token, study.habitId)).score.status, "STALE");
   assert.equal(await db.predictionRecord.count({ where: { userId: user.id } }), 0);
   assert.equal(await db.personalModelParameter.count({ where: { userId: user.id } }), 0);
+
+  const sourceEvidenceId = study.input.topics[0]!.transitions[0]!.fromEvidenceId;
+  await db.habitReflection.update({ where: { id: sourceEvidenceId }, data: { revision: { increment: 1 } } });
+  const staleStudy = await projection(user.token, study.habitId);
+  assert.equal(staleStudy.status, "STALE");
+  assert.equal(staleStudy.forecast, null);
+  assert.equal(staleStudy.score, null);
+  assert.ok(staleStudy.reasonCodes.includes("HIERARCHICAL_TRANSITION_STALE"));
 });
 
 test("B03 rejects unapproved calibration, foreign topics, duplicate topics and stale annotations", async (t) => {

@@ -322,7 +322,7 @@ export class CHabitFitAdapter
     }>
   ) {}
 
-  private async acquireSession(): Promise<NativeJsonLineSession> {
+  private async acquireSession(memoryBudgetMb: number): Promise<NativeJsonLineSession> {
     for (;;) {
       if (this.closed) throw failure("NATIVE_ADAPTER_CLOSED");
       if (this.liveSession?.reusable) return this.liveSession;
@@ -334,6 +334,7 @@ export class CHabitFitAdapter
             expectedEngineVersion: ENGINE_VERSION,
             protocolVersion: 1,
             schemaVersion: 1,
+            initialMemoryBudgetMb: memoryBudgetMb,
             ...(this.config.idleTimeoutMs === undefined
               ? {}
               : { idleTimeoutMs: this.config.idleTimeoutMs }),
@@ -388,7 +389,7 @@ export class CHabitFitAdapter
   ) {
     if (control.signal?.aborted) throw failure("NATIVE_CANCELLED");
     for (let attempt = 0; ; attempt++) {
-      const session = await this.acquireSession();
+      const session = await this.acquireSession(control.memoryBudgetMb);
       try {
         const executed = await session.execute(requestText, control, validateResponse);
         if (!session.reusable) this.releaseSession(session);
