@@ -95,11 +95,105 @@ jobs:
         run: npm run db:seed --workspace @stepmark/web
       - name: Production build
         run: npm run build
-      - name: Verify local production sign-in and desktop authorization
-        run: node --test deploy/windows/local-site.test.mjs
-      - name: Multiuser integration tests
-        run: npm run test:integration --workspace @stepmark/web
       - name: Assert patched transitive Effect dependency is locked
         run: node --test deploy/scripts/security-lock.test.mjs
       - name: Security dependency audit
         run: npm audit --omit=dev --audit-level=high
+
+  windows-web-verification:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      HABIT_FIT_ENGINE: c17
+      STEPMARK_USE_SYSTEM_PROXY: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '24.14.1', cache: npm}
+      - name: Install pinned dependencies
+        run: npm.cmd ci --include=dev --ignore-scripts
+      - name: Generate Prisma client
+        run: npm.cmd run db:generate
+      - name: Build and verify Windows native test artifacts
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_OS -ne 'Windows') { throw 'Windows web verification requires a Windows runner' }
+          $pgBin = $env:PGBIN
+          if (!$pgBin) { $pgBin = Join-Path $env:ProgramFiles 'PostgreSQL\17\bin' }
+          foreach ($exe in @('initdb.exe', 'pg_ctl.exe')) {
+            if (!(Test-Path -LiteralPath (Join-Path $pgBin $exe) -PathType Leaf)) {
+              throw "Missing PostgreSQL tool $exe in $pgBin"
+            }
+          }
+
+          $gcc = (Get-Command gcc.exe -CommandType Application -ErrorAction SilentlyContinue |
+            Select-Object -First 1).Source
+          if (!$gcc) {
+            $gcc = @(
+              (Join-Path $env:SystemDrive 'msys64\ucrt64\bin\gcc.exe'),
+              (Join-Path $env:SystemDrive 'msys64\mingw64\bin\gcc.exe')
+            ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+          }
+          if (!$gcc) { throw 'Missing native Windows GCC' }
+          $target = & $gcc -dumpmachine
+          if ($LASTEXITCODE -ne 0 -or $target -ne 'x86_64-w64-mingw32') {
+            throw 'The C17 test engine requires GCC targeting x64 Windows'
+          }
+          $gccBin = Split-Path -Parent $gcc
+          $env:Path = "$gccBin;$env:Path"
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $gccBin
+
+          $native = Join-Path $env:RUNNER_TEMP 'stepmark-native'
+          $c17 = Join-Path $native 'stepmark-habit-fit-c17-v1.exe'
+          node packages/core/scripts/build-habit-fit-c.mjs "--output=$c17"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup toolchain install 1.100.1 --profile minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $cargoTarget = Join-Path $native 'cargo'
+          cargo +1.100.1 build --release --locked --manifest-path packages/core/native-research/Cargo.toml --target-dir $cargoTarget
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $rust = Join-Path $cargoTarget 'release\stepmark-research-engine.exe'
+          $managerDir = Join-Path $native 'manager'
+          ./deploy/windows/build-manager.ps1 -OutputDirectory $managerDir
+          $hostExe = Join-Path $managerDir 'StepMark-Native-Resource-Host.exe'
+
+          $manifestPath = "$c17.manifest.json"
+          $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+          $c17Sha = (Get-FileHash -LiteralPath $c17 -Algorithm SHA256).Hash.ToLowerInvariant()
+          $rustSha = (Get-FileHash -LiteralPath $rust -Algorithm SHA256).Hash.ToLowerInvariant()
+          $hostSha = (Get-FileHash -LiteralPath $hostExe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($manifest.engineVersion -ne 'stepmark-habit-fit-c17-v1' -or $manifest.protocolVersion -ne 1 -or
+              $manifest.binary -ne (Split-Path -Leaf $c17) -or $manifest.binarySha256 -cne $c17Sha) {
+            throw 'C17 manifest identity mismatch'
+          }
+          if ((Get-Content -LiteralPath "$hostExe.sha256" -Raw).Trim() -cne $hostSha) {
+            throw 'Windows resource host SHA-256 mismatch'
+          }
+          Write-Host "C17 SHA-256 $c17Sha"
+          Write-Host "Rust SHA-256 $rustSha"
+          Write-Host "Windows resource host SHA-256 $hostSha"
+          @(
+            "PG_BIN=$pgBin"
+            "HABIT_FIT_NATIVE_MANIFEST=$manifestPath"
+            "RESEARCH_NATIVE_BINARY=$rust"
+            "RESEARCH_NATIVE_SHA256=$rustSha"
+            "STEPMARK_NATIVE_RESOURCE_HOST=$hostExe"
+            "STEPMARK_NATIVE_RESOURCE_HOST_SHA256=$hostSha"
+            "STEPMARK_PHASE3_TEST_C17_MANIFEST=$manifestPath"
+            "STEPMARK_PHASE3_TEST_RUST_BINARY=$rust"
+            "STEPMARK_PHASE3_TEST_RUST_SHA256=$rustSha"
+          ) | Add-Content -LiteralPath $env:GITHUB_ENV
+      - name: Verify Rust research protocol and version
+        shell: pwsh
+        run: |
+          node --import tsx --input-type=module -e 'import assert from "node:assert/strict"; import {readPinnedResearchAdapter} from "./apps/web/src/server/native/research-runtime.ts"; const engine = await readPinnedResearchAdapter().describe(); assert.deepEqual([engine.engineVersion, engine.protocolVersion, engine.schemaVersion, engine.adoptionAllowed], ["0.1.0", 1, 2, false]);'
+      - name: Production build for Windows smoke
+        shell: pwsh
+        run: |
+          $npmCli = Join-Path (Split-Path -Parent (Get-Command node.exe).Source) 'node_modules\npm\bin\npm-cli.js'
+          node apps/web/scripts/with-isolated-postgres.mjs --migrate node $npmCli run build
+      - name: Verify local production sign-in and desktop authorization
+        run: node apps/web/scripts/with-isolated-postgres.mjs --migrate node --test --test-concurrency=1 deploy/windows/release-smoke.test.mjs
+      - name: Multiuser integration tests
+        run: npm.cmd run test:integration --workspace @stepmark/web

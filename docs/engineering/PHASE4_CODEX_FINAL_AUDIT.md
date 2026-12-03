@@ -1,6 +1,6 @@
 # StepMark V3.6.4 Windows 独立审计与验收
 
-基线为 `main@b5ed00900f5e4b9de78a91d5aa6303d4354e64de`。已完整核对 V3.6.2 附件、Kimi 失败账本、Codex 和千问交接及四份架构说明。本次改动留在本地。测试只写入临时 PostgreSQL，正式数据库和部署由用户审查后决定。
+审计基线为 `main@b5ed00900f5e4b9de78a91d5aa6303d4354e64de`，收尾基线为 `main@45ea5b3fe06af030a1774d441e437c430454c19e`。已完整核对 V3.6.2 附件、Kimi 失败账本、Codex 和千问交接及四份架构说明。验收使用隔离 PostgreSQL，收尾改动留在本地供审查。
 
 ## 根因和修复
 
@@ -66,17 +66,26 @@ B06X 和 B10X 因缺真实校准或纵向资料继续延期。本次合成与工
 
 已对 GitHub 基线产物核对归档和安装器 SHA-256。NSIS 预览包在本机以普通用户安装，实际打开桌面窗口后正常退出并卸载。卸载程序退出时即时见证过早，后续检查确认目录和注册项均已清除。该产物是同基线的无签名预览包，本机缺少 NSIS/Tauri 打包工具。微信契约沿用当前未改动的客户端证据，微信开发者工具、真机和另一台电脑的实际验收均受环境限制。 [基线 Windows 构建](https://github.com/konxing/StepMark/actions/runs/47014112008)
 
-当前可在本机使用 Windows Web 和桌面预览，已验证所配置的 DeepSeek 闭环。正式部署仍有最新发布门禁及设备覆盖缺口。基线 GitHub CI 在 Ubuntu 直接调用需隔离 PostgreSQL 的 Windows smoke 时失败，后续 CI 门禁缺少通过记录。本轮采用 Windows 本地隔离验收。 [基线 CI 运行](https://github.com/konxing/StepMark/actions/runs/47014112127)
+### 45ea5b3 收尾
+
+最新主 CI 在 Ubuntu 26.04 直接运行 Windows 登录和桌面授权冒烟，触发 `run the smoke via with-isolated-postgres.mjs`，后续 Web 集成和依赖安全检查因前置失败被跳过。收尾将 Windows 冒烟与完整 Web 集成放入独立 Windows 作业。该作业从同一 checkout 构建并核验 C17、Rust、资源宿主，使用现有隔离入口验证发布副本。Ubuntu 保留原有非 Windows 专属检查和安全审计。现有 Windows 登录、桌面授权、撤权和重启断言均保留。本机用同一冒烟入口复验通过，工作流静态检查通过。 [45ea5b3 的 CI 运行](https://github.com/konxing/StepMark/actions/runs/47058229930)
+
+最新 Windows Desktop 作业生成了 0.3.2 x64 无签名预览包。下载归档的 SHA-256 与 GitHub 记录一致。实际安装器的 SHA-256 为 `f8eb62694c2f111c718951252f8e08675275c1f473048e1e3aace6eb6ea49b44`，与工作流输出和包内清单一致。它与上一版实装产物不同，在本机以普通用户补验了这一份安装器。程序确实开窗并正常退出，卸载后目录和注册项均清除。 [45ea5b3 的 Windows Desktop 运行](https://github.com/konxing/StepMark/actions/runs/47058229920)
+
+当前可在本机使用 Windows Web 和新版桌面预览。DeepSeek、科研、性能和内存专项继续引用仍有效的原证据。改版工作流的远端结果待用户提交后由新运行确认。正式设备覆盖与签名发布仍沿用原交付边界。
 
 ## 验收证据
 
 | 检查 | 结果 | 证据 |
 |---|---|---|
 | DeepSeek 真实 AI 闭环 | 5 次请求均返回有效决策，真实 Rust 持久化两类结果。独立结算改变后续决策，撤权取消待处理任务。退出码 0。 | `p1-deepseek-live.log` |
-| 一次完整的 Windows PostgreSQL 集成回归 | 453 项中 452 通过、1 失败，0 跳过，退出码 1。唯一失败来自新分支把已开始后中断的尝试计为跳过。修复保留原断言，将任务释放为待处理、退回尝试次数，并保留失败统计和停止原因。 | `final-web-integration.log` |
+| 上一轮完整的 Windows PostgreSQL 集成回归 | 453 项中 452 通过、1 失败，0 跳过，退出码 1。唯一失败来自新分支把已开始后中断的尝试计为跳过。修复保留原断言，将任务释放为待处理、退回尝试次数，并保留失败统计和停止原因。 | `final-web-integration.log` |
 | 最终代码的队列、数据库租约和 Worker 定向复验 | 40 通过，0 失败，0 跳过，退出码 0。包含原失败用例及 Windows 原生进程回收。 | `final-queue-recheck.log` |
 | 生产构建和类型 | 最终生产构建、工作区类型检查和停机修复后的 Web 类型复核均退出 0。首次构建的可选取消参数类型错误已修复并保留日志。 | `final-build-delivery.log`、`final-typecheck.log`、`final-web-typecheck-recheck.log` |
 | Windows 发布副本及安装器 | 发布冒烟复验退出 0，Edge 中两代服务通过。NSIS 安装、关闭桌面及卸载程序均退出 0，延迟复核确认目录和注册项归零。发布冒烟对应其测试时源码，最后的队列停止统计变更由定向回归和最终构建覆盖。 | `p5-release-recheck.log`、`p5-installer.json` |
 | 高风险边界和依赖锁 | 6 通过，退出码 0。 | `final-boundaries-security.log` |
+| 45ea5b3 最终完整 Web 数据库集成 | 453 通过，0 失败，0 跳过，退出码 0。Worker 和原生用例使用同一组已核验产物，在隔离 PostgreSQL 中覆盖上次失败用例及搬迁检查。并发幂等用例中的唯一约束诊断对应通过的测试。 | `final-web-integration.log` |
+| 45ea5b3 Windows CI 入口复验 | 发布冒烟 1 通过，退出码 0。Edge 操作、回执刷新、撤权和重启通过，两代服务停止后均无所属进程和数据库连接。工作流通过 actionlint 和三个 PowerShell 脚本块的语法解析。 | `windows-ci-smoke.log`、`ci-workflow-validation.log` |
+| 45ea5b3 新版安装器复验 | 安装、启动后关闭、卸载均退出 0。实装版本 0.3.2，卸载注册项和目录归零。 | `windows-desktop-45ea.json` |
 
-命令、退出码、试验结果、源码和锁文件身份、产物哈希及脱敏日志见 [Phase 4 测试账本](../validation/phase4-codex/ledger.json)。历史失败保留在对应证据中。
+命令、退出码、试验结果、源码和锁文件身份、产物哈希及脱敏日志见 [Phase 4 测试账本](../validation/phase4-codex/ledger.json)。本轮本机日志位于 `node_modules/.cache/stepmark-phase4-closeout`，历史失败及日志路径保留在账本原记录中。

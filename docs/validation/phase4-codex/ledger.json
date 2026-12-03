@@ -1417,6 +1417,266 @@
       },
       "logPath": null,
       "logSha256": null
+    },
+    {
+      "caseId": "CLOSEOUT-CI-45EA-FAILURE",
+      "risk": "Ubuntu CI 调用 Windows 登录和桌面授权冒烟时的平台和隔离配置",
+      "coveragePaths": [
+        ".github/workflows/ci.yml",
+        "deploy/windows/local-site.test.mjs",
+        "apps/web/scripts/with-isolated-postgres.mjs"
+      ],
+      "command": "node --test deploy/windows/local-site.test.mjs",
+      "completedAt": "2026-12-03T08:41:34.674Z",
+      "sourceHead": "45ea5b3fe06af030a1774d441e437c430454c19e",
+      "sourceStage": "45ea5b3 已发布的旧工作流，时间为脱敏证据保存时间",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": null,
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "ubuntu-26.04",
+        "node": null,
+        "postgres": "16 service container"
+      },
+      "result": {
+        "status": "FAILED",
+        "exitCode": 1,
+        "workflowRun": 47058229930,
+        "jobId": 144086913076,
+        "workflowFileSha256": "662b5ac3547c8eb347527596e22e030c5e82efba5f6bd00c251013b94e13f3a4",
+        "error": "run the smoke via with-isolated-postgres.mjs",
+        "steps": [
+          {
+            "name": "Verify local production sign-in and desktop authorization",
+            "number": 29,
+            "conclusion": "failure"
+          },
+          {
+            "name": "Multiuser integration tests",
+            "number": 30,
+            "conclusion": "skipped"
+          },
+          {
+            "name": "Assert patched transitive Effect dependency is locked",
+            "number": 31,
+            "conclusion": "skipped"
+          },
+          {
+            "name": "Security dependency audit",
+            "number": 32,
+            "conclusion": "skipped"
+          }
+        ]
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-closeout/github-ci-45ea-failure.json",
+      "logSha256": "4f919decb29ba49939237198cc93652b7bbc06744fd6d03bb5113f7a74b79d5d"
+    },
+    {
+      "caseId": "CLOSEOUT-CI-WORKFLOW",
+      "risk": "调整 Windows 验收作业后是否保留可运行的工作流",
+      "coveragePaths": [
+        ".github/workflows/ci.yml"
+      ],
+      "command": "actionlint -shellcheck= -pyflakes= .github/workflows/ci.yml；PowerShell Parser.ParseInput",
+      "completedAt": "2026-12-03T08:38:59.667Z",
+      "sourceHead": "45ea5b3fe06af030a1774d441e437c430454c19e",
+      "sourceStage": "45ea5b3 本地修订的 CI 定义",
+      "inputsDigest": "6cb9eae81213288b339ad3dde3465f48ee0b78e68dc135265cff2eb4a76b2e3b",
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "release": "v1.7.9",
+        "archiveSha256": "7c8b10a93723838bc3533f6e1886d868fdbb109b81606ebe6d1a533d11d8e978",
+        "exeSha256": "9f7e3de5babf83f55fe6c8ae323101b737076cbe1f06092e539333f25c0ffff1"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": null
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "powerShellBlocksParsed": 3,
+        "remoteAfterFix": "PENDING_USER_SUBMISSION"
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-closeout/ci-workflow-validation.log",
+      "logSha256": "ce6568ed7ec7241f3172b5e79373d2d952011ebd6df5e88a660a9f6af138b765"
+    },
+    {
+      "caseId": "CLOSEOUT-WINDOWS-SMOKE",
+      "risk": "Windows 发布副本本地登录、桌面 PKCE、研究授权、撤权、重启和资源回收",
+      "coveragePaths": [
+        "apps/web/scripts/with-isolated-postgres.mjs",
+        "deploy/windows/release-smoke.test.mjs",
+        "deploy/windows/local-site.test.mjs",
+        "deploy/windows/build-release.mjs",
+        "deploy/windows/service-lifetime.mjs",
+        "deploy/windows/test-fixtures"
+      ],
+      "command": "node apps/web/scripts/with-isolated-postgres.mjs --migrate node --test --test-concurrency=1 deploy/windows/release-smoke.test.mjs",
+      "completedAt": "2026-12-03T08:32:24.239Z",
+      "sourceHead": "45ea5b3fe06af030a1774d441e437c430454c19e",
+      "sourceStage": "45ea5b3 应用代码及同源生产构建，使用修订后的 Windows CI 入口",
+      "inputsDigest": "f973619b1353e973e025c12bd8a381831e4965431c979072adfbfeb557c45b52",
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df",
+        "buildIdFileSha256": "ea21b8384fcdfa48aa265225186ef4456d3093165fda92909f40cef0f60c1464"
+      },
+      "fixtureDigest": "68864c7c12299a4258848d095e2fd60566dadef340c1f07fc4b4424cd21c41f5",
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch with SCRAM",
+        "databaseTargetVerified": [
+          "DATABASE_URL",
+          "DIRECT_URL"
+        ],
+        "realProviderRequests": 0
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "durationMs": 47043.3205,
+        "releaseSmoke": {
+          "relocated": true,
+          "productionDependencies": true,
+          "httpJourney": "PASS",
+          "restarted": true
+        },
+        "browser": {
+          "browser": "Edge",
+          "renderedJobResult": true,
+          "receiptAfterReload": true
+        },
+        "assistant": {
+          "ordinary": "OK",
+          "decision": "DONE",
+          "feedback": "RECORDED",
+          "revoked": "UNAVAILABLE"
+        },
+        "restart": {
+          "session": "OK",
+          "revocationPersisted": true
+        },
+        "stopped": [
+          {
+            "label": "stopped-1",
+            "processCount": 0,
+            "threadCount": 0,
+            "databaseConnections": 0
+          },
+          {
+            "label": "stopped-2",
+            "processCount": 0,
+            "threadCount": 0,
+            "databaseConnections": 0
+          }
+        ]
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-closeout/windows-ci-smoke.log",
+      "logSha256": "e41802410c37da0084d4b05857224311e7baf72a6986a02bb5156447c5786284"
+    },
+    {
+      "caseId": "CLOSEOUT-WEB-INTEGRATION",
+      "risk": "最终源码和统一可信原生引擎的完整 Web PostgreSQL 回归",
+      "coveragePaths": [
+        "apps/web/test",
+        "apps/web/prisma",
+        "apps/web/scripts/with-isolated-postgres.mjs"
+      ],
+      "command": "npm.cmd run test:integration --workspace @stepmark/web",
+      "completedAt": "2026-12-03T08:42:21.158Z",
+      "sourceHead": "45ea5b3fe06af030a1774d441e437c430454c19e",
+      "sourceStage": "45ea5b3 最终应用代码，覆盖上一轮启动取消的唯一失败",
+      "inputsDigest": "e30747fa1f766e972aed4f5cbb6d3af27d44f2b196c524a4600b31396c5c38fd",
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": "93fa1397f510dda8312ed7332496cff64644cb9e89934cbfcac127f4fd041a13",
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch with SCRAM",
+        "databaseTargetVerified": [
+          "DATABASE_URL",
+          "DIRECT_URL"
+        ],
+        "realProviderRequests": 0
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "tests": 453,
+        "pass": 453,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "durationMs": 643277.3396
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-closeout/final-web-integration.log",
+      "logSha256": "69b8820372e7f786016978b6b7e380c1e116659d357c29b82d33be9cfa038e29"
+    },
+    {
+      "caseId": "CLOSEOUT-DESKTOP-45EA",
+      "risk": "最新 Windows Desktop 工作流产物的来源、完整性及安装、启动和卸载",
+      "coveragePaths": [
+        ".github/workflows/desktop-windows.yml",
+        "apps/desktop/src-tauri/tauri.conf.json",
+        "apps/desktop/src-tauri/Cargo.lock"
+      ],
+      "command": "核对 Actions 归档、包内 SHA256SUMS 及安装器哈希，安装到专用目录，实际开窗、关闭并卸载",
+      "completedAt": "2026-12-03T08:35:58.146Z",
+      "sourceHead": "45ea5b3fe06af030a1774d441e437c430454c19e",
+      "sourceStage": "45ea5b3 的 GitHub Windows Desktop 预览产物",
+      "inputsDigest": "e6f9990b8d687d10d8b8b7b5d6b7fd81e75edc7038dab15b8011c4b64201f737",
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "archive": "024277ca7096fad9369f538e50c2bdf8faad2c6461cdde42c085a60de70a5482",
+        "installer": "f8eb62694c2f111c718951252f8e08675275c1f473048e1e3aace6eb6ea49b44",
+        "exe": "277d5a2ff1406307adc0e00c918c3625c27eb7f85eb072c291503392a7ac7b8a"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": null
+      },
+      "result": {
+        "commit": "45ea5b3fe06af030a1774d441e437c430454c19e",
+        "workflowRun": 47058229920,
+        "artifactId": 15696125880,
+        "installerSha256": "f8eb62694c2f111c718951252f8e08675275c1f473048e1e3aace6eb6ea49b44",
+        "installExit": 0,
+        "installedVersion": "0.3.2",
+        "installedExeSha256": "277d5a2ff1406307adc0e00c918c3625c27eb7f85eb072c291503392a7ac7b8a",
+        "nativeWindowObserved": true,
+        "appCloseExit": 0,
+        "uninstallerExit": 0,
+        "postUninstallRegistryRows": 0,
+        "postUninstallDirectoryPresent": false,
+        "status": "PASS",
+        "exitCode": 0,
+        "failure": null,
+        "signed": false,
+        "authenticodeStatus": "NotSigned"
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-closeout/windows-desktop-45ea.json",
+      "logSha256": "8a29b7bf4b31036f35aea66bcfb5c2633f250ca7479d97773aeb9cb9a2c8f3ec"
     }
   ],
   "cleanup": {
@@ -1431,5 +1691,75 @@
         "apps/web/scripts/acceptance-assistant-live.ts": "31ddd5f96343b96081949f52c8894efa5ec329fd06b15a560b7eb5c23c179052"
       }
     }
-  ]
+  ],
+  "closeout": {
+    "head": "45ea5b3fe06af030a1774d441e437c430454c19e",
+    "sourceTree": "e2336f0dfbe236510f49110743605237204fac99",
+    "worktreeApplicationDiff": false,
+    "workflow": {
+      "path": ".github/workflows/ci.yml",
+      "previousFileSha256": "662b5ac3547c8eb347527596e22e030c5e82efba5f6bd00c251013b94e13f3a4",
+      "proposedFileSha256": "1ab2e9e0f6d723b908f6c4df4210a4a3502cdf065603b600c74bc23bee50fbcf",
+      "remoteAfterFix": "PENDING_USER_SUBMISSION",
+      "failedRunUrl": "https://github.com/konxing/StepMark/actions/runs/47058229930"
+    },
+    "locks": {
+      "npm": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "research": "74a64a2fe35dcb765499b7c3ca55ccc010df78204e617776f2699f219250b3b8",
+      "desktop": "8268ef9b8cd56defc7ba3e34d4059ecbbea85aa82e58c13e8ed7cf004830ce2e"
+    },
+    "nativePreflight": {
+      "logPath": "node_modules/.cache/stepmark-phase4-closeout/native-preflight.log",
+      "logSha256": "eda8480cccdfbb9d6dffd50a6853ff07121feca4475767ef357e721929a04a2d",
+      "c17": {
+        "version": "stepmark-habit-fit-c17-v1",
+        "protocolVersion": 1
+      },
+      "rust": {
+        "version": "0.1.0",
+        "protocolVersion": 1,
+        "schemaVersion": 2,
+        "adoptionAllowed": false
+      },
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      }
+    },
+    "desktop": {
+      "runUrl": "https://github.com/konxing/StepMark/actions/runs/47058229920",
+      "workflowRun": 47058229920,
+      "compileJob": 144086911959,
+      "installerArtifactId": 15696125880,
+      "installerFile": "StepMark_0.3.2_x64-setup.exe",
+      "version": "0.3.2",
+      "priorInstallerSha256": "37045c30e0c2c347efbdf05e03f6b19031d1c5ad45d9c6a401d0376e99a85002",
+      "manager": {
+        "jobId": 144086912205,
+        "artifactId": 15696765306,
+        "archiveSha256": "62d12b79f5ff8302f8976f530747d4aab307e4577b2e84f81f88cadf1326a55f",
+        "exeSha256": "7ef05d6aadea4824d6a502a24ef6cc2cf5c9b5453815c95919ba8ff0644a904a",
+        "nativeResourceHostSha256": "5c64afad95e32a218a0a651be1e0e8171db96ec87f222ea0bf93bfaeb6b9a5b2"
+      }
+    },
+    "statuses": {
+      "windowsLocalWeb": "PASS",
+      "windowsDesktopPreview": "PASS",
+      "pending": [
+        "新版远端 CI",
+        "签名发布与多设备验收"
+      ],
+      "reused": [
+        "真实 DeepSeek 闭环",
+        "科研与数值验证",
+        "性能与内存专项"
+      ]
+    },
+    "cleanup": {
+      "preservedEvidence": "node_modules/.cache/stepmark-phase4-closeout",
+      "productionDatabaseChanged": false,
+      "published": false
+    }
+  }
 }
