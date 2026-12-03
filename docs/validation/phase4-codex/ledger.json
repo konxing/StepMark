@@ -1677,6 +1677,319 @@
       },
       "logPath": "node_modules/.cache/stepmark-phase4-closeout/windows-desktop-45ea.json",
       "logSha256": "8a29b7bf4b31036f35aea66bcfb5c2633f250ca7479d97773aeb9cb9a2c8f3ec"
+    },
+    {
+      "caseId": "SECURITY-91205-CI-AUDIT-BASELINE",
+      "risk": "生产传递依赖命中 Critical 公告",
+      "coveragePaths": [
+        "package-lock.json",
+        ".github/workflows/ci.yml"
+      ],
+      "command": "npm audit --omit=dev --audit-level=high",
+      "completedAt": "2026-12-03T10:00:10.811Z",
+      "sourceHead": "91205a3bcc5062b2c7c2aab5a2635ce025f91e00",
+      "sourceStage": "91205a3 GitHub 基线",
+      "inputsDigest": null,
+      "dependencyLockDigest": "4d677902ab4efb9e37aa63d32350619b52951738f4d7cf6ae888ffb0f6d7cddf",
+      "artifactDigest": null,
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "ubuntu-26.04",
+        "node": "22",
+        "postgres": null
+      },
+      "result": {
+        "status": "FAILED",
+        "exitCode": 1,
+        "workflowRun": 47081485285,
+        "jobId": 144166304110,
+        "package": "cross-spawn",
+        "installedVersion": "7.0.6",
+        "severity": "critical",
+        "count": 1,
+        "advisory": "GHSA-ghv9-86vm-4v8m",
+        "cve": "CVE-2026-137199"
+      },
+      "logPath": "node_modules/.cache/stepmark-security-91205/github-ci-91205-failures.json",
+      "logSha256": "c1f03f719134839efa86f528ff964e8d796e7f3eb28d71a96c57f933140b159b"
+    },
+    {
+      "caseId": "SECURITY-91205-CI-WINDOWS-BASELINE",
+      "risk": "Windows 发布副本离线安装阶段超时",
+      "coveragePaths": [
+        "deploy/windows/release-smoke.test.mjs",
+        ".github/workflows/ci.yml"
+      ],
+      "command": "node apps/web/scripts/with-isolated-postgres.mjs --migrate node --test --test-concurrency=1 deploy/windows/release-smoke.test.mjs",
+      "completedAt": "2026-12-03T10:03:45.197Z",
+      "sourceHead": "91205a3bcc5062b2c7c2aab5a2635ce025f91e00",
+      "sourceStage": "91205a3 GitHub 基线",
+      "inputsDigest": null,
+      "dependencyLockDigest": "4d677902ab4efb9e37aa63d32350619b52951738f4d7cf6ae888ffb0f6d7cddf",
+      "artifactDigest": null,
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "GitHub windows-latest",
+        "node": "v24.14.1",
+        "postgres": "17 isolated loopback"
+      },
+      "result": {
+        "jobId": 144166303531,
+        "job": "windows-web-verification",
+        "step": "Verify local production sign-in and desktop authorization",
+        "stepNumber": 9,
+        "status": "FAILED",
+        "exitCode": 1,
+        "priorProductionBuild": "success",
+        "tests": 1,
+        "pass": 0,
+        "fail": 1,
+        "skipped": 0,
+        "command": "node apps/web/scripts/with-isolated-postgres.mjs --migrate node --test --test-concurrency=1 deploy/windows/release-smoke.test.mjs",
+        "failedChild": "npm ci --omit=dev --offline --ignore-scripts",
+        "failedSourceLocation": "deploy/windows/release-smoke.test.mjs:34:5",
+        "error": "ETIMEDOUT",
+        "childTimeoutMs": 120000,
+        "smokeDurationMs": 138847.3876,
+        "laterIntegration": "skipped",
+        "workflowRun": 47081485285
+      },
+      "logPath": "node_modules/.cache/stepmark-security-91205/github-ci-91205-failures.json",
+      "logSha256": "c1f03f719134839efa86f528ff964e8d796e7f3eb28d71a96c57f933140b159b"
+    },
+    {
+      "caseId": "SECURITY-91205-PRODUCTION-AUDIT",
+      "risk": "全新安装后的生产传递依赖与高危审计门槛",
+      "coveragePaths": [
+        "package.json",
+        "package-lock.json",
+        "apps/web/package.json"
+      ],
+      "command": "npm.cmd audit --omit=dev --audit-level=high --json",
+      "completedAt": "2026-12-03T10:28:08.236Z",
+      "sourceHead": "91205a3bcc5062b2c7c2aab5a2635ce025f91e00",
+      "sourceStage": "91205a3 本地安全依赖修复，Windows 独立副本",
+      "inputsDigest": "a68e63554d3950aece57ba84d2c2aa724927db5e61c8c37e3b4bf9656eb46af9",
+      "dependencyLockDigest": "669d5ed49c5a617cc8fbb1432ae35e15bd691f7a670b5b6338f9611d02788bbe",
+      "artifactDigest": {
+        "crossSpawnTarballIntegrity": "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg=="
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": null
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "vulnerabilities": {
+          "info": 0,
+          "low": 0,
+          "moderate": 0,
+          "high": 0,
+          "critical": 0,
+          "total": 0
+        },
+        "install": {
+          "exitCode": 0,
+          "command": "npm.cmd ci --include=dev --ignore-scripts --prefer-offline --fetch-retries=1 --fetch-timeout=30000",
+          "logPath": "node_modules/.cache/stepmark-security-91205/npm-ci-retry.log",
+          "logSha256": "59f7f4c3422bffbc0cc101648e720235d1327be635a736b6b2868231d3e4054a",
+          "initialAttempt": {
+            "status": "CANCELLED",
+            "exitCode": -1,
+            "reason": "全新缓存下载 tsx 停滞，停止本轮独立安装进程。复用满足原 SHA-512 锁的缓存归档后安装通过。",
+            "logPath": "node_modules/.cache/stepmark-security-91205/existing-dependency-cache.log",
+            "logSha256": "2987cbc177e5d7e57dcd3e8bd73efb002433499bf3f856a0bcaac3713e19a10a"
+          }
+        }
+      },
+      "logPath": "node_modules/.cache/stepmark-security-91205/npm-audit-production.json",
+      "logSha256": "cf451999b425a15c9421bb7862fa3c805758fae370a0e1929e35a6febade964a"
+    },
+    {
+      "caseId": "SECURITY-91205-DEPENDENCY-CHECK",
+      "risk": "foreground-child 实际解析版本和 Windows 批处理兼容性",
+      "coveragePaths": [
+        "package-lock.json",
+        "deploy/scripts/security-lock.test.mjs"
+      ],
+      "command": "npm.cmd ls cross-spawn --omit=dev --all；通过 foreground-child 解析 cross-spawn 后调用 npm.cmd --version；node --test deploy/scripts/security-lock.test.mjs",
+      "completedAt": "2026-12-03T10:28:06.197Z",
+      "sourceHead": "91205a3bcc5062b2c7c2aab5a2635ce025f91e00",
+      "sourceStage": "91205a3 本地安全依赖修复，Windows 独立副本",
+      "inputsDigest": "78cb87365b3d72fdb8fd83eae09d8936443c199375404fcbf61a9012d45ad329",
+      "dependencyLockDigest": "669d5ed49c5a617cc8fbb1432ae35e15bd691f7a670b5b6338f9611d02788bbe",
+      "artifactDigest": {
+        "crossSpawnTarballIntegrity": "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg=="
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": null
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "batch": {
+          "crossSpawn": "7.1.2",
+          "windowsBatchCommand": "npm.cmd --version",
+          "exitCode": 0
+        },
+        "securityLock": {
+          "tests": 1,
+          "pass": 1,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "duration_ms": 82.0591
+        },
+        "dependencyTree": {
+          "logPath": "node_modules/.cache/stepmark-security-91205/production-dependency-tree.log",
+          "logSha256": "d9446c27a8695295fa2890f7ace233424125b013c1ff1cab22a6909ac26cc45b"
+        },
+        "securityLockEvidence": {
+          "logPath": "node_modules/.cache/stepmark-security-91205/security-lock-test.log",
+          "logSha256": "fe01e29982fcf7ec368bd988f15af31be67b21f18d40ca1ac41049b4dfa0a11e"
+        }
+      },
+      "logPath": "node_modules/.cache/stepmark-security-91205/cross-spawn-windows-regression.log",
+      "logSha256": "e384205be4d9536cc5b23a88dcbfcfe89b22068f6a77a375188b11ffab0ed44c"
+    },
+    {
+      "caseId": "SECURITY-91205-PRODUCTION-BUILD",
+      "risk": "用修复后的锁文件构建 Windows Web 生产版本",
+      "coveragePaths": [
+        "package-lock.json",
+        "apps/web/next.config.ts",
+        "apps/web/scripts/with-isolated-postgres.mjs"
+      ],
+      "command": "node apps/web/scripts/with-isolated-postgres.mjs --migrate <active-node.exe> <npm-cli.js> run build",
+      "completedAt": "2026-12-03T10:29:34.697Z",
+      "sourceHead": "91205a3bcc5062b2c7c2aab5a2635ce025f91e00",
+      "sourceStage": "91205a3 本地安全依赖修复，Windows 独立副本",
+      "inputsDigest": "76954338aeae9eafa6f3b270903d1ca23d28d8d7f0c17fe773def1971d05e044",
+      "dependencyLockDigest": "669d5ed49c5a617cc8fbb1432ae35e15bd691f7a670b5b6338f9611d02788bbe",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df",
+        "buildIdFileSha256": "267e5479ae817dfa9ad063431d136b2107f795471e85183e49b67574b301bd07"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "pg_ctl (PostgreSQL) 17.11",
+        "isolation": "SCRAM, verified 127.0.0.1 ephemeral cluster",
+        "realProviderRequests": 0
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "typescript": "PASS",
+        "firstAttempt": {
+          "status": "FAILED",
+          "exitCode": 1,
+          "reason": "本机验证脚本匹配多个 Node 路径，npm 收到多余参数。用活动 Node 的 process.execPath 定位 npm CLI 后复验通过。",
+          "logPath": "node_modules/.cache/stepmark-security-91205/production-build.log",
+          "logSha256": "62959bdbce67b0b033b938ac1248ad130bdda3cfe1a3cf059cc4cebed087acd4"
+        },
+        "prismaGenerate": {
+          "logPath": "node_modules/.cache/stepmark-security-91205/prisma-generate.log",
+          "logSha256": "659b26b802ab497c3cc7c505896a27955b2913127517969b4a39bbeca20848cc"
+        },
+        "nativePreflight": {
+          "logPath": "node_modules/.cache/stepmark-security-91205/native-preflight.json",
+          "logSha256": "73bd687747376c4b1fc309d17c0a5e019cd4875c4c00c916b68bf14d8b289c96"
+        }
+      },
+      "logPath": "node_modules/.cache/stepmark-security-91205/production-build-recheck.log",
+      "logSha256": "a22df3e05837d166daba0e03107219cfd0da2a24e69fede454ec18642604c8af"
+    },
+    {
+      "caseId": "SECURITY-91205-WINDOWS-RELEASE-SMOKE",
+      "risk": "离线安装、真实 HTTP 登录、桌面 PKCE 和 Windows 进程回收",
+      "coveragePaths": [
+        "package-lock.json",
+        "deploy/windows/release-smoke.test.mjs",
+        "deploy/windows/local-site.test.mjs",
+        "deploy/windows/build-release.mjs",
+        "apps/web/scripts/with-isolated-postgres.mjs"
+      ],
+      "command": "node apps/web/scripts/with-isolated-postgres.mjs --migrate node --test --test-concurrency=1 deploy/windows/release-smoke.test.mjs",
+      "completedAt": "2026-12-03T10:30:58.694Z",
+      "sourceHead": "91205a3bcc5062b2c7c2aab5a2635ce025f91e00",
+      "sourceStage": "91205a3 本地安全依赖修复，Windows 独立副本",
+      "inputsDigest": "b1af599edfd4038a665b3048b6d87557561641a311fd3a87a8af264abe20a849",
+      "dependencyLockDigest": "669d5ed49c5a617cc8fbb1432ae35e15bd691f7a670b5b6338f9611d02788bbe",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df",
+        "buildIdFileSha256": "267e5479ae817dfa9ad063431d136b2107f795471e85183e49b67574b301bd07"
+      },
+      "fixtureDigest": "76136ae256a6f5fbd0e0e9bac802433992ee997f2f4207d83e56465a83960f27",
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "pg_ctl (PostgreSQL) 17.11",
+        "isolation": "SCRAM, verified 127.0.0.1 ephemeral cluster",
+        "realProviderRequests": 0
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "durationMs": 43148.0419,
+        "dependencyInstallTimeoutMs": 240000,
+        "smokeTimeoutMs": 540000,
+        "release": {
+          "relocated": true,
+          "productionDependencies": true,
+          "httpJourney": "PASS",
+          "restarted": true
+        },
+        "edge": {
+          "browser": "Edge",
+          "renderedJobResult": true,
+          "receiptAfterReload": true
+        },
+        "assistant": {
+          "ordinary": "OK",
+          "decision": "DONE",
+          "feedback": "RECORDED",
+          "revoked": "UNAVAILABLE"
+        },
+        "restart": {
+          "session": "OK",
+          "revocationPersisted": true
+        },
+        "stopped": [
+          {
+            "label": "stopped-1",
+            "processCount": 0,
+            "threadCount": 0,
+            "databaseConnections": 0
+          },
+          {
+            "label": "stopped-2",
+            "processCount": 0,
+            "threadCount": 0,
+            "databaseConnections": 0
+          }
+        ]
+      },
+      "logPath": "node_modules/.cache/stepmark-security-91205/windows-release-smoke.log",
+      "logSha256": "10339aae634cc449179cbe0bcf2481565f878f61df0d2e0dd5aa07b64c5b61a2"
     }
   ],
   "cleanup": {
@@ -1758,6 +2071,67 @@
     },
     "cleanup": {
       "preservedEvidence": "node_modules/.cache/stepmark-phase4-closeout",
+      "productionDatabaseChanged": false,
+      "published": false
+    }
+  },
+  "securityCloseout": {
+    "head": "91205a3bcc5062b2c7c2aab5a2635ce025f91e00",
+    "workflowRun": 47081485285,
+    "workflowUrl": "https://github.com/konxing/StepMark/actions/runs/47081485285",
+    "remoteAfterFix": "PENDING_USER_SUBMISSION",
+    "dependency": {
+      "path": [
+        "@stepmark/web",
+        "@prisma/client@7.10.1",
+        "prisma@7.10.1",
+        "@prisma/dev@0.24.17",
+        "foreground-child@3.3.1",
+        "cross-spawn@7.1.2"
+      ],
+      "previous": "7.0.6",
+      "version": "7.1.2",
+      "parentRange": "^7.0.6",
+      "resolved": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz",
+      "integrity": "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==",
+      "tarballIntegrityVerified": true,
+      "publishedGitHead": "9bfd202a902078177b7e80d5eed4514ee6efc2d0",
+      "license": "MIT",
+      "lifecycleInstallScripts": 0,
+      "patchedFields": [
+        "version",
+        "resolved",
+        "integrity"
+      ],
+      "advisories": [
+        "https://github.com/advisories/GHSA-ghv9-86vm-4v8m",
+        "https://github.com/moxystudio/node-cross-spawn/security/advisories/GHSA-w3gc-668g-rf8f"
+      ],
+      "upstreamRelease": "https://github.com/moxystudio/node-cross-spawn/releases/tag/v7.1.2",
+      "usage": "foreground-child 的主入口在 Windows 选择 cross-spawn。已检查的 Prisma Dev 引擎启动通过 Node spawn 调用可执行文件，foreground-child 子路径负责信号转发。"
+    },
+    "lock": {
+      "previousGitBlobBytesSha256": "4d677902ab4efb9e37aa63d32350619b52951738f4d7cf6ae888ffb0f6d7cddf",
+      "currentWorktreeFileSha256": "669d5ed49c5a617cc8fbb1432ae35e15bd691f7a670b5b6338f9611d02788bbe"
+    },
+    "smokeSourceSha256": "b3ac652802e0c7006bec9779e6ad222391683247833aefbc91cbb332e2dba0d7",
+    "reusedEvidence": {
+      "fullWebIntegration": {
+        "caseId": "CLOSEOUT-WEB-INTEGRATION",
+        "sourceHead": "45ea5b3fe06af030a1774d441e437c430454c19e",
+        "passes": 453
+      },
+      "priorAcceptance": [
+        "科研",
+        "真实 API",
+        "定向资源专项"
+      ]
+    },
+    "cleanup": {
+      "preservedEvidence": "node_modules/.cache/stepmark-security-91205",
+      "isolatedCopyDeletion": "BLOCKED_BY_COMMAND_POLICY",
+      "remainingTestProcesses": 0,
+      "port8080Listeners": 0,
       "productionDatabaseChanged": false,
       "published": false
     }

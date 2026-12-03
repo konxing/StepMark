@@ -8,19 +8,28 @@ import { dirname, join, resolve } from "node:path";
 const repositoryRoot = resolve(import.meta.dirname, "../..");
 const windowsOnly = { skip: process.platform !== "win32" ? "requires Windows" : false };
 
-function run(command, args, options = {}) {
+function run(phase, command, args, { timeout = 120_000, ...options } = {}) {
+  const started = performance.now();
   const result = spawnSync(command, args, {
-    encoding: "utf8", windowsHide: true, timeout: 120_000, ...options
+    encoding: "utf8", windowsHide: true, timeout, ...options
   });
-  assert.equal(result.status, 0, `${result.error?.message ?? ""}\n${result.stdout ?? ""}\n${result.stderr ?? ""}`);
+  const elapsedMs = Math.round(performance.now() - started);
+  assert.equal(
+    result.status,
+    0,
+    `${phase} failed after ${elapsedMs} ms (timeout ${timeout} ms)\n` +
+      `${result.error?.message ?? ""}\n${result.stdout ?? ""}\n${result.stderr ?? ""}`
+  );
   return result;
 }
 
-test("relocated production release runs the real HTTP AI journey without source metadata", { ...windowsOnly, timeout: 180_000 }, () => {
+test("relocated production release runs the real HTTP AI journey without source metadata", { ...windowsOnly, timeout: 540_000 }, () => {
   const directory = mkdtempSync(join(tmpdir(), "StepMark 发布 验收-"));
   const output = join(directory, "安装 副本");
   try {
-    run(process.execPath, [join(repositoryRoot, "deploy/windows/build-release.mjs"), `--output=${output}`], {
+    run("Windows release assembly", process.execPath, [
+      join(repositoryRoot, "deploy/windows/build-release.mjs"), `--output=${output}`
+    ], {
       cwd: repositoryRoot, env: process.env
     });
     const manifest = JSON.parse(readFileSync(join(output, "stepmark-runtime.json"), "utf8"));
@@ -31,8 +40,10 @@ test("relocated production release runs the real HTTP AI journey without source 
       ".git", "apps/web/.env.local", "apps/web/test", "packages/core/native-research/target"
     ]) assert.equal(existsSync(join(output, absent)), false, absent);
     const npmCli = join(dirname(process.execPath), "node_modules/npm/bin/npm-cli.js");
-    run(process.execPath, [npmCli, "ci", "--omit=dev", "--offline", "--ignore-scripts"], {
-      cwd: output, env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" }
+    run("Staged production dependency installation", process.execPath, [
+      npmCli, "ci", "--omit=dev", "--offline", "--ignore-scripts"
+    ], {
+      cwd: output, env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" }, timeout: 240_000
     });
     const relocatedEnvironment = { ...process.env, STEPMARK_LOCAL_SITE_ROOT: output };
     for (const name of [
@@ -40,7 +51,7 @@ test("relocated production release runs the real HTTP AI journey without source 
       "RESEARCH_NATIVE_BINARY", "RESEARCH_NATIVE_SHA256", "HABIT_FIT_NATIVE_MANIFEST",
       "STEPMARK_NATIVE_RESOURCE_HOST", "STEPMARK_NATIVE_RESOURCE_HOST_SHA256", "CARGO_TARGET_DIR"
     ]) delete relocatedEnvironment[name];
-    const journey = run(process.execPath, [
+    const journey = run("Relocated HTTP journey", process.execPath, [
       "--test", "--test-reporter=spec", join(repositoryRoot, "deploy/windows/local-site.test.mjs")
     ], { cwd: directory, env: relocatedEnvironment });
     const markers = [];
