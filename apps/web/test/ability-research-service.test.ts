@@ -1,14 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import type { PrismaClient } from "../src/generated/prisma/client";
 import {
   parseTaskCalibration,
   runAbilityVolatilityResearch
 } from "../src/server/ability-research-service";
 import { RustResearchAdapter } from "../src/server/native/rust-research-adapter";
+import { rustEngineFixture } from "./fixtures/native-engines";
 
 const DAY = 86_400_000;
 const userId = "00000000-0000-4000-8000-000000000001";
@@ -16,13 +14,7 @@ const firstTaskId = "00000000-0000-4000-8000-000000000101";
 const secondTaskId = "00000000-0000-4000-8000-000000000102";
 const start = Date.parse("2026-01-01T00:00:00.000Z");
 const asOfMs = Date.parse("2026-12-01T00:00:00.000Z");
-const coreRoot = resolve(import.meta.dirname, "../../../packages/core");
-const binaryPath = resolve(
-  coreRoot,
-  "native-research/target/release",
-  process.platform === "win32" ? "stepmark-research-engine.exe" : "stepmark-research-engine"
-);
-const binarySha256 = createHash("sha256").update(readFileSync(binaryPath)).digest("hex");
+const { binaryPath, expectedSha256: binarySha256 } = rustEngineFixture();
 const runtime = {
   native: new RustResearchAdapter({ binaryPath, expectedSha256: binarySha256 }),
   control: { timeoutMs: 30_000, maxThreads: 1, memoryBudgetMb: 256 }

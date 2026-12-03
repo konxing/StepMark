@@ -5,11 +5,12 @@ import {
   enqueueHabitAbilityResearch,
   type FitRequestSource
 } from "./model-fit-queue";
+import type { ModelFitQueueWriteDb } from "./model-fit-queue-budget";
 import { HABIT_ABILITY_CODES } from "./research/habit-ability-research-repository";
 
 /** Refresh exactly the B10 snapshots that can contain the changed owner's abilities. */
 export async function enqueueWorkEvidenceHabitAbilityResearch(
-  db: Pick<Prisma.TransactionClient, "habit" | "modelFitJob">,
+  db: Pick<Prisma.TransactionClient, "habit"> & ModelFitQueueWriteDb,
   input: { userId: string; abilityCodes: readonly string[]; source?: FitRequestSource }
 ): Promise<void> {
   const abilityCodes = [...new Set(input.abilityCodes)].filter((code) =>

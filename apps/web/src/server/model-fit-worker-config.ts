@@ -15,10 +15,8 @@ const clamp = (value: number, min: number, max: number, fallback: number) =>
   Number.isFinite(value) ? Math.min(max, Math.max(min, Math.trunc(value))) : fallback;
 
 /**
- * Single-machine worker budget. Defaults stay small so chat and the database keep
- * a compute unit: `computeThreads` never exceeds `min(8, max(1, CPUs - 1))`. Numeric
- * computation currently runs on the Node thread, so this is a budget contract to
- * be honored by native/worker-thread engines rather than enforced isolation.
+ * Requested Worker budgets. The Windows launcher divides its compute capacity
+ * among admitted jobs and reserves memory for the idle C17 session.
  */
 export function readWorkerConfig(
   env: Record<string, string | undefined> = process.env,

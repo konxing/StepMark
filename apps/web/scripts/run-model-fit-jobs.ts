@@ -89,16 +89,26 @@ async function main() {
     process.stdout.write(JSON.stringify({ enabled: true, skipped: true, reason: "WORKER_ALREADY_RUNNING" }) + "\n");
     return;
   }
-  habitFitRuntime = readHabitFitRuntime(config, paths);
-  const runResearch = createConfiguredResearchRunner(config);
   let stopping = false;
   let wakeUp: (() => void) | undefined;
-  const stop = () => {
+  const stopWithReason = (reason: string) => {
     stopping = true;
-    workerAbort.abort(new Error("WORKER_STOPPED"));
+    workerAbort.abort(new Error(reason));
     wakeUp?.();
   };
-  workerSingleton.onLost(stop);
+  const stop = () => stopWithReason("WORKER_STOPPED");
+  workerSingleton.onLost(() => {
+    process.exitCode = 1;
+    process.stderr.write("Model fit worker lost its database lock\n");
+    stopWithReason("WORKER_LOCK_LOST");
+  });
+  if (stopping) return;
+  const fitRuntime = readHabitFitRuntime(config, paths);
+  habitFitRuntime = fitRuntime && {
+    ...fitRuntime,
+    control: { ...fitRuntime.control, signal: workerAbort.signal }
+  };
+  const runResearch = createConfiguredResearchRunner(config);
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, stop);
   }
@@ -116,17 +126,23 @@ async function main() {
     ?.slice("--ability-user=".length);
   try {
     let abilityQueued = false;
-    if (ability && abilityUser) {
+    if (!stopping && ability && abilityUser) {
       abilityQueued = await enqueueAbilityResearchCheck(db, {
         userId: abilityUser,
         abilityCode: ability
       });
     }
-    const driftQueued = !stopping && withDrift
-      ? await enqueueHabitDriftChecks(db, { runtime: habitFitRuntime })
-      : 0;
-    do {
+    let driftQueued = 0;
+    if (!stopping && withDrift) {
+      try {
+        driftQueued = await enqueueHabitDriftChecks(db, { runtime: habitFitRuntime });
+      } catch (error) {
+        if (!workerAbort.signal.aborted) throw error;
+      }
+    }
+    while (!stopping) {
       const settled = await resolveHabitPredictions(db, { limit: 200 });
+      if (stopping) break;
       const summary = await processModelFitJobs(db, {
         batchSize: config.batchSize,
         jobConcurrency: config.jobConcurrency,
@@ -172,7 +188,8 @@ async function main() {
           };
         });
       }
-    } while (loop && !stopping);
+      if (!loop) break;
+    }
   } finally {
     control?.close();
     for (const signal of ["SIGINT", "SIGTERM"] as const) {

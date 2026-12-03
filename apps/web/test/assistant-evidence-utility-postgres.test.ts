@@ -1,8 +1,6 @@
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { createHash, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { getDb } from "../src/server/db";
 import {
@@ -16,18 +14,14 @@ import {
   processModelFitJobs
 } from "../src/server/model-fit-queue";
 import { RustResearchAdapter } from "../src/server/native/rust-research-adapter";
+import { rustEngineFixture } from "./fixtures/native-engines";
 import { createResearchRunner } from "../src/server/research/research-runner";
 import { readEvidenceUtilityFollowUpDecision } from "../src/server/research/evidence-utility-read";
 
 const db = getDb();
 const providerFollowUp = "开始时你通常是什么感觉？";
 const message = "帮我添加一个每天早晨阅读10页的习惯";
-const binaryPath = resolve(
-  import.meta.dirname,
-  "../../../packages/core/native-research/target/release",
-  process.platform === "win32" ? "stepmark-research-engine.exe" : "stepmark-research-engine"
-);
-const binarySha256 = createHash("sha256").update(readFileSync(binaryPath)).digest("hex");
+const { binaryPath, expectedSha256: binarySha256 } = rustEngineFixture();
 const runResearch = createResearchRunner({
   native: new RustResearchAdapter({ binaryPath, expectedSha256: binarySha256 }),
   control: { timeoutMs: 30_000, maxThreads: 1, memoryBudgetMb: 256 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { habitFitEngineFixture } from "./fixtures/native-engines";
 import { resolve } from "node:path";
 import {
   fitHabitStateGrid,
@@ -14,14 +14,7 @@ import {
 
 const coreRoot = resolve(import.meta.dirname, "../../../packages/core");
 const engineVersion = "stepmark-habit-fit-c17-v1";
-const binaryPath = resolve(
-  coreRoot,
-  "native/bin",
-  process.platform === "win32" ? `${engineVersion}.exe` : engineVersion
-);
-const manifest = JSON.parse(readFileSync(`${binaryPath}.manifest.json`, "utf8")) as {
-  binarySha256: string;
-};
+const { binaryPath, manifest } = habitFitEngineFixture();
 const prior: HabitStateParameters = {
   alpha: 0.1,
   beta: 0.08,

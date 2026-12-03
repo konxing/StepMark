@@ -36,7 +36,8 @@ export function parseAiResearchPlan(
 }
 
 export async function proposeAiResearchPlan(
-  input: ResearchPlanInput
+  input: ResearchPlanInput,
+  signal?: AbortSignal
 ): Promise<AiResearchPlan> {
   const provider = resolveAiProvider("habit");
   const startedAt = Date.now();
@@ -45,6 +46,7 @@ export async function proposeAiResearchPlan(
     maxTokens: 240,
     maxResponseBytes: 4_000,
     disableThinking: true,
+    ...(signal ? { signal } : {}),
     messages: [
       {
         role: "system",

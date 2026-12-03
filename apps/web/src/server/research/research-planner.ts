@@ -31,7 +31,7 @@ export function deterministicResearchPlan(input: ResearchPlanInput): ResearchPla
   return plan;
 }
 
-export type ResearchPlanner = (input: ResearchPlanInput) => Promise<ResearchPlan>;
+export type ResearchPlanner = (input: ResearchPlanInput, signal?: AbortSignal) => Promise<ResearchPlan>;
 export type ResolvedResearchPlan = Readonly<{
   source: "ai" | "deterministic_no_provider" | "deterministic_after_ai_failure";
   plan: ResearchPlan;
@@ -39,11 +39,12 @@ export type ResolvedResearchPlan = Readonly<{
 
 export async function resolveResearchPlan(
   input: ResearchPlanInput,
-  planner?: ResearchPlanner
+  planner?: ResearchPlanner,
+  signal?: AbortSignal
 ): Promise<ResolvedResearchPlan> {
   if (!planner) return { source: "deterministic_no_provider", plan: deterministicResearchPlan(input) };
   try {
-    const proposed = await planner(input);
+    const proposed = await planner(input, signal);
     const plan: ResearchPlan = {
       modelCode: proposed.modelCode,
       mode: proposed.mode,

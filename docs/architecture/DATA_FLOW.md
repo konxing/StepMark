@@ -86,10 +86,10 @@ assistant 首次响应的 `followUp` 通过 owner/request/digest/intent/旧 resu
 | 情况 | 确定性行为 |
 |---|---|
 | 两个 Worker 竞争 | PostgreSQL 状态/attempt 条件更新和用户行锁保证一次领取；预取后未实际 claim 不消耗批次额度，同用户冲突仍消耗额度以避免忙循环 |
-| 运行中续租 | 默认每 30 秒用 leaseToken/attempt/requestedRevision/cancel 条件延长到期时间；settle 前停止并等待心跳，旧 token 不得续新 Worker 的租约 |
+| 运行中续租 | 心跳核对租约、修订和撤销标记，默认每 30 秒续期。租约或修订失效会取消在途执行，提交前等待心跳收尾并复核 |
 | 运行中出现新证据 | `requestedRevision` 增加；旧尝试提交后只重排仍匹配自身 lease 的新修订，不消费一次重试 |
 | 旧 lease token 提交 | 更新数为零或 `JOB_LEASE_LOST`，不写新参数，也不能清除或覆盖新 attempt 已完成的 DONE 结果 |
-| 收到 SIGINT/SIGTERM | 停止领取新任务；当前有界批次按既有语义结束 |
+| Worker 退出或数据库运行锁丢失 | 停止领单并取消在途执行，回收结束后释放仍匹配的任务租约。后继 Worker 可以接手，正常退出和丢锁分别记录退出状态 |
 | 原生超时/取消/非法输出 | 仅终止所属子进程；任务记录有界错误并退避，保留旧有效状态 |
 | 指定 C/Rust 不可用 | 任务失败/待重试，不静默改用 TS |
 | AI Provider 不可用 | 记录受限失败摘要；授权和持久化门禁不变，可走确定性策略 |

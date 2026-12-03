@@ -112,6 +112,7 @@ function jobStore(initial: Partial<JobRow>[] = []) {
   };
   const db: any = {
     $queryRaw: async () => [],
+    $executeRaw: async () => 0,
     habit: {
       findFirst: async ({ where }: any) => where.userId === otherUserId ? null : { id: where.id }
     },

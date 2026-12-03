@@ -1,4 +1,4 @@
-import test, { beforeEach } from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -8,6 +8,7 @@ import type { Prisma } from "../src/generated/prisma/client";
 import { getDb } from "../src/server/db";
 import { issueSession } from "../src/server/security";
 import { RustResearchAdapter } from "../src/server/native/rust-research-adapter";
+import { rustEngineFixture } from "./fixtures/native-engines";
 import {
   enqueueAbilityResearchCheck,
   processModelFitJobs
@@ -22,26 +23,7 @@ import { groundedWorkEvidence } from "../src/server/work-evidence";
 import { saveAssistantWorkEvidence } from "../src/server/work-evidence-store";
 
 const db = getDb();
-
-beforeEach(async () => {
-  await db.modelFitJob.updateMany({
-    where: { status: { in: ["PENDING", "CLAIMED"] } },
-    data: {
-      status: "CANCELLED",
-      claimExpiresAt: null,
-      leaseToken: null,
-      notBefore: null,
-      lastError: "measurement_research_test_isolation"
-    }
-  });
-});
-const coreRoot = resolve(import.meta.dirname, "../../../packages/core");
-const binaryPath = resolve(
-  coreRoot,
-  "native-research/target/release",
-  process.platform === "win32" ? "stepmark-research-engine.exe" : "stepmark-research-engine"
-);
-const binarySha256 = createHash("sha256").update(readFileSync(binaryPath)).digest("hex");
+const { binaryPath, expectedSha256: binarySha256 } = rustEngineFixture();
 const runtime = {
   native: new RustResearchAdapter({ binaryPath, expectedSha256: binarySha256 }),
   control: { timeoutMs: 30_000, maxThreads: 1, memoryBudgetMb: 256 }
@@ -97,8 +79,10 @@ type ResearchAbility = {
   researchEstimate: { theta: number | null; calibrationStatus: string };
 };
 
-async function owner() {
-  return db.user.create({ data: {}, select: { id: true } });
+async function owner(t?: TestContext) {
+  const user = await db.user.create({ data: {}, select: { id: true } });
+  t?.after(async () => { await db.user.deleteMany({ where: { id: user.id } }); });
+  return user;
 }
 
 async function token(userId: string) {
@@ -227,9 +211,9 @@ function researchAbility(body: MeasurementBody, code: string) {
   return ability;
 }
 
-test("real Rust Worker persists four abilities and only the owner reads the projection", async () => {
-  const user = await owner();
-  const other = await owner();
+test("real Rust Worker persists four abilities and only the owner reads the projection", async (t) => {
+  const user = await owner(t);
+  const other = await owner(t);
   const before = await projection(user.id);
   assert.equal(before.research?.status, "insufficient");
   assert.equal(before.research?.output, undefined);
@@ -277,9 +261,9 @@ test("real Rust Worker persists four abilities and only the owner reads the proj
   assert.equal(await db.modelFitJob.count({ where: { userId: other.id } }), 0);
 });
 
-test("the owner API and panel expose the real volatility result without sharing it", async () => {
-  const user = await owner();
-  const other = await owner();
+test("the owner API and panel expose the real volatility result without sharing it", async (t) => {
+  const user = await owner(t);
+  const other = await owner(t);
   const task = await makeTask("volatility-rubric-v2", "volatility-owner-read");
   for (let index = 0; index < 30; index++) {
     await addEvidence({
@@ -335,8 +319,8 @@ test("the owner API and panel expose the real volatility result without sharing 
   assert.match(panel, /没有能力校准/);
 });
 
-test("assisted-only and one-ability fixtures never lift the other abilities", async () => {
-  const user = await owner();
+test("assisted-only and one-ability fixtures never lift the other abilities", async (t) => {
+  const user = await owner(t);
   for (let index = 0; index < 3; index++) {
     const independentTask = await makeTask("single-rubric-v2", `thinking-${index}`);
     await addEvidence({
@@ -375,9 +359,9 @@ test("assisted-only and one-ability fixtures never lift the other abilities", as
   }
 });
 
-test("old/new rubrics, a new task, correction and deletion reopen and replace research", async () => {
-  const user = await owner();
-  const other = await owner();
+test("old/new rubrics, a new task, correction and deletion reopen and replace research", async (t) => {
+  const user = await owner(t);
+  const other = await owner(t);
   const session = await token(user.id);
   const otherSession = await token(other.id);
   const oldTask = await makeTask("history-rubric-v1", "old");
@@ -471,9 +455,9 @@ test("old/new rubrics, a new task, correction and deletion reopen and replace re
   assert.equal(researchAbility(afterDeletion, "prediction").level, null);
 });
 
-test("work evidence creation enqueues measurement(all) and affected volatility in its transaction", async () => {
-  const user = await owner();
-  const other = await owner();
+test("work evidence creation enqueues measurement(all) and affected volatility in its transaction", async (t) => {
+  const user = await owner(t);
+  const other = await owner(t);
   const action = "我比较了两种不同的工作流程";
   const outcome = "结果发现第二种流程少返工一次";
   const evidence = groundedWorkEvidence(

@@ -30,6 +30,7 @@ type Scope = { ownerId: string; habitId: string };
 type CommitInput = Scope & {
   job: InterventionRuleJob;
   fence: ResearchJobFence;
+  signal?: AbortSignal;
 };
 
 async function assertCurrent(
@@ -96,6 +97,7 @@ export async function commitInterventionRuleJob(
       )).job.goalId;
     await lockInterventionGoal(tx, input.ownerId, goalId);
     await assertCurrent(tx, { ...input, asOfMs: Date.now() });
+    input.signal?.throwIfAborted();
     return tx.modelFitJob.updateMany({
       where: {
         ...prepared.where,

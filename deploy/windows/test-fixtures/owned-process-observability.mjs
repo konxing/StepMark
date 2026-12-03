@@ -27,15 +27,36 @@ function ownedRows(state) {
   return processRows(ownedPids(state)).filter(({ ProcessId, Created }) => state.identities[ProcessId] === Created);
 }
 
-export function ownedTreeState(rootPid) {
-  assert.ok(Number.isSafeInteger(rootPid) && rootPid > 0);
-  const command = `$rows = @(Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId); $ids = @(${rootPid}); for ($i = 0; $i -lt $ids.Count; $i++) { $parent = $ids[$i]; $ids += @($rows | Where-Object { $_.ParentProcessId -eq $parent } | Select-Object -ExpandProperty ProcessId) }; @($ids | Select-Object -Unique) | ConvertTo-Json -Compress`;
+function processTreeSnapshot() {
+  const command = "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,@{n='Created';e={$_.CreationDate.ToFileTimeUtc().ToString()}} | ConvertTo-Json -Compress";
   const output = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], {
     encoding: "utf8", timeout: 5000, windowsHide: true
   }).trim();
   const parsed = output ? JSON.parse(output) : [];
-  const ids = Array.isArray(parsed) ? parsed : [parsed];
-  return identifyOwnedProcesses(Object.fromEntries(ids.map((pid, index) => [index === 0 ? "rootPid" : `child${index}`, Number(pid)])));
+  return Array.isArray(parsed) ? parsed : [parsed];
+}
+
+export function ownedTreeState(rootPid, snapshot = processTreeSnapshot) {
+  assert.ok(Number.isSafeInteger(rootPid) && rootPid > 0);
+  const rows = snapshot();
+  const root = rows.find((row) => row.ProcessId === rootPid);
+  assert.ok(root?.Created, "owned root missing from process snapshot");
+  const owned = [root];
+  const seen = new Set([rootPid]);
+  for (const parent of owned) {
+    for (const row of rows) {
+      // Windows retains the original parent PID after exit. A reused PID
+      // cannot own a process that was created before its current parent.
+      if (row.ParentProcessId !== parent.ProcessId || seen.has(row.ProcessId) ||
+        !row.Created || BigInt(row.Created) < BigInt(parent.Created)) continue;
+      seen.add(row.ProcessId);
+      owned.push(row);
+    }
+  }
+  const state = Object.fromEntries(owned.map(({ ProcessId }, index) =>
+    [index === 0 ? "rootPid" : `child${index}`, ProcessId]));
+  const identities = Object.fromEntries(owned.map(({ ProcessId, Created }) => [ProcessId, Created]));
+  return { ...state, identities };
 }
 
 export async function assertReaped(state) {

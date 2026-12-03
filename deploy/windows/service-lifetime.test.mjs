@@ -4,7 +4,20 @@ import {execFileSync,spawn} from "node:child_process";
 import {existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
-import {assertReaped,ownedPids,resourceSample} from "./test-fixtures/owned-process-observability.mjs";
+import {assertReaped,ownedPids,ownedTreeState,resourceSample} from "./test-fixtures/owned-process-observability.mjs";
+
+test("ownership snapshots exclude children of a previous holder of a reused PID", () => {
+  const state = ownedTreeState(80, () => [
+    { ProcessId: 80, ParentProcessId: 10, Created: "200" },
+    { ProcessId: 81, ParentProcessId: 80, Created: "100" },
+    { ProcessId: 82, ParentProcessId: 81, Created: "300" },
+    { ProcessId: 83, ParentProcessId: 80, Created: "201" },
+    { ProcessId: 84, ParentProcessId: 83, Created: "202" },
+    { ProcessId: 85, ParentProcessId: 83, Created: "199" }
+  ]);
+  assert.deepEqual(ownedPids(state), [80, 83, 84]);
+  assert.deepEqual(state.identities, { 80: "200", 83: "201", 84: "202" });
+});
 
 const windowsDirectory=import.meta.dirname;
 const repositoryRoot=resolve(windowsDirectory,"../..");

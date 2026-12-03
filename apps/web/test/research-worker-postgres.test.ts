@@ -1,14 +1,13 @@
-import test, { beforeEach, type TestContext } from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { NextRequest } from "next/server";
 import { getDb } from "../src/server/db";
 import { POST as assistantPOST } from "../src/app/api/v1/assistant/route";
 import { GET as fitGET } from "../src/app/api/v1/quant/habits/[id]/fit/route";
 import { issueSession } from "../src/server/security";
 import { RustResearchAdapter } from "../src/server/native/rust-research-adapter";
+import { rustEngineFixture } from "./fixtures/native-engines";
 import {
   cancelModelFitJobs,
   enqueueDualHabitResearch,
@@ -21,13 +20,7 @@ import { createResearchRunner } from "../src/server/research/research-runner";
 import { readEvidenceUtilityFollowUpProposal } from "../src/server/research/evidence-utility-read";
 
 const db = getDb();
-const coreRoot = resolve(import.meta.dirname, "../../../packages/core");
-const binaryPath = resolve(
-  coreRoot,
-  "native-research/target/release",
-  process.platform === "win32" ? "stepmark-research-engine.exe" : "stepmark-research-engine"
-);
-const binarySha256 = createHash("sha256").update(readFileSync(binaryPath)).digest("hex");
+const { binaryPath, expectedSha256: binarySha256 } = rustEngineFixture();
 const runtime = {
   native: new RustResearchAdapter({ binaryPath, expectedSha256: binarySha256 }),
   control: { timeoutMs: 30_000, maxThreads: 1, memoryBudgetMb: 256 }
@@ -37,19 +30,6 @@ const now = new Date("2026-12-01T00:00:00.000Z");
 const nowMs = now.getTime();
 const startMs = Date.parse("2026-10-01T00:00:00.000Z");
 const DAY = 86_400_000;
-
-beforeEach(async () => {
-  await db.modelFitJob.updateMany({
-    where: { status: { in: ["PENDING", "CLAIMED"] } },
-    data: {
-      status: "CANCELLED",
-      claimExpiresAt: null,
-      leaseToken: null,
-      notBefore: null,
-      lastError: "research_worker_test_isolation"
-    }
-  });
-});
 
 async function ownerWithHabit(t: TestContext, label: string) {
   const user = await db.user.create({ data: {}, select: { id: true } });

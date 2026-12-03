@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { resolveResearchEngine, resolveRuntimePaths } from "@stepmark/core/node/runtime-paths";
 import { createHash, randomUUID } from "node:crypto";
@@ -86,8 +86,10 @@ function fixtureSnapshot(variant: "base" | "constant" | "future-noise" = "base")
   return snapshot;
 }
 
-async function owner() {
-  return db.user.create({ data: {}, select: { id: true } });
+async function owner(t: TestContext) {
+  const user = await db.user.create({ data: {}, select: { id: true } });
+  t.after(async () => { await db.user.deleteMany({ where: { id: user.id } }); });
+  return user;
 }
 
 async function habit(userId: string) {
@@ -165,8 +167,8 @@ function read(userId: string, habitId: string, habitIndicator: "initiation" | "p
   });
 }
 
-test("repository keeps one owner, excludes future rows and never selects raw notes", async () => {
-  const user = await owner();
+test("repository keeps one owner, excludes future rows and never selects raw notes", async (t) => {
+  const user = await owner(t);
   const ownedHabit = await habit(user.id);
   const targetAt = startMs + 20 * DAY_MS;
   const ownedTarget = await target({
@@ -220,7 +222,7 @@ test("repository keeps one owner, excludes future rows and never selects raw not
   assert.equal(beforePractice.habit[0]!.value, 1);
   assert.equal(before.inputRevision, `sha256:${before.inputRevisionHash}`);
 
-  const other = await owner();
+  const other = await owner(t);
   const foreignHabit = await habit(other.id);
   await target({
     userId: other.id,
@@ -417,8 +419,8 @@ test("Rust target self-exclusion makes a same-task practice row unable to change
   assert.equal(request.payload.input.habit.some((row) => row.taskId === targetRow.taskId), true);
 });
 
-test("no-pair direct application research persists nothing and returns real Rust INSUFFICIENT", async () => {
-  const user = await owner();
+test("no-pair direct application research persists nothing and returns real Rust INSUFFICIENT", async (t) => {
+  const user = await owner(t);
   const ownedHabit = await habit(user.id);
   await target({
     userId: user.id,
@@ -484,8 +486,8 @@ async function addSeries(userId: string, habitId: string, count: number, offset 
   });
 }
 
-test("single-owner real select/score is fenced transactionally and foreign/future rows cannot alter it", async () => {
-  const user = await owner();
+test("single-owner real select/score is fenced transactionally and foreign/future rows cannot alter it", async (t) => {
+  const user = await owner(t);
   const ownedHabit = await habit(user.id);
   await addSeries(user.id, ownedHabit.id, 34);
   const leaseToken = randomUUID().replaceAll("-", "");
@@ -588,7 +590,7 @@ test("single-owner real select/score is fenced transactionally and foreign/futur
   assert.equal(await persistHabitAbilityResearch(db, persistInput, outcome, fence), "stale");
   assert.deepEqual((await db.modelFitJob.findUniqueOrThrow({ where: { id: job.id } })).result, persistedResult);
 
-  const other = await owner();
+  const other = await owner(t);
   const otherHabit = await habit(other.id);
   await addSeries(other.id, otherHabit.id, 34, 2);
   await target({
@@ -613,10 +615,7 @@ test("single-owner real select/score is fenced transactionally and foreign/futur
 });
 
 test("single-owner Worker research persists a real Rust score and returns its metrics to the owner", async (t) => {
-  const user = await owner();
-  t.after(async () => {
-    await db.user.delete({ where: { id: user.id } });
-  });
+  const user = await owner(t);
   const ownedHabit = await habit(user.id);
   await addSeries(user.id, ownedHabit.id, 34);
   const enqueued = await enqueueHabitAbilityResearch(db, {
@@ -678,10 +677,7 @@ test("single-owner Worker research persists a real Rust score and returns its me
 });
 
 test("single-owner research stays insufficient when fewer than eight paired test targets remain", async (t) => {
-  const user = await owner();
-  t.after(async () => {
-    await db.user.delete({ where: { id: user.id } });
-  });
+  const user = await owner(t);
   const ownedHabit = await habit(user.id);
   await addSeries(user.id, ownedHabit.id, 18);
   const outcome = await runHabitAbilityResearch(db, {
@@ -704,8 +700,8 @@ test("single-owner research stays insufficient when fewer than eight paired test
   assert.equal(outcome.adoptionAllowed, false);
 });
 
-test("an unavailable designated Rust binary fails without a TypeScript fallback or a job write", async () => {
-  const user = await owner();
+test("an unavailable designated Rust binary fails without a TypeScript fallback or a job write", async (t) => {
+  const user = await owner(t);
   const ownedHabit = await habit(user.id);
   const missing = new RustResearchAdapter({
     binaryPath: resolve(coreRoot, "native-research/target/release/not-present-b10.exe"),
@@ -762,11 +758,11 @@ async function habitAbilityRequest(userId: string | null, query = "") {
   });
 }
 
-test("GET reads only the owner's latest matching DONE envelope with explicit pending/insufficient states", async () => {
+test("GET reads only the owner's latest matching DONE envelope with explicit pending/insufficient states", async (t) => {
   const unauthenticated = await habitAbilityRoute(await habitAbilityRequest(null));
   assert.equal(unauthenticated.status, 401);
 
-  const user = await owner();
+  const user = await owner(t);
   const ownedHabit = await habit(user.id);
   await target({
     userId: user.id,
@@ -849,7 +845,7 @@ test("GET reads only the owner's latest matching DONE envelope with explicit pen
   const invalidRevision = await habitAbilityRoute(await habitAbilityRequest(user.id, "?inputRevision=bad"));
   assert.equal(invalidRevision.status, 400);
 
-  const other = await owner();
+  const other = await owner(t);
   const foreignRead = await habitAbilityRoute(await habitAbilityRequest(other.id, `?habitId=${ownedHabit.id}`));
   assert.equal(foreignRead.status, 200);
   const foreignBody = await foreignRead.json();
@@ -876,11 +872,8 @@ test("GET reads only the owner's latest matching DONE envelope with explicit pen
 });
 
 test("read projection distinguishes terminal process failures without relaxing owner or research filters", async (t) => {
-  const user = await owner();
-  const other = await owner();
-  t.after(async () => {
-    await db.user.deleteMany({ where: { id: { in: [user.id, other.id] } } });
-  });
+  const user = await owner(t);
+  const other = await owner(t);
   const ownedHabit = await habit(user.id);
   const readInput = {
     userId: user.id,
@@ -988,24 +981,9 @@ test("read projection distinguishes terminal process failures without relaxing o
 });
 
 test("WorkEvidence mutations reopen only the affected B10 revisions and never serve their stale DONE results", async (t) => {
-  // Earlier read-projection fixtures intentionally leave a payload-less pending
-  // row. Do not let the real Worker mistake that fixture for this scenario's work.
-  await db.modelFitJob.updateMany({
-    where: { status: { in: ["PENDING", "CLAIMED"] } },
-    data: {
-      status: "CANCELLED",
-      claimExpiresAt: null,
-      leaseToken: null,
-      notBefore: null,
-      lastError: "habit_ability_test_isolation"
-    }
-  });
-  const user = await owner();
-  const other = await owner();
-  const withoutHabit = await owner();
-  t.after(async () => {
-    await db.user.deleteMany({ where: { id: { in: [user.id, other.id, withoutHabit.id] } } });
-  });
+  const user = await owner(t);
+  const other = await owner(t);
+  const withoutHabit = await owner(t);
   const firstHabit = await habit(user.id);
   const secondHabit = await habit(user.id);
   const archivedHabit = await habit(user.id);

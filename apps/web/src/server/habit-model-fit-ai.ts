@@ -61,6 +61,7 @@ export async function proposeHabitModelAdaptation(input: {
   summary: HabitTrainingSummary;
   availableModels: readonly string[];
   feedback?: AdaptationFeedback;
+  signal?: AbortSignal;
 }): Promise<{
   rates: HabitRateProposal;
   verdict: AdaptationVerdict;
@@ -75,6 +76,7 @@ export async function proposeHabitModelAdaptation(input: {
     maxTokens: 360,
     maxResponseBytes: 5_000,
     disableThinking: true,
+    ...(input.signal ? { signal: input.signal } : {}),
     messages: [
       {
         role: "system",

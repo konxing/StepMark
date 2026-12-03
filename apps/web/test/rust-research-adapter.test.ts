@@ -1,28 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { ResearchPayload } from "@stepmark/core/ai-native";
 import { RustResearchAdapter } from "../src/server/native/rust-research-adapter";
+import { rustEngineFixture } from "./fixtures/native-engines";
 import { exactResearchLock } from "../src/server/native/exact-research-lock";
 import { sha256Text } from "../src/server/evidence-trace";
 
 const coreRoot = resolve(import.meta.dirname, "../../../packages/core");
-const binaryPath = resolve(
-  coreRoot,
-  "native-research/target/release",
-  process.platform === "win32" ? "stepmark-research-engine.exe" : "stepmark-research-engine"
-);
-const configured = process.env.RESEARCH_NATIVE_BINARY;
-const testBinaryPath = configured ?? binaryPath;
-const binarySha256 = configured
-  ? process.env.RESEARCH_NATIVE_SHA256!
-  : createHash("sha256").update(readFileSync(binaryPath)).digest("hex");
+const { binaryPath, expectedSha256: binarySha256 } = rustEngineFixture();
 const control = { timeoutMs: 30_000, maxThreads: 1, memoryBudgetMb: 256 };
 
 function adapter(overrides: { binaryPath?: string; expectedSha256?: string } = {}) {
-  return new RustResearchAdapter({ binaryPath: testBinaryPath, expectedSha256: binarySha256, ...overrides });
+  return new RustResearchAdapter({ binaryPath, expectedSha256: binarySha256, ...overrides });
 }
 
 function payload(name: string): ResearchPayload {

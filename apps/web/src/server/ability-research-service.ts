@@ -180,7 +180,8 @@ export async function runAbilityVolatilityResearch(
     abilityCode: input.abilityCode,
     capabilities
   };
-  const { plan } = await resolveResearchPlan(plannerInput, runtime.planner);
+  const { plan } = await resolveResearchPlan(plannerInput, runtime.planner, runtime.control.signal);
+  runtime.control.signal?.throwIfAborted();
   const request: ResearchPayload = {
     schemaVersion: 2,
     jobKey: input.jobId ?? `ability-${plan.mode}-${snapshot.evidenceRevisionHash.slice(0, 24)}`,

@@ -23,7 +23,12 @@ const migrationNames = readdirSync(migrationsPath, { withFileTypes: true })
 assert.equal(migrationNames.length, 29, "current schema includes the B05 evidence migration");
 assert.ok(migrationNames.includes("20261203120000_ability_context_evidence"));
 const baseUrl = new URL(process.env.DATABASE_URL ?? "");
+const isolatedRoot = process.env.STEPMARK_ISOLATED_SCRATCH_ROOT;
+assert.ok(isolatedRoot, "migration tests require the isolated PostgreSQL wrapper");
 assert.equal(baseUrl.hostname, "127.0.0.1", "migration tests require a loopback-only isolated database");
+assert.equal(baseUrl.pathname, "/postgres");
+assert.equal(baseUrl.href, process.env.DIRECT_URL);
+assert.ok(baseUrl.port, "the wrapper selects an explicit ephemeral port");
 assert.notEqual(baseUrl.port, "5432", "migration tests must not use the default PostgreSQL port");
 
 function databaseUrl(name: string) {
@@ -76,6 +81,23 @@ async function seedLegacyRows(client: pg.Client) {
     "legacy upgrade fixture",
     "preserve state"
   ]);
+  const workEvidence = {
+    id: randomUUID(),
+    userId,
+    domain: "thinking",
+    stage: 2,
+    actionQuote: "synthetic historical action",
+    outcomeQuote: "synthetic historical outcome",
+    digest: "d".repeat(64),
+    reportDay: "2026-01-01",
+    modelId: "migration-test",
+    rubric: "work-evidence-v1"
+  };
+  await client.query(
+    'INSERT INTO "WorkEvidence" (id, "userId", domain, stage, "actionQuote", "outcomeQuote", digest, "reportDay", "modelId", rubric) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)',
+    [workEvidence.id, userId, workEvidence.domain, workEvidence.stage, workEvidence.actionQuote,
+      workEvidence.outcomeQuote, workEvidence.digest, workEvidence.reportDay, workEvidence.modelId, workEvidence.rubric]
+  );
   const states = [
     { key: "1-done", eligible: true, completed: true },
     { key: "2-missed", eligible: true, completed: false },
@@ -110,7 +132,7 @@ async function seedLegacyRows(client: pg.Client) {
       [correctionId, eventId, 1, previous.eligible, previous.completed, updated.eligible, updated.completed, "migration-test"]
     );
   }
-  return { eventIds: eventIds.sort(), correctionIds: correctionIds.sort() };
+  return { eventIds: eventIds.sort(), correctionIds: correctionIds.sort(), workEvidence };
 }
 
 test("all migrations deploy and legacy IDs, states and text predictions survive", async () => {
@@ -121,6 +143,10 @@ test("all migrations deploy and legacy IDs, states and text predictions survive"
   const scratch = mkdtempSync(join(process.env.STEPMARK_ISOLATED_SCRATCH_ROOT ?? tmpdir(), "stepmark-v32-migrations-"));
   await admin.connect();
   try {
+    const identity = await admin.query<{ directory: string }>(
+      "SELECT current_setting('data_directory') AS directory"
+    );
+    assert.equal(resolve(identity.rows[0]!.directory), resolve(isolatedRoot, "data"));
     await admin.query(`CREATE DATABASE "${emptyName}"`);
     await admin.query(`CREATE DATABASE "${legacyName}"`);
     const emptyUrl = databaseUrl(emptyName);
@@ -153,6 +179,10 @@ test("all migrations deploy and legacy IDs, states and text predictions survive"
         "SELECT data_type, is_nullable FROM information_schema.columns WHERE table_name = 'ModelFitJob' AND column_name = 'inputPayload'"
       );
       assert.deepEqual(inputPayload.rows, [{ data_type: "jsonb", is_nullable: "YES" }]);
+      const context = await empty.query(
+        "SELECT data_type, is_nullable FROM information_schema.columns WHERE table_name = 'WorkEvidence' AND column_name = 'context'"
+      );
+      assert.deepEqual(context.rows, [{ data_type: "jsonb", is_nullable: "YES" }]);
     } finally {
       await empty.end();
     }
@@ -261,6 +291,19 @@ test("all migrations deploy and legacy IDs, states and text predictions survive"
       assert.deepEqual(corrections.rows.map((row) => row.updatedOutcomeState), ["MISSED", "NO_CUE", "DONE", "MISSED"]);
     } finally {
       await after.end();
+    }
+    const upgradedPrisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: legacyUrl, max: 1 }) });
+    try {
+      const evidence = await upgradedPrisma.workEvidence.findUniqueOrThrow({
+        where: { id: ids.workEvidence.id },
+        select: {
+          id: true, userId: true, domain: true, stage: true, actionQuote: true, outcomeQuote: true,
+          digest: true, reportDay: true, modelId: true, rubric: true, context: true
+        }
+      });
+      assert.deepEqual(evidence, { ...ids.workEvidence, context: null });
+    } finally {
+      await upgradedPrisma.$disconnect();
     }
   } finally {
     await admin.end();

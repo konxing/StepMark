@@ -123,7 +123,9 @@ const rustBuildBinary = process.env.STEPMARK_PHASE3_TEST_RUST_BINARY;
 const rustBuildSha = process.env.STEPMARK_PHASE3_TEST_RUST_SHA256;
 
 test("real C17 and Rust resolve and run in one relocated release layout", {
-  skip: !(c17BuildManifest && rustBuildBinary && rustBuildSha),
+  skip: c17BuildManifest && rustBuildBinary && rustBuildSha
+    ? false
+    : "Relocation requires the approved C17 manifest, Rust executable and Rust SHA-256.",
   timeout: 30_000
 }, async () => {
   assert.ok(c17BuildManifest && rustBuildBinary && rustBuildSha);

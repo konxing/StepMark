@@ -1,11 +1,11 @@
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { RunResult } from "@stepmark/core/ai-native";
 import { getDb } from "../src/server/db";
 import { RustResearchAdapter } from "../src/server/native/rust-research-adapter";
+import { rustEngineFixture } from "./fixtures/native-engines";
 import {
   enqueueAbilityResearchCheck,
   processModelFitJobs
@@ -19,20 +19,17 @@ import { deterministicResearchPlan } from "../src/server/research/research-plann
 
 const db = getDb();
 const coreRoot = resolve(import.meta.dirname, "../../../packages/core");
-const binaryPath = resolve(
-  coreRoot,
-  "native-research/target/release",
-  process.platform === "win32" ? "stepmark-research-engine.exe" : "stepmark-research-engine"
-);
-const binarySha256 = createHash("sha256").update(readFileSync(binaryPath)).digest("hex");
+const { binaryPath, expectedSha256: binarySha256 } = rustEngineFixture();
 const control = { timeoutMs: 30_000, maxThreads: 1, memoryBudgetMb: 256 };
 const native = new RustResearchAdapter({ binaryPath, expectedSha256: binarySha256 });
 const runtime = { native, control };
 const asOf = new Date("2026-12-01T00:00:00.000Z");
 const observedStart = Date.parse("2026-10-01T00:00:00.000Z");
 
-async function owner() {
-  return db.user.create({ data: {}, select: { id: true } });
+async function owner(t: TestContext) {
+  const user = await db.user.create({ data: {}, select: { id: true } });
+  t.after(async () => { await db.user.deleteMany({ where: { id: user.id } }); });
+  return user;
 }
 
 async function calibratedTask(rubricVersion = "rubric-v2", calibration: unknown = undefined) {
@@ -157,9 +154,9 @@ test("describe intersection and the deterministic planner expose only real B06 c
   );
 });
 
-test("repository emits owner-scoped revisions without raw notes and excludes future evidence", async () => {
-  const user = await owner();
-  const other = await owner();
+test("repository emits owner-scoped revisions without raw notes and excludes future evidence", async (t) => {
+  const user = await owner(t);
+  const other = await owner(t);
   const task = await calibratedTask();
   const old = await addEvidence({ userId: user.id, taskId: task.id, index: 0, level: 2 });
   await addEvidence({ userId: other.id, taskId: task.id, index: 1, level: 4 });
@@ -203,8 +200,8 @@ test("repository emits owner-scoped revisions without raw notes and excludes fut
   assert.notEqual(deleted.inputRevision, corrected.inputRevision);
 });
 
-test("real Worker persists an AI-planned volatility RunResult and exact native/input trace", async () => {
-  const user = await owner();
+test("real Worker persists an AI-planned volatility RunResult and exact native/input trace", async (t) => {
+  const user = await owner(t);
   const task = await calibratedTask();
   for (let index = 0; index < 30; index++) {
     await addEvidence({ userId: user.id, taskId: task.id, index, level: index % 5 });
@@ -267,8 +264,8 @@ test("real Worker persists an AI-planned volatility RunResult and exact native/i
   assert.equal(await db.personalModelParameter.count({ where: { userId: user.id } }), 0);
 });
 
-test("missing calibration is a real Rust INSUFFICIENT result, not TS theta", async () => {
-  const user = await owner();
+test("missing calibration is a real Rust INSUFFICIENT result, not TS theta", async (t) => {
+  const user = await owner(t);
   const task = await calibratedTask("rubric-without-calibration", null);
   for (let index = 0; index < 3; index++) {
     await addEvidence({ userId: user.id, taskId: task.id, index, level: 3 });
@@ -291,8 +288,8 @@ test("missing calibration is a real Rust INSUFFICIENT result, not TS theta", asy
   assert.equal(job.engineVersion, "0.1.0");
 });
 
-test("native failure stays retryable with lastError and no fabricated result", async () => {
-  const user = await owner();
+test("native failure stays retryable with lastError and no fabricated result", async (t) => {
+  const user = await owner(t);
   const task = await calibratedTask();
   await addEvidence({ userId: user.id, taskId: task.id, index: 0, level: 3 });
   await enqueueAbilityResearchCheck(db, {
@@ -320,5 +317,4 @@ test("native failure stays retryable with lastError and no fabricated result", a
   assert.equal(job.requestText, null);
   assert.equal(job.responseText, null);
   assert.equal(job.engineVersion, null);
-  await db.user.delete({ where: { id: user.id } });
 });

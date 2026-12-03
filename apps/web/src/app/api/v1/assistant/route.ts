@@ -223,7 +223,7 @@ export async function POST(request: NextRequest) {
         where: { userId: principal.userId, dedupeKey: utilityDedupeKey },
         select: { id: true }
       });
-      if (!existingUtilityJob) {
+      if (!existingUtilityJob && durable && fallbackFollowUp && recentFollowUpCount === 0) {
         await enqueueEvidenceUtilityResearch(db, {
           userId: principal.userId,
           requestId: body.requestId,

@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test, { after, type TestContext } from "node:test";
+import { seedDecisionAbility, seedDecisionHabit } from "./fixtures/assistant-research";
 import { NextRequest } from "next/server";
 import { GET as assistantRead, POST as assistantPost } from "../src/app/api/v1/assistant/route";
 import { GET as measurementRead } from "../src/app/api/v1/measurement-evidence/route";
@@ -14,7 +15,9 @@ import { sha256Text } from "../src/server/evidence-trace";
 import { issueHabitPredictions, resolveHabitPredictions } from "../src/server/prediction-record-service";
 import { issueSession } from "../src/server/security";
 import {
+  enqueueHabitEvidenceResearch,
   enqueueHabitFitCheck,
+  enqueuePredictionFusionResearch,
   ModelFitQueueFullError,
   processModelFitJobs
 } from "../src/server/model-fit-queue";
@@ -69,45 +72,8 @@ async function owner(t: TestContext) {
   return { id, token };
 }
 
-async function seedHabit(userId: string, habitTitle = title) {
-  const habit = await db.habit.create({
-    data: { userId, title: habitTitle, action: "记录启动与执行的自评" }, select: { id: true }
-  });
-  await db.habitReflection.createMany({
-    data: Array.from({ length: 20 }, (_, index) => ({
-      habitId: habit.id, initiationLevel: index % 5, executionLevel: 4 - index % 5, aiConsent: false,
-      note: "private-synthetic-note", timePrecision: "day",
-      observedAt: new Date(start + index * DAY + 60_000), createdAt: new Date(start + index * DAY + 120_000)
-    }))
-  });
-  return habit.id;
-}
-
-async function seedAbility(userId: string) {
-  const code = "decision-test-" + randomUUID().slice(0, 12);
-  await db.construct.create({ data: { code, title: "独立任务夹具", version: "1", metadata: {} } });
-  for (let index = 0; index < 3; index++) {
-    const task = await db.task.create({
-      data: {
-        constructCode: code, version: String(index + 1), rubricVersion: "work-evidence-v2",
-        skillCode: "logic", content: { fixture: index }
-      },
-      select: { id: true }
-    });
-    const occurred = new Date(start + index * DAY);
-    await db.workEvidence.create({
-      data: {
-        userId, domain: "thinking", abilityCode: "thinking", stage: 2,
-        actionQuote: "private-synthetic-evidence", outcomeQuote: "private-synthetic-outcome", digest: sha256Text(task.id),
-        reportDay: occurred.toISOString().slice(0, 10), modelId: "phase3-test",
-        rubric: "work-evidence-v2", taskId: task.id, observedOn: occurred, createdAt: occurred,
-        subdimension: "logic", behaviorLevel: index + 1, independentContribution: true,
-        assistanceLevel: "independent", taskDifficulty: "moderate",
-        reviewStatus: "system_verified", timePrecision: "day", confidence: 1
-      }
-    });
-  }
-}
+const seedHabit = (userId: string, habitTitle = title) => seedDecisionHabit(db, userId, habitTitle, start);
+const seedAbility = (userId: string) => seedDecisionAbility(db, userId, start);
 
 function request(path: string, token: string, body?: Record<string, unknown>, method = body ? "POST" : "GET") {
   return new NextRequest(APP + path, {
@@ -745,6 +711,29 @@ test("assistant and habit-fit enqueue share the global queue fence", { timeout: 
   assert.equal(await db.modelFitJob.count({
     where: { userId: { in: [assistantOwner.id, fitOwner.id] } }
   }), 1);
+
+  const evidenceOwner = await owner(t);
+  const evidenceHabit = await seedHabit(evidenceOwner.id, "自动研究排队夹具");
+  const automatic = await enqueueHabitEvidenceResearch(db, { userId: evidenceOwner.id, habitId: evidenceHabit });
+  assert.equal(automatic.length, 6);
+  assert.ok(automatic.every((receipt) => receipt.status === "SKIPPED"));
+  const deferred = await db.modelFitJob.findMany({
+    where: { userId: evidenceOwner.id }, select: { status: true, lastError: true, result: true }
+  });
+  assert.ok(deferred.every((row) => row.lastError === "MODEL_FIT_QUEUE_FULL" && row.result === null));
+  assert.equal(await db.modelFitJob.count({
+    where: {
+      userId: { in: [assistantOwner.id, fitOwner.id, evidenceOwner.id] },
+      status: { in: ["PENDING", "CLAIMED"] }
+    }
+  }), 1);
+  await db.modelFitJob.updateMany({
+    where: { userId: { in: [assistantOwner.id, fitOwner.id] }, status: "PENDING" },
+    data: { status: "CANCELLED" }
+  });
+  const ready = await enqueuePredictionFusionResearch(db, { userId: evidenceOwner.id, habitId: evidenceHabit });
+  assert.equal(ready?.status, "PENDING");
+  assert.equal(ready?.jobRevision, 2);
 });
 
 test("B05 and B07 assistant evidence enqueue their own typed jobs", { timeout: 45_000 }, async (t) => {

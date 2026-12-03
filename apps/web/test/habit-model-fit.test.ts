@@ -1,9 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { habitFitEngineFixture } from "./fixtures/native-engines";
 import type { PrismaClient } from "../src/generated/prisma/client";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { runHabitModelFit, type HabitRateProposal } from "../src/server/habit-model-fit-service";
 import { CHabitFitAdapter } from "../src/server/native/c-habit-fit-adapter";
 
@@ -853,13 +852,7 @@ test("an AI proposer failure is audited with bounded fields and falls back to ma
 });
 
 test("real C17 Worker execution persists exact native trace and evidence identity under its lease", async () => {
-  const coreRoot = resolve(import.meta.dirname, "../../../packages/core");
-  const binaryPath = resolve(
-    coreRoot,
-    "native/bin",
-    process.platform === "win32" ? "stepmark-habit-fit-c17-v1.exe" : "stepmark-habit-fit-c17-v1"
-  );
-  const manifest = JSON.parse(readFileSync(`${binaryPath}.manifest.json`, "utf8"));
+  const { binaryPath, manifest } = habitFitEngineFixture();
   const native = new CHabitFitAdapter({ binaryPath, expectedSha256: manifest.binarySha256 });
   const { db, jobState } = fakeDatabase(reflections(40), { job: leasedJob() });
   const result = await runHabitModelFit(

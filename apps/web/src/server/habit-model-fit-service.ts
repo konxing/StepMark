@@ -522,6 +522,7 @@ export async function runHabitModelFit(
           // The attempt that owns the lease may commit; an expired or re-claimed
           // attempt is rejected before any parameter write.
           if (fence) {
+            fence.signal?.throwIfAborted();
             const leased = await tx.modelFitJob.findFirst({
               where: {
                 id: fence.jobId,
@@ -565,7 +566,8 @@ export async function runHabitModelFit(
           }
           if (predictionInput) await issueHabitPredictions(tx, predictionInput);
           if (fence) {
-            await tx.modelFitJob.updateMany({
+            fence.signal?.throwIfAborted();
+            const committed = await tx.modelFitJob.updateMany({
               where: {
                 id: fence.jobId,
                 userId: input.userId,
@@ -602,6 +604,7 @@ export async function runHabitModelFit(
                 result: resultSummary as unknown as Prisma.InputJsonValue
               }
             });
+            if (committed.count !== 1) throw new ApiError(409, "JOB_LEASE_LOST");
           }
         },
         { isolationLevel: "Serializable" }

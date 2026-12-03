@@ -1,0 +1,1435 @@
+{
+  "schemaVersion": 1,
+  "head": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+  "localDate": "2026-12-03",
+  "timezone": "Asia/Shanghai",
+  "input": "StepMark V3.6.4 独立审计与验收，复用第三阶段代码、附件和证据",
+  "digestFormat": "单文件按原始字节 SHA-256。源和夹具集合将排序后的路径、空格和文件哈希按 LF 连接。阶段中间结果使用基线和阶段标识，避免套用最终哈希。",
+  "sourceSnapshot": {
+    "apps/web/scripts/acceptance-assistant-live.ts": "e6d3b48e4a14b36ea4253835fc9d651434ecf102702756a69474f001aff46163",
+    "apps/web/scripts/run-model-fit-jobs.ts": "ca80d0654ee352742fb4ebc839a516f3649745a9e5f9f2ac177acc951290ef63",
+    "apps/web/src/app/api/v1/assistant/route.ts": "277b979ea31c6fa75d5f87c6b9c92d3cdbaa87a09a3bb61ba32884693f8991d8",
+    "apps/web/src/server/ability-research-service.ts": "744c156a4cdfc69130e19a28887c3f0c7a221ce7131ad639424fa0cf12fe5f9c",
+    "apps/web/src/server/habit-model-fit-ai.ts": "0ab4ff3ebc5550ac6b2aebbf2142eb3e9142af1cdbdf30dd0e4595673d9f828c",
+    "apps/web/src/server/habit-model-fit-service.ts": "fc7a2259c7b1949aacc248b24e778fd4323f2753a95d1f4d3cc77898b29ad10c",
+    "apps/web/src/server/model-fit-queue-budget.ts": "948ab524dd9b1e985520583ef8e9cf6a87359c62f5ca4ca9a897715574e7defd",
+    "apps/web/src/server/model-fit-queue.ts": "cc39de07a571b783f771c40178fff1d337c440075fa0f232015ba74e28e75286",
+    "apps/web/src/server/model-fit-worker-config.ts": "701c354ee03be669d0dd77e57a780489cb49b921af2af15db04dedbe3880d10a",
+    "apps/web/src/server/model-fit-worker-singleton.ts": "7249a6f3f01770c50660716e46261c50baaec81c49fbfe14d6ca5e5999aa6933",
+    "apps/web/src/server/research/intervention-rule-worker.ts": "3110e93fda04080480f2c99b6dc5f3c7171344cf2a84a1f4e9808c6d812f0f10",
+    "apps/web/src/server/research/research-ai-planner.ts": "c58eaecb4a0a18d8d551c1604d2a065dbe8b6161719006610a974c3c006e0ff7",
+    "apps/web/src/server/research/research-planner.ts": "a34bae804f381538d55ced135b693ee06ed3f510d6c20e25f1e238487fa01266",
+    "apps/web/src/server/work-evidence-store.ts": "f7d1475c65b03a4bf16d0501ae8b6510c09f9666efff3f637198b2e5f0b2b0bc",
+    "apps/web/test/ability-research-rust.test.ts": "f1fa64a83588971b6ee63b1bc35f6a4f424784e9fa61a319d9dcbdd029d7784b",
+    "apps/web/test/ability-research-service.test.ts": "791a1a179567723aa02734caa2363f1961ee84557fd71adca37bf58b6bc8a862",
+    "apps/web/test/assistant-decision-postgres.test.ts": "f6a4d2fe1491ca0901baadd3b2345cd4a08d4bc6c28695632fb5fcd61a225216",
+    "apps/web/test/assistant-evidence-utility-postgres.test.ts": "168973132d36d24ca2aa31322fd23fee2b996d58769e67368249915f5dd53a66",
+    "apps/web/test/c-habit-fit-adapter.test.ts": "894c93ad5d76e5284574dbf2269b1396536ac2d06ac21abe878258575fb3005c",
+    "apps/web/test/fit-personal-models-cli-postgres.test.ts": "7b15177a65ea63f2db7219af13062d569568354b4261ac754fc7b47cf4caa678",
+    "apps/web/test/fixtures/assistant-research.ts": "d68937aa97535f0a4fc5115c3c1c1d597ed8427c4fe4e5d49c4bf3a4582fd520",
+    "apps/web/test/fixtures/native-engines.ts": "e74e1203940d7271f37f8e97efaa0e1820be10418095a63fd6369ce7e5be878c",
+    "apps/web/test/habit-ability-research.test.ts": "169f2a6491b6a04dc5f9ff5042d6c0fc66f400c7244a6ed76dbd63a35c084de4",
+    "apps/web/test/habit-model-fit.test.ts": "1dadec154a489ac6767ea9d6a9434e089d19ed43e6c38a1d73ac106103546b8b",
+    "apps/web/test/measurement-evidence-research.test.ts": "ebd7ff0d2a4c0802097510cd3f48088a962acc44d5de34eed696f94022bded11",
+    "apps/web/test/migration-upgrade.test.ts": "5504a4ee74f9cc0b2262d54b14a72ced8c2d9cb82562da864b4e6e566d93ba87",
+    "apps/web/test/model-fit-fault-postgres.test.ts": "665c560a2905dcb4b58af07883361b247631ebf0cf7522daa1317e6beda27c72",
+    "apps/web/test/model-fit-native-postgres.test.ts": "f37944f242b7be18ad2ebadbef5111255c5648aba8edf45fbf64254f5edfa62b",
+    "apps/web/test/model-fit-queue.test.ts": "af70a814a23255b78cba6e0049d1917957bf219e8e11510b6bbef7d8093c9ccf",
+    "apps/web/test/model-fit-worker-singleton-postgres.test.ts": "820ac97e697264e6061ce0f3828d963fa9d03356355326202ef6bf58e6df11db",
+    "apps/web/test/model-replacement.test.ts": "6431517568d4be0f8b3dbcaf740b57a61ec32be00a24b8ac52f33983125793ac",
+    "apps/web/test/research-fit-routes-postgres.test.ts": "94e4fcf7798a315638c500a58f36648bbdfa89fc8b8bc4601713ee94a36bacc7",
+    "apps/web/test/research-worker-postgres.test.ts": "0ac87dfd853b2edcbeedecef1c2a1750c36b30a4ebd4213c95dd117668434060",
+    "apps/web/test/runtime-paths.test.ts": "d508475b26512dc52c45c32a7f58182ad677438a74c2f28bee26234aba6d52c4",
+    "apps/web/test/rust-research-adapter.test.ts": "5687036ec3e339d8b022c26719b7b0cd7c4a6e98a75f0a9766ec82598d8e7154",
+    "deploy/windows/service-lifetime.test.mjs": "fbfda9ca2e39a5417b4c6ba5b6f8085e3befffe388a6855bfbfda9dd2175c3c0",
+    "deploy/windows/test-fixtures/owned-process-observability.mjs": "7e6eaf247b4470ece8e7ff276e046926b7ef500aa6ad638103101729186b2bf3"
+  },
+  "inputsDigest": "c1b528d3c6b09e2b67c591f5de6287c897f02fe4855b3ba3d5ed00e58e105d03",
+  "fixtureDigest": "c3c727b2d62e706218dcb95c90f72987e6427580e46d02294141643fb6231635",
+  "locks": {
+    "npm": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+    "research": "74a64a2fe35dcb765499b7c3ca55ccc010df78204e617776f2699f219250b3b8",
+    "desktop": "8268ef9b8cd56defc7ba3e34d4059ecbbea85aa82e58c13e8ed7cf004830ce2e"
+  },
+  "artifacts": {
+    "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+    "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+    "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df",
+    "comparableC17": "de385ce27f116b6be8879551a7af9c203ed879c621daa5efc5e1cc7bd3e7900b",
+    "buildIdFileSha256": "ea21b8384fcdfa48aa265225186ef4456d3093165fda92909f40cef0f60c1464"
+  },
+  "references": [
+    "docs/validation/phase3-kimi/ledger.json",
+    "docs/engineering/PHASE3_CODEX_HANDOFF.md",
+    "docs/research/ai-native-v3/phase3/HANDOFF.md"
+  ],
+  "worktreeFiles": [
+    "apps/web/scripts/acceptance-assistant-live.ts",
+    "apps/web/scripts/run-model-fit-jobs.ts",
+    "apps/web/src/app/api/v1/assistant/route.ts",
+    "apps/web/src/server/ability-research-service.ts",
+    "apps/web/src/server/habit-model-fit-ai.ts",
+    "apps/web/src/server/habit-model-fit-service.ts",
+    "apps/web/src/server/model-fit-queue-budget.ts",
+    "apps/web/src/server/model-fit-queue.ts",
+    "apps/web/src/server/model-fit-worker-config.ts",
+    "apps/web/src/server/model-fit-worker-singleton.ts",
+    "apps/web/src/server/research/intervention-rule-worker.ts",
+    "apps/web/src/server/research/research-ai-planner.ts",
+    "apps/web/src/server/research/research-planner.ts",
+    "apps/web/src/server/work-evidence-store.ts",
+    "apps/web/test/ability-research-rust.test.ts",
+    "apps/web/test/ability-research-service.test.ts",
+    "apps/web/test/assistant-decision-postgres.test.ts",
+    "apps/web/test/assistant-evidence-utility-postgres.test.ts",
+    "apps/web/test/c-habit-fit-adapter.test.ts",
+    "apps/web/test/fit-personal-models-cli-postgres.test.ts",
+    "apps/web/test/fixtures/assistant-research.ts",
+    "apps/web/test/fixtures/native-engines.ts",
+    "apps/web/test/habit-ability-research.test.ts",
+    "apps/web/test/habit-model-fit.test.ts",
+    "apps/web/test/measurement-evidence-research.test.ts",
+    "apps/web/test/migration-upgrade.test.ts",
+    "apps/web/test/model-fit-fault-postgres.test.ts",
+    "apps/web/test/model-fit-native-postgres.test.ts",
+    "apps/web/test/model-fit-queue.test.ts",
+    "apps/web/test/model-fit-worker-singleton-postgres.test.ts",
+    "apps/web/test/model-replacement.test.ts",
+    "apps/web/test/research-fit-routes-postgres.test.ts",
+    "apps/web/test/research-worker-postgres.test.ts",
+    "apps/web/test/runtime-paths.test.ts",
+    "apps/web/test/rust-research-adapter.test.ts",
+    "deploy/windows/README.md",
+    "deploy/windows/service-lifetime.test.mjs",
+    "deploy/windows/test-fixtures/owned-process-observability.mjs",
+    "docs/architecture/AI_CORE.md",
+    "docs/architecture/DATA_FLOW.md",
+    "docs/engineering/PHASE4_CODEX_FINAL_AUDIT.md",
+    "docs/validation/phase4-codex/ledger.json"
+  ],
+  "cases": [
+    {
+      "caseId": "P0-TARGETED",
+      "risk": "跨文件任务隔离、重放、B05 历史行和搬迁",
+      "coveragePaths": [
+        "apps/web/test/assistant-decision-postgres.test.ts",
+        "apps/web/test/assistant-evidence-utility-postgres.test.ts",
+        "apps/web/test/habit-ability-research.test.ts",
+        "apps/web/test/migration-upgrade.test.ts",
+        "apps/web/test/runtime-paths.test.ts"
+      ],
+      "command": "with-isolated-postgres.mjs --migrate --seed node --import tsx --test 定向筛选",
+      "completedAt": "2026-12-03T03:46:55.687Z",
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "P0 原生产物和夹具修复后",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "tests": 10,
+        "pass": 10,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-acceptance/p0-targeted.log",
+      "logSha256": "a3fe9787a634a7b997e3bf42573e230c62bfbcebc17e02f2f21b993746797c6f"
+    },
+    {
+      "caseId": "P1-ARK-LIVE",
+      "risk": "真实方舟 API 参与模型选择和独立结算反馈",
+      "coveragePaths": [
+        "apps/web/scripts/acceptance-assistant-live.ts",
+        "apps/web/src/app/api/v1/assistant/route.ts",
+        "apps/web/src/server/ai-gateway.ts"
+      ],
+      "command": "with-isolated-postgres.mjs --migrate --seed node --import tsx scripts/acceptance-assistant-live.ts --ark",
+      "completedAt": "2026-12-03T03:49:37.777Z",
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "P1 助手真实路由探针，后续 Worker 安全修复前",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch"
+      },
+      "result": {
+        "step": "habit-choice",
+        "status": "BLOCKED",
+        "outbound": 1,
+        "code": "AI_AUTHENTICATION_FAILED",
+        "model": "doubao-seed-2-1-pro-260915",
+        "exitCode": 2,
+        "endpoint": "ark.cn-beijing.volces.com/api/v3/chat/completions",
+        "providerReceipt": "鉴权失败，真实产品闭环仍待验收",
+        "input": "合成并隔离的习惯和独立任务摘要"
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-acceptance/p1-ark-live.log",
+      "logSha256": "dc0d72f16948dae81c146fc437890e5d5c8302b6df11d2d50e234737125f8e38"
+    },
+    {
+      "caseId": "P1-DEEPSEEK-LIVE",
+      "risk": "真实 API 自主选择不同模型、独立结算反馈改变后续决策，以及撤权取消",
+      "coveragePaths": [
+        "apps/web/scripts/acceptance-assistant-live.ts",
+        "apps/web/test/fixtures/assistant-research.ts",
+        "apps/web/src/app/api/v1/assistant/route.ts",
+        "apps/web/src/server/ai-gateway.ts",
+        "apps/web/scripts/run-model-fit-jobs.ts"
+      ],
+      "command": "with-isolated-postgres.mjs --migrate --seed node --import tsx scripts/acceptance-assistant-live.ts --deepseek",
+      "completedAt": "2026-12-03T07:11:08.811Z",
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "V3.6.4 DeepSeek 补验，产品逻辑沿用上一轮交付",
+      "inputsDigest": "c1b528d3c6b09e2b67c591f5de6287c897f02fe4855b3ba3d5ed00e58e105d03",
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": "255d5e2a44b8efaa8bf7081110fa72ef28f09f7bc6e01eaf96ccbfed1b4153b7",
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch",
+        "provider": "DeepSeek",
+        "model": "deepseek-flash",
+        "endpoint": "https://api.deepseek.com/chat/completions",
+        "input": "合成习惯、独立任务及历史预测结算复演"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "outbound": 5,
+        "totalOutboundIncludingArk": 6,
+        "persistedSelections": 2,
+        "closedFeedbackChangedDecision": true,
+        "revokedJobCancelledBeforeNativeExecution": true,
+        "providerElapsedMs": [
+          1364,
+          1129,
+          1559,
+          1357,
+          1481
+        ],
+        "usageTotalTokens": 16354,
+        "observations": [
+          {
+            "step": "habit-choice",
+            "status": "api_llm",
+            "outbound": 1,
+            "model": "deepseek-flash",
+            "diagnostics": {
+              "provider": "deepseek",
+              "calls": 1,
+              "usage": {
+                "promptTokens": 3091,
+                "completionTokens": 243,
+                "totalTokens": 3334
+              },
+              "elapsedMs": 1364
+            },
+            "outcomes": [
+              {
+                "kind": "request_research",
+                "status": "queued",
+                "reason": "relevant_evidence",
+                "capability": "stepmark.research.habit-dual-v1.dual"
+              }
+            ]
+          },
+          {
+            "step": "habit-choice",
+            "status": "persisted",
+            "outbound": 1,
+            "jobType": "dual_habit_research",
+            "schemaVersion": 2,
+            "engineSha256": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b"
+          },
+          {
+            "step": "ability-choice",
+            "status": "api_llm",
+            "outbound": 2,
+            "model": "deepseek-flash",
+            "diagnostics": {
+              "provider": "deepseek",
+              "calls": 1,
+              "usage": {
+                "promptTokens": 3018,
+                "completionTokens": 201,
+                "totalTokens": 3219
+              },
+              "elapsedMs": 1129
+            },
+            "outcomes": [
+              {
+                "kind": "request_research",
+                "status": "queued",
+                "reason": "relevant_evidence",
+                "capability": "stepmark.research.ability-irt-research-v1.measurement"
+              }
+            ]
+          },
+          {
+            "step": "ability-choice",
+            "status": "persisted",
+            "outbound": 2,
+            "jobType": "ability_measurement",
+            "schemaVersion": 2,
+            "engineSha256": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b"
+          },
+          {
+            "step": "no-research",
+            "status": "api_llm",
+            "outbound": 3,
+            "model": "deepseek-flash",
+            "diagnostics": {
+              "provider": "deepseek",
+              "calls": 1,
+              "usage": {
+                "promptTokens": 2904,
+                "completionTokens": 155,
+                "totalTokens": 3059
+              },
+              "elapsedMs": 1559
+            },
+            "outcomes": [
+              {
+                "kind": "no_action",
+                "status": "no_action",
+                "reason": "user_declined"
+              }
+            ]
+          },
+          {
+            "step": "before-settlement",
+            "status": "api_llm",
+            "outbound": 4,
+            "model": "deepseek-flash",
+            "diagnostics": {
+              "provider": "deepseek",
+              "calls": 1,
+              "usage": {
+                "promptTokens": 3104,
+                "completionTokens": 157,
+                "totalTokens": 3261
+              },
+              "elapsedMs": 1357
+            },
+            "outcomes": [
+              {
+                "kind": "no_action",
+                "status": "no_action",
+                "reason": "insufficient_evidence"
+              }
+            ]
+          },
+          {
+            "step": "independent-settlement",
+            "status": "scored",
+            "outbound": 4,
+            "realizedLevel": 0,
+            "ordinalLogLoss": 1.7807966621234836
+          },
+          {
+            "step": "after-settlement",
+            "status": "api_llm",
+            "outbound": 5,
+            "model": "deepseek-flash",
+            "diagnostics": {
+              "provider": "deepseek",
+              "calls": 1,
+              "usage": {
+                "promptTokens": 3245,
+                "completionTokens": 236,
+                "totalTokens": 3481
+              },
+              "elapsedMs": 1481
+            },
+            "outcomes": [
+              {
+                "kind": "request_research",
+                "status": "queued",
+                "reason": "closed_feedback",
+                "capability": "stepmark.research.habit-dual-v1.dual"
+              }
+            ]
+          },
+          {
+            "step": "revoke",
+            "status": "PASS",
+            "outbound": 5,
+            "requestsWithPersistedSelections": 2,
+            "closedFeedbackChangedDecision": true,
+            "revokedJobCancelledBeforeNativeExecution": true
+          }
+        ]
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-acceptance/p1-deepseek-live.log",
+      "logSha256": "966133afd3fba0cdfa5b7e320c1b8d698fa82f51a497bcf75c73c3cac7972e45"
+    },
+    {
+      "caseId": "P2-MODEL-AUDIT",
+      "risk": "从能力目录到领域入口的九模型覆盖",
+      "coveragePaths": [
+        "apps/web/src/server/research/research-job-definitions.ts",
+        "apps/web/src/server/research/prediction-fusion-service.ts",
+        "apps/web/src/server/research/habit-ability-research-service.ts"
+      ],
+      "command": "定向核对应用注册、触发条件、证据门禁和模型结果",
+      "completedAt": null,
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "V3.6.4 本地阶段修订",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch"
+      },
+      "result": {
+        "status": "REVIEWED",
+        "exitCode": null,
+        "assistantModels": [
+          "B02",
+          "B03",
+          "B05",
+          "B06",
+          "B07",
+          "B09"
+        ],
+        "deterministicTriggers": [
+          "B04",
+          "B08",
+          "B10"
+        ],
+        "retainedResearchLimits": [
+          "B07-identifiability",
+          "B08X",
+          "B06X",
+          "B10X"
+        ]
+      },
+      "logPath": null,
+      "logSha256": null
+    },
+    {
+      "caseId": "P3-LOCK-LOSS",
+      "risk": "数据库锁终止、Windows 所属原生进程树结束及后继接手",
+      "coveragePaths": [
+        "apps/web/src/server/model-fit-worker-singleton.ts",
+        "apps/web/src/server/model-fit-queue.ts",
+        "apps/web/test/model-fit-worker-singleton-postgres.test.ts"
+      ],
+      "command": "with-isolated-postgres.mjs --migrate --seed node --import tsx --test test/model-fit-worker-singleton-postgres.test.ts",
+      "completedAt": "2026-12-03T04:03:59.596Z",
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "P3 丢锁修复后，队列高水位补齐前",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "tests": 3,
+        "pass": 3,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-acceptance/p3-lock-loss.log",
+      "logSha256": "bfca682cbce88cbcbe0525768de79899f1c767d4d7af5536dde57ce88710dfbd"
+    },
+    {
+      "caseId": "P3-STARTUP-CURRENT",
+      "risk": "最终 Worker 脚本默认启动、漂移预检与退出清理",
+      "coveragePaths": [
+        "apps/web/scripts/run-model-fit-jobs.ts"
+      ],
+      "command": "with-isolated-postgres.mjs --migrate --seed node --import tsx scripts/run-model-fit-jobs.ts",
+      "completedAt": "2026-12-03T06:27:33.110Z",
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "最终本地脚本",
+      "inputsDigest": "47e760757c0df5b041bde9f02ba43783300047eaba563ec9d351c142cc72e886",
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": "c3c727b2d62e706218dcb95c90f72987e6427580e46d02294141643fb6231635",
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "summary": {
+          "config": {
+            "batchSize": 3,
+            "jobConcurrency": 1,
+            "computeThreads": 1,
+            "maxQueueDepth": 200,
+            "fitTimeoutMs": 120000,
+            "memoryBudgetMb": 512,
+            "habitEngine": "c17",
+            "computeThreadLimit": 8,
+            "nativeCommitLimitMb": 1024
+          },
+          "driftQueued": 0,
+          "abilityQueued": false,
+          "settled": {
+            "scored": 0,
+            "invalid": 0,
+            "missing": 0,
+            "waiting": 0
+          },
+          "recovered": 0,
+          "claimed": 0,
+          "completed": 0,
+          "failed": 0,
+          "skipped": 0
+        }
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-acceptance/p3-startup-current.log",
+      "logSha256": "f277781cf3058e26a89d88f9d6007533c1cb09f26b3ae10f527657db1c6ccc0d"
+    },
+    {
+      "caseId": "P6-TARGETED",
+      "risk": "全局水位、自动入队、撤销和租约",
+      "coveragePaths": [
+        "apps/web/src/server/model-fit-queue-budget.ts",
+        "apps/web/test/assistant-decision-postgres.test.ts",
+        "apps/web/test/model-fit-queue-postgres.test.ts",
+        "apps/web/test/model-fit-worker-singleton-postgres.test.ts"
+      ],
+      "command": "with-isolated-postgres.mjs --migrate --seed node --import tsx --test 定向筛选",
+      "completedAt": "2026-12-03T06:12:48.577Z",
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "P6 入队修复后",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "tests": 12,
+        "pass": 12,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-acceptance/p6-targeted.log",
+      "logSha256": "3bbaf1f384e14a0edb2e2ff8f8a9fe2f043be0c98c5414ec4772cbf1ac5f79c6"
+    },
+    {
+      "caseId": "P4-C17",
+      "risk": "同精度 C17、持久 IPC 和 Worker+DB 对照",
+      "coveragePaths": [
+        "apps/web/scripts/benchmark-model-fit-worker.ts",
+        "packages/core/scripts/benchmark-habit-fit-ipc.mjs"
+      ],
+      "command": "npm run bench:v32 --workspace @stepmark/web -- --repeats=20 --warmup=3 --serialization-repeats=5",
+      "completedAt": "2026-12-03T06:13:59.502Z",
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "P6 修复后小规模基准",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "de385ce27f116b6be8879551a7af9c203ed879c621daa5efc5e1cc7bd3e7900b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch"
+      },
+      "result": {
+        "status": "MEASURED",
+        "exitCode": 0,
+        "engine": "de385ce27f116b6be8879551a7af9c203ed879c621daa5efc5e1cc7bd3e7900b",
+        "prior25PercentGate": {
+          "performed": true,
+          "status": "FAIL",
+          "reason": "neither same-precision Worker+DB metric reaches the 25% target",
+          "baselineLayer": "tsWorkerDb",
+          "candidateLayer": "workerDb",
+          "target": {
+            "minimumP95ReductionRatio": 0.25,
+            "minimumSequentialThroughputGainRatio": 0.25,
+            "combinator": "OR"
+          },
+          "businessResultsEquivalent": true,
+          "native": {
+            "sampleCount": 20,
+            "p95Ms": 82.88149999827147,
+            "sequentialJobsPerSecond": 15.272861507213333
+          },
+          "ts": {
+            "sampleCount": 20,
+            "p95Ms": 97.2102999985218,
+            "sequentialJobsPerSecond": 12.43484684279748
+          },
+          "p95": {
+            "minimumSampleCountPerLayer": 20,
+            "reductionRatio": 0.14740001831563343,
+            "status": "FAIL"
+          },
+          "sequentialThroughput": {
+            "minimumSampleCountPerLayer": 20,
+            "gainRatio": 0.2282307695699275,
+            "status": "FAIL"
+          },
+          "scope": "real enqueueHabitFitCheck + processModelFitJobs on the same isolated PostgreSQL; pure C/IPC improvements are not end-to-end evidence"
+        },
+        "c17IpcP50": 14.93350000679493
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-acceptance/p4-c17.log",
+      "logSha256": "ac6d38d44de3c397ded4c5c7683d111a0182bf0699d047ab616a5e0caf63d678"
+    },
+    {
+      "caseId": "P4-CHAT-RUST-BACKLOG",
+      "risk": "目录查询、聊天负载、Job 开销及原生吞吐",
+      "coveragePaths": [
+        "node_modules/.cache/stepmark-phase4-acceptance/p4-runtime.mts",
+        "apps/web/scripts/run-model-fit-jobs.ts",
+        "apps/web/src/server/native/rust-research-adapter.ts"
+      ],
+      "command": "with-isolated-postgres.mjs --migrate --seed node --import tsx <cache>/p4-runtime.mts",
+      "completedAt": "2026-12-03T06:16:32.860Z",
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "P6 修复后，Worker 启动漂移取消补齐前",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch"
+      },
+      "result": {
+        "status": "MEASURED",
+        "exitCode": 0,
+        "benchmarkSourceSha256": "d04de4bec7ba4d2945b608ae7b1dcb32e0befaf887080e9841962585464b52d9",
+        "measurements": [
+          {
+            "phase": "native-and-catalog",
+            "catalog": {
+              "coldMs": 117.38289999999984,
+              "advertised": 6,
+              "warm": {
+                "sampleCount": 20,
+                "minMs": 0.3716999999999189,
+                "p50Ms": 0.6087999999999738,
+                "p95Ms": 0.6836000000000695,
+                "p99Ms": null,
+                "maxMs": 0.7213999999999032,
+                "meanMs": 0.5729350000000067,
+                "totalMs": 11.458700000000135,
+                "throughputPerSecond": 1745.3986926963585
+              },
+              "prepared": {
+                "sampleCount": 20,
+                "minMs": 5.533300000000054,
+                "p50Ms": 6.820600000000013,
+                "p95Ms": 9.66430000000014,
+                "p99Ms": null,
+                "maxMs": 12.216800000000148,
+                "meanMs": 7.18357000000002,
+                "totalMs": 143.6714000000004,
+                "throughputPerSecond": 139.2065505034401
+              },
+              "queryCounts": [
+                12,
+                12,
+                12,
+                12,
+                12,
+                12,
+                12,
+                12,
+                12,
+                12,
+                12,
+                12,
+                12,
+                12,
+                12,
+                12,
+                12,
+                12,
+                12,
+                12
+              ],
+              "candidateCounts": [
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2,
+                2
+              ]
+            },
+            "rustDescribe": {
+              "direct": {
+                "sampleCount": 5,
+                "minMs": 19.99350000000004,
+                "p50Ms": 21.790799999999763,
+                "p95Ms": null,
+                "p99Ms": null,
+                "maxMs": 23.62169999999969,
+                "meanMs": 22.033419999999843,
+                "totalMs": 110.16709999999921,
+                "throughputPerSecond": 45.38560060126876
+              },
+              "jobAndAdapter": {
+                "sampleCount": 5,
+                "minMs": 92.0981999999999,
+                "p50Ms": 93.98299999999995,
+                "p95Ms": null,
+                "p99Ms": null,
+                "maxMs": 94.62950000000001,
+                "meanMs": 93.55763999999995,
+                "totalMs": 467.78819999999973,
+                "throughputPerSecond": 10.688597959503902
+              }
+            },
+            "rustRun": {
+              "latency": {
+                "sampleCount": 6,
+                "minMs": 91.73529999999982,
+                "p50Ms": 97.6590000000001,
+                "p95Ms": null,
+                "p99Ms": null,
+                "maxMs": 106.00420000000031,
+                "meanMs": 98.54365000000007,
+                "totalMs": 591.2619000000004,
+                "throughputPerSecond": 10.14778730034862
+              },
+              "resources": [
+                {
+                  "peakRssBytes": null,
+                  "peakJobCommitBytes": 2981888,
+                  "cpuTimeSeconds": 0.03125,
+                  "source": "windows-job-object"
+                },
+                {
+                  "peakRssBytes": null,
+                  "peakJobCommitBytes": 3084288,
+                  "cpuTimeSeconds": 0.03125,
+                  "source": "windows-job-object"
+                },
+                {
+                  "peakRssBytes": null,
+                  "peakJobCommitBytes": 3100672,
+                  "cpuTimeSeconds": 0.015625,
+                  "source": "windows-job-object"
+                },
+                {
+                  "peakRssBytes": null,
+                  "peakJobCommitBytes": 3100672,
+                  "cpuTimeSeconds": 0.03125,
+                  "source": "windows-job-object"
+                },
+                {
+                  "peakRssBytes": null,
+                  "peakJobCommitBytes": 3084288,
+                  "cpuTimeSeconds": 0.03125,
+                  "source": "windows-job-object"
+                },
+                {
+                  "peakRssBytes": null,
+                  "peakJobCommitBytes": 3096576,
+                  "cpuTimeSeconds": 0.03125,
+                  "source": "windows-job-object"
+                }
+              ]
+            }
+          },
+          {
+            "phase": "chat-and-backlog",
+            "idle": {
+              "wall": {
+                "sampleCount": 20,
+                "minMs": 25.515399999999772,
+                "p50Ms": 30.778899999999794,
+                "p95Ms": 35.295700000000124,
+                "p99Ms": null,
+                "maxMs": 43.72719999999981,
+                "meanMs": 31.700399999999966,
+                "totalMs": 634.0079999999994,
+                "throughputPerSecond": 31.545343276425566
+              },
+              "syntheticProvider": {
+                "sampleCount": 20,
+                "minMs": 4.7379000000000815,
+                "p50Ms": 9.744799999999941,
+                "p95Ms": 11.887299999999414,
+                "p99Ms": null,
+                "maxMs": 15.296400000000176,
+                "meanMs": 9.600820000000022,
+                "totalMs": 192.01640000000043,
+                "throughputPerSecond": 104.1577698571578
+              },
+              "pendingSamples": 0
+            },
+            "loaded": {
+              "wall": {
+                "sampleCount": 20,
+                "minMs": 25.735599999999977,
+                "p50Ms": 30.381999999999607,
+                "p95Ms": 33.81829999999991,
+                "p99Ms": null,
+                "maxMs": 33.82250000000022,
+                "meanMs": 30.394425000000137,
+                "totalMs": 607.8885000000028,
+                "throughputPerSecond": 32.90077045379195
+              },
+              "syntheticProvider": {
+                "sampleCount": 20,
+                "minMs": 6.608600000000479,
+                "p50Ms": 12.701100000000224,
+                "p95Ms": 15.180399999999281,
+                "p99Ms": null,
+                "maxMs": 15.98869999999988,
+                "meanMs": 12.709280000000035,
+                "totalMs": 254.1856000000007,
+                "throughputPerSecond": 78.68266337668202
+              },
+              "pendingSamples": 20
+            },
+            "drainMs": 3469.203299999999,
+            "throughputPerSecond": 5.765012387714495,
+            "doneByType": [
+              {
+                "_count": {
+                  "_all": 14
+                },
+                "jobType": "habit_fit",
+                "status": "DONE"
+              },
+              {
+                "_count": {
+                  "_all": 6
+                },
+                "jobType": "ability_measurement",
+                "status": "DONE"
+              }
+            ],
+            "workerResourceFirst": {
+              "rss": 178446336,
+              "heapTotal": 114397184,
+              "heapUsed": 65737832,
+              "external": 27432115,
+              "arrayBuffers": 12068671,
+              "v8": {
+                "heapSizeLimit": 4496293888,
+                "usedHeapSize": 65742456,
+                "nativeContexts": 2,
+                "detachedContexts": 0
+              },
+              "activeResources": {
+                "PipeWrap": 3,
+                "TCPSocketWrap": 3,
+                "Timeout": 2
+              }
+            },
+            "workerResourceLast": {
+              "rss": 214351872,
+              "heapTotal": 121999360,
+              "heapUsed": 59019128,
+              "external": 32150507,
+              "arrayBuffers": 16787503,
+              "v8": {
+                "heapSizeLimit": 4496293888,
+                "usedHeapSize": 59019352,
+                "nativeContexts": 2,
+                "detachedContexts": 0
+              },
+              "activeResources": {
+                "PipeWrap": 3,
+                "TCPSocketWrap": 3,
+                "Timeout": 2
+              }
+            },
+            "webResourcesBefore": {
+              "rss": 177061888,
+              "heapTotal": 119115776,
+              "heapUsed": 73742112,
+              "external": 14253278,
+              "arrayBuffers": 3422220,
+              "v8": {
+                "heapSizeLimit": 4496293888,
+                "usedHeapSize": 73746736,
+                "nativeContexts": 2,
+                "detachedContexts": 0
+              },
+              "activeResources": {
+                "PipeWrap": 2,
+                "TCPSocketWrap": 2,
+                "Timeout": 2
+              }
+            },
+            "webResourcesAfter": {
+              "rss": 298840064,
+              "heapTotal": 216272896,
+              "heapUsed": 87375448,
+              "external": 14998271,
+              "arrayBuffers": 3285526,
+              "v8": {
+                "heapSizeLimit": 4496293888,
+                "usedHeapSize": 87375752,
+                "nativeContexts": 2,
+                "detachedContexts": 0
+              },
+              "activeResources": {
+                "PipeWrap": 2,
+                "TCPSocketWrap": 5,
+                "Timeout": 5
+              }
+            },
+            "workerConnectionsAfter": 0
+          }
+        ]
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-acceptance/p4-runtime.log",
+      "logSha256": "29144ecb18b6c4dfafa776e26a8ca778cfae7fcaa3f90a5e5229ca4cbd256cc1"
+    },
+    {
+      "caseId": "P5-NSIS-PREVIEW",
+      "risk": "基线官方工作流产物的本机安装、启动和卸载",
+      "coveragePaths": [
+        ".github/workflows/desktop-windows.yml",
+        "apps/desktop/src-tauri/tauri.conf.json"
+      ],
+      "command": "校验归档及 NSIS SHA-256，静默安装到专用目录，实际打开并关闭窗口，执行卸载和延迟复核",
+      "completedAt": "2026-12-03T06:20:48.797Z",
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "基线 Windows Desktop 工作流，桌面输入无本轮改动",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "archive": "46b52ad571a1001ec91ced94fe6920c9caf67c4261052eb773e41106e54681d0",
+        "installer": "37045c30e0c2c347efbdf05e03f6b19031d1c5ad45d9c6a401d0376e99a85002",
+        "exe": "c6befdc78c9a4fbe7bc6ce50f8f8166a17812211e32f02af632774ec478fb755"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": null
+      },
+      "result": {
+        "utc": "2026-12-03T06:20:48.7570215Z",
+        "workflowRun": 47014112008,
+        "artifactId": 15675824097,
+        "archiveSha256": "46b52ad571a1001ec91ced94fe6920c9caf67c4261052eb773e41106e54681d0",
+        "installerSha256": "37045c30e0c2c347efbdf05e03f6b19031d1c5ad45d9c6a401d0376e99a85002",
+        "observedInstalledExeSha256": "c6befdc78c9a4fbe7bc6ce50f8f8166a17812211e32f02af632774ec478fb755",
+        "installedVersion": "0.3.2",
+        "installExit": 0,
+        "nativeWindowObserved": true,
+        "appCloseExit": 0,
+        "uninstallerExit": 0,
+        "immediateHarnessExit": 1,
+        "immediateHarnessMessage": "Preview uninstall did not clear its files or registration",
+        "postUninstallRegistryRows": 0,
+        "postUninstallDirectories": 0,
+        "postCheckExit": 0,
+        "status": "PASS",
+        "exitCode": 0,
+        "signed": false
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-acceptance/p5-installer.json",
+      "logSha256": "504e303c911c255a4024de8c9ff4e7ace4613b36c476cc01545bdb23a8fc5e9c"
+    },
+    {
+      "caseId": "P5-RELEASE-FIRST",
+      "risk": "发布副本初次关停见证",
+      "coveragePaths": [
+        "deploy/windows/release-smoke.test.mjs",
+        "deploy/windows/test-fixtures/owned-process-observability.mjs"
+      ],
+      "command": "with-isolated-postgres.mjs --migrate node --test deploy/windows/release-smoke.test.mjs",
+      "completedAt": "2026-12-03T06:20:42.217Z",
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "PID 见证修复前",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch"
+      },
+      "result": {
+        "status": "FAILED",
+        "exitCode": 1,
+        "reason": "见证器把比复用父 PID 更早创建的 Qoder 子树误分类为 StepMark 子树"
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-acceptance/p5-release.log",
+      "logSha256": "d9066fcfa836f54d1c3fc6eb635003648d0e1aea3c0d7bcbcdbc3315bbfcfa9e"
+    },
+    {
+      "caseId": "P5-RELEASE-RECHECK",
+      "risk": "Windows 搬迁、浏览器、研究回执、撤权和重启回收",
+      "coveragePaths": [
+        "deploy/windows/release-smoke.test.mjs",
+        "deploy/windows/local-site.test.mjs",
+        "deploy/windows/test-fixtures/owned-process-observability.mjs"
+      ],
+      "command": "with-isolated-postgres.mjs --migrate node --test deploy/windows/release-smoke.test.mjs",
+      "completedAt": "2026-12-03T06:22:50.904Z",
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "PID 见证修复后，Worker 启动漂移取消补齐前",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "browser": "Edge",
+        "provider": "controlled",
+        "generations": 2,
+        "ownedProcessesAfterEachStop": 0,
+        "databaseConnectionsAfterEachStop": 0
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-acceptance/p5-release-recheck.log",
+      "logSha256": "e2dfd1316b5e4af9223f350e484ea6aa9e620e15b7905be4f2787d7d0ab88384"
+    },
+    {
+      "caseId": "FINAL-BUILD-FIRST",
+      "risk": "生产构建的可选取消控制类型兼容性",
+      "coveragePaths": [
+        "apps/web/src/server/habit-model-fit-ai.ts",
+        "apps/web/src/server/model-fit-queue.ts",
+        "apps/web/src/server/research/research-ai-planner.ts"
+      ],
+      "command": "with-isolated-postgres.mjs --migrate node <npm-cli.js> run build",
+      "completedAt": "2026-12-03T06:17:38.636Z",
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "修正可选参数之前",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch"
+      },
+      "result": {
+        "status": "FAILED",
+        "exitCode": 1,
+        "reason": "exactOptionalPropertyTypes 拒绝显式传入 undefined 的取消参数"
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-acceptance/final-build.log",
+      "logSha256": "996be79044934d78e207dcf05b7de96bd454ebf0240f7dc736534bb3a6ff5a8e"
+    },
+    {
+      "caseId": "FINAL-BUILD",
+      "risk": "Windows Web 生产构建",
+      "coveragePaths": [
+        "apps/web/package.json",
+        "apps/web/next.config.ts"
+      ],
+      "command": "with-isolated-postgres.mjs --migrate node <npm-cli.js> run build",
+      "completedAt": "2026-12-03T06:58:14.228Z",
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "停止统计契约修复后的交付版本，独立的 Worker 脚本在运行时加载",
+      "inputsDigest": "47e760757c0df5b041bde9f02ba43783300047eaba563ec9d351c142cc72e886",
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": "c3c727b2d62e706218dcb95c90f72987e6427580e46d02294141643fb6231635",
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "buildIdFileSha256": "ea21b8384fcdfa48aa265225186ef4456d3093165fda92909f40cef0f60c1464"
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-acceptance/final-build-delivery.log",
+      "logSha256": "3482bbfa108613d84c4054f0979350be0c57968990263a4c00f67d0f215c687e"
+    },
+    {
+      "caseId": "FINAL-TYPES",
+      "risk": "Core、契约和 Web 类型",
+      "coveragePaths": [
+        "package.json",
+        "apps/web/tsconfig.json"
+      ],
+      "command": "npm run typecheck",
+      "completedAt": "2026-12-03T06:23:16.259Z",
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "V3.6.4 本地阶段修订",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "unused"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-acceptance/final-typecheck.log",
+      "logSha256": "8cf7a8d1ba8b48f82c85296d41b835bc654204af569c61cd8288db388a3302af"
+    },
+    {
+      "caseId": "FINAL-WEB-TYPES",
+      "risk": "交付版本 Web 类型复核",
+      "coveragePaths": [
+        "apps/web/tsconfig.json",
+        "apps/web/src/server/model-fit-queue.ts"
+      ],
+      "command": "npm run typecheck --workspace @stepmark/web",
+      "completedAt": "2026-12-03T06:59:01.681Z",
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "V3.6.4 本地阶段修订",
+      "inputsDigest": "47e760757c0df5b041bde9f02ba43783300047eaba563ec9d351c142cc72e886",
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": "c3c727b2d62e706218dcb95c90f72987e6427580e46d02294141643fb6231635",
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "unused"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-acceptance/final-web-typecheck-recheck.log",
+      "logSha256": "5f62f01a56853670abcdc48cedbab833578d11ad6f539240c106a65360bd096f"
+    },
+    {
+      "caseId": "FINAL-BOUNDARIES",
+      "risk": "模块依赖和既有供应链锁定检查",
+      "coveragePaths": [
+        "apps/web/test/module-boundaries.test.mjs",
+        "deploy/scripts/security-lock.test.mjs"
+      ],
+      "command": "node --test apps/web/test/module-boundaries.test.mjs deploy/scripts/security-lock.test.mjs",
+      "completedAt": "2026-12-03T06:23:23.892Z",
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "V3.6.4 本地阶段修订",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "unused"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "tests": 6,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-acceptance/final-boundaries-security.log",
+      "logSha256": "3eb16f1e5b800186628761da34a795a335452637e24cb5729d14cdfdb35209b2"
+    },
+    {
+      "caseId": "FINAL-WEB-INTEGRATION",
+      "risk": "Windows 完整隔离数据库回归",
+      "coveragePaths": [
+        "apps/web/test",
+        "apps/web/scripts/with-isolated-postgres.mjs"
+      ],
+      "command": "npm run test:integration --workspace @stepmark/web",
+      "completedAt": "2026-12-03T06:34:08.836Z",
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "停止统计契约修复前的单次完整回归。同轮后段运行补齐启动取消的 Worker，独立启动检查另记",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch"
+      },
+      "result": {
+        "status": "FAILED",
+        "exitCode": 1,
+        "tests": 453,
+        "pass": 452,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-acceptance/final-web-integration.log",
+      "logSha256": "a16774118524d7fea13a1f2292b7baab80e910c65a9d78b2828dd3253e2f7bd3"
+    },
+    {
+      "caseId": "FINAL-QUEUE-RECHECK",
+      "risk": "保留原断言，复验外部停止统计、数据库租约和 Windows 丢锁",
+      "coveragePaths": [
+        "apps/web/src/server/model-fit-queue.ts",
+        "apps/web/test/model-fit-queue.test.ts",
+        "apps/web/test/model-fit-queue-postgres.test.ts",
+        "apps/web/test/model-fit-worker-singleton-postgres.test.ts"
+      ],
+      "command": "with-isolated-postgres.mjs --migrate --seed node --import tsx --test 三个队列和 Worker 套件",
+      "completedAt": "2026-12-03T06:58:32.183Z",
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "最终交付源代码",
+      "inputsDigest": "47e760757c0df5b041bde9f02ba43783300047eaba563ec9d351c142cc72e886",
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": "c3c727b2d62e706218dcb95c90f72987e6427580e46d02294141643fb6231635",
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch"
+      },
+      "result": {
+        "status": "PASS",
+        "exitCode": 0,
+        "tests": 40,
+        "pass": 40,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "fixes": [
+          "已运行但因外部停止而中断的作业算作失败，释放租约并退回尝试次数"
+        ]
+      },
+      "logPath": "node_modules/.cache/stepmark-phase4-acceptance/final-queue-recheck.log",
+      "logSha256": "2124c6bca8e2240a4007d4eea885de6b0c11237de3ac57d128b5b4952bf81518"
+    },
+    {
+      "caseId": "P5-NSIS-LOCAL-REBUILD",
+      "risk": "本机重建 NSIS",
+      "coveragePaths": [],
+      "command": null,
+      "completedAt": null,
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "V3.6.4 本地阶段修订",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch"
+      },
+      "result": {
+        "status": "BLOCKED",
+        "exitCode": null,
+        "reason": "未发现本机 Tauri CLI / NSIS 工具；基线可信产物的实际安装另有证据"
+      },
+      "logPath": null,
+      "logSha256": null
+    },
+    {
+      "caseId": "P5-DEVICE",
+      "risk": "第二台 Windows 电脑和微信设备",
+      "coveragePaths": [],
+      "command": null,
+      "completedAt": null,
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "V3.6.4 本地阶段修订",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch"
+      },
+      "result": {
+        "status": "BLOCKED",
+        "exitCode": null,
+        "reason": "当前仅有本机 Windows 与既有微信契约证据"
+      },
+      "logPath": null,
+      "logSha256": null
+    },
+    {
+      "caseId": "RESEARCH-VALIDITY",
+      "risk": "真实校准与纵向模型有效性",
+      "coveragePaths": [],
+      "command": null,
+      "completedAt": null,
+      "sourceHead": "b5ed00900f5e4b9de78a91d5aa6303d4354e64de",
+      "sourceStage": "V3.6.4 本地阶段修订",
+      "inputsDigest": null,
+      "dependencyLockDigest": "dd23800f999dca7fa66fdd6c0efd53f1df2c52fbfb01ae64fcc30508632f8811",
+      "artifactDigest": {
+        "c17": "97b66807a23463a00935da96ee145bcf9aae92b9232d8fd7ff86b10a5dfefe52",
+        "rust": "1ddb1023bcdcf3e3e1bb345e7d7840e28d301c7dae7000836e7c6d4ad7bd5e9b",
+        "host": "8b2fdc79dee063f0e5b30b141556a690df54fbea1f13568209df0d6b3c7b27df"
+      },
+      "fixtureDigest": null,
+      "relevantEnvironment": {
+        "platform": "win32 x64 10.0.26300",
+        "node": "v24.14.1",
+        "postgres": "17.11 loopback scratch"
+      },
+      "result": {
+        "status": "BLOCKED",
+        "exitCode": null,
+        "reason": "B08X、B06X、B10X 缺合格证据，同时保持 B07 科研负结果"
+      },
+      "logPath": null,
+      "logSha256": null
+    }
+  ],
+  "cleanup": {
+    "preservedEvidence": "node_modules/.cache/stepmark-phase4-acceptance",
+    "productionDatabaseChanged": false,
+    "published": false
+  },
+  "sourceSnapshotHistory": [
+    {
+      "inputsDigest": "47e760757c0df5b041bde9f02ba43783300047eaba563ec9d351c142cc72e886",
+      "sourceOverrides": {
+        "apps/web/scripts/acceptance-assistant-live.ts": "31ddd5f96343b96081949f52c8894efa5ec329fd06b15a560b7eb5c23c179052"
+      }
+    }
+  ]
+}

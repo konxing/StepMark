@@ -1,5 +1,6 @@
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { habitFitEngineFixture } from "./fixtures/native-engines";
 import { spawn, spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { getDb } from "../src/server/db";
@@ -21,12 +22,7 @@ beforeEach(async () => {
 });
 
 const appRoot = resolve(import.meta.dirname, "..");
-const coreRoot = resolve(appRoot, "../../packages/core");
-const manifestPath = resolve(
-  coreRoot,
-  "native/bin",
-  `stepmark-habit-fit-c17-v1${process.platform === "win32" ? ".exe" : ""}.manifest.json`
-);
+const { manifestPath } = habitFitEngineFixture();
 
 function runCli(userId: string, habitId: string, dryRun: boolean) {
   const run = spawnSync(process.execPath, [

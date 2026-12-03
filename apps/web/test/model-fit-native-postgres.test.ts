@@ -1,7 +1,7 @@
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { habitFitEngineFixture } from "./fixtures/native-engines";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getDb } from "../src/server/db";
 import { canonicalJsonText } from "../src/server/evidence-trace";
@@ -12,8 +12,7 @@ import { enqueueHabitFitCheck, processModelFitJobs } from "../src/server/model-f
 const db = getDb();
 const coreRoot = resolve(import.meta.dirname, "../../../packages/core");
 const engineVersion = "stepmark-habit-fit-c17-v1";
-const binaryPath = resolve(coreRoot, "native/bin", process.platform === "win32" ? `${engineVersion}.exe` : engineVersion);
-const manifest = JSON.parse(readFileSync(`${binaryPath}.manifest.json`, "utf8")) as { binarySha256: string };
+const { binaryPath, manifest } = habitFitEngineFixture();
 const control = { timeoutMs: 30_000, maxThreads: 1, memoryBudgetMb: 128 };
 const runtime = {
   native: new CHabitFitAdapter({ binaryPath, expectedSha256: manifest.binarySha256 }),

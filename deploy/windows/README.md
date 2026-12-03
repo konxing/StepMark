@@ -42,6 +42,8 @@ node .\deploy\windows\build-release.mjs --output="E:\StepMark 发布副本"
 
 在副本中安装锁文件固定的生产依赖，并仅由操作员创建 `config/.env`。数据库必须已经是兼容的 StepMark 架构；副本不包含开发迁移/seed 工具，不要对生产库执行测试或 seed。
 
+本版本新增 `20261203120000_ability_context_evidence`，为历史 `WorkEvidence` 增加可空的情境字段。由操作员在备份和审核后，从同版本源码运行既有迁移入口。服务器副本需要 Windows 上的 Node.js 与已迁移的 PostgreSQL，桌面客户端依赖 Windows WebView2。发布组件已预编译，终端用户无需安装 Rust、GCC 或 Python。
+
 ```powershell
 Set-Location -LiteralPath "E:\StepMark 发布副本"
 npm.cmd ci --omit=dev --ignore-scripts
@@ -67,6 +69,8 @@ notepad .\config\.env
 launcher、网站和 Worker 同属一个 Windows Job Object。launcher 校验 NativeResourceHost 的 SHA-256 后等待 Job 接管，再创建 Worker。服务树设 2 GiB 私有提交内存硬限和 16 个活动进程硬限。每个 C17/Rust 引擎在启动前加入内层 Job，内层 Job 的上限来自任务内存预算和 4 个活动进程。宿主或 pin 缺失会拒绝启动。
 
 Windows Worker 默认一条计算队列、每任务一线程。有效计算线程总数至多 `min(8, max(1, CPU - 1))`，任务并发根据 1024 MiB 原生提交内存总预算下调，并为可重用 C17 session 留出空间。共享数据库的实例最多一个 Worker 持有运行锁。需要短时观察时可设 `STEPMARK_RESOURCE_DIAGNOSTICS=1`，输出 RSS、V8 堆、external、ArrayBuffer 和活跃资源计数。
+
+数据库运行锁使用专用连接，定期核对持锁状态。丢锁时 Worker 取消在途计算并以错误退出，现有启动器负责回收服务。按安装实例查看 2 GiB 服务提交内存硬限和 16 进程硬限。计算预算通过现有 `JOB_CONCURRENCY`、`COMPUTE_THREADS`、`MEMORY_BUDGET_MB` 配置，并受 Windows 调度上界约束。
 
 正常「停止」、Ctrl+C、stdin 关闭、网站或 Worker 异常、管理器 fallback kill 和 launcher 强杀都通过同一所有权边界回收所属进程树。管理器只杀自己启动的 launcher 根进程，绝不按进程名广杀。关闭管理器或释放其所有权对象也会回收已拥有服务；没有自动重启定时器。
 
