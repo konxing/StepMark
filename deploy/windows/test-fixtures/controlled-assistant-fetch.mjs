@@ -1,11 +1,24 @@
 const originalFetch = globalThis.fetch;
 
 globalThis.fetch = async (input, init) => {
-  if (String(input) !== "https://api.openai.com/v1/chat/completions") {
+  const target = new URL(input instanceof Request ? input.url : String(input));
+  if (target.href !== "https://api.openai.com/v1/chat/completions") {
+    if (!["127.0.0.1", "localhost", "[::1]"].includes(target.hostname)) {
+      throw new Error("WINDOWS_SMOKE_EXTERNAL_FETCH_BLOCKED");
+    }
     return originalFetch(input, init);
   }
-  const request = JSON.parse(String(init?.body));
+  console.log("STEPMARK_CONTROLLED_PROVIDER_FETCH");
+  const request = JSON.parse(init?.body !== undefined ? String(init.body) :
+    input instanceof Request ? await input.clone().text() : "");
   const prompt = JSON.parse(request.messages[1].content);
+  const practice = prompt.practiceContext && prompt.message === "我想提高泵站故障排查的推理质量" ? {
+    op: "suggest", basisQuote: prompt.message, plan: {
+      dimension: "thinking", title: "泵站排障", question: prompt.message,
+      nextAction: "比较两个不同的故障假设", successCriteria: "用报警日志排除一个假设"
+    }
+  } : undefined;
+  if (practice) console.log("STEPMARK_CONTROLLED_PROVIDER_PRACTICE");
   const decision = prompt.structuredDecision;
   const candidate = decision?.candidates?.find((row) =>
     row.capabilityRef.includes("intervention-rule-v1")
@@ -38,6 +51,7 @@ globalThis.fetch = async (input, init) => {
           followUp: null,
           goalAction: null,
           growthEvidence: [],
+          practice,
           comB: [],
           actions
         })

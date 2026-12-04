@@ -7,10 +7,11 @@ import type { FitRequestSource } from "./model-fit/contracts";
 import type { ModelFitQueueWriteDb } from "./model-fit-queue-budget";
 import { HABIT_ABILITY_CODES } from "./research/habit-ability-research-repository";
 import { invalidateSubjectSnapshots, markSubjectParametersPendingRefit } from "./quant-snapshots";
-import { growthEvidenceFence, readGrowthEvidencePool } from "./work-evidence-candidates";
+import { growthEvidenceFence, readGrowthEvidencePool, sameGrowthEvidenceReferences } from "./work-evidence-candidates";
 import { projectGrowthMetadata, readGrowthMetadata, type GrowthMetadata } from "./work-evidence-context";
 import type { GroundedGrowthChange, GroundedGrowthPlan } from "./work-evidence-proposal";
 import { readPersonalModelAiConsent } from "./personal-model-ai-consent";
+import { ApiError } from "./security";
 
 /** Refresh exactly the B10 snapshots that can contain the changed owner's abilities. */
 export async function enqueueWorkEvidenceHabitAbilityResearch(
@@ -144,6 +145,7 @@ export type GrowthEvidenceReceipt = {
 export type GrowthEvidenceExecution = GroundedGrowthPlan & {
   fence: string;
   contextGrantAt?: number;
+  olderCandidates?: { id: string; revision: number }[];
 };
 
 function evidenceMetadata(
@@ -168,7 +170,7 @@ function observedDay(timing: GrowthMetadata["timing"]): Date | undefined {
 
 export async function applyAssistantGrowthEvidence(
   tx: Prisma.TransactionClient,
-  input: { userId: string; requestId: string; reportDay: string; model: string; plan: GrowthEvidenceExecution }
+  input: { userId: string; requestId: string; reportDay: string; model: string; plan: GrowthEvidenceExecution; signal?: AbortSignal }
 ): Promise<GrowthEvidenceReceipt> {
   const { userId, requestId, reportDay, plan } = input;
   const receipt: GrowthEvidenceReceipt = {
@@ -176,7 +178,9 @@ export async function applyAssistantGrowthEvidence(
   };
   if (!plan.changes.length) return receipt;
   await lockGrowthEvidenceOwner(tx, userId);
-  if (growthEvidenceFence(await readGrowthEvidencePool(tx, userId)) !== plan.fence) {
+  if (input.signal?.aborted) throw new ApiError(408, "ASSISTANT_REQUEST_CANCELLED");
+  if (growthEvidenceFence(await readGrowthEvidencePool(tx, userId)) !== plan.fence ||
+      (plan.olderCandidates && !await sameGrowthEvidenceReferences(tx, userId, plan.olderCandidates))) {
     return { ...receipt, status: "needs_confirmation" };
   }
   const consent = plan.contextGrantAt !== undefined && plan.changes.some(({ context }) => context)

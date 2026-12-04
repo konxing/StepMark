@@ -152,7 +152,7 @@ export function groundGrowthPlan(
       if (resolved) fields.timing = resolved;
     }
     if (contextAllowed && item.context && groundedWorkSource(message, item.context.quote, "reference")) {
-      const stated = retainStatedContextValues(item.context);
+      const stated = retainStatedContextValues(item.context, message);
       if (stated) fields.context = stated;
     }
     if (item.op === "create") {

@@ -101,6 +101,7 @@ export type JobHandler = Readonly<{
   keepResultOnRequeue?: boolean;
   prepare: (attempt: QueueAttempt) => PreparedJob | Promise<PreparedJob>;
   terminalStatus?: (error: unknown) => "CANCELLED" | "SKIPPED" | undefined;
+  deferUntil?: (error: unknown, now: Date) => Date | undefined;
 }>;
 
 export type JobRegistry = ReadonlyMap<string, JobHandler>;

@@ -47,9 +47,10 @@ function task(id: string, calibration: unknown) {
   return { id, calibration, rubricVersion: "rubric-v1", skillCode: "logic" };
 }
 
-function fakeDb(rows: unknown[], tasks: unknown[]) {
+function fakeDb(rows: ReturnType<typeof evidence>, tasks: unknown[]) {
   return {
-    workEvidence: { findMany: async () => rows },
+    workEvidence: { findMany: async ({ where, take }: { where: { assistanceLevel: { in: string[] } }; take: number }) =>
+      rows.filter(({ assistanceLevel }) => where.assistanceLevel.in.includes(assistanceLevel)).slice(0, take) },
     task: { findMany: async () => tasks }
   } as unknown as PrismaClient;
 }

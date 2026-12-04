@@ -1,5 +1,6 @@
 import { PrismaClient } from "../src/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { once } from "node:events";
 import { processModelFitJobs } from "../src/server/model-fit-queue";
 
 const connectionString = process.env.DATABASE_URL;
@@ -9,12 +10,19 @@ const db = new PrismaClient({
 });
 
 async function main() {
+  await db.$queryRaw`SELECT 1`;
+  await exchange("ready", "start");
+  let first = true;
   const summary = await processModelFitJobs(db, {
     batchSize: 3,
-    jobConcurrency: 2,
+    jobConcurrency: 1,
     runFit: async (_db, input) => {
       const startedAt = Date.now();
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      if (first) {
+        first = false;
+        await exchange("working", "finish");
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
       return {
         source: "worker_test",
         habitId: input.habitId,
@@ -27,4 +35,14 @@ async function main() {
   process.stdout.write(JSON.stringify({ pid: process.pid, summary }) + "\n");
 }
 
-main().finally(() => db.$disconnect());
+async function exchange(notification: string, instruction: string) {
+  if (!process.send) throw new Error("worker fixture requires IPC");
+  const message = once(process, "message");
+  process.send(notification);
+  if ((await message)[0] !== instruction) throw new Error("unexpected worker barrier message");
+}
+
+main().finally(async () => {
+  if (process.connected) process.disconnect?.();
+  await db.$disconnect();
+});

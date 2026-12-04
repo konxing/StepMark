@@ -62,6 +62,7 @@ export async function proposeHabitModelAdaptation(input: {
   availableModels: readonly string[];
   feedback?: AdaptationFeedback;
   signal?: AbortSignal;
+  admission?: import("./ai-gateway").AiAdmission;
 }): Promise<{
   rates: HabitRateProposal;
   verdict: AdaptationVerdict;
@@ -72,6 +73,7 @@ export async function proposeHabitModelAdaptation(input: {
   const provider = resolveAiProvider("habit");
   const startedAt = Date.now();
   const raw = await callAiJson(provider, {
+    admission: input.admission,
     timeoutMs: 10_000,
     maxTokens: 360,
     maxResponseBytes: 5_000,

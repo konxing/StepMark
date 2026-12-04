@@ -10,6 +10,7 @@ import type {AiCompletionDiagnostics} from "./ai-completion-contract";
  */
 export type AiPurpose="assistant"|"habit";
 export type AiProviderConfig={key:string;model:string;url:string};
+export type AiAdmission = { markSent(timeoutMs: number): void };
 type Environment=Record<string,string|undefined>;
 const endpoints:Record<string,string>={
   openai:"https://api.openai.com/v1/chat/completions",
@@ -91,6 +92,8 @@ export async function callAiJson(config:AiProviderConfig,args:{
   timeoutMs:number;maxTokens:number;maxResponseBytes:number;
   disableThinking?:boolean;
   signal?:AbortSignal;
+  admission?:AiAdmission | undefined;
+  beforeSend?: (() => Promise<void>) | undefined;
   onCompletion?:(diagnostics:AiCompletionDiagnostics)=>void;
 }):Promise<unknown>{
   const started = performance.now();
@@ -107,6 +110,9 @@ export async function callAiJson(config:AiProviderConfig,args:{
     if (controller.signal.aborted) throw new Error("AI_TIMEOUT");
     const isDeepSeekFlash=config.url===endpoints.deepseek &&
       ["deepseek-flash","deepseek-v4-flash","deepseek-v4-flash-vision-exp"].includes(config.model);
+    await args.beforeSend?.();
+    if (controller.signal.aborted) throw new Error("AI_TIMEOUT");
+    args.admission?.markSent(args.timeoutMs);
     calls = 1;
     const response=await fetch(config.url,{
       method:"POST",cache:"no-store",redirect:"error",signal:controller.signal,

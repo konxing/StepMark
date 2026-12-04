@@ -3,6 +3,8 @@ import { z } from "zod";
 import { logicSkills } from "@/lib/ability-coaching";
 import { getCoachingOverview, requireCoachingBaseline, saveCoachingHabit } from "@/server/ability-coaching";
 import { suggestCoachingHabit } from "@/server/ability-coaching-draft";
+import { withAiAdmission } from "@/server/ai-admission";
+import { getDb } from "@/server/db";
 import { boundedJson, enforceRateLimit, errorResponse, principalFromRequest, requireSameOrigin } from "@/server/security";
 
 export const runtime = "nodejs";
@@ -31,7 +33,8 @@ export async function POST(request: NextRequest) {
     const { focus, consentToAI } = await boundedJson(request, suggestInput, 512);
     await enforceRateLimit("ability-coaching-draft", userId, 12, 60 * 60 * 1000);
     const evidence = await requireCoachingBaseline(userId, focus);
-    return NextResponse.json(await suggestCoachingHabit(evidence, consentToAI), { headers });
+    return NextResponse.json(await suggestCoachingHabit(evidence, consentToAI,
+      (run) => withAiAdmission(getDb(), "foreground", request.signal, run)), { headers });
   } catch (error) {
     return errorResponse(error);
   }

@@ -156,7 +156,7 @@ export function renewLease(db: PrismaClient, claim: ClaimedJob, now: Date) {
   });
 }
 
-export function finishClaim(db: PrismaClient, claim: ClaimedJob, completion: JobCompletion, now: Date) {
+export function finishClaim(db: Pick<PrismaClient, "modelFitJob">, claim: ClaimedJob, completion: JobCompletion, now: Date) {
   if (completion.commit) return completion.commit();
   const { job, lease } = claim;
   return db.modelFitJob.updateMany({

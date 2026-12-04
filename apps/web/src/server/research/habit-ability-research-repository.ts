@@ -118,11 +118,12 @@ function insideWindow(occurredAtMs: number, availableAtMs: number, input: {
 
 function toTarget(row: TargetRow, userId: string): LaggedTargetObservation | null {
   if (
+    !row.observedOn ||
     row.taskId === null || row.behaviorLevel === null ||
     row.behaviorLevel < 0 || row.behaviorLevel > 4 ||
     !["easy", "moderate", "hard"].includes(row.taskDifficulty)
   ) return null;
-  const occurredAtMs = (row.observedOn ?? row.createdAt).getTime();
+  const occurredAtMs = row.observedOn.getTime();
   const availableAtMs = Math.max(occurredAtMs, row.createdAt.getTime());
   return {
     participantKey: userId,
@@ -159,7 +160,9 @@ function reflectionToHabit(
 ): LaggedHabitObservation | null {
   const value = input.habitIndicator === "initiation" ? row.initiationLevel : row.executionLevel;
   if (value === null || value < 0 || value > 4) return null;
-  const occurredAtMs = (row.observedAt ?? row.event?.occurredAt ?? row.createdAt).getTime();
+  const observed = row.observedAt ?? row.event?.occurredAt;
+  if (!observed) return null;
+  const occurredAtMs = observed.getTime();
   const availableAtMs = Math.max(
     occurredAtMs,
     row.createdAt.getTime(),
@@ -206,10 +209,13 @@ export async function readHabitAbilityResearchSnapshot(
         userId: input.userId,
         abilityCode: input.abilityCode,
         rubric: { notIn: [...REPORTED_WORK_RUBRICS] },
-        reviewStatus: { not: "rejected" },
+        reviewStatus: { in: ["system_verified", "user_confirmed"] },
+        independentContribution: true,
+        assistanceLevel: { in: ["independent", "tool_assisted"] },
+        observedOn: { not: null, gte: new Date(windowStartMs), lte: new Date(windowEndMs) },
         createdAt: { lte: asOf },
         taskId: { not: null },
-        behaviorLevel: { not: null },
+        behaviorLevel: { gte: 0, lte: 4 },
         taskDifficulty: { in: ["easy", "moderate", "hard"] }
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],

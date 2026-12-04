@@ -9,6 +9,7 @@ import {
   type GrowthPractice,
   type GrowthReview,
   type GrowthReviewDraft,
+  type PracticePredictionOutcome,
 } from "@/lib/growth-practice";
 import { growthPracticeErrorMessage, requestGrowthPractice } from "./growth-practice-api";
 import styles from "./growth.module.css";
@@ -75,6 +76,10 @@ export default function PracticeEditor({
   const [busy, setBusy] = useState<"save" | "plan" | "review" | "delete" | null>(null);
   const [message, setMessage] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [issuePrediction, setIssuePrediction] = useState(false);
+  const [forecastDraft, setForecastDraft] = useState({ event: "", probability: "", deadline: "", check: "" });
+  const [predictionOutcome, setPredictionOutcome] = useState<PracticePredictionOutcome>(
+    practice?.prediction?.resolution ?? { outcome: "unknown", evidence: "" });
   const creationAttempt = useRef<{ body: string; requestId: string } | null>(null);
   const prompt = growthPrompts[plan.dimension];
   const canSave = [plan.question, plan.nextAction, plan.successCriteria].every(
@@ -117,10 +122,19 @@ export default function PracticeEditor({
       if (practice) {
         data = { ...plan, ...review, revision: practice.revision, complete: finish };
       } else {
-        const body = JSON.stringify(plan);
+        let forecast = {};
+        if (plan.dimension === "prediction" && issuePrediction) {
+          const deadline = new Date(forecastDraft.deadline);
+          if (!forecastDraft.event.trim() || !forecastDraft.check.trim() || !forecastDraft.probability.trim() ||
+              !Number.isFinite(deadline.getTime()) || deadline.getTime() <= Date.now()) {
+            throw new Error("签发前请填写事件、概率、核对标准和未来的截止时间。");
+          }
+          forecast = { prediction: { ...forecastDraft, probability: Number(forecastDraft.probability) / 100, deadline: deadline.toISOString() } };
+        }
+        const body = JSON.stringify({ ...plan, ...forecast });
         if (creationAttempt.current?.body !== body)
           creationAttempt.current = { body, requestId: crypto.randomUUID() };
-        data = { ...plan, requestId: creationAttempt.current.requestId };
+        data = { ...plan, ...forecast, requestId: creationAttempt.current.requestId };
       }
       const result = await requestGrowthPractice<{ practice: GrowthPractice }>(
         practice ? `/${practice.id}` : "",
@@ -135,6 +149,19 @@ export default function PracticeEditor({
     } finally {
       setOperation(null);
     }
+  }
+  async function settlePrediction(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !practice?.prediction) return;
+    setOperation("save");
+    try {
+      const result = await requestGrowthPractice<{ practice: GrowthPractice }>(`/${practice.id}`, {
+        method: "PUT", headers: jsonHeaders,
+        body: JSON.stringify({ revision: practice.revision, predictionResolution: predictionOutcome })
+      });
+      onSaved(result.practice, "预测核对结果已保存。");
+    } catch (error) { setMessage(growthPracticeErrorMessage(error)); }
+    finally { setOperation(null); }
   }
   async function generateDraft(mode: "plan" | "review") {
     if (busy || plan.question.trim().length < 2) return;
@@ -198,6 +225,22 @@ export default function PracticeEditor({
         </h2>
         {practice && <span className={styles.state}>{complete ? "已复盘" : "进行中"}</span>}
       </div>
+      {practice && <p><a href={`/dashboard?practice=${encodeURIComponent(practice.id)}&practiceRevision=${practice.revision}#assistant-records`}>在 AI 对话中继续这项实践</a></p>}
+      {practice?.prediction && <form className={styles.form} onSubmit={settlePrediction}>
+        <fieldset className={styles.fields} disabled={busy !== null || Date.parse(practice.prediction.deadline) > Date.now()}>
+          <legend>核对已签发预测</legend>
+          <p className={styles.wide}>{practice.prediction.event} · {practice.prediction.probability * 100}% · 截止 {new Date(practice.prediction.deadline).toLocaleString()}</p>
+          <p className={styles.wide}>{practice.prediction.check}</p>
+          <label>核对结果<select value={predictionOutcome.outcome} onChange={(e) => setPredictionOutcome({ ...predictionOutcome, outcome: e.target.value as PracticePredictionOutcome["outcome"] })}>
+            <option value="unknown">未知</option><option value="occurred">发生</option><option value="did_not_occur">未发生</option>
+          </select></label>
+          <label>核对依据<textarea required minLength={2} maxLength={600} value={predictionOutcome.evidence}
+            onChange={(e) => setPredictionOutcome({ ...predictionOutcome, evidence: e.target.value })} /></label>
+          <button type="submit" className={styles.secondary}>保存核对结果</button>
+        </fieldset>
+        {practice.prediction.resolution?.brier !== null && practice.prediction.resolution?.brier !== undefined &&
+          <p>自述核对 · Brier 误差 {practice.prediction.resolution.brier.toFixed(3)}</p>}
+      </form>}
       {complete && practice ? (
         <dl className={styles.readback}>
           <div>
@@ -327,6 +370,15 @@ export default function PracticeEditor({
               <p>点击后，本次问题将发送给 DeepSeek。</p>
             </div>
           )}
+          {!practice && plan.dimension === "prediction" && canSave && <fieldset className={styles.fields} disabled={busy !== null}>
+            <label><input type="checkbox" checked={issuePrediction} onChange={(e) => setIssuePrediction(e.target.checked)} /> 保存时签发预测</label>
+            {issuePrediction && <>
+              <label>事件<input maxLength={300} required value={forecastDraft.event} onChange={(e) => setForecastDraft({ ...forecastDraft, event: e.target.value })} /></label>
+              <label>概率（%）<input type="number" min="0" max="100" step="any" required value={forecastDraft.probability} onChange={(e) => setForecastDraft({ ...forecastDraft, probability: e.target.value })} /></label>
+              <label>截止时间<input type="datetime-local" required value={forecastDraft.deadline} onChange={(e) => setForecastDraft({ ...forecastDraft, deadline: e.target.value })} /></label>
+              <label>核对标准<input maxLength={300} required value={forecastDraft.check} onChange={(e) => setForecastDraft({ ...forecastDraft, check: e.target.value })} /></label>
+            </>}
+          </fieldset>}
           {practice && !showPlan && (
             <div>
               <dl className={styles.readback}>
@@ -414,7 +466,7 @@ export default function PracticeEditor({
                   </button>
                 )}
               </div>
-              <p>点击后，本次问题、行动、验证标准和实际观察将发送给 DeepSeek。</p>
+              <p>点击后，本次问题、行动、验证标准和实际观察将发送给已配置的 AI 服务。</p>
             </div>
           )}
           <div className={styles.actions}>

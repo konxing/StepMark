@@ -1,6 +1,8 @@
 import { callAiJson, resolveAiProvider } from "./ai-gateway";
 import type { AiCompletionDiagnostics } from "./ai-completion-contract";
 import type { GrowthCandidate, GrowthReport } from "./work-evidence-proposal";
+import type { PracticePrompt } from "./assistant-practice";
+import type { PersonalGrowthSummary } from "./assistant-personal-context";
 import { commandSchema, type OwnedHabit, type ParsedAssistantCommand } from "./assistant-command";
 import { goalActionSchema, type OwnedGoal, type ParsedGoalAction } from "./assistant-goal-command";
 import type { AssistantHistory } from "@stepmark/contracts";
@@ -23,6 +25,7 @@ export type DecisionProposal = {
   plan: ParsedAssistantCommand;
   model: string;
   growthEvidence: unknown;
+  practice: unknown;
   comB: unknown;
   followUp: string | null;
   goalAction: ParsedGoalAction | null;
@@ -32,7 +35,7 @@ export type AssistantProposal = DecisionProposal;
 
 /** Parse the model payload. Missing goalAction is valid (backward compatible). */
 export function parseAssistantProposalPayload(parsed: unknown, model: string): AssistantProposal {
-  const { growthEvidence, comB, followUp, goalAction, actions, ...command } =
+  const { growthEvidence, practice, comB, followUp, goalAction, actions, ...command } =
     parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : {};
@@ -52,6 +55,7 @@ export function parseAssistantProposalPayload(parsed: unknown, model: string): A
     plan: action.data as ParsedAssistantCommand,
     model,
     growthEvidence,
+    practice,
     comB,
     followUp: parsedFollowUp.data,
     goalAction: parsedGoal,
@@ -71,8 +75,11 @@ export async function proposeAssistantCommand(
   decision?: DecisionRequest,
   request?: {
     signal: AbortSignal;
+    admission?: import("./ai-gateway").AiAdmission;
     onCompletion?: (diagnostics: AiCompletionDiagnostics) => void;
     growth?: { report: GrowthReport; candidates: readonly GrowthCandidate[]; contextAllowed: boolean };
+    practice?: PracticePrompt;
+    personalGrowth?: PersonalGrowthSummary;
   }
 ) {
   const config = assistantProviderConfig();
@@ -80,7 +87,8 @@ export async function proposeAssistantCommand(
     timeoutMs: 15000,
     maxTokens: 2200,
     maxResponseBytes: 16000,
-    ...(request ? { signal: request.signal, ...(request.onCompletion ? { onCompletion: request.onCompletion } : {}) } : {}),
+    ...(request ? { signal: request.signal, admission: request.admission,
+      ...(request.onCompletion ? { onCompletion: request.onCompletion } : {}) } : {}),
     messages: [
       {
         role: "system",
@@ -169,6 +177,8 @@ ${
 the report day and timezone, recent dialogue, and the bounded growthCandidates. A report today can refer
 to yesterday's event. The same words can describe distinct events at different times, including on the
 same day when the user gives distinguishing evidence. Avoid guessing which past event was meant.
+Growth candidates are a partial history. If the current message refers to an earlier event and you cannot
+identify a supported candidate, clarify which date or record the user means before proposing a new event.
 Use {"op":"create","domain":"thinking|expression|observation|prediction|learning|creation|collaboration|direction",
 "actionQuote":"exact clause describing the user's completed action","outcomeQuote":null or an exact observed result}.
 Use "actionStart" only to identify a repeated literal action quote by its zero-based UTF-16 offset.
@@ -197,8 +207,9 @@ direction = chose between real alternatives using explicit criteria. A routine c
 Respect requests not to record. Plans, feelings alone, questions, hypotheticals, quoted material and third-party work cannot establish an action.
 Do not label private identifiers, credentials, or other sensitive details. Do not pretend an outcome exists.
 ${request?.growth?.contextAllowed ? `Only if the user voluntarily describes context in the CURRENT message, create/enrich/correct may include
-"context":{"quote":"exact user excerpt","values":{"sleepHours":number,"fatigue":number,"stress":number,"energy":number,
-"exerciseMinutes":number,"localTimeMinutes":number,"timezoneOffsetMinutes":number}}.
+"context":{"quote":"one exact user excerpt covering all proposed fields","values":{"sleepHours":number,"fatigue":number,"stress":number,"energy":number,
+"exerciseMinutes":number,"localTimeMinutes":number},"quotes":{"sleepHours":"the exact phrase that states sleep and its unit"}}.
+Each field in values must have a corresponding exact quote in quotes with its own stated meaning and unit.
 Omit missing values. Include numeric fatigue, stress or energy only if the user stated a value on a 0–10 scale.
 Context is a self-reported candidate for user confirmation, never an ability rating, diagnosis or calibration.`
   : "Do not extract health or context candidates."}` :
@@ -214,7 +225,16 @@ is opportunity context, not automaticity decline. Use "unknown" when the quote d
 Do not repeat the same dimension and state. Use [] for questions, hypotheticals, third-party actions, or refusals.
 In ordinary chat give useful feedback on the task and, if helpful, one way to check the result. Do not claim records were saved.`
     : "Other capabilities are unavailable."
-}${decision ? decisionInstructions : ""}`
+}${request?.personalGrowth ? `
+Personal growth context contains separately authorized bounded observations. Use related history when useful.
+Report uncertainty. A habit change or prior AI suggestion cannot establish an ability change or a causal effect.` : ""}${request?.practice ? `
+If the current message concerns a real personal problem, a relevant growth goal, or a practice update, optionally emit ONE practice proposal.
+Suggest a small real-world activity only when useful. Omit practice on small talk, refusal, or insufficient context.
+For a proposal use {"op":"suggest","basisQuote":"exact text from the current message","plan":{"dimension":"thinking|expression|observation|prediction|tools|creation|collaboration|direction","title":string,"question":string,"nextAction":string,"successCriteria":string}}.
+Include the observable result and optional assistance in the action or criterion. Put an optional prediction in the plan only when the user stated its exact event and check, a percentage, and a future ISO date. Prediction format is {"event":string,"probability":number,"deadline":"ISO timestamp with offset","check":string}.
+For a report about an existing practice use {"op":"feedback","practice":{"id":exact candidate ID,"revision":exact candidate revision},"quote":"literal reported result or difficulty from the current message","assistanceQuote":"literal statement of assistance if any","reflection":"optional suggestion for next attempt"}.
+If the user reports the result of a due prediction, feedback may also include "predictionResolution":{"outcome":"occurred|did_not_occur|unknown","evidence":"exact text reporting how the user verified the outcome"}.
+Never invent facts, evidence, or practice IDs. Ask to identify an ambiguous practice. Every proposal is a draft until the user confirms it.` : ""}${decision ? decisionInstructions : ""}`
       },
       {
         role: "user",
@@ -224,6 +244,8 @@ In ordinary chat give useful feedback on the task and, if helpful, one way to ch
             growthReport: request.growth.report, growthCandidates: request.growth.candidates
           } : {}),
           ...(decision ? { structuredDecision: decisionPromptView(decision) } : {}),
+          ...(request?.practice ? { practiceContext: request.practice } : {}),
+          ...(request?.personalGrowth ? { personalGrowthContext: request.personalGrowth } : {}),
           history,
           ownedHabits: habits.map((h) => ({ id: h.id, title: h.title })),
           ownedGoals: goals.map((g) => ({

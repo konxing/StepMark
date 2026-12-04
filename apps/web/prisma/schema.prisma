@@ -150,6 +150,7 @@ model WorkEvidence {
   @@index([userId, reportDay])
   @@index([userId, createdAt, id])
   @@index([userId, abilityCode, createdAt])
+  @@index([userId, observedOn, createdAt, id], map: "WorkEvidence_user_observed_order_idx")
 }
 
 model GrowthPractice {
@@ -164,6 +165,7 @@ model GrowthPractice {
   evidence        String    @default("") @db.VarChar(1500)
   reflection      String    @default("") @db.VarChar(1000)
   nextQuestion    String    @default("") @db.VarChar(600)
+  prediction      Json?
   revision        Int       @default(0)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt

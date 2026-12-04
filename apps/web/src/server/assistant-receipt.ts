@@ -6,6 +6,8 @@ import {
   type AssistantResearchAuthorization
 } from "./research/assistant-research-authorization";
 import { ApiError } from "./security";
+import { readPersonalModelAiConsent } from "./personal-model-ai-consent";
+import { projectGrowthMetadata } from "./work-evidence-context";
 
 type ReceiptRow = { messageDigest: string; result: unknown; createdAt: Date };
 
@@ -53,10 +55,27 @@ export async function projectAssistantResult(
   };
 }
 
-export function projectAssistantReceipt(db: Prisma.TransactionClient, ownerId: string, row: ReceiptRow) {
+export async function projectAssistantReceipt(db: Prisma.TransactionClient, ownerId: string, row: ReceiptRow) {
   const { researchAuthorization, ...result } = row.result as AssistantResult & {
     researchAuthorization?: AssistantResearchAuthorization;
   };
   const authorization = researchAuthorization ?? { authorizedAtMs: row.createdAt.getTime(), goalRevisions: [] };
-  return projectAssistantResult(db, ownerId, result, authorization);
+  const projected = await projectAssistantResult(db, ownerId, result, authorization);
+  const growth = projected.receipt.growthEvidence;
+  if (!growth?.entries.some(({ contextCandidate }) => contextCandidate)) return projected;
+  const grant = await readPersonalModelAiConsent(db, ownerId);
+  const rows = grant.granted ? await db.workEvidence.findMany({
+    where: { userId: ownerId, id: { in: growth.entries.map(({ id }) => id) }, reviewStatus: { not: "rejected" } },
+    select: { id: true, revision: true, context: true }
+  }) : [];
+  const byId = new Map(rows.map((entry) => [entry.id, entry]));
+  return { ...projected, receipt: { ...projected.receipt, growthEvidence: { ...growth,
+    entries: growth.entries.map(({ contextCandidate, ...entry }) => {
+      if (!contextCandidate) return entry;
+      const current = byId.get(entry.id);
+      if (!current || current.revision !== entry.revision) return entry;
+      const checked = projectGrowthMetadata(current.context, grant.grantedAt?.getTime()).contextCandidate;
+      return checked ? { ...entry, contextCandidate: checked } : entry;
+    })
+  } } };
 }

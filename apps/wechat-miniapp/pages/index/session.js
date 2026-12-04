@@ -87,6 +87,7 @@ const sessionHandlers = {
       chatAvailability: "checking",
       chatPending: false,
       recordGrowthEvidence: false,
+      personalGrowth: false, selectedPractice: null, practiceProposal: null, assistantPracticeBusy: false,
       workEvidenceOpen: false,
       workEvidenceBusy: false,
       workEvidenceStatus: "",

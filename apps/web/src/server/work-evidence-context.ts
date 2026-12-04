@@ -1,12 +1,16 @@
 import { z } from "zod";
 import { timePrecisionSchema } from "@stepmark/contracts";
 import { abilityContextVariables, hasAbilityContextObservation } from "./research/ability-context-input";
+import { contextFields, supportsContextValue } from "./work-context-grounding";
+import { groundedWorkSource } from "./work-evidence";
 
 const contextValues = abilityContextVariables.refine(hasAbilityContextObservation);
+const excerpt = z.string().trim().min(2).max(180);
 
 export const contextProposalSchema = z.strictObject({
-  quote: z.string().trim().min(2).max(180),
-  values: contextValues
+  quote: excerpt,
+  values: contextValues,
+  quotes: z.partialRecord(z.enum(contextFields), excerpt).optional()
 });
 const savedContext = contextProposalSchema.extend({
   status: z.enum(["pending", "confirmed"]),
@@ -25,25 +29,27 @@ const savedTiming = z.strictObject({
 const metadataSchema = z.strictObject({
   format: z.literal("assistant-growth-v1"),
   timing: savedTiming.optional(),
-  context: savedContext.optional()
+  context: savedContext.optional(),
+  practice: z.strictObject({ id: z.uuid(), source: z.literal("self_report"),
+    assistance: z.enum(["unknown", "independent_claimed", "ai_assisted", "tool_assisted", "delegated"]) }).optional()
 });
 
 export type GrowthTiming = z.infer<typeof savedTiming>;
 export type ContextProposal = z.infer<typeof contextProposalSchema>;
 export type GrowthMetadata = z.infer<typeof metadataSchema>;
 
-export function retainStatedContextValues(candidate: ContextProposal): ContextProposal | null {
-  const numbers = new Set([...candidate.quote.normalize("NFKC").matchAll(/-?\d+(?:\.\d+)?/gu)]
-    .map(([value]) => Number(value)));
-  const chineseDigits = "零一二三四五六七八九十";
-  for (const [index, digit] of [...chineseDigits].entries()) {
-    if (candidate.quote.includes(digit)) numbers.add(index);
+export function retainStatedContextValues(candidate: ContextProposal, message = candidate.quote): ContextProposal | null {
+  const values: ContextProposal["values"] = {};
+  const quotes: NonNullable<ContextProposal["quotes"]> = {};
+  for (const field of contextFields) {
+    const value = candidate.values[field];
+    const quote = candidate.quotes ? candidate.quotes[field] : candidate.quote;
+    if (typeof value !== "number" || !quote || !candidate.quote.includes(quote) || !groundedWorkSource(message, quote, "reference") ||
+        !supportsContextValue(field, value, quote, message)) continue;
+    values[field] = value;
+    quotes[field] = quote;
   }
-  if (candidate.quote.includes("两")) numbers.add(2);
-  if (candidate.quote.includes("〇")) numbers.add(0);
-  const values = Object.fromEntries(Object.entries(candidate.values).filter(([, value]) =>
-    typeof value === "number" && numbers.has(value)));
-  return Object.keys(values).length ? { ...candidate, values } : null;
+  return hasAbilityContextObservation(values) ? { quote: candidate.quote, values, quotes } : null;
 }
 
 export function readGrowthMetadata(value: unknown): GrowthMetadata | null {
@@ -53,20 +59,21 @@ export function readGrowthMetadata(value: unknown): GrowthMetadata | null {
 export function projectGrowthMetadata(value: unknown, contextGrantAt?: number) {
   const meta = readGrowthMetadata(value);
   if (!meta) return {};
-  const context = meta.context?.grantAtMs === contextGrantAt ? meta.context : undefined;
+  const context = meta.context && meta.context.grantAtMs === contextGrantAt ? meta.context : undefined;
+  const grounded = context && retainStatedContextValues(context);
   return {
     ...(meta.timing ? {
       proposedTiming: { day: meta.timing.day, precision: meta.timing.precision, state: meta.timing.state }
     } : {}),
-    ...(context ? {
-      contextCandidate: { status: context.status, values: context.values, researchEligible: false as const }
+    ...(context && grounded ? {
+      contextCandidate: { status: context.status, values: grounded.values, researchEligible: false as const }
     } : {})
   };
 }
 
 export function confirmGrowthContext(value: unknown, grantAtMs: number, nowMs: number): GrowthMetadata | null {
   const metadata = readGrowthMetadata(value);
-  if (!metadata?.context || metadata.context.grantAtMs !== grantAtMs) return null;
+  if (!metadata?.context || metadata.context.grantAtMs !== grantAtMs || !retainStatedContextValues(metadata.context)) return null;
   if (metadata.context.status === "confirmed") return metadata;
   return {
     ...metadata,

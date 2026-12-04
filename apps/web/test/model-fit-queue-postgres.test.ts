@@ -1,6 +1,6 @@
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { getDb } from "../src/server/db";
@@ -52,19 +52,35 @@ async function enqueue(userId: string, habitId: string, consentScope: "persisten
   });
 }
 
-function runWorkerChild() {
-  return new Promise<{ pid: number; summary: { claimed: number; completed: number } }>((resolveRun, reject) => {
+async function runConcurrentWorkers() {
+  const children: ChildProcess[] = [];
+  const ready = new Set<ChildProcess>();
+  const working = new Set<ChildProcess>();
+  let timeout: NodeJS.Timeout | undefined;
+  const runs = Array.from({ length: 2 }, () => new Promise<{ pid: number; summary: { completed: number } }>((resolveRun, reject) => {
     const child = spawn(process.execPath, ["--import", "tsx", resolve(import.meta.dirname, "model-fit-queue-child.ts")], {
       cwd: webRoot,
       env: process.env,
       shell: false,
       windowsHide: true,
-      stdio: ["ignore", "pipe", "pipe"]
+      stdio: ["ignore", "pipe", "pipe", "ipc"]
     });
+    children.push(child);
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => (stdout += chunk));
     child.stderr.on("data", (chunk) => (stderr += chunk));
+    child.on("message", (message) => {
+      if (message !== "ready" && message !== "working") return;
+      const arrivals = message === "ready" ? ready : working;
+      if (arrivals.has(child)) return;
+      arrivals.add(child);
+      if (arrivals.size === 2) {
+        for (const peer of children) peer.send(message === "ready" ? "start" : "finish", (error) => {
+          if (error) reject(error);
+        });
+      }
+    });
     child.once("error", reject);
     child.once("close", (code) => {
       if (code !== 0) return reject(new Error(`worker exited ${code}: ${stderr}`));
@@ -74,7 +90,19 @@ function runWorkerChild() {
         reject(new Error(`invalid worker output: ${stdout}\n${stderr}`));
       }
     });
-  });
+  }));
+  try {
+    return await Promise.race([
+      Promise.all(runs),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error(`worker barrier timed out: ${ready.size} ready, ${working.size} claimed`)), 25_000);
+      })
+    ]);
+  } finally {
+    clearTimeout(timeout);
+    for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill();
+    await Promise.allSettled(runs);
+  }
 }
 
 test("real receipts drain accepted backlog and reopen a completed revision", async () => {
@@ -230,13 +258,15 @@ test("a real PostgreSQL lease is renewed while work runs and cleared on completi
   assert.equal(current.claimExpiresAt, null);
 });
 
-test("two independent workers claim once and preserve per-user serialization", async () => {
+test("two independent workers claim once and preserve per-user serialization", async (t) => {
   const firstOwner = await ownerWithHabits(2);
   const secondOwner = await ownerWithHabits(1);
+  t.after(async () => { await db.user.deleteMany({ where: { id: { in: [firstOwner.userId, secondOwner.userId] } } }); });
   for (const owner of [firstOwner, secondOwner]) {
     for (const habitId of owner.habitIds) await enqueue(owner.userId, habitId);
   }
-  const workers = await Promise.all([runWorkerChild(), runWorkerChild()]);
+  const workers = await runConcurrentWorkers();
+  assert.ok(workers.every((worker) => worker.summary.completed > 0));
   assert.equal(workers.reduce((sum, worker) => sum + worker.summary.completed, 0), 3);
   const jobs = await db.modelFitJob.findMany({
     where: { userId: { in: [firstOwner.userId, secondOwner.userId] } },

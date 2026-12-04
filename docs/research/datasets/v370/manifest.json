@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-04",
+  "baseline": "3eccbc325f87bcaf3bf56942dfcb5369eff74998",
+  "rawStorage": "A caller-supplied directory outside the repository. The validation runners read pinned local files and emit aggregates.",
+  "providerRequests": 0,
+  "sources": [
+    {
+      "id": "M1",
+      "title": "LongMemEval-small cleaned",
+      "source": "https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned",
+      "status": "blocked_incomplete_download",
+      "acquisition": "Two bounded attempts ended with timeout or an incomplete JSON document. The partial file was excluded.",
+      "fallback": "M2"
+    },
+    {
+      "id": "M2",
+      "title": "HABIT-Bench Food, derived from CookDial",
+      "source": "https://huggingface.co/datasets/hollyming/HABIT-Bench",
+      "revision": "cc7afe8ed8c01b1c934222279d7ea6f578f32c11",
+      "license": "MIT for the selected Food files and their CookDial source, with notices retained",
+      "licenseEvidence": "https://huggingface.co/datasets/hollyming/HABIT-Bench/blob/cc7afe8ed8c01b1c934222279d7ea6f578f32c11/README.md",
+      "permissions": "MIT use and redistribution with original notices. This exercise keeps text and per-example labels local.",
+      "status": "executed",
+      "files": [
+        {"localName":"m1-food-lifelines.jsonl","upstreamPath":"data/food/lifelines.jsonl","bytes":11708896,"sha256":"a4d85487ad1e0749406f8ec46a1389cb7d6a231679bd674f78aceabc6ffb29b6"},
+        {"localName":"m1-food-probes.jsonl","upstreamPath":"data/food/probes.jsonl","bytes":737775,"gitBlob":"a9f8d7fa3678c8bd6a876090a7e1de25192a6d14","sha256":"4c3abe796a55bd8b9230a3fa020c26265e430010ef798d9d4629043ac5ea381a"},
+        {"localName":"m1-food-gold.jsonl","upstreamPath":"gold/food/probe_key.jsonl","bytes":2832936,"gitBlob":"3d7acb839f452321b7bafbc3479a41fb4af157db","sha256":"47586c562fb0286424804e1e6350c194656a8e999f46edfda3cb07c70493ba9f"}
+      ],
+      "mapping": "Food lifelines: user_id scopes histories, session_id is retrieval ID, session_index controls visibility, timestamp is report time, first 180 characters of user messages only. Probes use query and visible_history_scope. Gold uses gold_evidence_session_ids.",
+      "split": "Select 96 official test probes by ascending SHA-256 of stepmark-v370-food-test-96-v1 followed by a colon and probe ID. All support IDs must be in the visible history. No training or tuning on the test set.",
+      "limits": "Benchmark summaries are bounded projections of released dialogue fixtures, with no independent real-person ability scores. Probe timestamps are absent."
+    },
+    {
+      "id": "C1",
+      "title": "Human Abstraction and Reasoning Corpus (H-ARC)",
+      "source": "https://osf.io/bh8yq/",
+      "license": "CC0 1.0",
+      "licenseEvidence": "https://www.nature.com/articles/s41597-025-05687-1",
+      "permissions": "CC0 permits reuse. Only the released attempt summary was downloaded and only aggregate metrics are included here.",
+      "status": "executed",
+      "files": [
+        {"localName":"c1-arc-summary.csv","url":"https://osf.io/download/9b4m6/","bytes":8101534,"sha256":"cb5518264110e555340a6540041f612c20f1007bd5edbef8317a676316b1e21b"}
+      ],
+      "mapping": "hashed_id, task_name, joint_id_task, exp_name, attempt_number, solved, complete. Grid and comment fields unused.",
+      "split": "Seeded independent person and task folds. Require first and at least one later completed attempt.",
+      "limits": "Measures case-level performance among repeaters. Retry selection and possible feedback limit interpretation. No product latent-ability calibration."
+    },
+    {
+      "id": "C2",
+      "title": "Classic Visual Search Effects in an Additional Singleton Task",
+      "source": "https://osf.io/u7wvy/",
+      "status": "blocked_file_rights",
+      "acquisition": "Project metadata was public with no verified file-level reuse terms. Raw files were excluded. H-ARC is used for a different observational task.",
+      "fallback": "C1"
+    },
+    {
+      "id": "C3",
+      "title": "CEDCC Chinese discourse coherence corpus",
+      "source": "https://github.com/cubenlp/CEDCC_corpus",
+      "article": "https://aclanthology.org/2023.emnlp-main.412/",
+      "status": "blocked_file_rights",
+      "acquisition": "Author repository and publication located. No verified file-level permission for the annotated composition text. No corpus was downloaded or transferred."
+    },
+    {
+      "id": "C5",
+      "title": "Good Judgment Project Data",
+      "source": "https://doi.org/10.7910/DVN/BPCDH5",
+      "revision": "Harvard Dataverse V1.0",
+      "license": "CC0 1.0",
+      "licenseEvidence": "https://dataverse.harvard.edu/api/datasets/:persistentId/?persistentId=doi:10.7910/DVN/BPCDH5",
+      "permissions": "Public release under CC0. Participant and question IDs are used locally as split keys. No text or individual probabilities are included.",
+      "status": "executed",
+      "files": [
+        {"localName":"c5-ifps.csv","upstreamName":"ifps.csv","url":"https://dataverse.harvard.edu/api/access/datafile/2917330","bytes":1072153,"md5":"5c703d02284f8b563399967c554f1417","sha256":"1f64e5483741e656ddc667b310799e9aec8a8c5dbb7e12f9af5c5a60fd146286"},
+        {"localName":"c5-year1.tab","upstreamName":"survey_fcasts.yr1.csv","url":"https://dataverse.harvard.edu/api/access/datafile/2917351?format=original","bytes":30495631,"md5":"091ae92c90ec426772ea784a906d7ddb","sha256":"9308b234e7b673b652658e3536759e504acaed0e9fe3580e03806301e5c8c09c"}
+      ],
+      "mapping": "Question ID, two answer options with a complete probability vector, date started, suspension/actual closure, outcome, earliest eligible forecast per person/question.",
+      "split": "Cut 2012-01-01. Train baselines on earlier resolved questions, evaluate on later-opened questions and earlier submissions than the close/suspend date. Bootstrap over held-out questions.",
+      "limits": "Year-one forecasting exercise. Timing is date-level and deliberately excludes same-day close. Results depend on which questions and people entered this evaluation."
+    },
+    {
+      "id": "S1",
+      "title": "Study 2, sleep restriction and bright light",
+      "source": "https://zenodo.org/records/11506926",
+      "revision": "Zenodo record 11506926",
+      "license": "CC BY 4.0",
+      "licenseEvidence": "https://zenodo.org/records/11506926",
+      "permissions": "Attribution required. Only the named table and codebook were acquired. Analysis uses assigned sleep, light, subject grouping and Sternberg performance.",
+      "status": "executed",
+      "files": [
+        {"localName":"Study2_dataset.csv","url":"https://zenodo.org/records/11506926/files/Study2_dataset.csv","bytes":205964,"md5":"04f7dc702a28c61e494b19bdcc0480b3","sha256":"f4e15e1ab550a1f58ba47c72277a9cf49776158c5831336b9e5b20438167421d"},
+        {"localName":"Study2_Codebook.txt","url":"https://zenodo.org/records/11506926/files/Study2_Codebook.txt","bytes":3348,"md5":"831492e41b3f4560a791144db99f6bf3","sha256":"efeffe375b8961dbf2e7a62a6c13364bb875d9a210940cf961d3e05fc64839cc"}
+      ],
+      "split": "Pair on subject and light condition. Cluster bootstrap resamples subjects. No model fit or parameter adoption.",
+      "limits": "Randomized assigned sleep condition and a specific memory task. The dose is assignment, not individually measured hours or a long-term independent ability effect."
+    },
+    {
+      "id": "L1",
+      "title": "LEARNING BRAIN existing n-back fixture",
+      "source": "../longitudinal-habit-ability/learning-brain-manifest.json",
+      "status": "fixture_reverified",
+      "result": "81 aggregate rows, 4,050 trials. Existing raw-file hashes and scientific scope are described in its manifest.",
+      "limits": "Structure and source coverage checks only. Short task-specific repeated measures do not identify individual forgetting parameters."
+    },
+    {
+      "id": "H1",
+      "title": "Van de Vijver, Brinkhof and de Wit routine formation V4",
+      "source": "https://doi.org/10.6084/m9.figshare.23309678.v4",
+      "licenseEvidence": "https://www.dare.uva.nl/id/c141bf7b-5447-4090-a88f-70725f4c5297",
+      "status": "blocked_access_and_file_rights",
+      "acquisition": "Institutional metadata was readable. Figshare article API returned 403. The necessary file permissions and a repeated independent follow-up measure could not be verified.",
+      "limits": "Baseline executive-function associations or aggregated adherence cannot validate same-person prospective habit-to-ability effects."
+    }
+  ]
+}

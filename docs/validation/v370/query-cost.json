@@ -1,0 +1,76 @@
+{
+  "sampleCount": 24,
+  "localRows": 1042,
+  "apiCalls": 0,
+  "historical": {
+    "baseline": {
+      "p50Ms": 1.6950999999999112,
+      "p95Ms": 2.6585999999999785,
+      "statements": [
+        1
+      ],
+      "finalResult": {
+        "oldRecordInPool": false
+      }
+    },
+    "current": {
+      "p50Ms": 9.458799999999883,
+      "p95Ms": 13.439599999999928,
+      "statements": [
+        5
+      ],
+      "finalResult": {
+        "foundOldRecord": true,
+        "candidates": 12,
+        "promptBytes": 3663
+      }
+    },
+    "memoryBefore": {
+      "rss": 241713152,
+      "heapTotal": 120971264,
+      "heapUsed": 72166784,
+      "external": 36927274,
+      "arrayBuffers": 8181656
+    },
+    "memoryAfter": {
+      "rss": 267714560,
+      "heapTotal": 195727360,
+      "heapUsed": 108736112,
+      "external": 39497020,
+      "arrayBuffers": 10751362
+    }
+  },
+  "measurement": {
+    "baseline": {
+      "p50Ms": 4.3706999999999425,
+      "p95Ms": 5.986599999999953,
+      "statements": [
+        1
+      ],
+      "finalResult": 0
+    },
+    "current": {
+      "p50Ms": 1.7635999999999967,
+      "p95Ms": 5.01949999999988,
+      "statements": [
+        3
+      ],
+      "finalResult": 1
+    },
+    "memoryBefore": {
+      "rss": 272781312,
+      "heapTotal": 195727360,
+      "heapUsed": 112702968,
+      "external": 39831596,
+      "arrayBuffers": 11085554
+    },
+    "memoryAfter": {
+      "rss": 302276608,
+      "heapTotal": 195518464,
+      "heapUsed": 53934032,
+      "external": 33807433,
+      "arrayBuffers": 5061807
+    }
+  },
+  "notes": "Recent baseline timed at DB only; current includes date search, transaction guard and prompt projection. Rank-only timing measured separately."
+}

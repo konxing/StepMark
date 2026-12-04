@@ -89,10 +89,11 @@ function readPreferences(userId) {
     return {
       chatConsent: stored?.chatConsent === true && stored.scope === "goals-v1",
       recordGrowthEvidence: stored?.recordGrowthEvidence === true && stored.growthEvidenceScope === "history-v1",
-      researchConsent: stored?.researchConsent === true && stored.scope === "goals-v1"
+      researchConsent: stored?.researchConsent === true && stored.scope === "goals-v1",
+      personalGrowth: stored?.personalGrowth === true
     };
   } catch {
-    return { chatConsent: false, recordGrowthEvidence: false, researchConsent: false };
+    return { chatConsent: false, recordGrowthEvidence: false, researchConsent: false, personalGrowth: false };
   }
 }
 
@@ -104,9 +105,14 @@ function updatePreferences(page, preferences) {
     chatConsent: page.data.chatConsent,
     recordGrowthEvidence: page.data.recordGrowthEvidence,
     researchConsent: page.data.researchConsent,
+    personalGrowth: page.data.personalGrowth,
     ...preferences
   };
   page.setData({ ...next, chatStatus: "" });
+  if (!next.chatConsent || preferences.personalGrowth === false) {
+    page.practiceAttempt = null;
+    page.setData({ practiceProposal: null, assistantPracticeBusy: false });
+  }
   if (page.pendingChat && !permitsOriginalRequest(page.pendingChat, { ...next, chatConsentUser: userId }, page.researchGrantAt)) {
     page.pendingChat.receiptOnly = true;
   }
@@ -124,6 +130,7 @@ const assistantHandlers = {
     this.activeChatTask?.abort();
     this.activeChatTask = null;
     this.pendingChat = null;
+    this.practiceAttempt = null;
     this.workEvidenceRead = null;
     this.researchReceiptRequestId = null;
     this.researchGrantAt = undefined;
@@ -131,6 +138,7 @@ const assistantHandlers = {
       chatPending: false, chatBusy: false, chatInput: "", selectedGoalId: "",
       chatConsent: false, chatConsentUser: "", recordGrowthEvidence: false,
       researchConsent: false, researchBusy: false, researchDecision: null,
+      personalGrowth: false, selectedPractice: null, practiceProposal: null, assistantPracticeBusy: false,
       workEvidenceItems: [], workEvidenceSummary: [], workEvidenceNext: null, workEvidenceBusy: false,
       chatMessages: [{ id: "chat-welcome", role: "assistant", text: "说说你做了什么，或者有什么实际结果。" }],
       chatBottomId: "chat-welcome"
@@ -181,6 +189,47 @@ const assistantHandlers = {
   },
   onGrowthEvidenceConsent(e) {
     updatePreferences(this, { recordGrowthEvidence: e.detail.value === true });
+  },
+  onPersonalGrowthConsent(e) {
+    updatePreferences(this, { personalGrowth: e.detail.value === true });
+  },
+  clearPracticeSelection() {
+    this.setData({ selectedPractice: null });
+  },
+  dismissPracticeProposal() {
+    if (this.data.assistantPracticeBusy) return;
+    this.practiceAttempt = null;
+    this.setData({ practiceProposal: null });
+  },
+  async confirmPracticeProposal(event) {
+    const proposal = this.data.practiceProposal;
+    const userId = this.data.chatConsentUser;
+    const token = getAccessToken();
+    if (!proposal?.id || !proposal.proof || !this.data.chatConsent || !userId || !token || this.data.assistantPracticeBusy) return;
+    const prior = this.practiceAttempt;
+    this.practiceAttempt ??= { confirmPractice: true, consentToAI: true, consentUserId: userId,
+      requestId: proposal.id, proof: proposal.proof, complete: event.currentTarget.dataset.complete === "yes" };
+    const attempted = this.practiceAttempt;
+    const current = () => this.practiceAttempt === attempted && token === getAccessToken() && userId === this.data.chatConsentUser;
+    this.setData({ assistantPracticeBusy: true });
+    try {
+      let result;
+      if (prior) {
+        const recovered = await this.api(`${assistantEndpoint}?requestId=${encodeURIComponent(proposal.id)}`, "GET");
+        if (recovered.userId !== userId) return;
+        result = recovered.receipt;
+      }
+      if (!current()) return;
+      result ??= await this.api(assistantEndpoint, "POST", attempted);
+      if (!current()) return;
+      if (!result.practice?.id) throw new Error("暂时无法确认实践已保存。");
+      this.appendChat("assistant", result.reply);
+      this.practiceAttempt = null;
+      this.setData({ assistantPracticeBusy: false, practiceProposal: null, chatStatus: "",
+        selectedPractice: { id: result.practice.id, revision: result.practice.revision } });
+    } catch (error) {
+      if (current()) this.setData({ chatStatus: error.message || "暂时无法确认实践已保存。" });
+    } finally { if (current()) this.setData({ assistantPracticeBusy: false }); }
   },
   async onResearchConsent(e) {
     const granted = e.detail.value === true;
@@ -305,7 +354,8 @@ const assistantHandlers = {
       this.pendingChat = { token, receiptOnly: false, body: freezeChatRequest({
         message, requestId: this.newRequestId(), userId, history, selectedGoalId: this.data.selectedGoalId,
         researchConsent: this.data.researchConsent, researchGrantAt: this.researchGrantAt,
-        recordGrowthEvidence: this.data.recordGrowthEvidence
+        recordGrowthEvidence: this.data.recordGrowthEvidence, personalGrowth: this.data.personalGrowth,
+        selectedPractice: this.data.selectedPractice
       }) };
     }
     const pending = this.pendingChat;
@@ -351,6 +401,15 @@ const assistantHandlers = {
         if (hasActiveResearch(decision)) void this.pollResearchDecision(requestId, decision.decisionId, token);
       }
       const researchVisible = !pending.body.consentToResearch || this.data.researchConsent;
+      if (researchVisible && result.practiceProposal && !this.practiceAttempt) {
+        const proposal = result.practiceProposal;
+        const prediction = proposal.action?.plan?.prediction;
+        const resolution = proposal.action?.predictionResolution;
+        const predictionText = prediction
+          ? `预测事件 ${prediction.event} · ${Math.round(prediction.probability * 100)}% · 到期 ${new Date(prediction.deadline).toLocaleString()} · 核对 ${prediction.check}`
+          : resolution ? `核对预测结果 · ${{ occurred: "已发生", did_not_occur: "未发生", unknown: "无法确认" }[resolution.outcome] || "待确认"} · ${resolution.evidence}` : "";
+        this.setData({ practiceProposal: { ...proposal, predictionText } });
+      }
       const followUp = researchVisible && typeof result.followUp === "string" ? result.followUp.trim() : "";
       const lines = [researchVisible ? result.reply : "这条请求已处理。研究授权已变化。"];
       if (typeof result.workEvidenceAdded === "number") lines.push(

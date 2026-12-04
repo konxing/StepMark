@@ -18,7 +18,20 @@ function withDisplayTitle<T extends {title:string;question:string}>(input:T):T{
   return {...input,title:input.title||Array.from(firstLine).slice(0,80).join("")};
 }
 
-export const createGrowthPractice=z.object({...planFields,requestId:z.uuid()}).strict().transform(withDisplayTitle);
+export const practicePredictionInput = z.strictObject({
+  event: boundedText(300, 2), probability: z.number().min(0).max(1),
+  deadline: z.iso.datetime({ offset: true }).transform((value) => new Date(value).toISOString()),
+  check: boundedText(300, 2)
+});
+export const practicePredictionOutcome = z.strictObject({
+  outcome: z.enum(["occurred", "did_not_occur", "unknown"]), evidence: boundedText(600, 2)
+});
+
+const practicePlan = z.strictObject({ ...planFields, prediction: practicePredictionInput.optional() });
+const validPredictionDimension = (input: z.infer<typeof practicePlan>) => !input.prediction || input.dimension === "prediction";
+export const growthPracticePlan = practicePlan.refine(validPredictionDimension).transform(withDisplayTitle);
+export const createGrowthPractice = practicePlan.extend({ requestId: z.uuid() })
+  .refine(validPredictionDimension).transform(withDisplayTitle);
 export const updateGrowthPractice=z.object({
   ...planFields,
   evidence:boundedText(growthLimits.evidence),
@@ -30,11 +43,15 @@ export const updateGrowthPractice=z.object({
   message:"Completing a practice requires observed evidence and a reflection"
 }).transform(withDisplayTitle);
 
+export const resolveGrowthPrediction = z.strictObject({
+  revision: z.int().min(0).max(2147483646), predictionResolution: practicePredictionOutcome
+});
+
 export const growthPracticeId=z.uuid();
 export const growthPracticeSelect={
   id:true,dimension:true,title:true,question:true,nextAction:true,successCriteria:true,
   evidence:true,reflection:true,nextQuestion:true,revision:true,
-  createdAt:true,updatedAt:true,completedAt:true
+  createdAt:true,updatedAt:true,completedAt:true,prediction:true
 } as const;
 
 export const growthAiInput=z.discriminatedUnion("mode",[

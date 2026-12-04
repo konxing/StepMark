@@ -93,7 +93,7 @@ function toEvidenceDto(
   abilityCode: AbilityCode,
   task: TaskRow | undefined
 ): EvidenceDto {
-  const occurredAtMs = (row.observedOn ?? row.createdAt).getTime();
+  const occurredAtMs = row.observedOn!.getTime();
   const availableAtMs = Math.max(row.createdAt.getTime(), occurredAtMs);
   const dto: EvidenceDto = {
     participantKey: "owner",
@@ -131,18 +131,29 @@ export async function readAbilityEvidenceSnapshot(
     throw new Error("RESEARCH_AS_OF_INVALID");
   }
   const asOf = new Date(input.asOfMs);
-  const rows = await db.workEvidence.findMany({
-    where: {
+  const eligible = {
       userId: input.userId,
       abilityCode: { in: [...ABILITY_CODES] },
       rubric: { notIn: [...REPORTED_WORK_RUBRICS] },
+      reviewStatus: { in: ["system_verified", "user_confirmed"] },
       createdAt: { lte: asOf },
-      OR: [{ observedOn: null }, { observedOn: { lte: asOf } }]
-    },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      observedOn: { not: null, lte: asOf },
+      taskId: { not: null, notIn: [""] }, behaviorLevel: { gte: 0, lte: 4 },
+      taskDifficulty: { in: ["easy", "moderate", "hard"] }
+  } satisfies Prisma.WorkEvidenceWhereInput;
+  const orderBy = [{ createdAt: "asc" }, { id: "asc" }] satisfies Prisma.WorkEvidenceOrderByWithRelationInput[];
+  const primary = await db.workEvidence.findMany({
+    where: { ...eligible, independentContribution: true, assistanceLevel: { in: ["independent", "tool_assisted"] } },
+    orderBy,
     take: 1000,
     select: evidenceSelection
   });
+  const auxiliary = primary.length < 1000 ? await db.workEvidence.findMany({
+    where: { ...eligible, assistanceLevel: { in: ["ai_assisted", "delegated"] } },
+    orderBy, take: 1000 - primary.length, select: evidenceSelection
+  }) : [];
+  const byId = new Map([...primary, ...auxiliary].map((row) => [row.id, row]));
+  const rows = [...byId.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
   const taskIds = [
     ...new Set(
       rows

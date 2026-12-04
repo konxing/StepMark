@@ -11,7 +11,7 @@ const miniapp = read("../../wechat-miniapp/pages/index/assistant.js");
 const miniRequest = read("../../wechat-miniapp/pages/index/assistant-send-state.js");
 
 test("the assistant API keeps the request and response shape the mini-program consumes", () => {
-  assert.match(route, /boundedJson\(request, assistantRequestSchema/);
+  assert.match(route, /boundedJson\(request, z\.union\(\[assistantRequestSchema, confirmPracticeRequest\]\), 16 \* 1024\)/);
   for (const key of [
     "message",
     "requestId",
@@ -21,7 +21,7 @@ test("the assistant API keeps the request and response shape the mini-program co
     "selectedGoalId",
     "consentUserId",
     "recordGrowthEvidence",
-    "history", "growthEvidenceScope", "researchGrantAt"
+    "history", "growthEvidenceScope", "researchGrantAt", "personalGrowthContext", "practiceScope", "selectedPractice"
   ]) {
     assert.match(request, new RegExp(`\\b${key}\\b`), `route must accept ${key}`);
     assert.match(miniRequest, new RegExp(`\\b${key}\\b`), `mini-program sends ${key}`);

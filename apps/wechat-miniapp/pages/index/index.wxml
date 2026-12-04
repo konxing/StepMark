@@ -54,6 +54,15 @@
         </button>
       </view>
       <button wx:if="{{chatPending && !chatBusy}}" class="progress-button" bindtap="startNewChatRequest">发起新请求</button>
+      <button wx:if="{{selectedPractice && !chatBusy}}" class="progress-button" bindtap="clearPracticeSelection">取消关联当前实践</button>
+      <view wx:if="{{chatConsent && practiceProposal}}" class="chat-status">
+        <text wx:if="{{practiceProposal.action.op == 'suggest'}}">{{practiceProposal.action.plan.title}} · {{practiceProposal.action.plan.nextAction}} · {{practiceProposal.action.plan.successCriteria}}</text>
+        <text wx:else>{{practiceProposal.action.quote}}</text>
+        <text wx:if="{{practiceProposal.predictionText}}">{{practiceProposal.predictionText}}</text>
+        <button class="progress-button" disabled="{{assistantPracticeBusy}}" bindtap="confirmPracticeProposal">{{practiceProposal.action.op == 'suggest' ? (practiceProposal.action.plan.prediction ? '确认签发' : '接受实践') : '保存反馈或查询回执'}}</button>
+        <button wx:if="{{practiceProposal.action.op == 'feedback' && !practiceProposal.action.predictionResolution}}" class="progress-button" disabled="{{assistantPracticeBusy}}" data-complete="yes" bindtap="confirmPracticeProposal">保存并完成</button>
+        <button class="progress-button" disabled="{{assistantPracticeBusy}}" bindtap="dismissPracticeProposal">忽略</button>
+      </view>
       <view class="chat-consent">
         <switch
           checked="{{chatConsent}}"
@@ -68,6 +77,10 @@
       <view wx:if="{{chatConsent}}" class="chat-consent">
         <switch checked="{{recordGrowthEvidence}}" disabled="{{chatBusy}}" color="#317655" bindchange="onGrowthEvidenceConsent"/>
         <text>记录成长证据时，AI 会结合当前原话和少量已有记录区分新行为与历史补充。</text>
+      </view>
+      <view wx:if="{{chatConsent}}" class="chat-consent">
+        <switch checked="{{personalGrowth}}" disabled="{{chatBusy || !chatConsentUser}}" color="#317655" bindchange="onPersonalGrowthConsent"/>
+        <text>允许 AI 使用本人相关的长期成长摘要和已核对反馈。</text>
       </view>
       <view wx:if="{{chatConsent}}" class="chat-consent">
         <switch checked="{{researchConsent}}" disabled="{{chatBusy || researchBusy || !chatConsentUser}}" color="#317655" bindchange="onResearchConsent"/>

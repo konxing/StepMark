@@ -37,11 +37,13 @@ export function parseAiResearchPlan(
 
 export async function proposeAiResearchPlan(
   input: ResearchPlanInput,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  admission?: import("../ai-gateway").AiAdmission
 ): Promise<AiResearchPlan> {
   const provider = resolveAiProvider("habit");
   const startedAt = Date.now();
   const raw = await callAiJson(provider, {
+    admission,
     timeoutMs: 10_000,
     maxTokens: 240,
     maxResponseBytes: 4_000,

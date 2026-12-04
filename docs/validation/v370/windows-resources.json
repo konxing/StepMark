@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "realProviderRequests": 0,
+  "observations": [
+    {
+      "state": "before",
+      "ownedProcesses": 0,
+      "threads": 0,
+      "workingSetBytes": 0,
+      "runningConnections": null,
+      "stoppedConnections": null,
+      "web": [],
+      "worker": []
+    },
+    {
+      "state": "running-1",
+      "ownedProcesses": 6,
+      "threads": 84,
+      "workingSetBytes": 381378560,
+      "runningConnections": null,
+      "stoppedConnections": null,
+      "web": [],
+      "worker": []
+    },
+    {
+      "state": "stopped-1",
+      "ownedProcesses": 0,
+      "threads": 0,
+      "workingSetBytes": 0,
+      "runningConnections": {
+        "stepmark-model-fit-worker": 1,
+        "stepmark-web-pool": 6,
+        "stepmark-model-fit-pool": 1
+      },
+      "stoppedConnections": {},
+      "web": [
+        {
+          "event": "ready",
+          "heapUsed": 41512240,
+          "heapTotal": 65257472,
+          "rss": 124448768,
+          "external": 4032899,
+          "arrayBuffers": 31864
+        },
+        {
+          "event": "stopped",
+          "heapUsed": 91079800,
+          "heapTotal": 143884288,
+          "rss": 229158912,
+          "external": 11872508,
+          "arrayBuffers": 1027254
+        }
+      ],
+      "worker": [
+        {
+          "heapUsed": 73212680,
+          "heapTotal": 122380288,
+          "rss": 243191808,
+          "external": 28115665,
+          "arrayBuffers": 12752589
+        },
+        {
+          "heapUsed": 53055912,
+          "heapTotal": 124477440,
+          "rss": 194973696,
+          "external": 14041678,
+          "arrayBuffers": 3261983
+        }
+      ]
+    },
+    {
+      "state": "running-2",
+      "ownedProcesses": 5,
+      "threads": 64,
+      "workingSetBytes": 332595200,
+      "runningConnections": null,
+      "stoppedConnections": null,
+      "web": [],
+      "worker": []
+    },
+    {
+      "state": "stopped-2",
+      "ownedProcesses": 0,
+      "threads": 0,
+      "workingSetBytes": 0,
+      "runningConnections": {
+        "stepmark-model-fit-worker": 1,
+        "stepmark-model-fit-pool": 1,
+        "stepmark-web-pool": 1
+      },
+      "stoppedConnections": {},
+      "web": [
+        {
+          "event": "ready",
+          "heapUsed": 41453928,
+          "heapTotal": 64995328,
+          "rss": 125190144,
+          "external": 4032899,
+          "arrayBuffers": 31864
+        },
+        {
+          "event": "stopped",
+          "heapUsed": 65976976,
+          "heapTotal": 128245760,
+          "rss": 178655232,
+          "external": 14212075,
+          "arrayBuffers": 3528851
+        }
+      ],
+      "worker": [
+        {
+          "heapUsed": 51113512,
+          "heapTotal": 120283136,
+          "rss": 215162880,
+          "external": 26599933,
+          "arrayBuffers": 11236681
+        }
+      ]
+    }
+  ]
+}

@@ -64,7 +64,8 @@ type ScoreEvidence = { focus: LogicSkill; correct: number; total: number };
 
 export async function suggestCoachingHabit(
   evidence: ScoreEvidence,
-  consentToAI: boolean
+  consentToAI: boolean,
+  withAdmission?: (run: (admission: import("./ai-gateway").AiAdmission) => Promise<unknown>) => Promise<unknown>
 ): Promise<CoachingSuggestion> {
   const { focus, correct, total } = evidence;
   const { label, ...template } = templates[focus];
@@ -72,7 +73,8 @@ export async function suggestCoachingHabit(
   if (consentToAI) {
     try {
       const provider = resolveAiProvider("assistant");
-      const raw = await callAiJson(provider, {
+      const complete = (admission?: import("./ai-gateway").AiAdmission) => callAiJson(provider, {
+        admission,
         messages: [
           { role: "system", content: instructions },
           { role: "user", content: JSON.stringify({ focus, skill: label, correct, total }) }
@@ -81,6 +83,7 @@ export async function suggestCoachingHabit(
         maxTokens: 680,
         maxResponseBytes: 12_000
       });
+      const raw = await (withAdmission ? withAdmission(complete) : complete());
       const draft = draftSchema.parse(raw);
       if (draft.focus === focus) {
         return { draft: { ...draft, reason, example: template.example }, source: "ai" };

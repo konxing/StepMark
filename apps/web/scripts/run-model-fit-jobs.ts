@@ -19,6 +19,8 @@ import {
   type ModelFitWorkerSingleton
 } from "../src/server/model-fit-worker-singleton";
 import { isAiProviderConfigured } from "../src/server/ai-gateway";
+import { withAiAdmission } from "../src/server/ai-admission";
+import { enqueuePendingHabitAnnotations } from "../src/server/habit-reflection-jobs";
 import { proposeAiResearchPlan } from "../src/server/research/research-ai-planner";
 import { resolveHabitPredictions } from "../src/server/prediction-record-service";
 import { readPinnedResearchAdapter } from "../src/server/native/research-runtime";
@@ -65,7 +67,8 @@ function createConfiguredResearchRunner(config: WorkerConfig) {
       maxThreads: config.computeThreads,
       memoryBudgetMb: config.memoryBudgetMb
     },
-    ...(isAiProviderConfigured("habit") ? { planner: proposeAiResearchPlan } : {})
+    ...(isAiProviderConfigured("habit") ? { planner: (input, signal) =>
+      withAiAdmission(db, "background", signal, (admission) => proposeAiResearchPlan(input, signal, admission)) } : {})
   };
   return createResearchRunner(runtime);
 }
@@ -143,6 +146,8 @@ async function main() {
     while (!stopping) {
       const settled = await resolveHabitPredictions(db, { limit: 200 });
       if (stopping) break;
+      const annotationsQueued = await enqueuePendingHabitAnnotations(db, config.maxQueueDepth, workerAbort.signal);
+      if (stopping) break;
       const summary = await processModelFitJobs(db, {
         batchSize: config.batchSize,
         jobConcurrency: config.jobConcurrency,
@@ -171,6 +176,7 @@ async function main() {
           driftQueued,
           abilityQueued,
           settled,
+          annotationsQueued,
           ...summary,
           ...(process.env.STEPMARK_RESOURCE_DIAGNOSTICS === "1" ? { resources: runtimeResourceSnapshot() } : {})
         }) + "\n"

@@ -80,12 +80,30 @@ export type GrowthReview = {
   nextQuestion: string;
 };
 
+export type PracticePredictionInput = {
+  event: string;
+  probability: number;
+  deadline: string;
+  check: string;
+};
+
+export type PracticePredictionOutcome = {
+  outcome: "occurred" | "did_not_occur" | "unknown";
+  evidence: string;
+};
+
+export type PracticePrediction = PracticePredictionInput & {
+  issuedAt: string;
+  resolution: (PracticePredictionOutcome & { recordedAt: string; source: "self_report"; brier: number | null }) | null;
+};
+
 export type GrowthPractice = GrowthPlan & GrowthReview & {
   id: string;
   revision: number;
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
+  prediction?: PracticePrediction | null;
 };
 
 export type GrowthReviewDraft = Pick<GrowthReview,"reflection"|"nextQuestion">;

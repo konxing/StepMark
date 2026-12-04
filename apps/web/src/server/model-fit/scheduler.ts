@@ -81,6 +81,11 @@ export async function runModelFitBatch(db: PrismaClient, registry: JobRegistry, 
         summary.skipped += (await cancelClaim(db, lease, current.requestedRevision, current.cancelRequestedAt)).count;
         return;
       }
+      const deferred = handler.deferUntil?.(error, now());
+      if (deferred) {
+        summary.skipped += (await releaseInterruptedClaim(db, claim, deferred, message)).count;
+        return;
+      }
       if (workerSignal.aborted && message === (workerSignal.reason as Error | undefined)?.message &&
           current?.requestedRevision === job.requestedRevision) {
         summary.failed += (await releaseInterruptedClaim(db, claim, now(), message)).count;

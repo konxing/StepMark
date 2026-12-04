@@ -9,6 +9,8 @@ import {
   enqueueHabitFitCheck
 } from "@/server/model-fit/enqueue";
 import { invalidateHabitPredictionEvidence } from "@/server/prediction-record-service";
+import { cancelHabitAnnotation, tracksHabitAnnotation } from "@/server/habit-reflection-jobs";
+import { lockGrowthEvidenceOwner } from "@/server/work-evidence-store";
 import {
   ApiError,
   boundedJson,
@@ -93,33 +95,33 @@ export async function POST(request: NextRequest, context: Context) {
   }
 }
 
-/**
- * Revoke consent for future processing and discard derived AI fields.
- * A request that is currently PROCESSING must report 409, not falsely promise
- * cancellation of an upstream request that may already have been sent.
- */
+const clearedAnnotation = { aiConsent: false, aiStatus: "DISABLED" as const, aiLevel: null, aiConfidence: null,
+  aiQuote: null, aiModelId: null, aiPromptVersion: null };
+
+const annotationState = { aiStatus: true, aiConsent: true, reviewedAt: true, revision: true } as const;
+
+/** Revoke local processing and discard derived data. An upstream request may already have been sent. */
 export async function PATCH(request: NextRequest, context: Context) {
   try {
-    const { id, reflectionId, existing } = await target(request, context);
-    if (existing.aiStatus === "PROCESSING") throw new ApiError(409, "AI_REQUEST_ALREADY_IN_FLIGHT");
-    const result = await getDb().habitReflection.updateMany({
-      where: { id: reflectionId, habitId: id, aiStatus: { not: "PROCESSING" } },
-      data: {
-        aiConsent: false,
-        aiStatus: "DISABLED",
-        aiLevel: null,
-        aiConfidence: null,
-        aiQuote: null,
-        aiModelId: null,
-        aiPromptVersion: null
+    const { id, reflectionId, userId } = await target(request, context);
+    const mayHaveBeenSentToProvider = await getDb().$transaction(async (tx) => {
+      await lockGrowthEvidenceOwner(tx, userId);
+      const where = { id: reflectionId, habitId: id, habit: { userId } };
+      const row = await tx.habitReflection.findFirst({ where, select: annotationState });
+      if (!row) throw new ApiError(404, "NOT_FOUND");
+      if (row.aiStatus === "PROCESSING" && !await tracksHabitAnnotation(tx, userId, reflectionId, row.revision)) {
+        throw new ApiError(409, "AI_REQUEST_ALREADY_IN_FLIGHT");
       }
+      if (row.aiConsent || row.aiStatus !== "DISABLED") await tx.habitReflection.updateMany({ where,
+        data: { ...clearedAnnotation, revision: { increment: 1 } } });
+      await cancelHabitAnnotation(tx, userId, reflectionId);
+      if (row.aiStatus === "COMPLETED") await refreshHabitShadowSnapshot({ db: tx, userId, habitId: id });
+      return row.reviewedAt !== null || ["PROCESSING", "COMPLETED", "FAILED"].includes(row.aiStatus);
     });
-    if (!result.count) throw new ApiError(409, "AI_REQUEST_ALREADY_IN_FLIGHT");
     return NextResponse.json(
       {
         ok: true,
-        mayHaveBeenSentToProvider:
-          existing.aiStatus === "COMPLETED" || existing.aiStatus === "FAILED",
+        mayHaveBeenSentToProvider,
         message:
           "Consent for further processing revoked. Previously transmitted text cannot be recalled."
       },
@@ -133,14 +135,23 @@ export async function PATCH(request: NextRequest, context: Context) {
 /** Delete first-party diary and annotation; do not claim third-party erasure. */
 export async function DELETE(request: NextRequest, context: Context) {
   try {
-    const { id, reflectionId, existing, userId } = await target(request, context);
-    if (existing.aiStatus === "PROCESSING") throw new ApiError(409, "AI_REQUEST_ALREADY_IN_FLIGHT");
+    const { id, reflectionId, userId } = await target(request, context);
     const db = getDb();
-    await db.$transaction(async (tx) => {
-      const result = await tx.habitReflection.deleteMany({
-        where: { id: reflectionId, habitId: id, aiStatus: { not: "PROCESSING" } }
+    const mayHaveBeenSentToProvider = await db.$transaction(async (tx) => {
+      await lockGrowthEvidenceOwner(tx, userId);
+      const where = { id: reflectionId, habitId: id, habit: { userId } };
+      const existing = await tx.habitReflection.findFirst({
+        where, select: { ...annotationState, observedAt: true, event: { select: { occurredAt: true } } }
       });
-      if (!result.count) throw new ApiError(409, "AI_REQUEST_ALREADY_IN_FLIGHT");
+      if (!existing) throw new ApiError(404, "NOT_FOUND");
+      if (existing.aiStatus === "PROCESSING" && !await tracksHabitAnnotation(tx, userId, reflectionId, existing.revision)) {
+        throw new ApiError(409, "AI_REQUEST_ALREADY_IN_FLIGHT");
+      }
+      const result = await tx.habitReflection.deleteMany({
+        where
+      });
+      if (!result.count) throw new ApiError(404, "NOT_FOUND");
+      await cancelHabitAnnotation(tx, userId, reflectionId);
       await invalidateHabitPredictionEvidence(tx, {
         userId,
         habitId: id,
@@ -160,13 +171,13 @@ export async function DELETE(request: NextRequest, context: Context) {
         habitId: id,
         source: "correction"
       });
+      return existing.reviewedAt !== null || ["PROCESSING", "COMPLETED", "FAILED"].includes(existing.aiStatus);
     });
     return NextResponse.json(
       {
         ok: true,
         deletedFromStepMark: true,
-        mayHaveBeenSentToProvider:
-          existing.aiStatus === "COMPLETED" || existing.aiStatus === "FAILED"
+        mayHaveBeenSentToProvider
       },
       { headers: { "Cache-Control": "no-store" } }
     );
@@ -182,6 +193,7 @@ async function correctReflection(request: NextRequest, context: Context) {
     if (existing.aiStatus === "PROCESSING") throw new ApiError(409, "AI_REQUEST_ALREADY_IN_FLIGHT");
     const db = getDb();
     const updated = await db.$transaction(async (tx) => {
+      await lockGrowthEvidenceOwner(tx, userId);
       const previous = await tx.habitReflection.findFirst({
         where: { id: reflectionId, habitId: id, habit: { userId } },
         select: {
@@ -202,7 +214,10 @@ async function correctReflection(request: NextRequest, context: Context) {
         revision: { increment: 1 },
         reviewStatus: "user_confirmed"
       };
-      if (input.note !== undefined) data.note = input.note;
+      if (input.note !== undefined) {
+        data.note = input.note;
+        if (input.note !== previous.note) Object.assign(data, clearedAnnotation);
+      }
       if (input.initiationLevel !== undefined) data.initiationLevel = input.initiationLevel;
       if (input.executionLevel !== undefined) data.executionLevel = input.executionLevel;
       if (input.timePrecision !== undefined) data.timePrecision = input.timePrecision;
@@ -219,6 +234,7 @@ async function correctReflection(request: NextRequest, context: Context) {
         data
       });
       if (result.count !== 1) throw new ApiError(409, "STALE_REFLECTION_REVISION");
+      await cancelHabitAnnotation(tx, userId, reflectionId);
       const nextObservedAt = input.observedAt === undefined
         ? previous.observedAt
         : input.observedAt

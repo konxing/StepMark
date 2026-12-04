@@ -17,6 +17,7 @@ let starterPrompt = "";
 let researchGeneration = 0;
 let accountGeneration = 0;
 let pendingRequest = null;
+let selectedPractice = null;
 
 const researchStatusLabels = {
   PENDING: "排队等待",
@@ -175,6 +176,8 @@ function syncProvider() {
   research.disabled = !provider.signedIn || !provider.configured || researchBusy || !invoke;
   el("ai-consent").disabled = workBusy || providerBusy || !invoke;
   el("record-growth-evidence").disabled = workBusy || providerBusy || !provider.userId;
+  el("personal-growth-consent").disabled = workBusy || providerBusy || !provider.userId || !el("ai-consent").checked;
+  el("clear-practice").hidden = !selectedPractice;
   syncWorkspace();
 }
 
@@ -188,7 +191,12 @@ async function readProvider() {
     if (generation !== accountGeneration) return;
     provider.configured = result.configured === true;
     provider.signedIn = result.signedIn === true;
-    provider.userId = typeof result.userId === "string" ? result.userId : null;
+    const nextUser = typeof result.userId === "string" ? result.userId : null;
+    if (nextUser !== provider.userId) {
+      selectedPractice = null;
+      el("personal-growth-consent").checked = !!nextUser && result.personalGrowth === true;
+    }
+    provider.userId = nextUser;
     provider.reauthorize = result.reauthorizationRequired === true;
     provider.researchGranted = result.researchGranted === true;
     provider.researchGrantAt = result.researchGrantAt ?? null;
@@ -344,6 +352,63 @@ function presentGrowthReceipt(turn, result) {
   }
 }
 
+function presentPractice(turn, proposal) {
+  if (!proposal?.id || !proposal.proof || !proposal.action || !el("ai-consent").checked) return;
+  const generation = accountGeneration;
+  const consentUserId = provider.userId;
+  const action = proposal.action;
+  const card = document.createElement("div");
+  card.dataset.practiceProposal = "";
+  const primary = textElement("button", action.op === "suggest" ? (action.plan?.prediction ? "确认签发" : "接受实践") : "保存实践反馈", "quiet");
+  primary.type = "button";
+  const isCurrent = () => generation === accountGeneration && consentUserId === provider.userId && el("ai-consent").checked && card.isConnected;
+  let attempted = false;
+  let complete = false;
+  const done = textElement("button", "保存并完成", "quiet");
+  done.type = "button";
+  async function confirm(finish) {
+    if (!isCurrent() || primary.disabled) return;
+    primary.disabled = done.disabled = true;
+    try {
+      let result;
+      if (attempted) {
+        const receipt = await invoke("get_assistant_receipt", { requestId: proposal.id, consentUserId });
+        result = receipt?.workResult;
+      } else complete = finish;
+      attempted = true;
+      if (!isCurrent()) return;
+      result ??= await invoke("confirm_assistant_practice", { requestId: proposal.id, proof: proposal.proof, consentUserId, complete });
+      if (!isCurrent()) return;
+      if (!result?.practice?.id) throw new Error("未确认实践保存结果。");
+      selectedPractice = { id: result.practice.id, revision: result.practice.revision };
+      card.replaceChildren(textElement("p", result.analysis));
+      syncProvider();
+    } catch (error) {
+      if (isCurrent()) {
+        primary.textContent = "查看原回执";
+        status("work-status", assistantErrorMessage(error), true);
+      }
+    } finally { if (isCurrent()) primary.disabled = false; }
+  }
+  card.append(textElement("p", action.op === "suggest" ? action.plan?.title ?? "实践建议" : "实践反馈"));
+  card.append(textElement("p", action.op === "suggest" ? `${action.plan?.nextAction ?? ""} ${action.plan?.successCriteria ?? ""}` : action.quote ?? ""));
+  const prediction = action.plan?.prediction;
+  if (prediction) card.append(textElement("p", `预测事件 ${prediction.event} · ${Math.round(prediction.probability * 100)}% · 到期 ${new Date(prediction.deadline).toLocaleString()} · 核对 ${prediction.check}`));
+  const resolution = action.predictionResolution;
+  if (resolution) card.append(textElement("p", `核对预测结果 · ${{
+    occurred: "已发生", did_not_occur: "未发生", unknown: "无法确认"
+  }[resolution.outcome] ?? "待确认"} · ${resolution.evidence}`));
+  primary.addEventListener("click", () => void confirm(false));
+  done.addEventListener("click", () => void confirm(true));
+  card.append(primary);
+  if (action.op === "feedback" && !action.predictionResolution) card.append(done);
+  const dismiss = textElement("button", "忽略", "quiet");
+  dismiss.type = "button";
+  dismiss.addEventListener("click", () => card.remove());
+  card.append(dismiss);
+  turn.append(card);
+}
+
 async function sendQuestion(event) {
   event.preventDefault();
   if (workBusy || providerBusy || !provider.userId) return;
@@ -357,7 +422,8 @@ async function sendQuestion(event) {
     userId: provider.userId, ai: el("ai-consent").checked === true,
     research: researchConsent && provider.researchGranted,
     researchGrantAt: provider.researchGrantAt,
-    recordGrowth: el("record-growth-evidence").checked === true
+    recordGrowth: el("record-growth-evidence").checked === true,
+    personalGrowth: el("personal-growth-consent").checked === true, selectedPractice
   };
   const retry = Boolean(pendingRequest);
   if (!retry && (!preferences.ai || !provider.configured)) return;
@@ -391,6 +457,7 @@ async function sendQuestion(event) {
     const completed = { question, result };
     turn = addTurn(completed);
     presentGrowthReceipt(turn, result);
+    if (!pending.request.consentToResearch || researchConsent) presentPractice(turn, result.practiceProposal);
     conversation.push(completed);
     if (conversation.length > maxVisibleTurns) {
       conversation.splice(0, conversation.length - maxVisibleTurns);
@@ -426,6 +493,7 @@ async function sendQuestion(event) {
 function resetWorkspaceAccount() {
   accountGeneration += 1;
   pendingRequest = null;
+  selectedPractice = null;
   conversation.length = 0;
   starterPrompt = "";
   providerBusy = false;
@@ -436,6 +504,7 @@ function resetWorkspaceAccount() {
   researchConsent = false;
   el("ai-consent").checked = false;
   el("record-growth-evidence").checked = false;
+  el("personal-growth-consent").checked = false;
   el("question").value = "";
   el("conversation").replaceChildren();
   stopResearchPolling();
@@ -468,6 +537,22 @@ function initialize() {
     el("question").focus();
   });
   el("composer").addEventListener("submit", sendQuestion);
+  el("growth-practices").addEventListener("click", () => {
+    if (invoke) void invoke("open_growth_practices").catch((error) => status("work-status", assistantErrorMessage(error), true));
+  });
+  el("clear-practice").addEventListener("click", () => { selectedPractice = null; syncProvider(); });
+  el("personal-growth-consent").addEventListener("change", () => {
+    const checked = el("personal-growth-consent").checked;
+    const userId = provider.userId;
+    if (!checked) {
+      if (pendingRequest?.request.personalGrowth) pendingRequest.receiptOnly = true;
+      for (const node of document.querySelectorAll("[data-practice-proposal]")) node.remove();
+    }
+    if (invoke && userId) void invoke("set_personal_growth_preference", { granted: checked, userId }).catch(() => {
+      if (provider.userId !== userId) return;
+      status("work-status", "仅在当前窗口应用这次设置，本机偏好未保存。", true);
+    });
+  });
   el("new-assistant-request").addEventListener("click", () => {
     if (workBusy) return;
     pendingRequest = null;
@@ -476,6 +561,8 @@ function initialize() {
   });
   el("ai-consent").addEventListener("change", () => {
     if (!el("ai-consent").checked && pendingRequest) pendingRequest.receiptOnly = true;
+    if (!el("ai-consent").checked) for (const node of document.querySelectorAll("[data-practice-proposal]")) node.remove();
+    syncProvider();
     syncWorkspace();
   });
   el("record-growth-evidence").addEventListener("change", () => {

@@ -473,6 +473,13 @@ fn open_assessments() -> Result<(), String> {
         .map_err(|_| "无法打开网页练习".to_owned())
 }
 
+#[tauri::command]
+fn open_growth_practices() -> Result<(), String> {
+    webbrowser::open(&format!("{}/growth", api_origin()?))
+        .map(|_| ())
+        .map_err(|_| "无法打开成长实践".to_owned())
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct LogoutResult {
@@ -526,9 +533,12 @@ pub fn run() {
             open_assessments,
             sign_out,
             ai_workspace::assistant_status,
+            ai_workspace::set_personal_growth_preference,
             ai_workspace::set_research_consent,
             ai_workspace::get_assistant_receipt,
             ai_workspace::confirm_growth_context,
+            ai_workspace::confirm_assistant_practice,
+            open_growth_practices,
             ai_workspace::work_on_problem
         ])
         .run(tauri::generate_context!())

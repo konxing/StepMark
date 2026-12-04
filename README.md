@@ -1,5 +1,13 @@
 # StepMark / 个人能力与习惯成长平台
 
+## V3.7.0 对话与个体化成长
+
+Web、Windows 工作台和微信小程序通过同一个助手 API 使用服务端已配置的模型。用户在对话中可以授权记录真实行动，接受或暂缓实践建议，随后汇报结果并确认关联。成长实践页面用于查看历史、核对预测和人工更正。长期成长摘要由设备按账号保存偏好，默认关闭。成长证据记录和研究授权各有独立开关。
+
+优先支持思维、表达、观察和预测。用户可以事前签发二元预测，冻结事件、概率、截止时间与核对标准。可核实的自述结果显示 Brier 误差，未知结果保留待核对。正式能力仍以符合门槛的独立测量为依据，研究模型维持 `adoptionAllowed:false`。
+
+Windows 发布服务沿用 Web 和单个模型拟合 Worker。Worker 同时领取获授权的习惯感受分析，AI 的前台及后台调用共用有界准入。升级前先备份并应用 `20261204120000_growth_prediction_and_evidence_search`，再启动新服务。现有实践保留，新增预测列允许为空。见 [V3.7.0 审计与验收](docs/engineering/V370_PERSONAL_GROWTH_AUDIT.md)、[Windows 部署](deploy/windows/README.md)和[公开数据清单](docs/research/datasets/README.md)。
+
 ## 真实纵向习惯—能力数据及个体化验证（2026-11-29）
 
 后续 AI 请先阅读 [真实纵向数据和测试交接](docs/research/datasets/longitudinal-habit-ability/README.md)。新增 [真实 CC0 认知任务 CSV](docs/research/datasets/longitudinal-habit-ability/learning-brain-nback.csv)（9 人、27 源文件、4050 试次、81 行同人纵向汇总）、[源文件清单](docs/research/datasets/longitudinal-habit-ability/learning-brain-manifest.json) 及复核脚本。训练分组不是习惯自动化；其他数据的实际获取与授权状态详见交接。仅离线验证，不修改生产评分、不执行数据库测试。
@@ -29,13 +37,13 @@ StepMark 帮用户在 AI 能承担大量任务的时代，仍有能力、有机�
 **目标与计划系统（2026-11-29，非数据库验收）：** 已加入 AI 目标记录、阶段规划、证据进展、数量/阶段/掌握/开放进度、动态计划版本、更正/撤回、目标与习惯/能力关联，以及 Web、Windows 和微信小程序目标视图。详见 [架构与部署说明](docs/architecture/GOAL_PLAN_SYSTEM_2026-11-29.md) 和 [验收记录](docs/validation/goal-plan-system-2026-11-29.md)。数据库代码与迁移已编写，但按本次要求未执行迁移、未连接真实数据库，数据库持久化、事务、并发及索引性能尚未验证。
 **产品优先级（2026-11-18）：Windows 桌面软件优先；手机当前支持响应式网站与原生微信小程序，暂不开发 Android/iOS 独立 App。** 未来 App 复用统一 HTTPS API 和共享领域契约。
 
-Windows Tauri 2 预览包括 DeepSeek Flash 工作台、系统浏览器 PKCE 授权、Windows 凭据存储和本人习惯列表，详见 [Windows 客户端](apps/desktop/README.md)。Web + 微信小程序继续使用统一后端 API。每个用户有独立的身份、习惯与测评证据。
+Windows Tauri 2 预览包括 AI 工作台、系统浏览器 PKCE 授权、Windows 凭据存储和本人习惯列表。三端共享后端 API，分别保护每位用户的身份、习惯与测评证据。见 [Windows 客户端](apps/desktop/README.md)。
 **唯一长期维护分支为 `main`。** 开发成果已通过 PR 合并到主分支；本地部署与更新均以 `main` 为准。
 
 ## 已实现
 
-- 网页控制台把逻辑推理初测、AI 训练建议、习惯执行和独立复测串在一起。完成可核验的初测后，可选一个方向。已配置服务商时优先提供 AI 建议，保留内置练习方案。保存习惯前可编辑触发情境、动作和验收标准。[测量口径与验证](docs/validation/ability-coaching-2026-11-28.md)
-- 网页与微信小程序从已授权的对话提取用户完成行动的原话，检查后续片段是否报告了该行动的实际结果。近 30 天按本地报告日期和方向汇总，相同的行动原话保留首次归类，历史结果待核对时会在原记录旁提示。记录可删除及导出，能力测评以对应的测量任务为依据。
+- 新账号登录后可直接使用控制台、独立练习、目标及习惯。已授权历史 A/B 数据按原权限查看，计分解释遵循旧量规。保存习惯前可编辑触发情境、动作和验收标准。[测量口径与验证](docs/validation/ability-coaching-2026-11-28.md)
+- 三端从已授权的对话关联和更正成长行为。分别记录报告日期、确认发生日期和修订版。近 30 天按报告日期和方向汇总，含糊的历史关联可由用户核对。记录可删除及导出。
 - 网页和 Windows 客户端显示习惯养成分、累计和近期执行、本人启动感受。近期连续漏做会限制稳定性判断，未记录和未遇到触发情境的日子不计入近期机会。逻辑推理习惯可关联独立初测和复测，查看两次短卷表现及期间的执行记录。
 - 邮箱注册与验证、登录/注销、密码重置、有限速验证邮件重发。
 - 微信 `wx.login` 服务器端凭据兑换、微信 OpenID -> StepMark 用户映射及 24 小时 bearer 会话。**微信账户与邮箱账户暂不自动合并**，防止未经授权的身份绑定。
@@ -52,7 +60,7 @@ Windows Tauri 2 预览包括 DeepSeek Flash 工作台、系统浏览器 PKCE 授
 
 ## 客户端优先的软件架构迁移
 
-Next.js 承载统一后端 API 与可配置的服务端 AI 网关，微信小程序保持原生实现。Windows 客户端通过系统浏览器授权查看习惯进度和复测，工作台从本机直连 DeepSeek Flash。Windows CI 提供本机客户端安装包和服务器管理 EXE。公网域名不可用时，账号、习惯记录和复测可使用 [本机部署](deploy/windows/README.md)。
+Next.js 承载统一后端 API 与可配置的服务端 AI 网关，微信小程序保持原生实现。Windows 客户端通过系统浏览器 PKCE 获取工作台权限，并把 AI 请求发送到已授权的 StepMark 服务器。Windows CI 提供客户端安装包和服务器管理 EXE。公网域名不可用时，可使用 [本机部署](deploy/windows/README.md)。
 
 ## AI 目标与计划（2026-11-29）
 
@@ -75,7 +83,7 @@ Next.js 承载统一后端 API 与可配置的服务端 AI 网关，微信小程
 ```text
 apps/web/                Next.js 页面、认证及 REST API、Prisma 模型和迁移
 apps/wechat-miniapp/     原生微信小程序（公开 API 域名已设为 stepmark.xin；需后台登记）
-apps/desktop/            Tauri 2 Windows 只读预览客户端与安装包工作流
+apps/desktop/            Tauri 2 Windows 工作台、授权客户端与安装包工作流
 packages/core/           与数据库/模型供应商无关的可验证公式
 packages/contracts/      版本化 Zod 请求/响应数据结构
 docs/research/           论文、公式来源、模型局限
@@ -127,7 +135,7 @@ npm run dev
 npm run test
 npm run db:generate
 npm run typecheck
-npm run test:integration --workspace @stepmark/web   # 需要已迁移并初始化的测试数据库
+npm run test:integration --workspace @stepmark/web   # 创建、迁移并回收隔离 PostgreSQL
 npm run build
 npm run audit:prod
 node apps/web/scripts/perf-http.mjs                   # 需要先启动本机服务
@@ -163,7 +171,7 @@ License: Apache-2.0. 引入任何第三方认知测验或量表前另行确认�
 - 通过“查看记录 / 习惯成长进度”显示 0–100 实验性进度条。重复次数只是部分信号；文字或自评才能提供自动化程度证据。示例：20 次且轻微纠结 ≈33%，90 次且跨时间多次自然启动 ≈91%（均不是科学阈值）。
 - 形成较稳定的候选习惯进入“维护观察”，应用内会低频提示复查，用户可关闭。**未启用微信订阅消息或自动推送**。
 - AI 是可选的异步服务。用户勾选同意且服务器配置了可用的 AI 服务时，这条感受才会排队等待分析。只设置服务端 `DEEPSEEK_API_KEY` 即可选用 Flash；其他服务商使用一组完整的 `AI_HABIT_*` 配置。
-- 开发者要在可信服务器的计划任务中运行 `npm run habits:analyze --workspace @stepmark/web`。**仅启动网页服务不会自动运行 AI worker**。AI 结果是带原文引句的暂定分类，不会直接改写能力分数。
+- Windows 发布服务启动共享 Worker，负责消化获授权的待分析感受。开发环境可运行 `npm run fit:jobs --workspace @stepmark/web`。AI 结果是带原文引句的暂定分类，正式评分仍使用独立测量。
 - 用户数据导出覆盖个人感受原文和可审计的 AI 分类结果；账户删除级联清除个人感受。
 - 详细公式、参数和局限：`docs/research/RESEARCH_AND_FORMULAS.md` 第11节。数据库迁移使用 `db:deploy`，不可在生产使用 `db:push`。
 
@@ -172,7 +180,7 @@ License: Apache-2.0. 引入任何第三方认知测验或量表前另行确认�
 - 记录每日机会时区分三态：**已执行**、**出现机会但未执行**、**当天没有触发机会**。最后一种不进入执行率分母，也不会直接降低习惯进度。一个每日机会只登记一次；如果状态填错，当前 API 会拒绝用不同内容覆盖（409），需要在未来专门实现安全的更正流程。
 - 服务端 `GET /api/v1/habits/due` 会批量检索**当前用户**需要复查的活跃习惯，只返回最多 10 条。网页控制台和微信小程序主页在进入时显示复查入口，**不会自动发推送**。后端批量统计机会数并读取有上限的最近感受，避免每个习惯触发多条数据库瀑布查询。
 - v1.1 复查策略：自然启动程度近期有显著下降时约 6 天复查，维持稳定时约 28±2 天，其他情况约 7–14 天。算法是一套可调整的**产品调度策略**，不是科学预测得出的最佳周期；偶发漏做不等同习惯失效。
-- 最近感受现可查看、删除；允许对单条感受撤回**后续** AI 分析授权。撤回时丢弃平台内由 AI 派生的标注，同时保留用户自己的评分和文字；删除则移除整条感受。处理已经开始时会明确返回 409，而不是错误宣称阻止已经在路上的 AI 请求。此前外传的数据不能通过 StepMark 自动从供应商处收回。
+- 最近感受可查看、撤权和删除。撤权会清除派生标注、取消所属后台任务并拦截晚到写回。回执说明文本是否可能已发给供应商。旧版无法识别归属的处理中请求会提示等待状态确定。
 - 微信 `wx.request` 不支持标准 `PATCH`；复查设置和 AI 授权撤回在小程序使用 `PUT`，网页仍可使用 `PATCH`。两个方法都使用相同的多用户所有权检查。
 - 新增相应 PostgreSQL 集成测试：三态分母统计、跨用户复查列表、感受权限与撤回、处理中不可取消、微信 PUT 兼容。请以最新 GitHub Actions 结果判断当前分支是否通过。
 

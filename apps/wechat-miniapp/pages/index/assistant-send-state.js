@@ -13,6 +13,9 @@ function freezeChatRequest(input, now = new Date()) {
     ...(input.researchConsent && input.researchGrantAt ? { researchGrantAt: input.researchGrantAt } : {}),
     recordGrowthEvidence: input.recordGrowthEvidence === true,
     ...(input.recordGrowthEvidence ? { growthEvidenceScope: "history-v1" } : {}),
+    practiceScope: "conversation-v1",
+    ...(input.personalGrowth ? { personalGrowthContext: "summary-v1" } : {}),
+    ...(input.selectedPractice ? { selectedPractice: { ...input.selectedPractice } } : {}),
     history: input.history.map(({ role, text }) => ({ role, text }))
   };
 }
@@ -20,7 +23,7 @@ function freezeChatRequest(input, now = new Date()) {
 function permitsOriginalRequest(pending, data, researchGrantAt) {
   return !pending.receiptOnly && pending.body.consentUserId === data.chatConsentUser && data.chatConsent &&
     (!pending.body.consentToResearch || (data.researchConsent && pending.body.researchGrantAt === researchGrantAt)) &&
-    (!pending.body.recordGrowthEvidence || data.recordGrowthEvidence);
+    (!pending.body.recordGrowthEvidence || data.recordGrowthEvidence) && (!pending.body.personalGrowthContext || data.personalGrowth === true);
 }
 
 module.exports = { freezeChatRequest, permitsOriginalRequest };

@@ -4,7 +4,8 @@ import {
   type AbilityEvidenceState,
   type CoreAbilityCode
 } from "@stepmark/core";
-import { isReportedWorkRubric } from "./work-evidence";
+import type { Prisma } from "@/generated/prisma/client";
+import { isReportedWorkRubric, REPORTED_WORK_RUBRICS } from "./work-evidence";
 
 export type WorkEvidenceRow = {
   id: string;
@@ -26,6 +27,45 @@ const abilityCodes = new Set<string>(coreAbilityCodes);
 const assistance = new Set(["independent", "ai_assisted", "tool_assisted", "delegated", "unknown"]);
 const reviewStatuses = new Set(["provisional", "user_confirmed", "system_verified", "rejected"]);
 const difficulties = new Set(["easy", "moderate", "hard", "unknown"]);
+
+const measurementSelect = {
+  id: true, domain: true, abilityCode: true, taskId: true, subdimension: true, behaviorLevel: true,
+  assistanceLevel: true, independentContribution: true, taskDifficulty: true, reviewStatus: true,
+  confidence: true, rubric: true, observedOn: true
+} satisfies Prisma.WorkEvidenceSelect;
+
+export const comparableAbilityWhere = {
+  reviewStatus: { in: ["system_verified", "user_confirmed"] }, independentContribution: true,
+  assistanceLevel: { in: ["independent", "tool_assisted"] }, taskDifficulty: { in: ["easy", "moderate", "hard"] },
+  behaviorLevel: { gte: 0, lte: 4 }, taskId: { not: null, notIn: [""] },
+  subdimension: { not: null, notIn: ["", "unclassified"] }
+} satisfies Prisma.WorkEvidenceWhereInput;
+
+export async function readAbilityEvidenceStates(
+  db: Pick<Prisma.TransactionClient, "workEvidence">, userId: string, nowMs: number
+) {
+  const asOf = new Date(nowMs);
+  const codes = [...coreAbilityCodes];
+  const view = {
+    userId, rubric: { notIn: [...REPORTED_WORK_RUBRICS] }, createdAt: { lte: asOf }, reviewStatus: { not: "rejected" },
+    AND: [
+      { OR: [{ abilityCode: { in: codes } }, { abilityCode: null, domain: { in: codes } }] },
+      { OR: [{ observedOn: null }, { observedOn: { lte: asOf } }] },
+      { OR: [{ confidence: null }, { confidence: { gte: 0, lte: 1 } }] }
+    ]
+  } satisfies Prisma.WorkEvidenceWhereInput;
+  const [rows, provisional, assisted] = await Promise.all([
+    db.workEvidence.findMany({ where: { ...view, ...comparableAbilityWhere }, select: measurementSelect,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 500 }),
+    db.workEvidence.groupBy({ by: ["abilityCode", "domain"], where: { ...view, reviewStatus: "provisional" }, _count: { _all: true } }),
+    db.workEvidence.groupBy({ by: ["abilityCode", "domain"], where: { ...view, assistanceLevel: { in: ["ai_assisted", "delegated"] } }, _count: { _all: true } })
+  ]);
+  const count = (records: typeof provisional, abilityCode: string) => records.reduce((sum, row) =>
+    sum + ((row.abilityCode ?? row.domain) === abilityCode ? row._count._all : 0), 0);
+  return buildAbilityEvidenceStates(rows, nowMs).map((state) => ({
+    ...state, provisionalCount: count(provisional, state.abilityCode), assistedCount: count(assisted, state.abilityCode)
+  }));
+}
 
 export function buildAbilityEvidenceStates(
   rows: readonly WorkEvidenceRow[],

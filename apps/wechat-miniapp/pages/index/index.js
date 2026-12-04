@@ -31,6 +31,7 @@ Page({
     chatAvailability: "checking",
     chatStatus: "",
     recordGrowthEvidence: false,
+    personalGrowth: false, selectedPractice: null, practiceProposal: null, assistantPracticeBusy: false,
     workEvidenceOpen: false,
     workEvidenceBusy: false,
     workEvidenceStatus: "",

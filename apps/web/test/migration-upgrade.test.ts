@@ -20,8 +20,9 @@ const migrationNames = readdirSync(migrationsPath, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)
   .sort();
-assert.equal(migrationNames.length, 29, "current schema includes the B05 evidence migration");
+assert.equal(migrationNames.length, 30, "current schema includes the B05 and V3.7.0 growth migrations");
 assert.ok(migrationNames.includes("20261203120000_ability_context_evidence"));
+assert.equal(migrationNames.at(-1), "20261204120000_growth_prediction_and_evidence_search");
 const baseUrl = new URL(process.env.DATABASE_URL ?? "");
 const isolatedRoot = process.env.STEPMARK_ISOLATED_SCRATCH_ROOT;
 assert.ok(isolatedRoot, "migration tests require the isolated PostgreSQL wrapper");
@@ -98,6 +99,11 @@ async function seedLegacyRows(client: pg.Client) {
     [workEvidence.id, userId, workEvidence.domain, workEvidence.stage, workEvidence.actionQuote,
       workEvidence.outcomeQuote, workEvidence.digest, workEvidence.reportDay, workEvidence.modelId, workEvidence.rubric]
   );
+  const practiceId = randomUUID();
+  await client.query(
+    'INSERT INTO "GrowthPractice" (id, "userId", "requestId", dimension, title, question, "nextAction", "successCriteria", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CURRENT_TIMESTAMP)',
+    [practiceId, userId, randomUUID(), "prediction", "Historical practice", "What can be independently checked?", "Check one outcome", "Retain earlier observations"]
+  );
   const states = [
     { key: "1-done", eligible: true, completed: true },
     { key: "2-missed", eligible: true, completed: false },
@@ -132,7 +138,7 @@ async function seedLegacyRows(client: pg.Client) {
       [correctionId, eventId, 1, previous.eligible, previous.completed, updated.eligible, updated.completed, "migration-test"]
     );
   }
-  return { eventIds: eventIds.sort(), correctionIds: correctionIds.sort(), workEvidence };
+  return { eventIds: eventIds.sort(), correctionIds: correctionIds.sort(), workEvidence, practiceId };
 }
 
 test("all migrations deploy and legacy IDs, states and text predictions survive", async () => {
@@ -183,6 +189,15 @@ test("all migrations deploy and legacy IDs, states and text predictions survive"
         "SELECT data_type, is_nullable FROM information_schema.columns WHERE table_name = 'WorkEvidence' AND column_name = 'context'"
       );
       assert.deepEqual(context.rows, [{ data_type: "jsonb", is_nullable: "YES" }]);
+      const practicePrediction = await empty.query(
+        "SELECT data_type, is_nullable, column_default FROM information_schema.columns WHERE table_name = 'GrowthPractice' AND column_name = 'prediction'"
+      );
+      assert.deepEqual(practicePrediction.rows, [{ data_type: "jsonb", is_nullable: "YES", column_default: null }]);
+      const searchIndex = await empty.query(
+        "SELECT indexdef FROM pg_indexes WHERE tablename = 'WorkEvidence' AND indexname = 'WorkEvidence_user_observed_order_idx'"
+      );
+      assert.equal(searchIndex.rows.length, 1);
+      assert.match(searchIndex.rows[0].indexdef, /\("userId", "observedOn", "createdAt", id\)/u);
     } finally {
       await empty.end();
     }
@@ -302,6 +317,10 @@ test("all migrations deploy and legacy IDs, states and text predictions survive"
         }
       });
       assert.deepEqual(evidence, { ...ids.workEvidence, context: null });
+      const previousPractice = await upgradedPrisma.growthPractice.findUniqueOrThrow({
+        where: { id: ids.practiceId }, select: { userId: true, title: true, prediction: true, revision: true }
+      });
+      assert.deepEqual(previousPractice, { userId: ids.workEvidence.userId, title: "Historical practice", prediction: null, revision: 0 });
     } finally {
       await upgradedPrisma.$disconnect();
     }

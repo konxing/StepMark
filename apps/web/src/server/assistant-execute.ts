@@ -35,6 +35,7 @@ type AssistantExecution = {
   localDate: string;
   command: SafeAssistantCommand;
   model: string;
+  signal?: AbortSignal;
   requestFingerprint?: string;
   researchAuthorization?: AssistantResearchAuthorization;
   workEvidence?: ReturnType<typeof groundedWorkEvidence>;
@@ -68,6 +69,10 @@ async function readReceipt(
 }
 
 export async function executeAssistantCommand(args: AssistantExecution): Promise<AssistantResult> {
+  const requireLiveRequest = () => {
+    if (args.signal?.aborted) throw new ApiError(408, "ASSISTANT_REQUEST_CANCELLED");
+  };
+  requireLiveRequest();
   const { userId, requestId, message, command, model, workEvidence = [], goalAction = null } = args;
   const localDate = validateClientLocalDate(args.localDate);
   const hasWorkEvidence = workEvidence.length > 0 || Boolean(args.growthEvidence?.changes.length);
@@ -116,6 +121,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
         // Serialize a decision receipt with competing executions and revocation for this owner.
         await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`;
       }
+      requireLiveRequest();
       const previous = await readReceipt(tx, where, receiptDigest);
       if (previous !== undefined) return previous;
 
@@ -139,7 +145,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
 
       if (args.growthEvidence) {
         result.growthEvidence = await applyAssistantGrowthEvidence(tx, {
-          userId, requestId, reportDay: localDate, model, plan: args.growthEvidence
+          userId, requestId, reportDay: localDate, model, plan: args.growthEvidence, ...(args.signal ? { signal: args.signal } : {})
         });
         result.workEvidenceAdded = result.growthEvidence.entries.length;
         if (!result.workEvidenceAdded && !result.change && !result.progress) result.reply = noWriteReply || fallback;
@@ -201,6 +207,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
       if (args.decide) {
         Object.assign(result, await args.decide(tx, result));
       }
+      requireLiveRequest();
       const wroteEvidence = Boolean(result.workEvidenceAdded);
       if ((command.intent !== "check_progress" && command.intent !== "chat" && command.intent !== "clarify") ||
           wroteEvidence || hasGoalAction || args.decide) {

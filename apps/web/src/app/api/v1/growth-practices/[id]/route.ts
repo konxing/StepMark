@@ -1,6 +1,8 @@
 import {NextRequest,NextResponse} from "next/server";
+import {z} from "zod";
 import {getDb} from "@/server/db";
-import {growthPracticeId,growthPracticeSelect,updateGrowthPractice} from "@/server/growth-practice";
+import {growthPracticeId,resolveGrowthPrediction,updateGrowthPractice} from "@/server/growth-practice";
+import {settlePracticePrediction,updatePracticeRow} from "@/server/growth-practice-store";
 import {ApiError,boundedJson,enforceRateLimit,errorResponse,principalFromRequest,requireSameOrigin} from "@/server/security";
 
 export const runtime="nodejs";
@@ -18,19 +20,12 @@ async function ownPracticeScope(request:NextRequest,context:Context){
 export async function PUT(request:NextRequest,context:Context){
   try{
     const scope=await ownPracticeScope(request,context);
-    const {revision,complete,...fields}=await boundedJson(request,updateGrowthPractice,32_000);
+    const input=await boundedJson(request,z.union([updateGrowthPractice,resolveGrowthPrediction]),32_000);
     await enforceRateLimit("growth-practice-update",scope.userId,100,60*60*1000);
     const db=getDb();
-    const [practice]=await db.growthPractice.updateManyAndReturn({
-      where:{...scope,revision,completedAt:null},
-      data:{...fields,revision:{increment:1},completedAt:complete?new Date():null},
-      select:growthPracticeSelect
-    });
-    if(!practice){
-      const exists=await db.growthPractice.findFirst({where:scope,select:{id:true}});
-      if(!exists)throw new ApiError(404,"GROWTH_PRACTICE_NOT_FOUND");
-      throw new ApiError(409,"GROWTH_PRACTICE_CHANGED");
-    }
+    const practice="predictionResolution" in input
+      ? await settlePracticePrediction(db,scope,input.revision,input.predictionResolution)
+      : await updatePracticeRow(db,scope,input);
     return NextResponse.json({practice},{headers});
   }catch(error){return errorResponse(error);}
 }

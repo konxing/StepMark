@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { aiErrorMessage } from "@/lib/ai-errors";
 import WorkEvidencePanel from "./work-evidence-panel";
 import { freezeChatRequest, permitsOriginalRequest, type PendingChatRequest } from "./assistant-send-state";
+import AssistantPracticeCard from "./assistant-practice-card";
+import type { AssistantPracticeProposal, PracticeReference } from "@/lib/assistant-practice";
 
 const assistantEndpoint = "/api/v1/assistant";
 const availabilityLabels = {
@@ -28,6 +30,7 @@ type Reply = {
   growthEvidence?: { status: string };
   goal?: unknown;
   decision?: ResearchDecision;
+  practiceProposal?: AssistantPracticeProposal;
 };
 type AssistantReply = Reply & { error?: { code: string } };
 type ResearchOutcome = {
@@ -45,10 +48,11 @@ type ResearchOutcome = {
 };
 type ResearchDecision = { decisionId: string; outcomes: ResearchOutcome[] };
 type Bubble = { id: string; role: "assistant" | "user"; text: string };
-type ChatPreferences = { consent: boolean; recordEvidence: boolean; researchConsent: boolean };
+type ChatPreferences = { consent: boolean; recordEvidence: boolean; researchConsent: boolean; personalGrowth: boolean };
 const defaultPreferences: ChatPreferences = {
   consent: false,
   recordEvidence: false,
+  personalGrowth: false,
   researchConsent: false
 };
 const researchStatusLabels: Record<string, string> = {
@@ -155,7 +159,8 @@ function readPreferences(userId: string): ChatPreferences {
     return {
       consent: stored?.consent === true && stored.scope === "goals-v1",
       recordEvidence: stored?.recordEvidence === true && stored.growthEvidenceScope === "history-v1",
-      researchConsent: stored?.researchConsent === true && stored.scope === "goals-v1"
+      researchConsent: stored?.researchConsent === true && stored.scope === "goals-v1",
+      personalGrowth: stored?.personalGrowth === true
     };
   } catch {
     return defaultPreferences;
@@ -186,6 +191,9 @@ export default function AssistantChatPanel({
   const [messages, setMessages] = useState<Bubble[]>([welcome]);
   const [draft, setDraft] = useState("");
   const [selectedGoalId, setSelectedGoalId] = useState<string>();
+  const [selectedPractice, setSelectedPractice] = useState<PracticeReference>();
+  const [growthEvidenceTarget, setGrowthEvidenceTarget] = useState<PracticeReference>();
+  const [practiceProposal, setPracticeProposal] = useState<AssistantPracticeProposal>();
   const [preferences, setPreferences] = useState(defaultPreferences);
   const [researchBusy, setResearchBusy] = useState(false);
   const [researchDecision, setResearchDecision] = useState<ResearchDecision | null>(null);
@@ -201,7 +209,15 @@ export default function AssistantChatPanel({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [retry, setRetry] = useState<PendingChatRequest | null>(null);
-  const { consent, recordEvidence, researchConsent } = preferences;
+  const { consent, recordEvidence, researchConsent, personalGrowth } = preferences;
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const id = query.get("practice");
+    const revision = query.get("practiceRevision");
+    if (id && /^[a-f0-9-]{36}$/iu.test(id) && revision !== null && /^\d{1,9}$/u.test(revision)) {
+      setSelectedPractice({ id, revision: Number(revision) });
+    }
+  }, []);
   useEffect(() => {
     researchAllowed.current = researchConsent;
   }, [researchConsent]);
@@ -232,6 +248,9 @@ export default function AssistantChatPanel({
           ? await researchResponse.json().catch(() => null) as { granted?: unknown; grantedAt?: unknown } | null
           : null;
         if (controller.signal.aborted) return;
+        if (owner.current && owner.current !== data.userId) {
+          setSelectedPractice(undefined); setGrowthEvidenceTarget(undefined); setPracticeProposal(undefined);
+        }
         owner.current = data.userId;
         researchGrantAt.current = research?.granted === true && typeof research.grantedAt === "string" ? research.grantedAt : undefined;
         setConsentUser(data.userId);
@@ -257,6 +276,7 @@ export default function AssistantChatPanel({
       const next = readPreferences(userId);
       researchAllowed.current = next.researchConsent;
       setPreferences(next);
+      if (!next.consent || !next.personalGrowth) setPracticeProposal(undefined);
       setRetry((pending) => pending && !permitsOriginalRequest(pending, { ...next, userId, researchGrantAt: researchGrantAt.current })
         ? { ...pending, receiptOnly: true } : pending);
     };
@@ -273,6 +293,8 @@ export default function AssistantChatPanel({
   function changePreferences(next: ChatPreferences) {
     if (!consentUser) return;
     setPreferences(next);
+    if (!next.recordEvidence) setGrowthEvidenceTarget(undefined);
+    if (!next.consent || (!next.personalGrowth && preferences.personalGrowth)) setPracticeProposal(undefined);
     setRetry((pending) => pending && !permitsOriginalRequest(pending, { ...next, userId: consentUser, researchGrantAt: researchGrantAt.current })
       ? { ...pending, receiptOnly: true } : pending);
     setNotice("");
@@ -422,7 +444,7 @@ export default function AssistantChatPanel({
 
     const permissions = { userId: consentUser, ...preferences, researchGrantAt: researchGrantAt.current };
     const pending = retry ?? { body: freezeChatRequest({
-      ...permissions, message, selectedGoalId,
+      ...permissions, message, selectedGoalId, selectedPractice, growthEvidenceTarget,
       history: messages.filter((item) => item.id !== "welcome").slice(-6)
         .map(({ role, text }) => ({ role, text: text.trim().slice(0, 300).trimEnd() }))
         .filter((item) => item.text)
@@ -492,7 +514,7 @@ export default function AssistantChatPanel({
           setNotice("登录账户已切换或过期。请确认当前账户与授权后再发送。");
           return;
         }
-        if (code === "RATE_LIMITED") throw new Error(rateLimitMessage(response));
+        if (response.status === 429) throw new Error(rateLimitMessage(response));
         if (code === "ASSISTANT_RESEARCH_AUTHORIZATION_CHANGED") {
           setRetry({ ...pending, receiptOnly: true });
           researchAllowed.current = false;
@@ -520,7 +542,9 @@ export default function AssistantChatPanel({
       setRetry(null);
       setDraft("");
       setSelectedGoalId(undefined);
+      setGrowthEvidenceTarget(undefined);
       const researchVisible = !pending.body.consentToResearch || researchAllowed.current;
+      if (researchVisible && data.practiceProposal) setPracticeProposal(data.practiceProposal);
       const followUp = researchVisible && typeof data.followUp === "string" ? data.followUp.trim() : "";
       const lines = [researchVisible ? data.reply : "这条请求已处理。研究授权已变化。"];
       if (typeof data.workEvidenceAdded === "number") {
@@ -579,6 +603,14 @@ export default function AssistantChatPanel({
           </p>
         ))}
       </div>
+      {consent && consentUser && practiceProposal && <AssistantPracticeCard key={practiceProposal.id} proposal={practiceProposal}
+        ownerId={consentUser} onDismiss={() => setPracticeProposal(undefined)} onSaved={(reference, reply) => {
+          if (owner.current !== consentUser) return;
+          setPracticeProposal(undefined);
+          setSelectedPractice(reference);
+          setEvidenceRevision((value) => value + 1);
+          setMessages((items) => [...items, { id: crypto.randomUUID(), role: "assistant" as const, text: reply }].slice(-16));
+        }} />}
       <form onSubmit={send} className="assistant-send-form">
         <label htmlFor="assistant-message">向 AI 描述你的行动或提问</label>
         <div className="assistant-compose">
@@ -599,6 +631,10 @@ export default function AssistantChatPanel({
           setRetry(null);
           setNotice("下一次发送会创建新请求。");
         }}>发起新请求</button>}
+        {selectedPractice && !retry && <button type="button" className="text-button" disabled={busy}
+          onClick={() => setSelectedPractice(undefined)}>取消关联当前实践</button>}
+        {growthEvidenceTarget && !retry && <button type="button" className="text-button" disabled={busy}
+          onClick={() => setGrowthEvidenceTarget(undefined)}>取消关联已选证据</button>}
         <label className="assistant-consent">
           <input
             type="checkbox"
@@ -626,6 +662,11 @@ export default function AssistantChatPanel({
             <span>记录成长证据时，AI 会结合当前原话和少量已有记录区分新行为与历史补充。</span>
           </label>
         )}
+        {consent && <label className="assistant-consent">
+          <input type="checkbox" checked={personalGrowth} disabled={busy || !consentUser}
+            onChange={(event) => changePreferences({ ...preferences, personalGrowth: event.target.checked })} />
+          <span>允许 AI 使用本人相关的长期成长摘要和已核对反馈。</span>
+        </label>}
         {consent && (
           <label className="assistant-consent">
             <input
@@ -678,7 +719,11 @@ export default function AssistantChatPanel({
           </p>
         )}
       </form>
-      <WorkEvidencePanel key={consentUser} revision={evidenceRevision} researchConsent={researchConsent} userId={consentUser} />
+      <WorkEvidencePanel key={consentUser} revision={evidenceRevision} researchConsent={researchConsent} userId={consentUser}
+        onUse={consent && recordEvidence && !retry && !busy ? (reference) => {
+          setGrowthEvidenceTarget(reference);
+          document.getElementById("assistant-message")?.focus();
+        } : undefined} />
     </section>
   );
 }

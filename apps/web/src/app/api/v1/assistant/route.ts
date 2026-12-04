@@ -42,6 +42,10 @@ import { readPersonalModelAiConsent } from "@/server/personal-model-ai-consent";
 import { listAssistantGoals } from "@/server/goal-service";
 import { safeAiErrorCode } from "@/server/ai-network";
 import type { AiCompletionDiagnostics } from "@/server/ai-completion-contract";
+import { acquireAiAdmission, AiCapacityError } from "@/server/ai-admission";
+import { confirmPracticeRequest, groundAssistantPractice, issuePracticeProof, prepareAssistantPractice } from "@/server/assistant-practice";
+import { confirmAssistantPractice, findPracticeFeedbackEvidence, practiceSessionBinding } from "@/server/assistant-practice-actions";
+import { readAssistantPersonalContext } from "@/server/assistant-personal-context";
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "private, no-store" };
 
@@ -83,10 +87,16 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  let permit: Awaited<ReturnType<typeof acquireAiAdmission>> | undefined;
   try {
     const principal = await principalFromRequest(request);
     if (principal.kind === "WEB") requireSameOrigin(request);
-    const body = await boundedJson(request, assistantRequestSchema, 16 * 1024);
+    const body = await boundedJson(request, z.union([assistantRequestSchema, confirmPracticeRequest]), 16 * 1024);
+    if ("confirmPractice" in body) {
+      await enforceRateLimit("assistant-practice-confirm", principal.userId, 35, 60 * 60 * 1000);
+      const result = await confirmAssistantPractice(getDb(), principal, practiceSessionBinding(request), body, request.signal);
+      return NextResponse.json(result, { headers });
+    }
     if ((body.consentUserId !== undefined || principal.kind === "DESKTOP") &&
         body.consentUserId?.toLowerCase() !== principal.userId) {
       throw new ApiError(409, "ASSISTANT_CONSENT_ACCOUNT_CHANGED");
@@ -119,6 +129,17 @@ export async function POST(request: NextRequest) {
       throw new ApiError(503, "ASSISTANT_NOT_CONFIGURED");
     }
     await enforceRateLimit("assistant-chat", principal.userId, 30, 60 * 60 * 1000);
+    try {
+      permit = await acquireAiAdmission(db, "foreground", request.signal);
+    } catch (error) {
+      if (!(error instanceof AiCapacityError)) throw error;
+      const receipt = await findReceipt();
+      if (receipt) return await replay(receipt);
+      if (await hasAssistantRequestAttempt(db, principal.userId, body.requestId)) {
+        throw new ApiError(409, "ASSISTANT_REQUEST_ALREADY_ATTEMPTED");
+      }
+      throw error;
+    }
     if (!await claimAssistantRequest(db, principal.userId, body.requestId)) {
       const receipt = await findReceipt();
       if (receipt) return await replay(receipt);
@@ -145,7 +166,12 @@ export async function POST(request: NextRequest) {
         goalRevisions: decision.goalRevisions,
         ...(decision.persistentGrantAtMs !== undefined ? { persistentGrantAtMs: decision.persistentGrantAtMs } : {})
       } : undefined;
-      const growth = await prepareAssistantGrowth(db, principal.userId, body, currentGrant);
+      const [growth, practice] = await Promise.all([
+        prepareAssistantGrowth(db, principal.userId, body, currentGrant, { habits, goals }),
+        prepareAssistantPractice(db, principal.userId, body)
+      ]);
+      const personalGrowth = await readAssistantPersonalContext(db, principal.userId, body, goals, habits,
+        practice ? Buffer.byteLength(JSON.stringify(practice), "utf8") : 0);
       let decisionError: string | undefined;
       let providerCall: AiCompletionDiagnostics | undefined;
       const proposal = await proposeAssistantCommand(
@@ -155,10 +181,12 @@ export async function POST(request: NextRequest) {
         history,
         goals,
         decision,
-        { signal: request.signal, ...(growth.prompt ? { growth: growth.prompt } : {}), ...(decision ? {
+        { signal: request.signal, admission: permit.admission, ...(growth.prompt ? { growth: growth.prompt } : {}),
+          ...(practice ? { practice } : {}), ...(personalGrowth ? { personalGrowth } : {}), ...(decision ? {
           onCompletion: (diagnostics) => { providerCall = diagnostics; }
         } : {}) }
-      ).catch((error: unknown) => {
+      ).finally(() => permit?.release()).catch((error: unknown) => {
+        if (error instanceof AiCapacityError) throw error;
         if (!decision || request.signal.aborted) throw error;
         decisionError = safeAiErrorCode(error) ?? "ASSISTANT_PROPOSAL_UNAVAILABLE";
         return parseAssistantProposalPayload({
@@ -188,6 +216,7 @@ export async function POST(request: NextRequest) {
         message: body.message,
         command: allowed,
         model: proposal.model,
+        signal: request.signal,
         requestFingerprint: digest,
         ...(researchAuthorization ? { researchAuthorization } : {}),
         ...growth.ground(proposal),
@@ -202,9 +231,16 @@ export async function POST(request: NextRequest) {
           })
         } : {})
       });
+      const groundedPractice = groundAssistantPractice(proposal.practice, body.message, practice, body);
+      const entries = executed.growthEvidence?.entries ?? [];
+      const linkedEvidence = body.recordGrowthEvidence && groundedPractice?.action.op === "feedback"
+        ? await findPracticeFeedbackEvidence(db, principal.userId, groundedPractice.action.quote,
+            entries.map(({ id, revision }) => ({ id, revision }))) : undefined;
+      const practiceDraft = groundedPractice && !request.signal.aborted
+        ? issuePracticeProof(groundedPractice, principal.userId, practiceSessionBinding(request), linkedEvidence, researchAuthorization) : null;
       if (researchAuthorization) {
-        const { receipt } = await projectAssistantResult(db, principal.userId, executed, researchAuthorization);
-        return NextResponse.json(receipt, { headers });
+        const { receipt, authorized } = await projectAssistantResult(db, principal.userId, executed, researchAuthorization);
+        return NextResponse.json({ ...receipt, ...(authorized && practiceDraft ? { practiceProposal: practiceDraft } : {}) }, { headers });
       }
       // At most one optional clarifying question per day, only when the write
       // produced a durable receipt that can carry the frequency flag.
@@ -265,13 +301,17 @@ export async function POST(request: NextRequest) {
           result
         });
       }
+      if (practiceDraft) return NextResponse.json({ ...result, practiceProposal: practiceDraft }, { headers });
     } catch (error) {
-      if (error instanceof ApiError) throw error;
+      if (error instanceof ApiError || error instanceof AiCapacityError) throw error;
       const code = safeAiErrorCode(error);
       throw new ApiError(code === "AI_TIMEOUT" ? 504 : 502, code ?? "ASSISTANT_UNAVAILABLE");
     }
     return NextResponse.json(result, { headers });
   } catch (error) {
+    if (error instanceof AiCapacityError) return errorResponse(new ApiError(429, error.code, error.retryAfter));
     return errorResponse(error);
+  } finally {
+    await permit?.release();
   }
 }

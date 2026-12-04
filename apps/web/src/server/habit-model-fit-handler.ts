@@ -4,6 +4,7 @@ import { runHabitModelFit, type HabitFitRuntime, type HabitModelFitResult } from
 import { executableFitterCodes, HABIT_FITTER_CODE } from "./model-engines";
 import type { FitJobFence, JobHandler } from "./model-fit/contracts";
 import { readPersonalModelAiConsent, resolveExecutionAiAllowed } from "./personal-model-ai-consent";
+import { withAiAdmission } from "./ai-admission";
 
 export const HABIT_FIT_JOB_TYPES = ["habit_fit", "fit"] as const;
 const HABIT_MODEL_CODES = executableFitterCodes("habit");
@@ -33,12 +34,13 @@ function defaultHabitFitRunner(baseRuntime: HabitFitRuntime | undefined): FitRun
       allowed
         ? {
             adapt: (summary, feedback) =>
-              proposeHabitModelAdaptation({
+              withAiAdmission(db, "background", attemptSignal, (admission) => proposeHabitModelAdaptation({
+                admission,
                 summary,
                 availableModels: HABIT_MODEL_CODES,
                 ...(fence?.signal ? { signal: fence.signal } : {}),
                 ...(feedback ? { feedback } : {})
-              })
+              }))
           }
         : undefined,
       fence,

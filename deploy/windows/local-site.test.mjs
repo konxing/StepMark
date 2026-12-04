@@ -150,7 +150,7 @@ async function stopSite(site,state,samples,label,db){
   assert.equal(sample.processCount,0);
 }
 
-test("local production startup, login, AI research, feedback, revocation and desktop PKCE stay on loopback",{timeout:90000},async()=>{
+test("local production startup, login, AI research, feedback, revocation and desktop PKCE stay on loopback",{timeout:90000},async(t)=>{
   const email="local_smoke_"+randomBytes(6).toString("hex")+"@example.test";
   const password=randomBytes(24).toString("base64url");
   const providerFixture=pathToFileURL(fileURLToPath(new URL("test-fixtures/controlled-assistant-fetch.mjs",import.meta.url))).href;
@@ -172,16 +172,23 @@ test("local production startup, login, AI research, feedback, revocation and des
   account.processHandle.stdin.end(password+"\n");
   const samples=[resourceSample("before",null)];
   let site;
+  let phase="create account";
+  const stopOnAbort=()=>{
+    if(site&&!site.processHandle.stdin.writableEnded)site.processHandle.stdin.end("stop\n");
+  };
+  t.signal.addEventListener("abort",stopOnAbort,{once:true});
   try{
     const created=await account.done;
     assert.equal(created.code,0,created.output);
     const study=await seedIntervention(db,email);
     site=child(["deploy/windows/start-site.mjs"],env);
+    phase="start local Web and Worker";
     await waitUntilHealthy(site);
     const firstState=ownedTreeState(site.processHandle.pid);
     samples.push(resourceSample("running-1",firstState));
     assertServiceGeneration(site,samples.at(-1));
 
+    phase="login and dashboard";
     const homepage=await fetch(origin+"/login");
     assert.equal(homepage.status,200);
     assert.ok(homepage.headers.get("content-security-policy")?.includes("frame-ancestors 'none'"));
@@ -210,6 +217,7 @@ test("local production startup, login, AI research, feedback, revocation and des
     const coaching=await fetch(origin+"/api/v1/ability-coaching",{headers:{cookie}});
     assert.equal(coaching.status,200);
     assert.equal((await coaching.json()).canCoach,false);
+    phase="desktop authorization";
     const verifier=randomBytes(32).toString("base64url");
     const state=randomBytes(32).toString("base64url");
     const redirectUri="http://127.0.0.1:42991/callback";
@@ -252,12 +260,35 @@ test("local production startup, login, AI research, feedback, revocation and des
     const workbench=await desktopAssistant(workspaceToken);
     assert.equal(workbench.status,200);
     assert.equal((await workbench.json()).userId,study.userId);
+    phase="desktop practice proposal";
+    const desktopPractice=async(body)=>await fetch(origin+"/api/v1/assistant",{method:"POST",
+      headers:{authorization:"Bearer "+workspaceToken,"Content-Type":"application/json"},body:JSON.stringify(body),
+      signal:AbortSignal.any([t.signal,AbortSignal.timeout(12_000)])});
+    const syntheticPractice=await desktopPractice({
+      message:"我想提高泵站故障排查的推理质量",requestId:randomUUID(),localDate:new Date().toISOString().slice(0,10),
+      consentToAI:true,consentUserId:study.userId,practiceScope:"conversation-v1",personalGrowthContext:"summary-v1"
+    });
+    assert.equal(syntheticPractice.status,200);
+    const {practiceProposal}=await syntheticPractice.json();
+    assert.equal(practiceProposal.action.op,"suggest");
+    phase="desktop practice confirmation";
+    const acceptPractice={confirmPractice:true,consentToAI:true,consentUserId:study.userId,requestId:practiceProposal.id,proof:practiceProposal.proof};
+    const practiceResponse=await desktopPractice(acceptPractice);
+    assert.equal(practiceResponse.status,200);
+    const {practice:acceptedPractice}=await practiceResponse.json();
+    assert.equal(acceptedPractice.status,"accepted");
+    phase="desktop practice receipt recovery";
+    const practiceReceipt=await fetch(origin+`/api/v1/assistant?requestId=${practiceProposal.id}`,{headers:{authorization:"Bearer "+workspaceToken}});
+    assert.equal(practiceReceipt.status,200);
+    assert.equal((await practiceReceipt.json()).receipt.practice.id,acceptedPractice.id);
     const desktopLogout=await fetch(origin+"/api/v1/auth/desktop/logout",{method:"POST",
       headers:{authorization:"Bearer "+workspaceToken}});
     assert.equal(desktopLogout.status,200);
     assert.equal((await desktopAssistant(workspaceToken)).status,401);
-    console.log("STEPMARK_LOCAL_DESKTOP_WORKSPACE "+JSON.stringify({legacyDenied:true,explicitApproval:true,revoked:true}));
+    assert.equal((await desktopPractice(acceptPractice)).status,401);
+    console.log("STEPMARK_LOCAL_DESKTOP_WORKSPACE "+JSON.stringify({legacyDenied:true,explicitApproval:true,practiceReceipt:true,revoked:true}));
 
+    phase="ordinary assistant";
     const api=async(path,method="GET",body)=>{
       const response=await fetch(origin+path,{method,headers:{cookie,origin,
         ...(body===undefined?{}:{"Content-Type":"application/json"})},
@@ -275,6 +306,7 @@ test("local production startup, login, AI research, feedback, revocation and des
       .then(result=>result.rows[0].count),0);
 
     const message="请在降低阅读启动负担目标内复核非因果干预建议";
+    phase="Edge research and feedback";
     let requestId=await verifyWebAssistantInEdge({origin,cookie,message,...study});
     if(requestId){
       console.log("STEPMARK_LOCAL_BROWSER "+JSON.stringify({browser:"Edge",renderedJobResult:true,receiptAfterReload:true}));
@@ -331,6 +363,7 @@ test("local production startup, login, AI research, feedback, revocation and des
     assert.equal((await db.query('SELECT COUNT(*)::int AS count FROM "HabitEvent" WHERE "habitId"=$1::uuid',[study.habitId])).rows[0].count,0);
     console.log("STEPMARK_LOCAL_ASSISTANT "+JSON.stringify({ordinary:"OK",decision:"DONE",feedback:"RECORDED",revoked:"UNAVAILABLE"}));
 
+    phase="restart and verify resource reaping";
     await stopSite(site,firstState,samples,"stopped-1",db);
 
     site=child(["deploy/windows/start-site.mjs"],env);
@@ -345,9 +378,28 @@ test("local production startup, login, AI research, feedback, revocation and des
     await stopSite(site,secondState,samples,"stopped-2",db);
     console.log("STEPMARK_LOCAL_RESTART "+JSON.stringify({session:"OK",revocationPersisted:true}));
     console.log("STEPMARK_LOCAL_RESOURCE_SAMPLE "+JSON.stringify(samples));
+  }catch(error){
+    console.error("STEPMARK_LOCAL_FAILED_PHASE "+JSON.stringify({phase,
+      controlledProvider:Boolean(site?.output().includes("STEPMARK_CONTROLLED_PROVIDER_FETCH")),
+      controlledPracticeProvider:Boolean(site?.output().includes("STEPMARK_CONTROLLED_PROVIDER_PRACTICE"))}));
+    if(phase==="desktop practice proposal"){
+      const {rows}=await db.query(`SELECT state, wait_event_type, wait_event,
+        CASE WHEN query LIKE '%pg_advisory_xact_lock%' THEN 'admission_lock'
+             WHEN query LIKE '%"RateLimitBucket"%' THEN 'rate_bucket'
+             WHEN query LIKE '%"AssistantAction"%' THEN 'assistant_receipt'
+             WHEN query LIKE '%"GrowthPractice"%' THEN 'practice'
+             WHEN query LIKE '%"Session"%' THEN 'session'
+             WHEN query LIKE 'COMMIT' OR query LIKE 'ROLLBACK' THEN query ELSE 'other' END AS category
+        FROM pg_stat_activity WHERE application_name='stepmark-web-pool'`);
+      console.error("STEPMARK_LOCAL_DB_PHASE "+JSON.stringify(rows));
+    }
+    throw error;
   }finally{
+    t.signal.removeEventListener("abort",stopOnAbort);
     if(site?.processHandle.exitCode===null){
-      site.processHandle.kill();
+      stopOnAbort();
+      const stopped=await Promise.race([site.done.then(()=>true),delay(6000,false,{ref:false})]);
+      if(!stopped&&site.processHandle.exitCode===null)site.processHandle.kill();
       await site.done;
     }
     await db.query('DELETE FROM "User" WHERE id IN (SELECT "userId" FROM "Credential" WHERE email=$1)',[email]);

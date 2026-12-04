@@ -1,0 +1,182 @@
+{
+  "schemaVersion": 1,
+  "bootstrapSeed": 3701204,
+  "apiCalls": 0,
+  "files": {
+    "c1-arc-summary.csv": {
+      "bytes": 8101534,
+      "sha256": "cb5518264110e555340a6540041f612c20f1007bd5edbef8317a676316b1e21b"
+    },
+    "c5-ifps.csv": {
+      "bytes": 1072153,
+      "sha256": "1f64e5483741e656ddc667b310799e9aec8a8c5dbb7e12f9af5c5a60fd146286"
+    },
+    "c5-year1.tab": {
+      "bytes": 30495631,
+      "sha256": "9308b234e7b673b652658e3536759e504acaed0e9fe3580e03806301e5c8c09c"
+    },
+    "Study2_dataset.csv": {
+      "bytes": 205964,
+      "sha256": "f4e15e1ab550a1f58ba47c72277a9cf49776158c5831336b9e5b20438167421d"
+    },
+    "Study2_Codebook.txt": {
+      "bytes": 3348,
+      "sha256": "efeffe375b8961dbf2e7a62a6c13364bb875d9a210940cf961d3e05fc64839cc"
+    }
+  },
+  "hArc": {
+    "sourceRows": 15736,
+    "incompleteAttempts": 1875,
+    "sourceParticipants": 1729,
+    "sourceTaskFiles": 800,
+    "eligiblePairedTasks": 3487,
+    "pairedTasksOutsideDisjointSplits": 1126,
+    "split": "first SHA256 byte modulo 5 by person and task; both zero is test, both nonzero train",
+    "metric": "binary recorded solve result; completed attempts only, first and last among repeaters",
+    "train": {
+      "pairedTasks": 2214,
+      "participants": 908,
+      "distinctTaskFiles": 597,
+      "firstSolved": 0.0009033423667570009,
+      "lastSolved": 0.3685636856368564,
+      "lastMinusFirstCI95": [
+        0.3413990321161461,
+        0.3943404837973528
+      ]
+    },
+    "heldOutPeopleAndTasks": {
+      "pairedTasks": 147,
+      "participants": 116,
+      "distinctTaskFiles": 89,
+      "firstSolved": 0.0,
+      "lastSolved": 0.35374149659863946,
+      "lastMinusFirstCI95": [
+        0.2781456953642384,
+        0.43870967741935485
+      ]
+    }
+  },
+  "gjp": {
+    "sourceQuestions": 617,
+    "questionsExcluded": 235,
+    "sourceOptionRows": 308232,
+    "optionRowsOutsideOpenInterval": 21958,
+    "optionRowsOutsideBinaryClosed": 44468,
+    "validPersonQuestionPairs": 78231,
+    "cutoff": "2012-01-01",
+    "trainingQuestions": 22,
+    "heldOutQuestions": 47,
+    "heldOutParticipants": 1156,
+    "heldOutPairs": 31307,
+    "heldOutPeopleWithEarlierQuestion": 1138,
+    "split": "earliest visible forecast per person/question; train on questions closed before cut; test on questions opened on or after cut",
+    "metrics": {
+      "humanForecast": {
+        "brier": 0.19515936052639987,
+        "logLoss": 0.9612039294464562,
+        "calibrationBins": [
+          {
+            "bin": 0,
+            "n": 9676,
+            "meanProbability": 0.07195328648201736,
+            "outcomeRate": 0.05250103348491112
+          },
+          {
+            "bin": 1,
+            "n": 8785,
+            "meanProbability": 0.2609982925441093,
+            "outcomeRate": 0.10506545247581105
+          },
+          {
+            "bin": 2,
+            "n": 5734,
+            "meanProbability": 0.46465294733170565,
+            "outcomeRate": 0.14858737356121382
+          },
+          {
+            "bin": 3,
+            "n": 4719,
+            "meanProbability": 0.6623564314473405,
+            "outcomeRate": 0.20597584233947872
+          },
+          {
+            "bin": 4,
+            "n": 2393,
+            "meanProbability": 0.8833681571249478,
+            "outcomeRate": 0.22816548265775177
+          }
+        ]
+      },
+      "half": {
+        "brier": 0.25,
+        "logLoss": 0.6931471805599453,
+        "calibrationBins": [
+          {
+            "bin": 2,
+            "n": 31307,
+            "meanProbability": 0.5,
+            "outcomeRate": 0.12141054716197655
+          }
+        ]
+      },
+      "historicalQuestionRate": {
+        "brier": 0.14538895929857,
+        "logLoss": 0.4755240929891768,
+        "calibrationBins": [
+          {
+            "bin": 1,
+            "n": 31307,
+            "meanProbability": 0.3181818181818182,
+            "outcomeRate": 0.12141054716197655
+          }
+        ]
+      },
+      "shrunkPersonHistory": {
+        "brier": 0.1380335121257321,
+        "logLoss": 0.4552270759389356,
+        "calibrationBins": [
+          {
+            "bin": 0,
+            "n": 1210,
+            "meanProbability": 0.17232172811162338,
+            "outcomeRate": 0.08099173553719008
+          },
+          {
+            "bin": 1,
+            "n": 28624,
+            "meanProbability": 0.2868627655189893,
+            "outcomeRate": 0.12339295695919508
+          },
+          {
+            "bin": 2,
+            "n": 1473,
+            "meanProbability": 0.45810190592869726,
+            "outcomeRate": 0.11608961303462322
+          }
+        ]
+      }
+    },
+    "trainingRate": 0.3181818181818182,
+    "humanMinusHistoricalBrierQuestionClusterCI95": [
+      0.02076956836628445,
+      0.0819160778238018
+    ]
+  },
+  "s1": {
+    "sourceRows": 96,
+    "sampleParticipants": 24,
+    "unpairedSlots": 0,
+    "pairedParticipants": 24,
+    "pairedLightSessions": 48,
+    "metric": "Sternberg proportion correct; randomized assigned sleep condition, five minus eight hours at matched light",
+    "meanDifference": -0.02893518522916665,
+    "byLight": {
+      "100 lux": -0.03356481491666664,
+      "500 lux": -0.024305555541666666
+    },
+    "participantClusterCI95": [
+      -0.05497685197916665,
+      -0.0005787037291666528
+    ]
+  }
+}

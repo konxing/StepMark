@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-04",
+  "timezone": "Asia/Shanghai",
+  "base": {
+    "commit": "3eccbc325f87bcaf3bf56942dfcb5369eff74998",
+    "localAndRemoteMatch": true,
+    "ci": "https://github.com/konxing/StepMark/actions/runs/47248429090/job/144757563036",
+    "webIntegration": {"passed": 462, "failed": 1, "skipped": 0},
+    "desktopWorkflow": "https://github.com/konxing/StepMark/actions/runs/47248429118",
+    "imageWorkflow": "https://github.com/konxing/StepMark/actions/runs/47248429004"
+  },
+  "finalSource": {
+    "sha256": "e3432c9ad7e2524c5f0b1c88bfa37e99855f9e40cf136bea081e570f4585f8f0",
+    "files": 73,
+    "method": "Changed and new files under apps, packages and deploy, sorted ordinally by repo-relative path. Hash UTF-8 records of lowercase SHA-256, a space, path and LF.",
+    "packageLockChanged": false,
+    "cargoLocksChanged": false
+  },
+  "environment": {
+    "platform": "Windows",
+    "node": "24.14.1",
+    "npm": "11.11.0",
+    "postgres": "17.11",
+    "python": "3.12.10",
+    "database": "separate ephemeral loopback PostgreSQL, with data directory and both connection URLs verified by wrapper",
+    "rustEngineSha256": "e297e30fc389f74e268a38f7892d32a60cbabcee19dc69239152ffcaf73645ef",
+    "c17EngineSha256": "23b432f5cec076c9cec9c380dbb4784f6964e7fc5dcb5accd0cc97c771071a7d",
+    "windowsResourceHostSha256": "d20f2b4ae338b9957e8d7e4129a0843d78890192faa22e23d30142a40070585c",
+    "realProviderRequests": 0,
+    "productionDatabaseConnections": 0,
+    "residualOwnedProcessMatches": 0,
+    "residualPort8080Listeners": 0,
+    "localLogDirectory": "%TEMP%/stepmark-v370-3eccbc3"
+  },
+  "tests": [
+    {
+      "name": "Initial isolated complete Web integration",
+      "exitCode": 1,
+      "passed": 466,
+      "failed": 5,
+      "skipped": 0,
+      "log": "final-web-integration.log",
+      "sha256": "0d40799093cf09ae3fa587ec954fb73c6fe44feac53ece2d593c4099cd1f3ada",
+      "rootCauses": [
+        "B06 fixture ignored the new disjoint assistance predicates",
+        "The admission lease compared database wall time with Node's simulated time in the B03 follow-up test",
+        "The standalone growth feedback endpoint changed the established DeepSeek drafting configuration",
+        "The migration fixture still expected 29 migrations",
+        "Reflection revocation treated older PROCESSING records as if the new queue owned their in-flight attempts"
+      ]
+    },
+    {
+      "name": "Targeted integration of B06, B03, growth practice and migration upgrade",
+      "exitCode": 0,
+      "passed": 22,
+      "failed": 0,
+      "skipped": 0,
+      "migrationsApplied": 30,
+      "log": "full-failures-recheck.log",
+      "sha256": "040fd070b61fd57897be8337e8caf381d5904efe76cb78d8c71e1438e62e2aab"
+    },
+    {
+      "name": "Reflection revocation for legacy and queue-owned attempts",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "log": "reflection-fence-recheck.log",
+      "sha256": "9278251de84f61b6094ef39f3a70fcddba0ab65b48e5a10e41efb81c552d11d4"
+    },
+    {
+      "name": "Admission while the PostgreSQL Worker singleton is held",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "log": "admission-singleton.log",
+      "sha256": "16034aff951efe166ee11f6f5c31e21c64e736edf224d987f744884e6797d56d"
+    },
+    {
+      "name": "Final isolated complete Web integration with verified native engines",
+      "command": "npm run test:integration --workspace @stepmark/web",
+      "exitCode": 0,
+      "passed": 471,
+      "failed": 0,
+      "skipped": 0,
+      "durationMs": 653159.3755,
+      "log": "accepted-web-integration.log",
+      "sha256": "5195d7f06f1bc217b0034fc4fce7a28ba1f81793a917698578afbd0ab5f59acb",
+      "syntheticScenarios": {"labeledCases": 64, "agreement": 64, "labelsSha256": "accb363ee9d717d5bcda8ef9444831fbb4cb513bd08b0c4d52516b1ff497ddff"}
+    },
+    {
+      "name": "Final Web typecheck",
+      "command": "npm run typecheck --workspace @stepmark/web",
+      "exitCode": 0,
+      "log": "accepted-typecheck.log",
+      "sha256": "5f62f01a56853670abcdc48cedbab833578d11ad6f539240c106a65360bd096f"
+    },
+    {
+      "name": "Final production build",
+      "command": "node apps/web/scripts/with-isolated-postgres.mjs --migrate node <npm-cli.js> run build",
+      "exitCode": 0,
+      "log": "candidate-final-build.log",
+      "sha256": "06107c61e687eadea47907300252c2d5cd3d84e9afc3e0836873c3b1668d8a34"
+    },
+    {
+      "name": "Windows relocated release and local Edge journey",
+      "command": "node apps/web/scripts/with-isolated-postgres.mjs --migrate node --test --test-concurrency=1 deploy/windows/release-smoke.test.mjs",
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "log": "candidate-final-smoke.log",
+      "sha256": "b6a6781d928841b284d4c64d21d4dd8156f544db22ebdec516481c81df309576",
+      "earlierFailures": [
+        "A duplicate identifier in the newly extended fixture caused a syntax failure",
+        "The AI admission lock collided with the permanent Worker singleton lock, blocking the assistant before provider dispatch; separate lock namespaces and timeouts fixed it"
+      ],
+      "resources": "windows-resources.json"
+    },
+    {
+      "name": "Module boundaries and three-client JavaScript contracts",
+      "exitCode": 0,
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0,
+      "log": "accepted-clients.log",
+      "sha256": "d4132563eaa5a97a5dfd5db85713e3aa8926bfe67f131ee24b258a53b31cacd4"
+    },
+    {
+      "name": "Desktop Rust workspace module",
+      "command": "cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --offline --lib ai_workspace",
+      "exitCode": 0,
+      "passed": 3,
+      "failed": 0,
+      "excludedByNameFilter": 4,
+      "log": "accepted-desktop-unit.log",
+      "sha256": "feb1f3c354b7bd4bafcccee35f5fe0d75b7cfbdf091bf355110487b527e0418c",
+      "earlierFailure": "The full default local GNU link exceeded DLL export ordinals; the targeted library unit-test entry point linked and completed."
+    },
+    {
+      "name": "Isolated query cost comparison",
+      "exitCode": 0,
+      "log": "query-cost.log",
+      "sha256": "a155b74e8801b15edf86fb48f9a352fb2b8ba7a19a716d8ef7b051749c801365",
+      "aggregate": "query-cost.json"
+    },
+    {
+      "name": "Pinned offline retrieval and source comparisons",
+      "exitCodes": {"habitsFood": 0, "gjpHArcS1": 0, "learningBrainFixture": 0},
+      "aggregates": ["retrieval.json", "research-aggregates.json"],
+      "rightsAndInputs": "../../research/datasets/v370/manifest.json"
+    }
+  ],
+  "open": [
+    "External Provider semantic evaluation, zero calls by task scope",
+    "Current-source GitHub workflow, signed NSIS packaging/installation and physical WeChat device verification",
+    "CEDCC/C2 file rights, H1 access and independent longitudinal outcomes",
+    "Independent scientific calibration and adoption for all nine Rust research models"
+  ]
+}

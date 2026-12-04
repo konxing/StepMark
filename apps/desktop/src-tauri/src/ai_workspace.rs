@@ -25,6 +25,10 @@ pub(crate) struct WorkResult {
     work_evidence_added: Option<u32>,
     #[serde(default)]
     growth_evidence: Option<Value>,
+    #[serde(default)]
+    practice_proposal: Option<Value>,
+    #[serde(default)]
+    practice: Option<Value>,
 }
 
 impl WorkResult {
@@ -56,6 +60,7 @@ pub(crate) struct AssistantStatus {
     research_grant_at: Option<String>,
     reauthorization_required: bool,
     user_id: Option<String>,
+    personal_growth: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -90,7 +95,14 @@ pub(crate) struct WorkRequest {
     research_grant_at: Option<String>,
     record_growth_evidence: bool,
     selected_goal_id: Option<String>,
+    #[serde(default)]
+    personal_growth: bool,
+    selected_practice: Option<PracticeReference>,
 }
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct PracticeReference { id: String, revision: u32 }
 
 fn valid_request_id(value: &str) -> bool {
     value.len() == 36
@@ -101,6 +113,29 @@ fn valid_request_id(value: &str) -> bool {
                 byte.is_ascii_hexdigit()
             }
         })
+}
+
+fn personal_growth_preference(user_id: &str) -> Result<keyring::Entry, String> {
+    if !valid_request_id(user_id) {
+        return Err("账号标识无效。".into());
+    }
+    // Keep preferences separate from the session entry and scoped to this API origin.
+    let origin = api_origin()?;
+    keyring::Entry::new("StepMark Desktop Preferences", &format!("{origin}/personal-growth/{user_id}"))
+        .map_err(|_| "无法访问本机偏好设置。".into())
+}
+
+#[tauri::command]
+pub(crate) async fn set_personal_growth_preference(granted: bool, user_id: String) -> Result<(), WorkspaceError> {
+    let token = require_workspace_token()?;
+    let status = api_get(ASSISTANT_PATH, &token).await?;
+    if status["userId"].as_str() != Some(user_id.as_str()) {
+        return Err(WorkspaceError::new("ASSISTANT_CONSENT_ACCOUNT_CHANGED", "账号已变化，请重新确认。"));
+    }
+    let preference = personal_growth_preference(&user_id)?;
+    (if granted { preference.set_password("1") } else { preference.delete_credential() })
+        .or_else(|error| if !granted && matches!(error, keyring::Error::NoEntry) { Ok(()) } else { Err(error) })
+        .map_err(|_| WorkspaceError::new("ASSISTANT_INVALID_CLIENT_STATE", "无法保存本机偏好设置。"))
 }
 
 fn checked_question(question: &str) -> Result<&str, String> {
@@ -201,19 +236,22 @@ pub(crate) async fn assistant_status() -> Result<AssistantStatus, String> {
     let Some(token) = saved_token()? else {
         return Ok(AssistantStatus {
             configured: false, signed_in: false, research_granted: false,
-            reauthorization_required: false, user_id: None, research_grant_at: None,
+            reauthorization_required: false, user_id: None, research_grant_at: None, personal_growth: false,
         });
     };
     if !workspace_token(&token) {
         return Ok(AssistantStatus {
             configured: false, signed_in: true, research_granted: false,
-            reauthorization_required: true, user_id: None, research_grant_at: None,
+            reauthorization_required: true, user_id: None, research_grant_at: None, personal_growth: false,
         });
     }
     let availability = api_get(ASSISTANT_PATH, &token).await?;
     let consent = api_get(RESEARCH_CONSENT_PATH, &token).await.ok();
     let research_grant_at = consent.as_ref().filter(|value| value["granted"].as_bool() == Some(true))
         .and_then(|value| value["grantedAt"].as_str()).map(str::to_owned);
+    let user_id = availability["userId"].as_str().map(str::to_owned);
+    let personal_growth = user_id.as_deref().and_then(|id| personal_growth_preference(id).ok())
+        .is_some_and(|entry| entry.get_password().is_ok_and(|value| value == "1"));
     Ok(AssistantStatus {
         configured: availability["configured"].as_bool() == Some(true)
             && availability["userId"].as_str().is_some_and(|id| !id.is_empty()),
@@ -221,7 +259,8 @@ pub(crate) async fn assistant_status() -> Result<AssistantStatus, String> {
         research_granted: research_grant_at.is_some(),
         research_grant_at,
         reauthorization_required: false,
-        user_id: availability["userId"].as_str().map(str::to_owned),
+        user_id,
+        personal_growth,
     })
 }
 
@@ -261,12 +300,26 @@ pub(crate) async fn confirm_growth_context(
         json!({"expectedRevision":expected_revision,"confirmContext":true,"consentUserId":consent_user_id})).await
 }
 
+#[tauri::command]
+pub(crate) async fn confirm_assistant_practice(request_id: String, proof: String, consent_user_id: String,
+    complete: bool) -> Result<WorkResult, WorkspaceError> {
+    if !valid_request_id(&request_id) || !valid_request_id(&consent_user_id) || proof.len() > 12_000 {
+        return Err(WorkspaceError::new("ASSISTANT_INVALID_CLIENT_STATE", "实践确认参数无效。"));
+    }
+    let token = require_workspace_token()?;
+    let response = api_write(&token, reqwest::Method::POST, ASSISTANT_PATH,
+        json!({"confirmPractice": true, "consentToAI": true, "consentUserId": consent_user_id,
+            "requestId": request_id, "proof": proof, "complete": complete})).await?;
+    work_result(&response, request_id)
+}
+
 impl WorkRequest {
     fn to_payload(self) -> Result<Value, WorkspaceError> {
         let question = checked_question(&self.question)?;
         let local_date = checked_local_date(&self.local_date)?;
         if !valid_request_id(&self.request_id) || !valid_request_id(&self.consent_user_id)
             || self.selected_goal_id.as_deref().is_some_and(|id| !valid_request_id(id))
+            || self.selected_practice.as_ref().is_some_and(|item| !valid_request_id(&item.id) || item.revision > i32::MAX as u32 - 1)
             || self.time_zone.as_deref().is_some_and(|zone| zone.is_empty() || zone.len() > 80)
             || self.timezone_offset_minutes.is_some_and(|offset| !(-840..=840).contains(&offset)) {
             return Err(WorkspaceError::new("ASSISTANT_INVALID_CLIENT_STATE", "请求身份或时区参数无效。"));
@@ -275,13 +328,16 @@ impl WorkRequest {
             "message":question, "requestId":self.request_id, "localDate":local_date,
             "consentToAI":true, "consentUserId":self.consent_user_id,
             "includeGoalContext":true, "recordGrowthEvidence":self.record_growth_evidence,
-            "consentToResearch":self.consent_to_research, "history":assistant_history(self.history)?
+            "consentToResearch":self.consent_to_research, "history":assistant_history(self.history)?,
+            "practiceScope":"conversation-v1"
         });
         if let Some(zone) = self.time_zone { payload["timeZone"] = json!(zone); }
         if let Some(offset) = self.timezone_offset_minutes { payload["timezoneOffsetMinutes"] = json!(offset); }
         if let Some(goal_id) = self.selected_goal_id { payload["selectedGoalId"] = json!(goal_id); }
         if let Some(grant_at) = self.research_grant_at { payload["researchGrantAt"] = json!(grant_at); }
         if self.record_growth_evidence { payload["growthEvidenceScope"] = json!("history-v1"); }
+        if self.personal_growth { payload["personalGrowthContext"] = json!("summary-v1"); }
+        if let Some(practice) = self.selected_practice { payload["selectedPractice"] = json!(practice); }
         Ok(payload)
     }
 }
@@ -319,6 +375,8 @@ fn work_result(value: &Value, request_id: String) -> Result<WorkResult, Workspac
         decision: value.get("decision").filter(|value| value.is_object()).cloned(),
         work_evidence_added: value["workEvidenceAdded"].as_u64().and_then(|count| u32::try_from(count).ok()),
         growth_evidence: value.get("growthEvidence").filter(|value| value.is_object()).cloned(),
+        practice_proposal: value.get("practiceProposal").filter(|value| value.is_object()).cloned(),
+        practice: value.get("practice").filter(|value| value.is_object()).cloned(),
     }
     .validate().map_err(|message| WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN", message))
 }
@@ -336,6 +394,8 @@ mod tests {
             decision: None,
             work_evidence_added: None,
             growth_evidence: None,
+            practice_proposal: None,
+            practice: None,
         }
     }
 
@@ -384,10 +444,21 @@ mod tests {
         assert_eq!(first["recordGrowthEvidence"], true);
         assert_eq!(first["consentToResearch"], false);
         assert_eq!(first["growthEvidenceScope"], "history-v1");
+        assert!(first.get("personalGrowthContext").is_none());
+        let mut personalized = base.clone();
+        personalized["personalGrowth"] = json!(true);
+        personalized["selectedPractice"] = json!({ "id": result().request_id, "revision": 2 });
+        let frozen = payload(personalized.clone());
+        assert_eq!(frozen, payload(personalized));
+        assert_eq!(frozen["personalGrowthContext"], "summary-v1");
+        assert_eq!(frozen["practiceScope"], "conversation-v1");
+        assert_eq!(frozen["selectedPractice"]["revision"], 2);
         let mut off = base;
         off["recordGrowthEvidence"] = json!(false);
         assert!(payload(off).get("growthEvidenceScope").is_none());
-        let receipt = work_result(&json!({"reply":"已处理", "workEvidenceAdded":0}), result().request_id).unwrap();
+        let receipt = work_result(&json!({"reply":"已处理", "workEvidenceAdded":0,
+            "practice":{"id":result().request_id,"revision":3,"status":"completed"}}), result().request_id).unwrap();
         assert_eq!(receipt.work_evidence_added, Some(0));
+        assert_eq!(receipt.practice.unwrap()["status"], "completed");
     }
 }

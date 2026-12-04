@@ -191,8 +191,9 @@ function EvidenceReviewForm({
   );
 }
 
-export default function WorkEvidencePanel({ revision, researchConsent, userId }: {
+export default function WorkEvidencePanel({ revision, researchConsent, userId, onUse }: {
   revision: number; researchConsent: boolean; userId: string | null;
+  onUse?: ((item: { id: string; revision: number }) => void) | undefined;
 }) {
   const [opened, setOpened] = useState(true);
   const [data, setData] = useState<EvidencePage | null>(null);
@@ -320,6 +321,8 @@ export default function WorkEvidencePanel({ revision, researchConsent, userId }:
               {item.outcomeNeedsReview && (
                 <p>这条旧记录的结果关联待核对。沿用这句行动原话，接着描述实际结果，可更新统计。</p>
               )}
+              {onUse && <button type="button" className="text-button" disabled={busy}
+                onClick={() => onUse({ id: item.id, revision: item.revision })}>在对话中补充</button>}
               <EvidenceReviewForm key={item.revision} item={item} busy={busy} onSaved={load} />
               <button
                 type="button"

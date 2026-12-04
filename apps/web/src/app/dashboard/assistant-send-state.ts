@@ -1,4 +1,5 @@
 import type { AssistantHistory } from "@stepmark/contracts";
+import type { PracticeReference } from "@/lib/assistant-practice";
 
 type SendPermissions = {
   userId: string;
@@ -6,10 +7,12 @@ type SendPermissions = {
   recordEvidence: boolean;
   researchConsent: boolean;
   researchGrantAt?: string | undefined;
+  personalGrowth?: boolean | undefined;
 };
 
 export function freezeChatRequest(input: SendPermissions & {
   message: string; history: AssistantHistory; selectedGoalId?: string | undefined;
+  selectedPractice?: PracticeReference | undefined; growthEvidenceTarget?: PracticeReference | undefined;
 }, now = new Date(), requestId = crypto.randomUUID()) {
   const localDate = [
     now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")
@@ -23,6 +26,10 @@ export function freezeChatRequest(input: SendPermissions & {
     ...(input.researchConsent && input.researchGrantAt ? { researchGrantAt: input.researchGrantAt } : {}),
     recordGrowthEvidence: input.recordEvidence,
     ...(input.recordEvidence ? { growthEvidenceScope: "history-v1" as const } : {}),
+    practiceScope: "conversation-v1" as const,
+    ...(input.selectedPractice ? { selectedPractice: { ...input.selectedPractice } } : {}),
+    ...(input.recordEvidence && input.growthEvidenceTarget ? { growthEvidenceTarget: { ...input.growthEvidenceTarget } } : {}),
+    ...(input.personalGrowth ? { personalGrowthContext: "summary-v1" as const } : {}),
     history: input.history.map(({ role, text }) => ({ role, text }))
   };
 }
@@ -36,5 +43,5 @@ export function permitsOriginalRequest(pending: PendingChatRequest, permissions:
   const { body } = pending;
   return !pending.receiptOnly && body.consentUserId === permissions.userId && permissions.consent &&
     (!body.consentToResearch || (permissions.researchConsent && body.researchGrantAt === permissions.researchGrantAt)) &&
-    (!body.recordGrowthEvidence || permissions.recordEvidence);
+    (!body.recordGrowthEvidence || permissions.recordEvidence) && (!body.personalGrowthContext || permissions.personalGrowth === true);
 }

@@ -1,0 +1,67 @@
+{
+  "source": "HABIT-Bench Food",
+  "seed": "stepmark-v370-food-test-96-v1",
+  "hashes": {
+    "m1-food-lifelines.jsonl": "a4d85487ad1e0749406f8ec46a1389cb7d6a231679bd674f78aceabc6ffb29b6",
+    "m1-food-probes.jsonl": "4c3abe796a55bd8b9230a3fa020c26265e430010ef798d9d4629043ac5ea381a",
+    "m1-food-gold.jsonl": "47586c562fb0286424804e1e6350c194656a8e999f46edfda3cb07c70493ba9f"
+  },
+  "cut": "upstream test and visible_history_scope; all gold IDs visible",
+  "sourceTestProbes": 441,
+  "eligibleProbes": 441,
+  "selected": 96,
+  "personGroups": 21,
+  "selectedSha256": "224f0d880662b368039772cb0513bc5258a16a5b65abc359fe9ab1939022c8bb",
+  "historyMin": 130,
+  "historyMax": 130,
+  "samplesWithSupportOutside64": 96,
+  "baseline": {
+    "recallAt12": 0.8333333333333334,
+    "mrr": 0.3270502645502644,
+    "supportCoverageAt12": 0.13802083333333318,
+    "p50RankMs": 0.36360000000001946,
+    "p95RankMs": 0.4977000000000089,
+    "meanBytes": 5175.677083333333,
+    "p95Bytes": 5181,
+    "maxBytes": 5183,
+    "maxCandidates": 12
+  },
+  "current": {
+    "recallAt12": 0.8229166666666666,
+    "mrr": 0.36037270021645024,
+    "supportCoverageAt12": 0.13845486111111097,
+    "p50RankMs": 0.3978000000000179,
+    "p95RankMs": 0.5921000000000163,
+    "meanBytes": 5175.572916666667,
+    "p95Bytes": 5179,
+    "maxBytes": 5181,
+    "maxCandidates": 12
+  },
+  "currentMinusBaselineUserClusterCI95": {
+    "resamples": 1000,
+    "recallAt12": [
+      -0.03260869565217391,
+      0
+    ],
+    "mrr": [
+      -0.038360092790472526,
+      0.1100570329141758
+    ]
+  },
+  "memoryBefore": {
+    "rss": 137990144,
+    "heapTotal": 90886144,
+    "heapUsed": 27801608,
+    "external": 22703108,
+    "arrayBuffers": 4977173
+  },
+  "memoryAfter": {
+    "rss": 164048896,
+    "heapTotal": 90886144,
+    "heapUsed": 39609392,
+    "external": 10296993,
+    "arrayBuffers": 4977173
+  },
+  "node": "v24.14.1",
+  "apiCalls": 0
+}
