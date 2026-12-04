@@ -356,6 +356,7 @@ export const goalPlanPutSchema = z
   })
   .strict();
 export type GoalPlanPutInput = z.infer<typeof goalPlanPutSchema>;
+export type AssistantGoalPlanProposal = GoalPlanPutInput & { goalId: string; title: string };
 export const goalLinkCreateSchema = z
   .object({
     targetType: z.enum(["habit", "ability", "work_evidence"]),

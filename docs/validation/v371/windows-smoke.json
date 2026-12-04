@@ -1,0 +1,366 @@
+{
+  "baseline": "229ae25b437f9d683a9fbe0a25c5fba94e87c984",
+  "environment": {
+    "windows": "Windows 11 10.0.26300",
+    "node": "24.14.1",
+    "postgresql": "17.11",
+    "next": "16.4.6",
+    "isolatedDatabase": true
+  },
+  "remote": {
+    "sha": "229ae25b437f9d683a9fbe0a25c5fba94e87c984",
+    "workflowRun": 47302436451,
+    "workflowJob": 144937065153,
+    "stage": "login and dashboard",
+    "httpJourneyMs": 8925,
+    "timeoutMs": 120000,
+    "error": "TypeError: fetch failed / read ECONNRESET",
+    "runner": "Windows Server 2025",
+    "windowsMultiuser": "skipped",
+    "linuxVerification": "success",
+    "desktopWorkflow": 47302436250,
+    "desktop": "success",
+    "imageWorkflow": 47302436203,
+    "image": "success",
+    "rootCause": "unconfirmed; not reproduced in local baseline or final release"
+  },
+  "local": {
+    "baselineExitCode": 0,
+    "finalExitCode": 0,
+    "intermediate": [
+      {
+        "exitCode": 1,
+        "cause": "CDP speech fixture initialization timed out"
+      },
+      {
+        "exitCode": 1,
+        "cause": "CDP evaluate attempted to return the Window object by value"
+      },
+      {
+        "exitCode": 0,
+        "cause": "used a direct primitive-returning CDP binding; speech event journey passed"
+      }
+    ],
+    "checks": {
+      "STEPMARK_LOCAL_DESKTOP_WORKSPACE": {
+        "legacyDenied": true,
+        "explicitApproval": true,
+        "practiceReceipt": true,
+        "revoked": true
+      },
+      "STEPMARK_LOCAL_BROWSER": {
+        "browser": "Edge",
+        "renderedJobResult": true,
+        "receiptAfterReload": true,
+        "interimDictationFixture": true,
+        "mobileHorizontalOverflow": false
+      },
+      "STEPMARK_LOCAL_ASSISTANT": {
+        "ordinary": "OK",
+        "decision": "DONE",
+        "feedback": "RECORDED",
+        "revoked": "UNAVAILABLE"
+      },
+      "STEPMARK_LOCAL_RESTART": {
+        "session": "OK",
+        "revocationPersisted": true
+      },
+      "STEPMARK_LOCAL_RESOURCE_SAMPLE": [
+        {
+          "label": "before",
+          "processCount": 0,
+          "threadCount": 0,
+          "workingSetBytes": 0,
+          "processes": []
+        },
+        {
+          "label": "running-1",
+          "processCount": 6,
+          "threadCount": 85,
+          "workingSetBytes": 384684032,
+          "processes": [
+            {
+              "name": "node.exe",
+              "threads": 34,
+              "workingSetBytes": 127062016
+            },
+            {
+              "name": "StepMark-Native-Resource-Host.exe",
+              "threads": 7,
+              "workingSetBytes": 15650816
+            },
+            {
+              "name": "conhost.exe",
+              "threads": 3,
+              "workingSetBytes": 7667712
+            },
+            {
+              "name": "node.exe",
+              "threads": 19,
+              "workingSetBytes": 204840960
+            },
+            {
+              "name": "conhost.exe",
+              "threads": 3,
+              "workingSetBytes": 7987200
+            },
+            {
+              "name": "esbuild.exe",
+              "threads": 19,
+              "workingSetBytes": 21475328
+            }
+          ]
+        },
+        {
+          "label": "stopped-1",
+          "processCount": 0,
+          "threadCount": 0,
+          "workingSetBytes": 0,
+          "runningConnections": {
+            "stepmark-model-fit-worker": 1,
+            "stepmark-web-pool": 6,
+            "stepmark-model-fit-pool": 1
+          },
+          "stoppedConnections": {},
+          "diagnostics": [
+            {
+              "event": "ready",
+              "rss": 124063744,
+              "heapTotal": 65265664,
+              "heapUsed": 41530232,
+              "external": 4032899,
+              "arrayBuffers": 31864,
+              "v8": {
+                "heapSizeLimit": 4496293888,
+                "usedHeapSize": 41534856,
+                "nativeContexts": 2,
+                "detachedContexts": 0
+              },
+              "activeResources": {
+                "CloseReq": 1,
+                "PipeWrap": 9,
+                "ProcessWrap": 2,
+                "TCPServerWrap": 1
+              }
+            },
+            {
+              "event": "stopped",
+              "rss": 229744640,
+              "heapTotal": 144175104,
+              "heapUsed": 93714928,
+              "external": 12008970,
+              "arrayBuffers": 1163716,
+              "v8": {
+                "heapSizeLimit": 4496293888,
+                "usedHeapSize": 93718152,
+                "nativeContexts": 19,
+                "detachedContexts": 0
+              },
+              "activeResources": {
+                "PipeWrap": 6,
+                "ProcessWrap": 2
+              }
+            }
+          ],
+          "workerDiagnostics": [
+            {
+              "rss": 244690944,
+              "heapTotal": 122642432,
+              "heapUsed": 75612936,
+              "external": 28115665,
+              "arrayBuffers": 12752589,
+              "v8": {
+                "heapSizeLimit": 4496293888,
+                "usedHeapSize": 75617560,
+                "nativeContexts": 2,
+                "detachedContexts": 0
+              },
+              "activeResources": {
+                "PipeWrap": 3,
+                "TCPSocketWrap": 2,
+                "Timeout": 1
+              }
+            },
+            {
+              "rss": 205283328,
+              "heapTotal": 122642432,
+              "heapUsed": 76400680,
+              "external": 28133009,
+              "arrayBuffers": 12769893,
+              "v8": {
+                "heapSizeLimit": 4496293888,
+                "usedHeapSize": 76400984,
+                "nativeContexts": 2,
+                "detachedContexts": 0
+              },
+              "activeResources": {
+                "PipeWrap": 3,
+                "TCPSocketWrap": 2,
+                "Timeout": 1
+              }
+            },
+            {
+              "rss": 155316224,
+              "heapTotal": 58941440,
+              "heapUsed": 52493272,
+              "external": 14036534,
+              "arrayBuffers": 3256663,
+              "v8": {
+                "heapSizeLimit": 4496293888,
+                "usedHeapSize": 52496496,
+                "nativeContexts": 2,
+                "detachedContexts": 0
+              },
+              "activeResources": {
+                "PipeWrap": 3,
+                "TCPSocketWrap": 2,
+                "Timeout": 1
+              }
+            }
+          ],
+          "processes": []
+        },
+        {
+          "label": "running-2",
+          "processCount": 5,
+          "threadCount": 64,
+          "workingSetBytes": 330739712,
+          "processes": [
+            {
+              "name": "node.exe",
+              "threads": 34,
+              "workingSetBytes": 127033344
+            },
+            {
+              "name": "StepMark-Native-Resource-Host.exe",
+              "threads": 7,
+              "workingSetBytes": 15294464
+            },
+            {
+              "name": "conhost.exe",
+              "threads": 3,
+              "workingSetBytes": 7663616
+            },
+            {
+              "name": "node.exe",
+              "threads": 17,
+              "workingSetBytes": 172765184
+            },
+            {
+              "name": "conhost.exe",
+              "threads": 3,
+              "workingSetBytes": 7983104
+            }
+          ]
+        },
+        {
+          "label": "stopped-2",
+          "processCount": 0,
+          "threadCount": 0,
+          "workingSetBytes": 0,
+          "runningConnections": {
+            "stepmark-model-fit-worker": 1,
+            "stepmark-model-fit-pool": 1,
+            "stepmark-web-pool": 1
+          },
+          "stoppedConnections": {},
+          "diagnostics": [
+            {
+              "event": "ready",
+              "rss": 124043264,
+              "heapTotal": 65003520,
+              "heapUsed": 41555712,
+              "external": 4032899,
+              "arrayBuffers": 31864,
+              "v8": {
+                "heapSizeLimit": 4496293888,
+                "usedHeapSize": 41560336,
+                "nativeContexts": 2,
+                "detachedContexts": 0
+              },
+              "activeResources": {
+                "CloseReq": 1,
+                "PipeWrap": 9,
+                "ProcessWrap": 2,
+                "TCPServerWrap": 1
+              }
+            },
+            {
+              "event": "stopped",
+              "rss": 178573312,
+              "heapTotal": 128253952,
+              "heapUsed": 65997584,
+              "external": 14212055,
+              "arrayBuffers": 3528831,
+              "v8": {
+                "heapSizeLimit": 4496293888,
+                "usedHeapSize": 66000808,
+                "nativeContexts": 5,
+                "detachedContexts": 0
+              },
+              "activeResources": {
+                "PipeWrap": 6,
+                "ProcessWrap": 2
+              }
+            }
+          ],
+          "workerDiagnostics": [
+            {
+              "rss": 214302720,
+              "heapTotal": 121069568,
+              "heapUsed": 51141240,
+              "external": 26599933,
+              "arrayBuffers": 11236681,
+              "v8": {
+                "heapSizeLimit": 4496293888,
+                "usedHeapSize": 51147072,
+                "nativeContexts": 2,
+                "detachedContexts": 0
+              },
+              "activeResources": {
+                "PipeWrap": 3,
+                "TCPSocketWrap": 2,
+                "Timeout": 1
+              }
+            }
+          ],
+          "processes": []
+        }
+      ],
+      "STEPMARK_RELEASE_SMOKE": {
+        "relocated": true,
+        "productionDependencies": true,
+        "httpJourney": "PASS",
+        "restarted": true
+      }
+    }
+  },
+  "native": {
+    "researchDescribe": {
+      "version": "0.1.0",
+      "protocol": 1,
+      "schema": 2,
+      "adoptionAllowed": false
+    },
+    "c17": {
+      "engineVersion": "stepmark-habit-fit-c17-v1",
+      "protocolVersion": 1,
+      "binarySha256": "23b432f5cec076c9cec9c380dbb4784f6964e7fc5dcb5accd0cc97c771071a7d"
+    },
+    "verifiedSha256": {
+      "rust": "e297e30fc389f74e268a38f7892d32a60cbabcee19dc69239152ffcaf73645ef",
+      "c17": "23b432f5cec076c9cec9c380dbb4784f6964e7fc5dcb5accd0cc97c771071a7d",
+      "resourceHost": "d20f2b4ae338b9957e8d7e4129a0843d78890192faa22e23d30142a40070585c"
+    }
+  },
+  "desktopBuild": {
+    "toolchain": "x86_64-pc-windows-gnu",
+    "firstLinkExitCode": 1,
+    "reason": "PE export ordinal too large for the unused shared-library artifact",
+    "finalExitCode": 0,
+    "cargoRustTests": 7,
+    "nsisInstall": "unexecuted"
+  },
+  "actualMicrophone": "unexecuted",
+  "wechatDevice": "unexecuted"
+}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
-import {existsSync, mkdtempSync, readFileSync} from "node:fs";
+import {existsSync, mkdtempSync, readFileSync, writeFileSync} from "node:fs";
 import {rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -110,6 +110,17 @@ export async function verifyWebAssistantInEdge({ origin, cookie, message, goalId
       assert.equal(result.exceptionDetails, undefined, "Edge evaluation failed");
       return result.result.value;
     };
+    const metrics = (width, height, mobile = false) => cdp.call("Emulation.setDeviceMetricsOverride", {
+      width, height, screenWidth: width, screenHeight: height, deviceScaleFactor: 1, mobile
+    });
+    const capture = async (name) => {
+      const folder = process.env.STEPMARK_UI_EVIDENCE_DIR;
+      if (folder) {
+        const screenshot = await cdp.call("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
+        writeFileSync(join(folder, name), Buffer.from(screenshot.data, "base64"));
+      }
+    };
+    await metrics(1360, 920);
     const equals = cookie.indexOf("=");
     assert.ok(equals > 0);
     const session = await cdp.call("Network.setCookie", {
@@ -126,6 +137,45 @@ export async function verifyWebAssistantInEdge({ origin, cookie, message, goalId
       await waitUntil(() => evaluate("Boolean((" + input + ")?.checked && !(" + input + ").disabled)"), label + " saved");
     };
     await enable(platformLabels.chat);
+    await waitUntil(() => evaluate("document.querySelector('.workbench-metrics strong')?.textContent !== '—'"), "workbench metrics");
+    await capture("web-workbench.png");
+
+    // This checks the composer against the SpeechRecognition event contract without a microphone.
+    assert.equal(await evaluate("window.isSecureContext"), true, "loopback Web must support a secure context");
+    await evaluate(`Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: class {
+      start() {
+        window.fixtureDictation = this;
+        this.onstart?.();
+      }
+      stop() {
+        this.onresult?.({ results: [{0:{transcript:"我先确认文件编码"},isFinal:true},{0:{transcript:"再核对读取方式。"},isFinal:true}] });
+        this.onend?.();
+      }
+      abort() { this.onend?.(); }
+    }}); true`);
+    await waitUntil(() => evaluate("document.querySelector('.assistant-dictation')?.disabled === false"), "speech button enabled");
+    await evaluate("document.querySelector('.assistant-send-form').scrollIntoView({block:'center',behavior:'instant'}); " +
+      "document.querySelector('.assistant-dictation').click()");
+    await waitUntil(() => evaluate("window.fixtureDictation?.interimResults && window.fixtureDictation?.continuous"),
+      "live dictation opened (" + await evaluate("document.querySelector('#assistant-dictation-help')?.textContent") + ")");
+    const visibleDraft = "document.querySelector('#assistant-message').value";
+    await evaluate("window.fixtureDictation.onresult({results:[{0:{transcript:'我先确认'},isFinal:false}]})");
+    await waitUntil(() => evaluate(visibleDraft + " === '我先确认'"), "interim speech before stopping");
+    assert.equal(await evaluate("document.querySelector('.assistant-submit').disabled"), true);
+    await evaluate("window.fixtureDictation.onresult({results:[{0:{transcript:'我先确认文件编码'},isFinal:true},{0:{transcript:'再核对'},isFinal:false}]})");
+    await waitUntil(() => evaluate(visibleDraft + " === '我先确认文件编码 再核对'"), "a second speech segment");
+    await capture("web-dictation.png");
+    await evaluate("document.querySelector('.assistant-dictation').click()");
+    await waitUntil(() => evaluate(visibleDraft + " === '我先确认文件编码 再核对读取方式。'"), "final speech draft");
+    assert.equal(await evaluate("document.querySelector('#assistant-message').readOnly"), false);
+    assert.equal(await evaluate("document.querySelectorAll('.assistant-bubble-user').length"), 0);
+
+    await metrics(390, 844, true);
+    await evaluate("window.scrollTo({top:0,behavior:'instant'})");
+    await waitUntil(() => evaluate("innerWidth === 390 && document.documentElement.scrollWidth <= innerWidth"), "mobile layout without overflow");
+    await capture("web-mobile.png");
+    await metrics(1360, 920);
+
     await enable(platformLabels.research);
     await evaluate("window.dispatchEvent(new CustomEvent('stepmark:discuss-goal',{detail:" +
       JSON.stringify({ id: goalId, text: message }) + "}))");

@@ -76,13 +76,18 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
   const { userId, requestId, message, command, model, workEvidence = [], goalAction = null } = args;
   const localDate = validateClientLocalDate(args.localDate);
   const hasWorkEvidence = workEvidence.length > 0 || Boolean(args.growthEvidence?.changes.length);
-  const hasGoalAction = goalAction !== null && goalAction.op !== "none";
-  const noWriteReply =
-    /(?:已(?:经)?|帮你|为你)(?:帮你|为你|替你)?(?:记下|记录好|保存|创建|建立|更新|归档|取消)|(?:已经|已)把.{1,30}(?:记入|记到|保存|更新)/u.test(
-      command.reply
-    )
-      ? "本次没有保存新的记录。你可以明确说出要记录的目标或实际进展。"
-      : command.reply;
+  const hasGoalAction = goalAction !== null && goalAction.op !== "none" && goalAction.op !== "update_plan";
+  const writeClaim = /(?:已(?:经)?|帮你|为你)(?:帮你|为你|替你)?(?:记下|记录(?:好|了)?|保存|更正|创建|建立|更新|归档|取消)|(?:已经|已)把.{1,30}(?:记入|记到|保存|更新)|(?:也|都)(?:已经|已|一并)(?:记录|记下|保存|更新)/u;
+  const advice = writeClaim.test(command.reply)
+    ? command.reply.match(/[^。！？\n]+[。！？]?|\n+/gu)?.filter((sentence) => !writeClaim.test(sentence)).join("").trim() ?? ""
+    : command.reply;
+  const noWriteReply = advice || (command.reply ? "本次没有保存新的记录。" : "");
+  const replyWithGoalClarification = (reply: string) => goalAction?.followUp && !reply.includes(goalAction.followUp)
+    ? [reply, goalAction.followUp].filter(Boolean).join("\n")
+    : reply;
+  const appendReceipt = (reply: string, receipt: string) =>
+    [reply.slice(0, Math.max(0, 499 - receipt.length)).replace(/[\uD800-\uDBFF]$/u, "").trimEnd(),
+      receipt.slice(0, 500)].filter(Boolean).join("\n");
 
   // Ordinary replies have no durable receipt unless the message records work
   // evidence or a goal mutation.
@@ -93,7 +98,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
     !args.decide
   ) {
     return {
-      reply: goalAction?.followUp || (noWriteReply || "我没有改动任何记录。").slice(0, 500),
+      reply: replyWithGoalClarification(noWriteReply).slice(0, 500) || "我没有改动任何记录。",
       change: null,
       progress: null,
       ...(args.growthEvidence ? {
@@ -142,6 +147,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
         change: null,
         progress: null
       };
+      if (result.change && !hasGoalAction && advice) result.reply = appendReceipt(advice, result.reply);
 
       if (args.growthEvidence) {
         result.growthEvidence = await applyAssistantGrowthEvidence(tx, {
@@ -161,7 +167,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
           await invalidateAllAbilitySnapshots({ db: tx, userId });
         }
       }
-      if (hasGoalAction && goalAction) {
+      if (hasGoalAction && goalAction && goalAction.op !== "update_plan") {
         result.goal = await executeGoalAction(tx, {
           userId,
           requestId,
@@ -176,14 +182,14 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
             : goalAction.kind === "correction"
               ? "进展已更正并重新计算。"
               : "进展已记录。",
-          update_plan: "新计划版本已保存。",
           change_status: "目标状态已更新。",
           link: "目标关联已保存。",
           none: ""
         }[goalAction.op];
-        result.reply = result.change || result.progress ? result.reply + receipt : receipt;
+        const explanation = result.change || result.progress ? result.reply : advice;
+        result.reply = appendReceipt(explanation, receipt);
       } else if (goalAction?.followUp && !result.change && !result.progress) {
-        result.reply = goalAction.followUp;
+        result.reply = replyWithGoalClarification(result.reply).slice(0, 500);
       }
       if (args.comB?.length && result.change?.habitId) {
         await writeComBHypotheses(tx, {

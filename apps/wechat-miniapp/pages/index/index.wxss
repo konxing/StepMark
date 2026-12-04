@@ -2,33 +2,48 @@
   padding: 48rpx 40rpx 100rpx;
 }
 .heading {
-  font-weight: 900;
-  font-size: 44rpx;
-  letter-spacing: -2rpx;
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  font-weight: 800;
+  font-size: 38rpx;
 }
-.heading-mark {
-  color: #5a9876;
+.brand-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 60rpx;
+  height: 60rpx;
+  background: linear-gradient(151deg, #4bc291, #197258 67%, #105341);
+  border-radius: 18rpx;
 }
-.overline {
-  font-size: 19rpx;
-  color: #648a72;
-  letter-spacing: 3rpx;
-  margin-top: 96rpx;
+.brand-mark::after {
+  content: "";
+  width: 32rpx;
+  height: 18rpx;
+  background: #fff;
+  border-radius: 100% 0 100% 0;
+  transform: rotate(-11deg);
+}
+.mobile-hero {
+  position: relative;
+  overflow: hidden;
+  padding: 28rpx;
+  margin: 22rpx 0 0;
+  border: 1rpx solid #cfe9dd;
+  border-radius: 24rpx;
+  background: linear-gradient(105deg, #f4fbf7 16%, #e5f6ee 57%, #caede0);
 }
 .hero {
-  font-size: 66rpx;
+  font-size: 42rpx;
   font-weight: 800;
   line-height: 1.3;
-  margin-top: 24rpx;
-}
-.hero text {
-  color: #619a77;
 }
 .description {
-  color: #75877a;
+  color: #526960;
   font-size: 27rpx;
-  line-height: 1.8;
-  margin-top: 32rpx;
+  line-height: 1.6;
+  margin-top: 10rpx;
 }
 .note {
   font-size: 22rpx;
@@ -71,7 +86,7 @@
   margin-bottom: 25rpx;
 }
 .primary {
-  background: #173a2c;
+  background: #1f6f5c;
   color: white;
   font-size: 26rpx;
   border-radius: 12rpx;
@@ -330,15 +345,43 @@ page {
   overflow-wrap: anywhere;
   min-width: 0;
 }
+.mobile-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8rpx;
+  margin: 16rpx 0;
+}
+.mobile-shortcuts button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5rpx;
+  margin: 0;
+  padding: 10rpx 2rpx;
+  min-height: 94rpx;
+  border: 1rpx solid #dceae3;
+  border-radius: 14rpx;
+  background: #fff;
+  color: #13503f;
+  line-height: 1.3;
+  font-size: 19rpx;
+}
+.mobile-shortcuts button::after, .chat-compose-actions button::after { border: 0; }
+.mobile-shortcuts image, .chat-title image, .chat-dictation image { width: 33rpx; height: 33rpx; flex: 0 0 33rpx; }
 .chat-card {
   background: #fff;
-  border: 1rpx solid #d9e8dc;
+  border: 1rpx solid #dceae3;
   border-radius: 22rpx;
   margin: 24rpx 0 24rpx;
   padding: 24rpx;
   min-width: 0;
+  box-shadow: 0 6rpx 20rpx rgba(31, 111, 92, .08);
 }
 .chat-title {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
   font-size: 34rpx;
   font-weight: 800;
   color: #163f2a;
@@ -377,42 +420,59 @@ page {
   border: 1rpx solid #dce9de;
 }
 .chat-mine {
-  background: #245d40;
+  background: #1f6f5c;
   color: #fff;
   margin-left: auto;
 }
 .chat-compose {
-  display: flex;
-  align-items: stretch;
-  gap: 12rpx;
+  display: block;
   width: 100%;
+  margin-top: 12rpx;
+  padding: 9rpx;
+  border: 1rpx solid #bed6cb;
+  border-radius: 18rpx;
 }
 .chat-textarea {
   box-sizing: border-box;
-  flex: 1;
-  width: 0;
+  width: 100%;
   min-width: 0;
   min-height: 110rpx;
   max-height: 220rpx;
   padding: 15rpx;
   background: #fff;
-  border: 1rpx solid #b9d1bf;
-  border-radius: 12rpx;
+  border: 0;
   font-size: 27rpx;
   line-height: 1.5;
 }
-.chat-send {
-  flex: 0 0 130rpx;
-  width: 130rpx;
+.chat-compose-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8rpx;
+}
+.chat-compose-actions .chat-send, .chat-compose-actions .chat-dictation {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5rpx;
   margin: 0;
-  padding: 15rpx 7rpx;
+  padding: 8rpx 18rpx;
   border: 0;
   border-radius: 12rpx;
   color: #fff;
-  background: #194632;
+  background: #1f6f5c;
   font-size: 25rpx;
-  min-height: 100rpx;
+  min-height: 76rpx;
   line-height: 1.55;
+}
+.chat-compose-actions .chat-dictation { color: #13503f; background: #e8f5ef; }
+.chat-compose-actions .chat-dictation.voice-active { color: #993a34; background: #fbedeb; }
+.chat-compose-actions button[disabled] { opacity: .56; }
+.voice-status {
+  margin: 8rpx 0 0;
+  color: #526960;
+  line-height: 1.6;
+  font-size: 22rpx;
 }
 .chat-consent {
   display: flex;

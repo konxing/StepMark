@@ -4,6 +4,7 @@ const { practiceHandlers } = require("./practice");
 const { habitHandlers } = require("./habits");
 const { reflectionHandlers } = require("./reflections");
 const { goalHandlers } = require("./goals");
+const { dictationHandlers, speechHint } = require("./dictation");
 
 Page({
   data: {
@@ -32,6 +33,7 @@ Page({
     chatStatus: "",
     recordGrowthEvidence: false,
     personalGrowth: false, selectedPractice: null, practiceProposal: null, assistantPracticeBusy: false,
+    goalPlanProposal: null, goalPlanBusy: false,
     workEvidenceOpen: false,
     workEvidenceBusy: false,
     workEvidenceStatus: "",
@@ -40,6 +42,9 @@ Page({
     workEvidenceNext: null,
     chatBottomId: "chat-welcome",
     chatPending: false,
+    voiceActive: false,
+    voiceStopping: false,
+    voiceStatus: speechHint,
 
     creating: false,
     title: "",
@@ -87,6 +92,7 @@ Page({
   ...habitHandlers,
   ...reflectionHandlers,
   ...goalHandlers,
+  ...dictationHandlers,
 
   onLoad() {
     this.bootstrap();
@@ -106,6 +112,7 @@ Page({
     }
   },
   onHide() {
+    this.stopDictation(true);
     this.stopResearchPolling();
   },
   onUnload() {
@@ -114,5 +121,11 @@ Page({
   },
   toggleAdvanced() {
     this.setData({ showAdvanced: !this.data.showAdvanced });
+  },
+  jumpToSection(event) {
+    const section = event.currentTarget.dataset.section;
+    if (["chat", "goals", "practice", "habits"].includes(section)) {
+      wx.pageScrollTo({ selector: "#section-" + section, duration: 220 });
+    }
   }
 });

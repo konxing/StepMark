@@ -1,0 +1,708 @@
+{
+  "retrieval": {
+    "source": "HABIT-Bench Food",
+    "seed": "stepmark-v370-food-test-96-v1",
+    "hashes": {
+      "m1-food-lifelines.jsonl": "a4d85487ad1e0749406f8ec46a1389cb7d6a231679bd674f78aceabc6ffb29b6",
+      "m1-food-probes.jsonl": "4c3abe796a55bd8b9230a3fa020c26265e430010ef798d9d4629043ac5ea381a",
+      "m1-food-gold.jsonl": "47586c562fb0286424804e1e6350c194656a8e999f46edfda3cb07c70493ba9f"
+    },
+    "cut": "upstream test and visible_history_scope; all gold IDs visible",
+    "sourceTestProbes": 441,
+    "eligibleProbes": 441,
+    "selected": 96,
+    "personGroups": 21,
+    "selectedSha256": "224f0d880662b368039772cb0513bc5258a16a5b65abc359fe9ab1939022c8bb",
+    "historyMin": 130,
+    "historyMax": 130,
+    "samplesWithSupportOutside64": 96,
+    "baseline": {
+      "recallAt12": 0.8333333333333334,
+      "mrr": 0.3270502645502644,
+      "supportCoverageAt12": 0.13802083333333318,
+      "p50RankMs": 0.37100000000003774,
+      "p95RankMs": 0.5953000000000088,
+      "meanBytes": 5175.677083333333,
+      "p95Bytes": 5181,
+      "maxBytes": 5183,
+      "maxCandidates": 12
+    },
+    "current": {
+      "recallAt12": 0.8229166666666666,
+      "mrr": 0.36037270021645024,
+      "supportCoverageAt12": 0.13845486111111097,
+      "p50RankMs": 0.37770000000000437,
+      "p95RankMs": 0.5796000000000276,
+      "meanBytes": 5175.572916666667,
+      "p95Bytes": 5179,
+      "maxBytes": 5181,
+      "maxCandidates": 12
+    },
+    "currentMinusBaselineUserClusterCI95": {
+      "resamples": 1000,
+      "recallAt12": [
+        -0.03260869565217391,
+        0
+      ],
+      "mrr": [
+        -0.038360092790472526,
+        0.1100570329141758
+      ]
+    },
+    "memoryBefore": {
+      "rss": 138850304,
+      "heapTotal": 98271232,
+      "heapUsed": 26745720,
+      "external": 21935147,
+      "arrayBuffers": 4946971
+    },
+    "memoryAfter": {
+      "rss": 157519872,
+      "heapTotal": 98271232,
+      "heapUsed": 34448808,
+      "external": 10266807,
+      "arrayBuffers": 4946971
+    },
+    "node": "v24.14.1",
+    "apiCalls": 0
+  },
+  "database": {
+    "sampleCount": 24,
+    "localRows": 1042,
+    "apiCalls": 0,
+    "historical": {
+      "baseline": {
+        "p50Ms": 2.240000000000009,
+        "p95Ms": 2.996800000000121,
+        "statements": [
+          1
+        ],
+        "finalResult": {
+          "oldRecordInPool": false
+        }
+      },
+      "current": {
+        "p50Ms": 12.146299999999883,
+        "p95Ms": 15.227800000000116,
+        "statements": [
+          5
+        ],
+        "finalResult": {
+          "foundOldRecord": true,
+          "candidates": 12,
+          "promptBytes": 3663
+        }
+      },
+      "memoryBefore": {
+        "rss": 222998528,
+        "heapTotal": 121815040,
+        "heapUsed": 78463496,
+        "external": 33458802,
+        "arrayBuffers": 4713200
+      },
+      "memoryAfter": {
+        "rss": 254005248,
+        "heapTotal": 196046848,
+        "heapUsed": 112818120,
+        "external": 36363555,
+        "arrayBuffers": 7617913
+      }
+    },
+    "measurement": {
+      "baseline": {
+        "p50Ms": 5.268500000000131,
+        "p95Ms": 7.073100000000068,
+        "statements": [
+          1
+        ],
+        "finalResult": 0
+      },
+      "current": {
+        "p50Ms": 2.121099999999842,
+        "p95Ms": 2.895999999999958,
+        "statements": [
+          3
+        ],
+        "finalResult": 1
+      },
+      "memoryBefore": {
+        "rss": 258330624,
+        "heapTotal": 200503296,
+        "heapUsed": 75109400,
+        "external": 31936887,
+        "arrayBuffers": 3190861
+      },
+      "memoryAfter": {
+        "rss": 291725312,
+        "heapTotal": 210726912,
+        "heapUsed": 104103712,
+        "external": 34533819,
+        "arrayBuffers": 5788113
+      }
+    },
+    "notes": "Recent baseline timed at DB only; current includes date search, transaction guard and prompt projection. Rank-only timing measured separately."
+  },
+  "personalContext": {
+    "baseline": "229ae25b437f9d683a9fbe0a25c5fba94e87c984",
+    "data": {
+      "goalCount": 1,
+      "habits": 2,
+      "practiceRows": 25
+    },
+    "samplesPerVersion": 24,
+    "candidateBytes": 1131,
+    "original": {
+      "p50Ms": 4.288499999999885,
+      "p95Ms": 8.082800000000134,
+      "queries": [
+        9
+      ],
+      "payload": {
+        "ms": 9.174399999999878,
+        "statements": 9,
+        "bytes": 0,
+        "selected": false,
+        "truncated": false
+      }
+    },
+    "current": {
+      "p50Ms": 4.234899999999925,
+      "p95Ms": 8.662599999999884,
+      "queries": [
+        9
+      ],
+      "payload": {
+        "ms": 5.192400000000134,
+        "statements": 9,
+        "bytes": 2680,
+        "selected": true,
+        "truncated": true
+      }
+    },
+    "consentOffQueries": 0,
+    "providerCalls": 0,
+    "memoryBefore": {
+      "rss": 229572608,
+      "heapTotal": 112103424,
+      "heapUsed": 64824672,
+      "external": 101634736,
+      "arrayBuffers": 67891888
+    },
+    "memoryAfter": {
+      "rss": 258293760,
+      "heapTotal": 126521344,
+      "heapUsed": 71284536,
+      "external": 101382249,
+      "arrayBuffers": 67639841
+    }
+  },
+  "windows": {
+    "baseline": [
+      {
+        "label": "before",
+        "processCount": 0,
+        "threadCount": 0,
+        "workingSetBytes": 0,
+        "processes": []
+      },
+      {
+        "label": "running-1",
+        "processCount": 6,
+        "threadCount": 84,
+        "workingSetBytes": 379170816,
+        "processes": [
+          {
+            "name": "node.exe",
+            "threads": 34,
+            "workingSetBytes": 125382656
+          },
+          {
+            "name": "StepMark-Native-Resource-Host.exe",
+            "threads": 7,
+            "workingSetBytes": 15687680
+          },
+          {
+            "name": "conhost.exe",
+            "threads": 3,
+            "workingSetBytes": 7663616
+          },
+          {
+            "name": "node.exe",
+            "threads": 19,
+            "workingSetBytes": 201846784
+          },
+          {
+            "name": "conhost.exe",
+            "threads": 3,
+            "workingSetBytes": 7979008
+          },
+          {
+            "name": "esbuild.exe",
+            "threads": 18,
+            "workingSetBytes": 20611072
+          }
+        ]
+      },
+      {
+        "label": "stopped-1",
+        "processCount": 0,
+        "threadCount": 0,
+        "workingSetBytes": 0,
+        "runningConnections": {
+          "stepmark-model-fit-worker": 1,
+          "stepmark-web-pool": 6,
+          "stepmark-model-fit-pool": 1
+        },
+        "stoppedConnections": {},
+        "diagnostics": [
+          {
+            "event": "ready",
+            "rss": 122400768,
+            "heapTotal": 65257472,
+            "heapUsed": 41569144,
+            "external": 4032899,
+            "arrayBuffers": 31864,
+            "v8": {
+              "heapSizeLimit": 4496293888,
+              "usedHeapSize": 41573768,
+              "nativeContexts": 2,
+              "detachedContexts": 0
+            },
+            "activeResources": {
+              "CloseReq": 1,
+              "PipeWrap": 9,
+              "ProcessWrap": 2,
+              "TCPServerWrap": 1
+            }
+          },
+          {
+            "event": "stopped",
+            "rss": 226181120,
+            "heapTotal": 142311424,
+            "heapUsed": 90370392,
+            "external": 11855011,
+            "arrayBuffers": 1009757,
+            "v8": {
+              "heapSizeLimit": 4496293888,
+              "usedHeapSize": 90373616,
+              "nativeContexts": 19,
+              "detachedContexts": 0
+            },
+            "activeResources": {
+              "PipeWrap": 6,
+              "ProcessWrap": 2
+            }
+          }
+        ],
+        "workerDiagnostics": [
+          {
+            "rss": 243044352,
+            "heapTotal": 121856000,
+            "heapUsed": 73760392,
+            "external": 28115665,
+            "arrayBuffers": 12752597,
+            "v8": {
+              "heapSizeLimit": 4496293888,
+              "usedHeapSize": 73766320,
+              "nativeContexts": 2,
+              "detachedContexts": 0
+            },
+            "activeResources": {
+              "PipeWrap": 3,
+              "TCPSocketWrap": 2,
+              "Timeout": 1
+            }
+          },
+          {
+            "rss": 194834432,
+            "heapTotal": 123166720,
+            "heapUsed": 53641696,
+            "external": 14519138,
+            "arrayBuffers": 3739451,
+            "v8": {
+              "heapSizeLimit": 4496293888,
+              "usedHeapSize": 53644920,
+              "nativeContexts": 2,
+              "detachedContexts": 0
+            },
+            "activeResources": {
+              "PipeWrap": 3,
+              "TCPSocketWrap": 2,
+              "Timeout": 1
+            }
+          }
+        ],
+        "processes": []
+      },
+      {
+        "label": "running-2",
+        "processCount": 5,
+        "threadCount": 64,
+        "workingSetBytes": 314941440,
+        "processes": [
+          {
+            "name": "node.exe",
+            "threads": 34,
+            "workingSetBytes": 125251584
+          },
+          {
+            "name": "StepMark-Native-Resource-Host.exe",
+            "threads": 7,
+            "workingSetBytes": 15323136
+          },
+          {
+            "name": "conhost.exe",
+            "threads": 3,
+            "workingSetBytes": 7663616
+          },
+          {
+            "name": "node.exe",
+            "threads": 17,
+            "workingSetBytes": 158724096
+          },
+          {
+            "name": "conhost.exe",
+            "threads": 3,
+            "workingSetBytes": 7979008
+          }
+        ]
+      },
+      {
+        "label": "stopped-2",
+        "processCount": 0,
+        "threadCount": 0,
+        "workingSetBytes": 0,
+        "runningConnections": {
+          "stepmark-model-fit-worker": 1,
+          "stepmark-model-fit-pool": 1,
+          "stepmark-web-pool": 1
+        },
+        "stoppedConnections": {},
+        "diagnostics": [
+          {
+            "event": "ready",
+            "rss": 122171392,
+            "heapTotal": 65257472,
+            "heapUsed": 41458552,
+            "external": 4032899,
+            "arrayBuffers": 31864,
+            "v8": {
+              "heapSizeLimit": 4496293888,
+              "usedHeapSize": 41463176,
+              "nativeContexts": 2,
+              "detachedContexts": 0
+            },
+            "activeResources": {
+              "CloseReq": 1,
+              "PipeWrap": 9,
+              "ProcessWrap": 2,
+              "TCPServerWrap": 1
+            }
+          },
+          {
+            "event": "stopped",
+            "rss": 176013312,
+            "heapTotal": 126935040,
+            "heapUsed": 65954792,
+            "external": 14212053,
+            "arrayBuffers": 3528829,
+            "v8": {
+              "heapSizeLimit": 4496293888,
+              "usedHeapSize": 65958016,
+              "nativeContexts": 5,
+              "detachedContexts": 0
+            },
+            "activeResources": {
+              "PipeWrap": 6,
+              "ProcessWrap": 2
+            }
+          }
+        ],
+        "workerDiagnostics": [
+          {
+            "rss": 199876608,
+            "heapTotal": 121069568,
+            "heapUsed": 50370264,
+            "external": 13980790,
+            "arrayBuffers": 3200767,
+            "v8": {
+              "heapSizeLimit": 4496293888,
+              "usedHeapSize": 50374888,
+              "nativeContexts": 2,
+              "detachedContexts": 0
+            },
+            "activeResources": {
+              "PipeWrap": 3,
+              "TCPSocketWrap": 2,
+              "Timeout": 1
+            }
+          }
+        ],
+        "processes": []
+      }
+    ],
+    "current": [
+      {
+        "label": "before",
+        "processCount": 0,
+        "threadCount": 0,
+        "workingSetBytes": 0,
+        "processes": []
+      },
+      {
+        "label": "running-1",
+        "processCount": 6,
+        "threadCount": 82,
+        "workingSetBytes": 383311872,
+        "processes": [
+          {
+            "name": "node.exe",
+            "threads": 34,
+            "workingSetBytes": 128581632
+          },
+          {
+            "name": "StepMark-Native-Resource-Host.exe",
+            "threads": 7,
+            "workingSetBytes": 15704064
+          },
+          {
+            "name": "conhost.exe",
+            "threads": 3,
+            "workingSetBytes": 7667712
+          },
+          {
+            "name": "node.exe",
+            "threads": 19,
+            "workingSetBytes": 203079680
+          },
+          {
+            "name": "conhost.exe",
+            "threads": 3,
+            "workingSetBytes": 7983104
+          },
+          {
+            "name": "esbuild.exe",
+            "threads": 16,
+            "workingSetBytes": 20295680
+          }
+        ]
+      },
+      {
+        "label": "stopped-1",
+        "processCount": 0,
+        "threadCount": 0,
+        "workingSetBytes": 0,
+        "runningConnections": {
+          "stepmark-model-fit-worker": 1,
+          "stepmark-web-pool": 6,
+          "stepmark-model-fit-pool": 1
+        },
+        "stoppedConnections": {},
+        "diagnostics": [
+          {
+            "event": "ready",
+            "rss": 123764736,
+            "heapTotal": 65003520,
+            "heapUsed": 41364176,
+            "external": 4032899,
+            "arrayBuffers": 31864,
+            "v8": {
+              "heapSizeLimit": 4496293888,
+              "usedHeapSize": 41368800,
+              "nativeContexts": 2,
+              "detachedContexts": 0
+            },
+            "activeResources": {
+              "CloseReq": 1,
+              "PipeWrap": 9,
+              "ProcessWrap": 2,
+              "TCPServerWrap": 1
+            }
+          },
+          {
+            "event": "stopped",
+            "rss": 175493120,
+            "heapTotal": 82571264,
+            "heapUsed": 73991688,
+            "external": 11284579,
+            "arrayBuffers": 439325,
+            "v8": {
+              "heapSizeLimit": 4496293888,
+              "usedHeapSize": 73994912,
+              "nativeContexts": 19,
+              "detachedContexts": 0
+            },
+            "activeResources": {
+              "PipeWrap": 6,
+              "ProcessWrap": 2
+            }
+          }
+        ],
+        "workerDiagnostics": [
+          {
+            "rss": 244834304,
+            "heapTotal": 122380288,
+            "heapUsed": 75193272,
+            "external": 28115665,
+            "arrayBuffers": 12752597,
+            "v8": {
+              "heapSizeLimit": 4496293888,
+              "usedHeapSize": 75197896,
+              "nativeContexts": 2,
+              "detachedContexts": 0
+            },
+            "activeResources": {
+              "PipeWrap": 3,
+              "TCPSocketWrap": 2,
+              "Timeout": 1
+            }
+          },
+          {
+            "rss": 203681792,
+            "heapTotal": 122642432,
+            "heapUsed": 76127504,
+            "external": 28133009,
+            "arrayBuffers": 12769901,
+            "v8": {
+              "heapSizeLimit": 4496293888,
+              "usedHeapSize": 76127808,
+              "nativeContexts": 2,
+              "detachedContexts": 0
+            },
+            "activeResources": {
+              "PipeWrap": 3,
+              "TCPSocketWrap": 2,
+              "Timeout": 1
+            }
+          },
+          {
+            "rss": 155279360,
+            "heapTotal": 58417152,
+            "heapUsed": 52509648,
+            "external": 14036525,
+            "arrayBuffers": 3256654,
+            "v8": {
+              "heapSizeLimit": 4496293888,
+              "usedHeapSize": 52512872,
+              "nativeContexts": 2,
+              "detachedContexts": 0
+            },
+            "activeResources": {
+              "PipeWrap": 3,
+              "TCPSocketWrap": 2,
+              "Timeout": 1
+            }
+          }
+        ],
+        "processes": []
+      },
+      {
+        "label": "running-2",
+        "processCount": 5,
+        "threadCount": 64,
+        "workingSetBytes": 332591104,
+        "processes": [
+          {
+            "name": "node.exe",
+            "threads": 34,
+            "workingSetBytes": 127979520
+          },
+          {
+            "name": "StepMark-Native-Resource-Host.exe",
+            "threads": 7,
+            "workingSetBytes": 15278080
+          },
+          {
+            "name": "conhost.exe",
+            "threads": 3,
+            "workingSetBytes": 7667712
+          },
+          {
+            "name": "node.exe",
+            "threads": 17,
+            "workingSetBytes": 173682688
+          },
+          {
+            "name": "conhost.exe",
+            "threads": 3,
+            "workingSetBytes": 7983104
+          }
+        ]
+      },
+      {
+        "label": "stopped-2",
+        "processCount": 0,
+        "threadCount": 0,
+        "workingSetBytes": 0,
+        "runningConnections": {
+          "stepmark-model-fit-worker": 1,
+          "stepmark-model-fit-pool": 1,
+          "stepmark-web-pool": 1
+        },
+        "stoppedConnections": {},
+        "diagnostics": [
+          {
+            "event": "ready",
+            "rss": 125030400,
+            "heapTotal": 65003520,
+            "heapUsed": 41483464,
+            "external": 4032899,
+            "arrayBuffers": 31864,
+            "v8": {
+              "heapSizeLimit": 4496293888,
+              "usedHeapSize": 41488088,
+              "nativeContexts": 2,
+              "detachedContexts": 0
+            },
+            "activeResources": {
+              "CloseReq": 1,
+              "PipeWrap": 9,
+              "ProcessWrap": 2,
+              "TCPServerWrap": 1
+            }
+          },
+          {
+            "event": "stopped",
+            "rss": 178524160,
+            "heapTotal": 127729664,
+            "heapUsed": 65990512,
+            "external": 14212075,
+            "arrayBuffers": 3528851,
+            "v8": {
+              "heapSizeLimit": 4496293888,
+              "usedHeapSize": 65993736,
+              "nativeContexts": 5,
+              "detachedContexts": 0
+            },
+            "activeResources": {
+              "PipeWrap": 6,
+              "ProcessWrap": 2
+            }
+          }
+        ],
+        "workerDiagnostics": [
+          {
+            "rss": 214577152,
+            "heapTotal": 120283136,
+            "heapUsed": 51122328,
+            "external": 26599933,
+            "arrayBuffers": 11236681,
+            "v8": {
+              "heapSizeLimit": 4496293888,
+              "usedHeapSize": 51128160,
+              "nativeContexts": 2,
+              "detachedContexts": 0
+            },
+            "activeResources": {
+              "PipeWrap": 3,
+              "TCPSocketWrap": 2,
+              "Timeout": 1
+            }
+          }
+        ],
+        "processes": []
+      }
+    ],
+    "note": "Individual Windows process snapshots, with browser and fixture timing variation. Stop assertions require zero owned processes and zero service database connections."
+  }
+}

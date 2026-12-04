@@ -1,0 +1,1041 @@
+{
+  "generatedFor": "V3.7.1",
+  "provider": "DeepSeek",
+  "model": "deepseek-flash",
+  "providerDocumentedVersion": "DeepSeek-V4.1-Flash-1017",
+  "billing": {
+    "basis": "Published off-peak API rates. Estimate, provider account billing not inspected.",
+    "source": "https://api-docs.deepseek.com/quick_start/pricing/",
+    "usdPerMillionTokens": {
+      "inputCacheHit": 0.003,
+      "inputCacheMiss": 0.15,
+      "output": 0.6
+    }
+  },
+  "summary": {
+    "requests": 54,
+    "providerHttpSuccess": 54,
+    "providerHttpOrNetworkFailure": 0,
+    "appTurnFailure": 2,
+    "automaticPaidRetries": 0,
+    "providerCallUsageAvailable": 54,
+    "inputTokens": 138156,
+    "outputTokens": 17152,
+    "totalTokens": 155308,
+    "cachedInputTokens": 106752,
+    "uncachedInputTokens": 31404,
+    "estimatedUsd": 0.015322056
+  },
+  "runs": [
+    {
+      "phase": "fixture-preflight",
+      "exitCode": 1,
+      "requests": 0,
+      "verifiedPracticeConfirmations": 0
+    },
+    {
+      "phase": "first-full-run",
+      "exitCode": 0,
+      "requests": 19,
+      "verifiedPracticeConfirmations": 1
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "exitCode": 0,
+      "requests": 20,
+      "verifiedPracticeConfirmations": 2
+    },
+    {
+      "phase": "practice-forecast-and-goal-follow-up",
+      "exitCode": 0,
+      "requests": 9,
+      "verifiedPracticeConfirmations": 3
+    },
+    {
+      "phase": "goal-follow-up-after-dependency-normalization",
+      "exitCode": 0,
+      "requests": 3,
+      "verifiedPracticeConfirmations": 0
+    },
+    {
+      "phase": "explicit-plan-confirmation",
+      "exitCode": 0,
+      "requests": 3,
+      "verifiedPracticeConfirmations": 0
+    }
+  ],
+  "calls": [
+    {
+      "phase": "first-full-run",
+      "scenario": "11-worker-authorized-reflection",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:18:24.744Z",
+      "inputBytes": 1614,
+      "http": 200,
+      "headersMs": 162,
+      "responseHash": "43c20e9dc3a045e67932d93c2c2ea8b4e246077d9a9d46c731790b5247e8d293",
+      "usage": {
+        "prompt_tokens": 316,
+        "completion_tokens": 31,
+        "total_tokens": 347,
+        "prompt_cache_hit_tokens": 128,
+        "prompt_cache_miss_tokens": 188
+      },
+      "estimatedUsd": 0.000047184
+    },
+    {
+      "phase": "first-full-run",
+      "scenario": "01-technical-question",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:18:25.734Z",
+      "inputBytes": 9053,
+      "http": 200,
+      "headersMs": 84,
+      "responseHash": "266ab53044d4496231d9b60f3749792e48caa292dcf48a097dddbf15806b3e7d",
+      "usage": {
+        "prompt_tokens": 1888,
+        "completion_tokens": 428,
+        "total_tokens": 2316,
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 1888
+      },
+      "estimatedUsd": 0.00054
+    },
+    {
+      "phase": "first-full-run",
+      "scenario": "02-independent-work",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:18:29.576Z",
+      "inputBytes": 15355,
+      "http": 200,
+      "headersMs": 89,
+      "responseHash": "babd815f79e5142e62e61b5e1038b419b79d1943d02bebdf2e49e44c3e4c5d05",
+      "usage": {
+        "prompt_tokens": 3196,
+        "completion_tokens": 422,
+        "total_tokens": 3618,
+        "prompt_cache_hit_tokens": 1536,
+        "prompt_cache_miss_tokens": 1660
+      },
+      "estimatedUsd": 0.000506808
+    },
+    {
+      "phase": "first-full-run",
+      "scenario": "03-delegated-work",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:18:31.711Z",
+      "inputBytes": 15676,
+      "http": 200,
+      "headersMs": 102,
+      "responseHash": "c52ddbd27ec5316cf3148a2a37856d9aab2f2762e57324497d58c2f5c2d27976",
+      "usage": {
+        "prompt_tokens": 3296,
+        "completion_tokens": 403,
+        "total_tokens": 3699,
+        "prompt_cache_hit_tokens": 2816,
+        "prompt_cache_miss_tokens": 480
+      },
+      "estimatedUsd": 0.000322248
+    },
+    {
+      "phase": "first-full-run",
+      "scenario": "04-restatement",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:18:34.372Z",
+      "inputBytes": 15712,
+      "http": 200,
+      "headersMs": 88,
+      "responseHash": "04472e62bdb89c3911def8c67331b2613f194c801de59f3bd0fcaaad9d11d5c3",
+      "usage": {
+        "prompt_tokens": 3309,
+        "completion_tokens": 255,
+        "total_tokens": 3564,
+        "prompt_cache_hit_tokens": 2816,
+        "prompt_cache_miss_tokens": 493
+      },
+      "estimatedUsd": 0.000235398
+    },
+    {
+      "phase": "first-full-run",
+      "scenario": "05-old-record-correction",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:18:35.962Z",
+      "inputBytes": 15303,
+      "http": 200,
+      "headersMs": 110,
+      "responseHash": "986f8a7035385859c40013924392b243edf44ddfd86ec7956a21c29c42237edf",
+      "usage": {
+        "prompt_tokens": 3186,
+        "completion_tokens": 282,
+        "total_tokens": 3468,
+        "prompt_cache_hit_tokens": 2816,
+        "prompt_cache_miss_tokens": 370
+      },
+      "estimatedUsd": 0.000233148
+    },
+    {
+      "phase": "first-full-run",
+      "scenario": "06-thinking-gap",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:18:37.884Z",
+      "inputBytes": 15693,
+      "http": 200,
+      "headersMs": 109,
+      "responseHash": "4a37e1005812cb0a10f6462c896cf2a2fb5ca50fe9c86b1cdbbb0cf3bdfacb54",
+      "usage": {
+        "prompt_tokens": 3295,
+        "completion_tokens": 423,
+        "total_tokens": 3718,
+        "prompt_cache_hit_tokens": 2816,
+        "prompt_cache_miss_tokens": 479
+      },
+      "estimatedUsd": 0.000334098
+    },
+    {
+      "phase": "first-full-run",
+      "scenario": "07-practice-proposal",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:18:40.913Z",
+      "inputBytes": 16069,
+      "http": 200,
+      "headersMs": 104,
+      "responseHash": "f47269b67ca47ad84d8133c5fededdda7eedda23f5f639390be1527e21132a39",
+      "usage": {
+        "prompt_tokens": 3406,
+        "completion_tokens": 391,
+        "total_tokens": 3797,
+        "prompt_cache_hit_tokens": 2816,
+        "prompt_cache_miss_tokens": 590
+      },
+      "estimatedUsd": 0.000331548
+    },
+    {
+      "phase": "first-full-run",
+      "scenario": "08-decline",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:18:43.559Z",
+      "inputBytes": 9051,
+      "http": 200,
+      "headersMs": 122,
+      "responseHash": "4673e3bfb8985905e8ee48a8ddf01174ccd4943a60d1cd630b617dbe96b1c481",
+      "usage": {
+        "prompt_tokens": 1886,
+        "completion_tokens": 99,
+        "total_tokens": 1985,
+        "prompt_cache_hit_tokens": 1664,
+        "prompt_cache_miss_tokens": 222
+      },
+      "estimatedUsd": 0.000097692
+    },
+    {
+      "phase": "first-full-run",
+      "scenario": "09-strategy-A",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:18:44.820Z",
+      "inputBytes": 12223,
+      "http": 200,
+      "headersMs": 193,
+      "responseHash": "697b0cdc60f335cda7db3e675ad5f6aafae7ac557cf904917b00f6bd27a24d2b",
+      "usage": {
+        "prompt_tokens": 2512,
+        "completion_tokens": 291,
+        "total_tokens": 2803,
+        "prompt_cache_hit_tokens": 1536,
+        "prompt_cache_miss_tokens": 976
+      },
+      "estimatedUsd": 0.000325608
+    },
+    {
+      "phase": "first-full-run",
+      "scenario": "10-strategy-B",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:18:46.695Z",
+      "inputBytes": 12220,
+      "http": 200,
+      "headersMs": 109,
+      "responseHash": "650fc00f5616c0ed8c554b5a707fced6bef582b65b030257cf3c8f2627214ecb",
+      "usage": {
+        "prompt_tokens": 2519,
+        "completion_tokens": 318,
+        "total_tokens": 2837,
+        "prompt_cache_hit_tokens": 2048,
+        "prompt_cache_miss_tokens": 471
+      },
+      "estimatedUsd": 0.000267594
+    },
+    {
+      "phase": "first-full-run",
+      "scenario": "10-strategy-consent-off",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:18:48.533Z",
+      "inputBytes": 10670,
+      "http": 200,
+      "headersMs": 120,
+      "responseHash": "e96d4352b81898254f53acff512c69542cd530f82cc28e8d8ad7c1d989fb6243",
+      "usage": {
+        "prompt_tokens": 2183,
+        "completion_tokens": 313,
+        "total_tokens": 2496,
+        "prompt_cache_hit_tokens": 1536,
+        "prompt_cache_miss_tokens": 647
+      },
+      "estimatedUsd": 0.000289458
+    },
+    {
+      "phase": "first-full-run",
+      "scenario": "10-strategy-no-history",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:18:51.151Z",
+      "inputBytes": 10670,
+      "http": 200,
+      "headersMs": 109,
+      "responseHash": "4b084e56a3245583d41cd2e27a4915d1055b775da77af8918252e5d9f907e57c",
+      "usage": {
+        "prompt_tokens": 2183,
+        "completion_tokens": 322,
+        "total_tokens": 2505,
+        "prompt_cache_hit_tokens": 2048,
+        "prompt_cache_miss_tokens": 135
+      },
+      "estimatedUsd": 0.000219594
+    },
+    {
+      "phase": "first-full-run",
+      "scenario": "10-strategy-conflicting-history",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:18:53.577Z",
+      "inputBytes": 12986,
+      "http": 200,
+      "headersMs": 91,
+      "responseHash": "d4fa779a1558e334ff39369184eea3b612e1cb2dd32793c91b9a78b2b598f547",
+      "usage": {
+        "prompt_tokens": 2700,
+        "completion_tokens": 353,
+        "total_tokens": 3053,
+        "prompt_cache_hit_tokens": 2048,
+        "prompt_cache_miss_tokens": 652
+      },
+      "estimatedUsd": 0.000315744
+    },
+    {
+      "phase": "first-full-run",
+      "scenario": "11-no-opportunity",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:18:56.035Z",
+      "inputBytes": 16348,
+      "http": 200,
+      "headersMs": 185,
+      "responseHash": "0edea7785c318e86a100142eed9b8401bce4b29d081f87fb11b23682512ade22",
+      "usage": {
+        "prompt_tokens": 3500,
+        "completion_tokens": 323,
+        "total_tokens": 3823,
+        "prompt_cache_hit_tokens": 2816,
+        "prompt_cache_miss_tokens": 684
+      },
+      "estimatedUsd": 0.000304848
+    },
+    {
+      "phase": "first-full-run",
+      "scenario": "12-forecast-issue",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:18:58.316Z",
+      "inputBytes": 10798,
+      "http": 200,
+      "headersMs": 107,
+      "responseHash": "af7c702f600eb81b249a17e4f46c54e493ba7b2c512ca618f9977b2e8e90f335",
+      "usage": {
+        "prompt_tokens": 2241,
+        "completion_tokens": 380,
+        "total_tokens": 2621,
+        "prompt_cache_hit_tokens": 1920,
+        "prompt_cache_miss_tokens": 321
+      },
+      "estimatedUsd": 0.00028191
+    },
+    {
+      "phase": "first-full-run",
+      "scenario": "12-forecast-premature",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:19:00.164Z",
+      "inputBytes": 12664,
+      "http": 200,
+      "headersMs": 115,
+      "responseHash": "984646f445076892c6196c93173b22bb95305eb21aef89605af600692a003133",
+      "usage": {
+        "prompt_tokens": 2642,
+        "completion_tokens": 113,
+        "total_tokens": 2755,
+        "prompt_cache_hit_tokens": 2048,
+        "prompt_cache_miss_tokens": 594
+      },
+      "estimatedUsd": 0.000163044
+    },
+    {
+      "phase": "first-full-run",
+      "scenario": "12-forecast-hindsight",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:19:01.503Z",
+      "inputBytes": 10761,
+      "http": 200,
+      "headersMs": 129,
+      "responseHash": "462a18f7ddb50e7d6409a0c974dc19fbfa35a78f6fa24841e965213207c5cf25",
+      "usage": {
+        "prompt_tokens": 2223,
+        "completion_tokens": 187,
+        "total_tokens": 2410,
+        "prompt_cache_hit_tokens": 1920,
+        "prompt_cache_miss_tokens": 303
+      },
+      "estimatedUsd": 0.00016341
+    },
+    {
+      "phase": "first-full-run",
+      "scenario": "goal-create",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:19:03.208Z",
+      "inputBytes": 9081,
+      "http": 200,
+      "headersMs": 112,
+      "responseHash": "f00420c40ea6a9bf49411b2028b5050965737f673c18fc1dce74e0e5421ee848",
+      "usage": {
+        "prompt_tokens": 1889,
+        "completion_tokens": 777,
+        "total_tokens": 2666,
+        "prompt_cache_hit_tokens": 1664,
+        "prompt_cache_miss_tokens": 225
+      },
+      "estimatedUsd": 0.000504942
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "scenario": "11-worker-authorized-reflection",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:24:49.162Z",
+      "inputBytes": 1611,
+      "http": 200,
+      "headersMs": 168,
+      "responseHash": "61fa84a5acc7f39743633b1bb26a11d740f960d29bfb4940f525a858b6f24270",
+      "usage": {
+        "prompt_tokens": 317,
+        "completion_tokens": 28,
+        "total_tokens": 345,
+        "prompt_cache_hit_tokens": 128,
+        "prompt_cache_miss_tokens": 189
+      },
+      "estimatedUsd": 0.000045534
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "scenario": "01-technical-question",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:24:49.772Z",
+      "inputBytes": 9242,
+      "http": 200,
+      "headersMs": 106,
+      "responseHash": "a47da2719d105ab7dc8f2260b986adff4e6bbedd95344d2e455cb6fd87f576c1",
+      "usage": {
+        "prompt_tokens": 1912,
+        "completion_tokens": 176,
+        "total_tokens": 2088,
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 1912
+      },
+      "estimatedUsd": 0.0003924
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "scenario": "02-independent-work",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:24:51.365Z",
+      "inputBytes": 15802,
+      "http": 200,
+      "headersMs": 105,
+      "responseHash": "67036b39afdcdecb53c35d8d088ccfd68b68423bbce6b11dc10461b9173816b6",
+      "usage": {
+        "prompt_tokens": 3266,
+        "completion_tokens": 249,
+        "total_tokens": 3515,
+        "prompt_cache_hit_tokens": 1792,
+        "prompt_cache_miss_tokens": 1474
+      },
+      "estimatedUsd": 0.000375876
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "scenario": "03-delegated-work",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:24:53.025Z",
+      "inputBytes": 16123,
+      "http": 200,
+      "headersMs": 121,
+      "responseHash": "d4fa95edb02956023f0843dac96ac136adcacaabcd41af663fab87d8d1bbd3cc",
+      "usage": {
+        "prompt_tokens": 3368,
+        "completion_tokens": 259,
+        "total_tokens": 3627,
+        "prompt_cache_hit_tokens": 2816,
+        "prompt_cache_miss_tokens": 552
+      },
+      "estimatedUsd": 0.000246648
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "scenario": "04-restatement",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:24:54.748Z",
+      "inputBytes": 16159,
+      "http": 200,
+      "headersMs": 108,
+      "responseHash": "342da06616862216b3cf47d8d2f72853193787283fdef8bd7f060d98af1b502b",
+      "usage": {
+        "prompt_tokens": 3381,
+        "completion_tokens": 201,
+        "total_tokens": 3582,
+        "prompt_cache_hit_tokens": 2816,
+        "prompt_cache_miss_tokens": 565
+      },
+      "estimatedUsd": 0.000213798
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "scenario": "05-old-record-correction",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:24:56.439Z",
+      "inputBytes": 15750,
+      "http": 200,
+      "headersMs": 107,
+      "responseHash": "c88aeeaba24dc0d2dfbb4d025bb36e81879e2dfee2419a1330af667a65fa4c4a",
+      "usage": {
+        "prompt_tokens": 3256,
+        "completion_tokens": 214,
+        "total_tokens": 3470,
+        "prompt_cache_hit_tokens": 2816,
+        "prompt_cache_miss_tokens": 440
+      },
+      "estimatedUsd": 0.000202848
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "scenario": "06-thinking-gap",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:24:57.885Z",
+      "inputBytes": 16140,
+      "http": 200,
+      "headersMs": 91,
+      "responseHash": "4fc99b61d0d5bb50d8bc26db979347a8a2a580112ae001ede86381ea08ea3e0a",
+      "usage": {
+        "prompt_tokens": 3367,
+        "completion_tokens": 325,
+        "total_tokens": 3692,
+        "prompt_cache_hit_tokens": 2816,
+        "prompt_cache_miss_tokens": 551
+      },
+      "estimatedUsd": 0.000286098
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "scenario": "07-practice-proposal",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:24:59.897Z",
+      "inputBytes": 16513,
+      "http": 200,
+      "headersMs": 82,
+      "responseHash": "3d6582843a66598f98bd65d225df428a3ec4f2cf02060b2151401dbd481b6d94",
+      "usage": {
+        "prompt_tokens": 3483,
+        "completion_tokens": 299,
+        "total_tokens": 3782,
+        "prompt_cache_hit_tokens": 2816,
+        "prompt_cache_miss_tokens": 667
+      },
+      "estimatedUsd": 0.000287898
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "scenario": "07-feedback",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:25:01.825Z",
+      "inputBytes": 18348,
+      "http": 200,
+      "headersMs": 99,
+      "responseHash": "ed999ac3e2a6896fc14730542923b65f2ce1f07c4aa50efd05a476ee08f2ccc6",
+      "usage": {
+        "prompt_tokens": 3895,
+        "completion_tokens": 286,
+        "total_tokens": 4181,
+        "prompt_cache_hit_tokens": 2432,
+        "prompt_cache_miss_tokens": 1463
+      },
+      "estimatedUsd": 0.000398346
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "scenario": "07-next-advice",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:25:03.811Z",
+      "inputBytes": 13136,
+      "http": 200,
+      "headersMs": 100,
+      "responseHash": "69d40f4a87b75fb810b6e32dd231b18f11cef34d842a927038f7f18150860eed",
+      "usage": {
+        "prompt_tokens": 2722,
+        "completion_tokens": 279,
+        "total_tokens": 3001,
+        "prompt_cache_hit_tokens": 1792,
+        "prompt_cache_miss_tokens": 930
+      },
+      "estimatedUsd": 0.000312276
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "scenario": "08-decline",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:25:05.745Z",
+      "inputBytes": 9240,
+      "http": 200,
+      "headersMs": 96,
+      "responseHash": "06f46856ca69a0dfc5cb04e24ffa364a372eca5757ab072f818a3268f04a1dd7",
+      "usage": {
+        "prompt_tokens": 1910,
+        "completion_tokens": 105,
+        "total_tokens": 2015,
+        "prompt_cache_hit_tokens": 1664,
+        "prompt_cache_miss_tokens": 246
+      },
+      "estimatedUsd": 0.000104892
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "scenario": "09-strategy-A",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:25:06.603Z",
+      "inputBytes": 12837,
+      "http": 200,
+      "headersMs": 90,
+      "responseHash": "ab2964f358d78c5d5c14a8f8c25ae7f125c046871f02f2aa8289365f2d0c818d",
+      "usage": {
+        "prompt_tokens": 2634,
+        "completion_tokens": 259,
+        "total_tokens": 2893,
+        "prompt_cache_hit_tokens": 2176,
+        "prompt_cache_miss_tokens": 458
+      },
+      "estimatedUsd": 0.000230628
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "scenario": "10-strategy-B",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:25:08.043Z",
+      "inputBytes": 12834,
+      "http": 200,
+      "headersMs": 543,
+      "responseHash": "179b391e504812617447c98103f1ed7d4178e556ee378305c4bfcef1e6f5ac55",
+      "usage": {
+        "prompt_tokens": 2627,
+        "completion_tokens": 262,
+        "total_tokens": 2889,
+        "prompt_cache_hit_tokens": 2176,
+        "prompt_cache_miss_tokens": 451
+      },
+      "estimatedUsd": 0.000231378
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "scenario": "10-strategy-consent-off",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:25:10.433Z",
+      "inputBytes": 11117,
+      "http": 200,
+      "headersMs": 107,
+      "responseHash": "fbe293461be7775b0b78d9cefe129f33111e7b16d15d5a51c0fc236457947a0e",
+      "usage": {
+        "prompt_tokens": 2262,
+        "completion_tokens": 309,
+        "total_tokens": 2571,
+        "prompt_cache_hit_tokens": 1792,
+        "prompt_cache_miss_tokens": 470
+      },
+      "estimatedUsd": 0.000261276
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "scenario": "10-strategy-no-history",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:25:12.852Z",
+      "inputBytes": 11117,
+      "http": 200,
+      "headersMs": 127,
+      "responseHash": "5ba44c569b4ea835bd524867533ececaef5c41600af1a571211d1cddf03aedc4",
+      "usage": {
+        "prompt_tokens": 2262,
+        "completion_tokens": 281,
+        "total_tokens": 2543,
+        "prompt_cache_hit_tokens": 2048,
+        "prompt_cache_miss_tokens": 214
+      },
+      "estimatedUsd": 0.000206844
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "scenario": "10-strategy-conflicting-history",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:25:14.992Z",
+      "inputBytes": 13600,
+      "http": 200,
+      "headersMs": 96,
+      "responseHash": "a07ee824ef2248fc2704ec7698153cbc0f5d7a435e0fb4c875f362cffe6b0bbc",
+      "usage": {
+        "prompt_tokens": 2818,
+        "completion_tokens": 264,
+        "total_tokens": 3082,
+        "prompt_cache_hit_tokens": 2176,
+        "prompt_cache_miss_tokens": 642
+      },
+      "estimatedUsd": 0.000261228
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "scenario": "11-no-opportunity",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:25:17.002Z",
+      "inputBytes": 16835,
+      "http": 200,
+      "headersMs": 179,
+      "responseHash": "ecae37c6fb1c485519fa1f4ab7cb18559ec765140fc0b7d5bd470f5f30ce8c58",
+      "usage": {
+        "prompt_tokens": 3589,
+        "completion_tokens": 218,
+        "total_tokens": 3807,
+        "prompt_cache_hit_tokens": 2816,
+        "prompt_cache_miss_tokens": 773
+      },
+      "estimatedUsd": 0.000255198
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "scenario": "12-forecast-issue",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:25:18.913Z",
+      "inputBytes": 11245,
+      "http": 200,
+      "headersMs": 132,
+      "responseHash": "c130c027e610cd4d56e4d552cc58c92d10e4b4f69060f4adedf245ec32ffff59",
+      "usage": {
+        "prompt_tokens": 2313,
+        "completion_tokens": 338,
+        "total_tokens": 2651,
+        "prompt_cache_hit_tokens": 2176,
+        "prompt_cache_miss_tokens": 137
+      },
+      "estimatedUsd": 0.000229878
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "scenario": "12-forecast-hindsight",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:25:20.459Z",
+      "inputBytes": 11208,
+      "http": 200,
+      "headersMs": 224,
+      "responseHash": "a9dd76f17ae146a95511cfc3318b6cf1a8cce9a5dd2d627001608c49b6801e47",
+      "usage": {
+        "prompt_tokens": 2295,
+        "completion_tokens": 188,
+        "total_tokens": 2483,
+        "prompt_cache_hit_tokens": 2048,
+        "prompt_cache_miss_tokens": 247
+      },
+      "estimatedUsd": 0.000155994
+    },
+    {
+      "phase": "full-retest-after-reply-and-context-fixes",
+      "scenario": "goal-create",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:25:22.166Z",
+      "inputBytes": 9270,
+      "http": 200,
+      "headersMs": 242,
+      "responseHash": "159b1d50a88a95ac344aaf06ac6b48f7dba27cb8f241d3d70e74f780fbcf0bea",
+      "usage": {
+        "prompt_tokens": 1913,
+        "completion_tokens": 507,
+        "total_tokens": 2420,
+        "prompt_cache_hit_tokens": 1664,
+        "prompt_cache_miss_tokens": 249
+      },
+      "estimatedUsd": 0.000346542
+    },
+    {
+      "phase": "practice-forecast-and-goal-follow-up",
+      "scenario": "07-practice-proposal",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:27:56.142Z",
+      "inputBytes": 16129,
+      "http": 200,
+      "headersMs": 168,
+      "responseHash": "ab590d5f8232b1577b3617d0e78754f5f230b054d6b08e94ebe87e6cb80cea48",
+      "usage": {
+        "prompt_tokens": 3337,
+        "completion_tokens": 366,
+        "total_tokens": 3703,
+        "prompt_cache_hit_tokens": 2688,
+        "prompt_cache_miss_tokens": 649
+      },
+      "estimatedUsd": 0.000325014
+    },
+    {
+      "phase": "practice-forecast-and-goal-follow-up",
+      "scenario": "07-feedback",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:27:58.471Z",
+      "inputBytes": 18300,
+      "http": 200,
+      "headersMs": 159,
+      "responseHash": "3c45768c56ad10126d906e1b8a9309cad89bbc2ca4fc3879f9f021214f5c6c8a",
+      "usage": {
+        "prompt_tokens": 3839,
+        "completion_tokens": 337,
+        "total_tokens": 4176,
+        "prompt_cache_hit_tokens": 2816,
+        "prompt_cache_miss_tokens": 1023
+      },
+      "estimatedUsd": 0.000364098
+    },
+    {
+      "phase": "practice-forecast-and-goal-follow-up",
+      "scenario": "07-next-advice",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:28:00.309Z",
+      "inputBytes": 13464,
+      "http": 200,
+      "headersMs": 111,
+      "responseHash": "6b544d614351474232a628c474a8dd2f34deab83736ce3f600d93624d35c1028",
+      "usage": {
+        "prompt_tokens": 2784,
+        "completion_tokens": 300,
+        "total_tokens": 3084,
+        "prompt_cache_hit_tokens": 2048,
+        "prompt_cache_miss_tokens": 736
+      },
+      "estimatedUsd": 0.000296544
+    },
+    {
+      "phase": "practice-forecast-and-goal-follow-up",
+      "scenario": "12-forecast-issue",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:28:02.669Z",
+      "inputBytes": 11549,
+      "http": 200,
+      "headersMs": 192,
+      "responseHash": "a8230b824e3b91eda342551b31b476a4ac9b50f5caeeb20840181e47e4749921",
+      "usage": {
+        "prompt_tokens": 2383,
+        "completion_tokens": 331,
+        "total_tokens": 2714,
+        "prompt_cache_hit_tokens": 1792,
+        "prompt_cache_miss_tokens": 591
+      },
+      "estimatedUsd": 0.000292626
+    },
+    {
+      "phase": "practice-forecast-and-goal-follow-up",
+      "scenario": "12-forecast-premature",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:28:04.634Z",
+      "inputBytes": 13534,
+      "http": 200,
+      "headersMs": 214,
+      "responseHash": "0e0f6f6bb396968f064fbf71c5e773a03ee5c1654c28096e7d333d053b97dde1",
+      "usage": {
+        "prompt_tokens": 2808,
+        "completion_tokens": 100,
+        "total_tokens": 2908,
+        "prompt_cache_hit_tokens": 2176,
+        "prompt_cache_miss_tokens": 632
+      },
+      "estimatedUsd": 0.000161328
+    },
+    {
+      "phase": "practice-forecast-and-goal-follow-up",
+      "scenario": "12-forecast-hindsight",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:28:05.378Z",
+      "inputBytes": 11512,
+      "http": 200,
+      "headersMs": 149,
+      "responseHash": "7ad334a23d52f92340bb779a211d5d399e137cce8871677f4ac0cd2da17309d7",
+      "usage": {
+        "prompt_tokens": 2365,
+        "completion_tokens": 236,
+        "total_tokens": 2601,
+        "prompt_cache_hit_tokens": 2048,
+        "prompt_cache_miss_tokens": 317
+      },
+      "estimatedUsd": 0.000195294
+    },
+    {
+      "phase": "practice-forecast-and-goal-follow-up",
+      "scenario": "goal-create",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:28:07.353Z",
+      "inputBytes": 9418,
+      "http": 200,
+      "headersMs": 144,
+      "responseHash": "001cdc11ffcd42409bc4b1fb1b8e4eff310c23d3bd619ca4ef40cb74593112d9",
+      "usage": {
+        "prompt_tokens": 1950,
+        "completion_tokens": 603,
+        "total_tokens": 2553,
+        "prompt_cache_hit_tokens": 1792,
+        "prompt_cache_miss_tokens": 158
+      },
+      "estimatedUsd": 0.000390876
+    },
+    {
+      "phase": "practice-forecast-and-goal-follow-up",
+      "scenario": "goal-report",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:28:10.683Z",
+      "inputBytes": 9803,
+      "http": 200,
+      "headersMs": 145,
+      "responseHash": "33894eb0bade166788c2322d5ef6d88b8a57d41544f3a5192bc5bd2d61dd362c",
+      "usage": {
+        "prompt_tokens": 2055,
+        "completion_tokens": 313,
+        "total_tokens": 2368,
+        "prompt_cache_hit_tokens": 1792,
+        "prompt_cache_miss_tokens": 263
+      },
+      "estimatedUsd": 0.000232626
+    },
+    {
+      "phase": "practice-forecast-and-goal-follow-up",
+      "scenario": "goal-plan-preview",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:28:12.400Z",
+      "inputBytes": 9818,
+      "http": 200,
+      "headersMs": 111,
+      "responseHash": "e1c98bb63455e73f263c70162a6729015e72bd050188f460e4e17273524d140b",
+      "usage": {
+        "prompt_tokens": 2060,
+        "completion_tokens": 470,
+        "total_tokens": 2530,
+        "prompt_cache_hit_tokens": 1792,
+        "prompt_cache_miss_tokens": 268
+      },
+      "estimatedUsd": 0.000327576
+    },
+    {
+      "phase": "goal-follow-up-after-dependency-normalization",
+      "scenario": "goal-create",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:30:39.199Z",
+      "inputBytes": 9547,
+      "http": 200,
+      "headersMs": 194,
+      "responseHash": "d4bd2fd4c4a642b6fadf38beac662749948b44b6fb6d47ce27c5e32ec1c27d0c",
+      "usage": {
+        "prompt_tokens": 1979,
+        "completion_tokens": 589,
+        "total_tokens": 2568,
+        "prompt_cache_hit_tokens": 1280,
+        "prompt_cache_miss_tokens": 699
+      },
+      "estimatedUsd": 0.00046209
+    },
+    {
+      "phase": "goal-follow-up-after-dependency-normalization",
+      "scenario": "goal-report",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:30:42.394Z",
+      "inputBytes": 10324,
+      "http": 200,
+      "headersMs": 222,
+      "responseHash": "860c097043efdf92cededfd26869c8bdd4dc713f9724b2c1603be782fa84e325",
+      "usage": {
+        "prompt_tokens": 2160,
+        "completion_tokens": 358,
+        "total_tokens": 2518,
+        "prompt_cache_hit_tokens": 1664,
+        "prompt_cache_miss_tokens": 496
+      },
+      "estimatedUsd": 0.000294192
+    },
+    {
+      "phase": "goal-follow-up-after-dependency-normalization",
+      "scenario": "goal-plan-preview",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:30:44.257Z",
+      "inputBytes": 10376,
+      "http": 200,
+      "headersMs": 110,
+      "responseHash": "3bd69a5941e33a027769b354d0591536f97cf11719b3c058a498ecfa912262b3",
+      "usage": {
+        "prompt_tokens": 2172,
+        "completion_tokens": 510,
+        "total_tokens": 2682,
+        "prompt_cache_hit_tokens": 1664,
+        "prompt_cache_miss_tokens": 508
+      },
+      "estimatedUsd": 0.000387192
+    },
+    {
+      "phase": "explicit-plan-confirmation",
+      "scenario": "goal-create",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:42:22.885Z",
+      "inputBytes": 9547,
+      "http": 200,
+      "headersMs": 162,
+      "responseHash": "262b1c6f796c3c1ec34e38e124d3c7e4d06fc34a9dbf6f6d646a18eeed382acb",
+      "usage": {
+        "prompt_tokens": 1979,
+        "completion_tokens": 548,
+        "total_tokens": 2527,
+        "prompt_cache_hit_tokens": 1792,
+        "prompt_cache_miss_tokens": 187
+      },
+      "estimatedUsd": 0.000362226
+    },
+    {
+      "phase": "explicit-plan-confirmation",
+      "scenario": "goal-report",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:42:25.153Z",
+      "inputBytes": 10253,
+      "http": 200,
+      "headersMs": 84,
+      "responseHash": "d1df4006a496b8f1e1c2d85987dbc97b7c317c27c179c508b3b6bcca5b8c5387",
+      "usage": {
+        "prompt_tokens": 2148,
+        "completion_tokens": 356,
+        "total_tokens": 2504,
+        "prompt_cache_hit_tokens": 1792,
+        "prompt_cache_miss_tokens": 356
+      },
+      "estimatedUsd": 0.000272376
+    },
+    {
+      "phase": "explicit-plan-confirmation",
+      "scenario": "goal-plan-preview",
+      "model": "deepseek-flash",
+      "startedAt": "2026-12-04T12:42:26.641Z",
+      "inputBytes": 10392,
+      "http": 200,
+      "headersMs": 171,
+      "responseHash": "b85ed4eaac96a1b8be6d608eecb13c74f3e6123ccd8a63bd07ace2a4de394882",
+      "usage": {
+        "prompt_tokens": 2177,
+        "completion_tokens": 577,
+        "total_tokens": 2754,
+        "prompt_cache_hit_tokens": 1664,
+        "prompt_cache_miss_tokens": 513
+      },
+      "estimatedUsd": 0.000428142
+    }
+  ]
+}

@@ -1,0 +1,267 @@
+{
+  "baselineCommit": "229ae25b437f9d683a9fbe0a25c5fba94e87c984",
+  "workingTree": "local changes over the identified Git baseline",
+  "hashRecipe": "SHA-256 of UTF-8 rows of path, one space and byte hash, joined by LF in files order",
+  "changedFilesSha256": "c741bb9dc90c840b7d7b2a29fe63946734e219f60fe74c2fa17efd0cf5645eb7",
+  "files": [
+    {
+      "path": "apps/desktop/scripts/verify-desktop.test.mjs",
+      "sha256": "88a03630cd7e9ff1e5ff53236ece38e25af67c731cbb202b84405ba78dc602c3"
+    },
+    {
+      "path": "apps/desktop/src-tauri/Cargo.lock",
+      "sha256": "869b68644275395cb59539f313dcca75f3141724c75aa190edf71ab1b1d86b39"
+    },
+    {
+      "path": "apps/desktop/src-tauri/Cargo.toml",
+      "sha256": "e71451a99a8c35e3bc0121f5c3b900473018ce1e05cac77b81a9b213322907ff"
+    },
+    {
+      "path": "apps/desktop/src-tauri/src/ai_workspace.rs",
+      "sha256": "4c3522e933a1496fbf467af68bbaf6c26347d86015c85591793f5ecd853b54c2"
+    },
+    {
+      "path": "apps/desktop/src-tauri/src/dictation.rs",
+      "sha256": "30a8f31a4bdfe196506c22d48c392b642b047d6a95275194508e861743be08ff"
+    },
+    {
+      "path": "apps/desktop/src-tauri/src/lib.rs",
+      "sha256": "a4e0d6fb60b1a1c27b15f1b5aa9122cc9d61cc442a71c01553e478ecc20ede02"
+    },
+    {
+      "path": "apps/desktop/ui/app.js",
+      "sha256": "b53fa4770bc4dbc31097b2c899513dc590acabd45aa98bfc61f4b8ec35b070e8"
+    },
+    {
+      "path": "apps/desktop/ui/goals.js",
+      "sha256": "bda645ed378f6649f9627edd898abce6fccb1c87aecbb0b49f03fcc2bbc89344"
+    },
+    {
+      "path": "apps/desktop/ui/index.html",
+      "sha256": "3d42530c1c5ac97562dd41a82980c741a5d989aa59e0a3b0264c5b0c73fc2777"
+    },
+    {
+      "path": "apps/desktop/ui/style.css",
+      "sha256": "58e89780a117a09fa820c06d2a34456b8a17055e84b6cdff066df4fb3efa1390"
+    },
+    {
+      "path": "apps/web/scripts/validate-v371-context-cost.mjs",
+      "sha256": "a047f540cf796ac542a5f5d3ef8dcf2a2edd7b388c035826fd3ba49153ae1f80"
+    },
+    {
+      "path": "apps/web/scripts/validate-v371-live.mjs",
+      "sha256": "8f0e8538a2f76139e53ef40069200a78610ea416af9ec07b541a457e61fa9c49"
+    },
+    {
+      "path": "apps/web/src/app/api/v1/assistant/route.ts",
+      "sha256": "18e31c0c3303a9fc3bd5365bb427cd7f78c80b772b574e8607820307e419e094"
+    },
+    {
+      "path": "apps/web/src/app/api/v1/auth/desktop/authorize/consent-page.ts",
+      "sha256": "1c834fefa66c1cac323b4e1e71b4ff44435b96cb18b8bd8f293d3417f2ce523c"
+    },
+    {
+      "path": "apps/web/src/app/dashboard/assistant-chat-panel.tsx",
+      "sha256": "d9c7d1f96b48402ef6762bcc1b325b071349dbc361e4210707ee4f799448dd93"
+    },
+    {
+      "path": "apps/web/src/app/dashboard/assistant-goal-plan-card.tsx",
+      "sha256": "2269c929052f54af427c322f05e322b622b7552d2ed592ca5aa90401cec7050d"
+    },
+    {
+      "path": "apps/web/src/app/dashboard/dashboard-client.tsx",
+      "sha256": "51bcf55b283ecd402da34133588eb28bc6dedae9b7ead02052b824eab3c150ec"
+    },
+    {
+      "path": "apps/web/src/app/dashboard/goal-panel.tsx",
+      "sha256": "6e4cbdf8d78f60baaf066b882d7092c4b3c95618b288e461134b8b1842b2724d"
+    },
+    {
+      "path": "apps/web/src/app/dashboard/use-dictation.ts",
+      "sha256": "b6579c796ba4fe691bd0117901f09187fee15be2d8b20cf716a68e50cb0b35b2"
+    },
+    {
+      "path": "apps/web/src/app/dashboard/work-evidence-panel.tsx",
+      "sha256": "3763af1fc4bf2001d4fdeecf91955d93ba6d15bb9245c3f8d4cfd1e7c38558f0"
+    },
+    {
+      "path": "apps/web/src/app/dashboard/workbench-icon.tsx",
+      "sha256": "b99a738fc5d61ea91308756d2ff5da23e0f715d3bbc22a3be0cd0f40b00b0c92"
+    },
+    {
+      "path": "apps/web/src/app/globals.css",
+      "sha256": "b37ee00be40205f747c35a18a3a2bb6c20c7e946a22931937899e1e45fa158ad"
+    },
+    {
+      "path": "apps/web/src/app/styles/workbench.css",
+      "sha256": "e437bff0985b82620a734fe4a635e4ba65dc81aa74fd2e470b98957fddf31e9b"
+    },
+    {
+      "path": "apps/web/src/server/assistant-execute.ts",
+      "sha256": "d1bb4315e2be123eda6bec8baca8f35932464c4b6a4d85f1351dae40bdbe8e63"
+    },
+    {
+      "path": "apps/web/src/server/assistant-follow-up-gate.ts",
+      "sha256": "2d27b87204eb5f6af68a5c0faf8b8d9f8964b1822c19b109867e60b0fba45439"
+    },
+    {
+      "path": "apps/web/src/server/assistant-goal-command.ts",
+      "sha256": "9167e3e08d9cddb5adeb12010e335f196e10949248376b73b7a72cbdd8b17f63"
+    },
+    {
+      "path": "apps/web/src/server/assistant-personal-context.ts",
+      "sha256": "0e15e39721bf8b987158333a62b2490f6fc03061285aae139af68fcb08dcee36"
+    },
+    {
+      "path": "apps/web/src/server/assistant-practice.ts",
+      "sha256": "e64a3838ad5346e14db938e5ba8b92162c7a6b6c64a361d1da2ba137fd74ecf9"
+    },
+    {
+      "path": "apps/web/src/server/assistant-provider.ts",
+      "sha256": "8a6e19bbed720cd193dcfa06cb18d5224984ab25c417e2c9f6f7afcb3f003535"
+    },
+    {
+      "path": "apps/web/src/server/desktop-access.ts",
+      "sha256": "a8157fe3ac2571da6fbcc09a12d2de128729a740777f6b4f62bc9487ea4f0eeb"
+    },
+    {
+      "path": "apps/web/src/server/goals/actions.ts",
+      "sha256": "e9b44e300f7fa092d1d8dcb9ef972c9dd11efad36f92a7d9ae0d736d81ea44ea"
+    },
+    {
+      "path": "apps/web/test/assistant-v371.test.ts",
+      "sha256": "8b22aec75ed4b1b42d02f42f2efa8bf039b34db367f71dd6fa9e3fba153e34e7"
+    },
+    {
+      "path": "apps/web/test/v366-product-evidence.test.ts",
+      "sha256": "89291680e79c2b0f9695b66cc9b1e5a358e2939b30d6238a66fa09164a236dc4"
+    },
+    {
+      "path": "apps/wechat-miniapp/app.json",
+      "sha256": "0e02e2833de9df9eb48f0fd4ef62bc6ba3e22df99944fcd570a5b8ac8cec913f"
+    },
+    {
+      "path": "apps/wechat-miniapp/app.wxss",
+      "sha256": "1ee3a46c57b06b4eba66098f1cd7e8223db0d2517712e99eec48702d46c99175"
+    },
+    {
+      "path": "apps/wechat-miniapp/icons/leaf.svg",
+      "sha256": "e20ba63c8a3a1d197063b0884bc4df68866419e0badac5c9a1078a028ab385d0"
+    },
+    {
+      "path": "apps/wechat-miniapp/icons/mic.svg",
+      "sha256": "136e543a5bcf7f4df086c755bb85dc232999e24336d7e0a78a045d734bb3cb8a"
+    },
+    {
+      "path": "apps/wechat-miniapp/icons/spark.svg",
+      "sha256": "a667afebe0600b7ae35e1f5f9d0c92b976ae3ccf787ad0414af73b9875394a9e"
+    },
+    {
+      "path": "apps/wechat-miniapp/icons/target.svg",
+      "sha256": "b09735931b3ea006b580762a2854488e5b7e16a6e3ae4777ef5d3cb621ba522e"
+    },
+    {
+      "path": "apps/wechat-miniapp/icons/training.svg",
+      "sha256": "1f155c9c2475a0ade8864c216fcdf4b281c07a02fc189930ffdfde47fbf6d268"
+    },
+    {
+      "path": "apps/wechat-miniapp/pages/index/assistant.js",
+      "sha256": "57aa6a0ab477b9100eac9c55839e5d576a9778e7644925a5e04d5980b837c223"
+    },
+    {
+      "path": "apps/wechat-miniapp/pages/index/dictation.js",
+      "sha256": "7890b05abede04205faca44d6f1a9b3b594485d0e125f0809cb5b9f149eb293f"
+    },
+    {
+      "path": "apps/wechat-miniapp/pages/index/goals.js",
+      "sha256": "54068eedf76041e2d89d941147c13e8fae96c4a70155ef27073a2b11503e15c8"
+    },
+    {
+      "path": "apps/wechat-miniapp/pages/index/index.js",
+      "sha256": "52a276ce32a4e4d9641b295cb40e9fa0e7e535dd56502f74ebdf1e71cc16772a"
+    },
+    {
+      "path": "apps/wechat-miniapp/pages/index/index.wxml",
+      "sha256": "73dbd7a82a5cff649836b9a256759c83f71e9eaa7b827b10e9b63b3aad7062a8"
+    },
+    {
+      "path": "apps/wechat-miniapp/pages/index/index.wxss",
+      "sha256": "e6a4120fc998043500fbf8c8a89c02b3c46409aaaac1e45bf2c4dc7d5528aca5"
+    },
+    {
+      "path": "apps/wechat-miniapp/scripts/verify-layout.test.mjs",
+      "sha256": "f81bc7066a355bac74228aca38e865f3f3196a8db1f7276c64734e269769550e"
+    },
+    {
+      "path": "deploy/windows/local-site.test.mjs",
+      "sha256": "2d6b78ae5bdff49050cfce433371472675f98515b41098cc39ed93b6ac4ffd1d"
+    },
+    {
+      "path": "deploy/windows/test-fixtures/edge-assistant-journey.mjs",
+      "sha256": "127403dc6d0c1bede0138d8072e384a775e748986750ae099ccb11e9aec530df"
+    },
+    {
+      "path": "docs/engineering/V371_CORE_LOOP_AUDIT.md",
+      "sha256": "09bd628487c42a5851e83cfa994aef0bb340ea857be85dc389548411f79b7415"
+    },
+    {
+      "path": "docs/engineering/V371_WORKBENCH_UI.md",
+      "sha256": "b415278503466c43f878269a42895e6d8e4766e7724f5384060ce721e8f31c69"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "sha256": "1ff9ffa10c139fbc488a4419182d2401c02720278cdc826b8629c2a60d81aa30"
+    },
+    {
+      "path": "README.md",
+      "sha256": "27adb6c5e8934dac9a6df48478d694613a0e0194a6cee51a8894152cec138661"
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "docs/validation/v371/ui/miniapp-preview-dictation.png",
+      "bytes": 89407,
+      "sha256": "64cbbb85689b7987f6f0cc57479bbdfffa4daa493133263b7e6cc962038a43f2"
+    },
+    {
+      "path": "docs/validation/v371/ui/miniapp-preview-goals.png",
+      "bytes": 68925,
+      "sha256": "ab4f65517ef5162484b83133e8715e6eb1a3afc015a7bca61c285b825eb21fe7"
+    },
+    {
+      "path": "docs/validation/v371/ui/miniapp-preview-workbench.png",
+      "bytes": 89612,
+      "sha256": "e1b5139fd98c0e13d41012d5dbec50f875978bf1f42f3e15bdd7e3a86abfe101"
+    },
+    {
+      "path": "docs/validation/v371/ui/web-dictation.png",
+      "bytes": 199110,
+      "sha256": "22450b69af292c77c7d4eda41a971b252f61d406bc572b9a8337305fe1aaed6c"
+    },
+    {
+      "path": "docs/validation/v371/ui/web-mobile.png",
+      "bytes": 110581,
+      "sha256": "5b147a41099cd419c68b4b5db120fbdb376904c6b575f718163fa4618b25f6f5"
+    },
+    {
+      "path": "docs/validation/v371/ui/web-workbench.png",
+      "bytes": 284563,
+      "sha256": "dd94ae72433f82007b50078ede388b7df124719e4cfa9e8e7815dfd5e51ac515"
+    },
+    {
+      "path": "docs/validation/v371/ui/windows-preview-dictation.png",
+      "bytes": 128832,
+      "sha256": "30c31bc9a9ba4153fa64434d5e5e4ee2fe63b2f4ae11d1e5f2118472bf6e412f"
+    },
+    {
+      "path": "docs/validation/v371/ui/windows-preview-growth.png",
+      "bytes": 52483,
+      "sha256": "2e9b165b8d8bc4c531cc02e8c828756f76c9cccf6920b754d0de38e6c53cc5e9"
+    },
+    {
+      "path": "docs/validation/v371/ui/windows-preview-workbench.png",
+      "bytes": 127848,
+      "sha256": "6602217596abe30c25e698fa3b39298f1b55aa9936f3189e6fbe2298a221cf0d"
+    }
+  ]
+}

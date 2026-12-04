@@ -240,6 +240,14 @@ export default function WorkEvidencePanel({ revision, researchConsent, userId, o
     if (opened) void load();
     return () => { loadId.current += 1; };
   }, [opened, revision, researchConsent, load]);
+  useEffect(() => {
+    function followEvidenceLink() {
+      if (location.hash === "#work-evidence") setOpened(true);
+    }
+    followEvidenceLink();
+    window.addEventListener("hashchange", followEvidenceLink);
+    return () => window.removeEventListener("hashchange", followEvidenceLink);
+  }, []);
 
   async function confirmContext(item: EvidenceItem) {
     if (busy || !userId || !researchConsent) return;
@@ -281,7 +289,7 @@ export default function WorkEvidencePanel({ revision, researchConsent, userId, o
   }
 
   return (
-    <details open={opened} onToggle={(event) => setOpened(event.currentTarget.open)}>
+    <details id="work-evidence" open={opened} onToggle={(event) => setOpened(event.currentTarget.open)}>
       <summary>能力成长证据 · 来自日常对话</summary>
       <p>统计覆盖近 30 个本地报告日。同一天可记录多次实际行为。</p>
       {data && (

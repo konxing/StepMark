@@ -36,6 +36,14 @@ function goalCard(invoke, reload, goal, current) {
     textElement("small", GOAL_STATUS[goal.status] ?? goal.status, "goal-status")
   );
   card.append(heading, textElement("p", progressText(goal)));
+  if (Number.isFinite(goal.derivedProgress?.percent)) {
+    const bar = document.createElement("progress");
+    bar.className = "goal-progress";
+    bar.max = 100;
+    bar.value = goal.derivedProgress.percent;
+    bar.setAttribute("aria-label", goal.title + "进度");
+    card.append(bar);
+  }
   if (goal.nextAction) card.append(textElement("small", "下一步：" + goal.nextAction));
 
   const details = document.createElement("details");
@@ -207,6 +215,7 @@ export function initializeGoalsPanel(invoke) {
   if (typeof document.addEventListener === "function") {
     document.addEventListener("account-ready", (event) => setConnected(event.detail?.workspace === true));
     document.addEventListener("account-signed-out", () => setConnected(false));
+    document.addEventListener("goals-changed", () => void reload());
   }
   el("goal-refresh").addEventListener("click", () => void reload());
   el("goal-more").addEventListener("click", () => void more());

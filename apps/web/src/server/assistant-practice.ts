@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import type { AssistantRequest } from "./assistant-request";
 import { assistantMessageDigest } from "./assistant-command";
+import { titleGrounded } from "./assistant-goal-command";
 import { growthPracticePlan, practicePredictionOutcome } from "./growth-practice";
 import { readPracticePrediction } from "./growth-practice-store";
 import { canGroundWorkEvidence, groundedWorkSource } from "./work-evidence";
@@ -36,6 +37,23 @@ const practiceSelect = { id: true, revision: true, dimension: true, title: true,
   nextAction: true, successCriteria: true, prediction: true, completedAt: true } as const;
 type PracticeRow = Prisma.GrowthPracticeGetPayload<{ select: typeof practiceSelect }>;
 
+const topicSegmenter = new Intl.Segmenter("zh", { granularity: "word" });
+
+export function rankPracticesForMessage<T extends { id: string; title: string }>(rows: T[], message: string): T[] {
+  const text = message.toLowerCase();
+  const words = [...new Set([...topicSegmenter.segment(text)]
+    .filter(({ segment, isWordLike }) => isWordLike && segment.length >= 2)
+    .map(({ segment }) => segment))].slice(0, 24);
+  return rows.map((row) => {
+    const title = row.title.toLowerCase();
+    const explicitlyNamed = text.includes(row.id) || titleGrounded(title, text);
+    return { row, explicitlyNamed, matches: words.filter((word) => title.includes(word)).length };
+  }).filter(({ explicitlyNamed, matches }) => explicitlyNamed || matches > 0)
+    // Stable sort preserves the database's updatedAt/id order when relevance ties.
+    .sort((a, b) => Number(b.explicitlyNamed) - Number(a.explicitlyNamed) || b.matches - a.matches)
+    .map(({ row }) => row);
+}
+
 export async function prepareAssistantPractice(
   db: Pick<Prisma.TransactionClient, "growthPractice">, userId: string, body: AssistantRequest
 ) {
@@ -50,10 +68,7 @@ export async function prepareAssistantPractice(
   } else if (body.personalGrowthContext) {
     const recent = await db.growthPractice.findMany({ where: { userId, completedAt: null },
       orderBy: [{ updatedAt: "desc" }, { id: "desc" }], take: 16, select: practiceSelect });
-    const words = [...new Intl.Segmenter("zh", { granularity: "word" }).segment(body.message.toLowerCase())]
-      .filter(({ segment, isWordLike }) => isWordLike && segment.length >= 2).map(({ segment }) => segment).slice(0, 24);
-    rows = recent.map((row) => ({ row, matches: words.filter((word) => row.title.toLowerCase().includes(word)).length }))
-      .filter(({ matches }) => matches > 0).sort((a, b) => b.matches - a.matches).slice(0, 3).map(({ row }) => row);
+    rows = rankPracticesForMessage(recent, body.message).slice(0, 3);
   }
   const candidates = rows.map(({ id, revision, dimension, title, nextAction, successCriteria, prediction, completedAt }) => {
     const forecast = readPracticePrediction(prediction);
@@ -61,7 +76,8 @@ export async function prepareAssistantPractice(
       successCriteria: successCriteria.slice(0, 120), completed: completedAt !== null,
       prediction: forecast ? { deadline: forecast.deadline, check: forecast.check.slice(0, 100), settled: forecast.resolution !== null } : null };
   });
-  while (Buffer.byteLength(JSON.stringify(candidates), "utf8") > 2048) candidates.pop();
+  const prompt = { candidates, selectionChanged: Boolean(selected && !candidates.length) };
+  while (Buffer.byteLength(JSON.stringify(prompt), "utf8") > 2048) candidates.pop();
   return { candidates, selectionChanged: Boolean(selected && !candidates.length) };
 }
 
@@ -84,15 +100,22 @@ function explicitPrediction(plan: z.output<typeof growthPracticePlan>, message: 
   const percent = [...normalized.matchAll(/(\d+(?:\.\d+)?)\s*%/gu)].map((match) => Number(match[1]) / 100);
   const deadline = new Date(prediction.deadline);
   let date = prediction.deadline.slice(0, 10);
+  let time = prediction.deadline.slice(11, 16);
   if (clock?.timeZone) {
-    const parts = new Intl.DateTimeFormat("en", { timeZone: clock.timeZone, year: "numeric", month: "2-digit", day: "2-digit" })
+    const parts = new Intl.DateTimeFormat("en", { timeZone: clock.timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
       .formatToParts(deadline);
     const part = (kind: Intl.DateTimeFormatPartTypes) => parts.find(({ type }) => type === kind)?.value;
     date = `${part("year")}-${part("month")}-${part("day")}`;
+    time = `${part("hour")}:${part("minute")}`;
   } else if (clock?.timezoneOffsetMinutes !== undefined) {
-    date = new Date(deadline.getTime() - clock.timezoneOffsetMinutes * 60_000).toISOString().slice(0, 10);
+    const local = new Date(deadline.getTime() - clock.timezoneOffsetMinutes * 60_000).toISOString();
+    date = local.slice(0, 10);
+    time = local.slice(11, 16);
   }
-  if (percent.length === 1 && Math.abs(percent[0]! - prediction.probability) < 1e-8 && normalized.includes(date) &&
+  const statedTime = new RegExp(`${date}[T\\s]+(\\d{1,2}):(\\d{2})`, "u").exec(normalized);
+  const timeMatches = !statedTime || `${statedTime[1]!.padStart(2, "0")}:${statedTime[2]}` === time;
+  if (timeMatches && percent.length === 1 && Math.abs(percent[0]! - prediction.probability) < 1e-8 && normalized.includes(date) &&
       message.includes(prediction.event) && message.includes(prediction.check)) return plan;
   const { prediction: _unsupported, ...draft } = plan;
   return draft;

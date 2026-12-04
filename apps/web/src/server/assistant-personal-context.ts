@@ -1,12 +1,18 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import type { AssistantRequest } from "./assistant-request";
 import type { OwnedHabit } from "./assistant-command";
-import type { OwnedGoal } from "./assistant-goal-command";
+import { titleGrounded, type OwnedGoal } from "./assistant-goal-command";
+import { rankPracticesForMessage } from "./assistant-practice";
 import { readAbilityEvidenceStates } from "./ability-evidence";
 import { readHabitPredictionDiagnostics } from "./habit-prediction-diagnostics";
 import { readPracticePrediction } from "./growth-practice-store";
 
 const DAY_MS = 86_400_000;
+const SUMMARY_LIMIT = 4 * 1024;
+const practiceFeedbackSelect = {
+  id: true, revision: true, dimension: true, title: true, nextAction: true,
+  evidence: true, reflection: true, completedAt: true, prediction: true
+} as const;
 const abilityNames = {
   thinking: /思维|思考|推理|反例|问题分解|reasoning/iu,
   expression: /表达|写作|沟通|解释|语言|writing/iu,
@@ -14,24 +20,37 @@ const abilityNames = {
   prediction: /预测|概率|误差|forecast/iu
 };
 
+function excerpt(text: string, limit: number, tail = false) {
+  const characters = Array.from(text.trim());
+  if (characters.length <= limit) return characters.join("");
+  return tail ? "…" + characters.slice(1 - limit).join("") : characters.slice(0, limit - 1).join("") + "…";
+}
+
 export async function readAssistantPersonalContext(db: PrismaClient, ownerId: string, body: AssistantRequest,
-  goals: readonly OwnedGoal[], habits: readonly OwnedHabit[], candidateBytes = 0) {
+  goals: readonly OwnedGoal[], habits: readonly OwnedHabit[], candidateBytes = 0, previousTurn = "") {
   if (body.personalGrowthContext !== "summary-v1") return;
-  const budget = Math.max(0, 4096 - candidateBytes);
+  const budget = SUMMARY_LIMIT - candidateBytes;
+  if (budget < 72) return;
   const now = new Date();
   const since = new Date(now.getTime() - 14 * DAY_MS);
-  const relevantGoals = goals.filter(({ id, title, currentStage }) => id === body.selectedGoalId ||
-    Boolean(currentStage) || body.message.includes(title)).slice(0, 2);
+  const selectedGoal = goals.find(({ id }) => id === body.selectedGoalId);
+  const namedGoals = goals.filter(({ title }) => titleGrounded(title, body.message));
+  const relevantGoals = (selectedGoal ? [selectedGoal] : namedGoals.length ? namedGoals :
+    goals.filter(({ title }) => titleGrounded(title, previousTurn))).slice(0, 2);
   const links = relevantGoals.length ? await db.goalLink.findMany({
     where: { goal: { userId: ownerId }, goalId: { in: relevantGoals.map(({ id }) => id) }, targetType: { in: ["habit", "ability"] } },
     orderBy: { id: "asc" }, take: 12, select: { targetId: true, targetType: true }
   }) : [];
-  const relatedHabits = habits.filter(({ id, title }) => body.message.includes(title) ||
-    links.some((link) => link.targetType === "habit" && link.targetId === id)).slice(0, 2);
+  const directlyNamedHabits = habits.filter(({ title }) => title && body.message.includes(title));
+  const relatedHabits = [...directlyNamedHabits, ...habits.filter((habit) => !directlyNamedHabits.includes(habit) &&
+    links.some((link) => link.targetType === "habit" && link.targetId === habit.id))].slice(0, 2);
   const abilityCodes = (Object.keys(abilityNames) as (keyof typeof abilityNames)[]).filter((code) =>
     abilityNames[code].test(body.message) || links.some((link) => link.targetType === "ability" && link.targetId === code));
   const habitIds = relatedHabits.map(({ id }) => id);
-  const [abilities, events, forecastErrors, validations, practices] = await Promise.all([
+  const practiceRef = body.selectedPractice;
+  const mentionedIds = (body.message.match(/\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/giu) ?? [])
+    .slice(0, 4).map((id) => id.toLowerCase());
+  const [abilities, events, forecastErrors, validations, practiceRows] = await Promise.all([
     abilityCodes.length ? readAbilityEvidenceStates(db, ownerId, now.getTime()) : [],
     habitIds.length ? db.habitEvent.findMany({ where: { habitId: { in: habitIds }, habit: { userId: ownerId },
       occurredAt: { gte: since, lte: now }, createdAt: { lte: now }, eligible: true,
@@ -41,45 +60,73 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
     habitIds.length ? db.modelValidationRun.findMany({ where: { userId: ownerId, subjectType: "habit", subjectId: { in: habitIds },
       testThrough: { lt: now }, candidateModelVersion: { status: { in: ["ACTIVE", "SHADOW"] } } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 6, select: { subjectId: true, decision: true } }) : [],
-    abilityCodes.length || body.selectedPractice ? db.growthPractice.findMany({ where: {
+    db.growthPractice.findMany({ where: {
       userId: ownerId,
-      OR: [
-        ...(abilityCodes.length ? [{ dimension: { in: abilityCodes }, evidence: { not: "" } }] : []),
-        ...(body.selectedPractice ? [{ id: body.selectedPractice.id, revision: body.selectedPractice.revision }] : [])
-      ]
-    }, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], take: 3,
-    select: { dimension: true, title: true, evidence: true, completedAt: true, prediction: true } }) : []
+      ...(practiceRef ? { id: practiceRef.id, revision: practiceRef.revision } :
+        mentionedIds.length ? { id: { in: mentionedIds } } : { evidence: { not: "" } })
+    }, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], take: 16, select: practiceFeedbackSelect })
   ]);
-  const summary = {
-    goals: relevantGoals.map(({ id, title, currentStage, status, progressMode, completed, planningStats }) => ({
-      id, title: title.slice(0, 100), stage: currentStage?.slice(0, 100) ?? null, status,
+  const pinnedPractices = Boolean(practiceRef || mentionedIds.length);
+  const practices = (pinnedPractices ? practiceRows : rankPracticesForMessage(practiceRows, body.message)).slice(0, 3);
+  const goalRows = relevantGoals.map(({ id, revision, title, currentStage, status, progressMode, completed, planningStats }) => ({
+      id, revision: revision ?? null, title: excerpt(title, 90), stage: currentStage ? excerpt(currentStage, 90) : null, status,
       reportedQuantity: progressMode === "quantity" ? completed ?? null : null,
       feedback: planningStats ? { avgIntervalDays: planningStats.avgIntervalDays, avgDelta: planningStats.avgDelta } : null
-    })),
-    abilities: abilities.filter(({ abilityCode }) => abilityCodes.includes(abilityCode)).map((row) => ({
+    }));
+  const abilityRows = abilities.filter(({ abilityCode }) => abilityCodes.includes(abilityCode)).map((row) => ({
       abilityCode: row.abilityCode, status: row.status, evidenceCount: row.evidenceCount, trend: row.trend,
       independentBehaviorLevel: row.level, comparison: row.comparison,
       missing: row.evidenceCount < 3 ? "comparable_independent_tasks" : null
-    })),
-    practices: practices.map(({ dimension, title, evidence, completedAt, prediction }) => {
+    }));
+  const feedbackRows = practices.map(({ id, revision, dimension, title, nextAction, evidence, reflection, completedAt, prediction }) => {
       const resolution = readPracticePrediction(prediction)?.resolution;
-      return { dimension, title: title.slice(0, 80), completed: completedAt !== null,
-        selfReportedResult: evidence.slice(-140) || null,
+      const mostRecentAssistance = /^用户自述 · (辅助程度未知|本人称独立完成|AI 辅助|工具辅助|他人或 AI 代做)\s*[。]/u.exec(reflection)?.[1];
+      return { id, revision, dimension, title: excerpt(title, 75), plannedAction: excerpt(nextAction, 120),
+        markedComplete: completedAt !== null, reportedFeedback: excerpt(evidence, 180, true) || null,
+        source: "user_report" as const, mostRecentAssistance: mostRecentAssistance ?? "unknown",
         selfReportedForecast: resolution ? { outcome: resolution.outcome, brier: resolution.brier } : null };
-    }),
-    habits: relatedHabits.map(({ id, title }, index) => {
+    });
+  const habitRows = relatedHabits.map(({ id, title }, index) => {
       const own = events.filter(({ habitId }) => habitId === id);
       const recent = own.filter(({ occurredAt }) => now.getTime() - occurredAt.getTime() <= 7 * DAY_MS);
       const previous = own.filter(({ occurredAt }) => now.getTime() - occurredAt.getTime() > 7 * DAY_MS);
       const forecast = forecastErrors[index];
-      return { id, title: title.slice(0, 100), recent: { observed: recent.length, completed: recent.filter((row) => row.completed).length },
+      return { id, title: excerpt(title, 90), recent: { observed: recent.length, completed: recent.filter((row) => row.completed).length },
         previous: { observed: previous.length, completed: previous.filter((row) => row.completed).length }, capped: events.length === 112,
         closedForecastError: forecast?.scoredCount ? { samples: forecast.scoredCount, meanLogLoss: forecast.meanLogLoss } : null,
         heldOutVerdicts: validations.filter(({ subjectId }) => subjectId === id).slice(0, 3).map(({ decision }) => decision) };
-    })
+    });
+  const summary = {
+    goals: [] as typeof goalRows,
+    abilities: [] as typeof abilityRows,
+    practices: [] as typeof feedbackRows,
+    habits: [] as typeof habitRows,
+    truncated: true as true | undefined
   };
-  if (!summary.goals.length && !summary.abilities.length && !summary.habits.length && !summary.practices.length) return;
-  return Buffer.byteLength(JSON.stringify(summary), "utf8") <= budget ? summary : undefined;
+  let truncated = false;
+  function retain<T>(target: T[], row: T, compact?: T) {
+    target.push(row);
+    if (Buffer.byteLength(JSON.stringify(summary), "utf8") <= budget) return;
+    truncated = true;
+    target.pop();
+    if (compact) {
+      target.push(compact);
+      if (Buffer.byteLength(JSON.stringify(summary), "utf8") > budget) target.pop();
+    }
+  }
+  function retainFeedback(row: (typeof feedbackRows)[number]) {
+    retain(summary.practices, row, {
+      ...row, plannedAction: excerpt(row.plannedAction, 44),
+      reportedFeedback: row.reportedFeedback ? excerpt(row.reportedFeedback, 70, true) : null
+    });
+  }
+  for (const row of goalRows) retain(summary.goals, row, { ...row, title: excerpt(row.title, 40), stage: null, feedback: null });
+  if (pinnedPractices) for (const row of feedbackRows) retainFeedback(row);
+  for (const row of abilityRows) retain(summary.abilities, row);
+  for (const row of habitRows) retain(summary.habits, row, { ...row, closedForecastError: null, heldOutVerdicts: [] });
+  if (!pinnedPractices) for (const row of feedbackRows) retainFeedback(row);
+  summary.truncated = truncated ? true : undefined;
+  return summary.goals.length || summary.abilities.length || summary.practices.length || summary.habits.length || truncated ? summary : undefined;
 }
 
 export type PersonalGrowthSummary = NonNullable<Awaited<ReturnType<typeof readAssistantPersonalContext>>>;

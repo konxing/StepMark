@@ -34,9 +34,18 @@ const optionalStageFields = new Set([
 ]);
 const proposedStage = z.preprocess((value) => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return value;
-  return Object.fromEntries(
+  const stage = Object.fromEntries(
     Object.entries(value).filter(([key, item]) => item !== null || !optionalStageFields.has(key))
   );
+  if (typeof stage.dependsOn === "string") {
+    const reference = stage.dependsOn.trim();
+    if (reference.startsWith("[")) {
+      try { stage.dependsOn = JSON.parse(reference); } catch { return stage; }
+    } else {
+      stage.dependsOn = reference ? [reference] : [];
+    }
+  }
+  return stage;
 }, goalStageInputSchema);
 
 export const goalActionSchema = z
@@ -164,28 +173,26 @@ export function authorizeConversationalGoalAction(
   history: AssistantHistory = [],
   localDate: string | null = null
 ): SafeGoalAction | null {
-  const proposed = raw ? authorizeGoalAction(raw, text, goals, history, localDate) : null;
-  if (proposed && proposed.op !== "none") return proposed;
-
-  // A clear request to record a named goal can succeed even when the model
-  // chooses to ask for planning details. Save only what the user stated.
   const title = text
     .trim()
     .match(
-      /^(?:我想要?|我要|我打算|我准备)\s*([^，,。！？!?；;]{2,180})[，,。；;]\s*(?:请)?(?:帮我记下来|帮我记录一下|记录一下)[。！!]?$/u
+      /^(?:我想要?|我要|我打算|我准备)\s*([^，,。！？!?；;]{2,180})[，,。；;]\s*(?:请)?(?:帮我记下来|帮我记录一下|记录一下)(?:[。！!]\s*(?:我的)?目标是[^？?\r\n]{2,300})?[。！!]?$/u
     )?.[1]
     ?.trim();
-  if (!title || !/^(?:系统|长期)?(?:读|学|研究|提高|完成|做|开发|掌握|练习|看完)/u.test(title))
-    return proposed;
-  if (goals.some((goal) => titleGrounded(goal.title, title)))
+  const namedGoal = title && /^(?:系统|长期)?(?:读|学|研究|提高|完成|做|开发|掌握|练习|看完)/u.test(title) ? title : null;
+  if (namedGoal && goals.some((goal) => titleGrounded(goal.title, namedGoal)))
     return none("已有同名或相近的目标，可以继续反馈这项目标的进展。");
+  const proposal = raw?.op === "create_goal" && namedGoal ? { ...raw, title: namedGoal } : raw;
+  const proposed = proposal ? authorizeGoalAction(proposal, text, goals, history, localDate) : null;
+  if ((proposed && proposed.op !== "none") || !namedGoal) return proposed;
 
+  // Record the literal goal when the model did not produce a usable plan.
   const { followUp: _followUp, ...fields } = none(null);
   return authorizeGoalAction(
     {
       ...fields,
       op: "create_goal",
-      title,
+      title: namedGoal,
       goalType: "open",
       progressMode: "open",
       confidence: 1

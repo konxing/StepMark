@@ -1,0 +1,152 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { realpathSync } from "node:fs";
+import { join } from "node:path";
+import { NextRequest } from "next/server";
+import type { PrismaClient } from "../src/generated/prisma/client";
+import { parseAssistantProposalPayload } from "../src/server/assistant-provider";
+import { respectReplyQuestionPreference } from "../src/server/assistant-follow-up-gate";
+import { readAssistantPersonalContext } from "../src/server/assistant-personal-context";
+import type { AssistantRequest } from "../src/server/assistant-request";
+import { POST as postAssistant } from "../src/app/api/v1/assistant/route";
+import { PUT as putPlan } from "../src/app/api/v1/goals/[id]/plan/route";
+import { createGoal, recordGoalProgress } from "../src/server/goal-service";
+import { getDb } from "../src/server/db";
+import { issueSession } from "../src/server/security";
+
+const command = {
+  intent: "chat", habitId: null, title: null, action: null, cue: null, status: null, when: null,
+  initiationLevel: null, confidence: .8, quote: null
+};
+
+test("a long explanation survives the Provider parser and optional invalid mutations are ignored in conversation", () => {
+  const content = "先核对文件编码。".repeat(55) + "中🎙️".repeat(80);
+  const result = parseAssistantProposalPayload({ ...command, reply: content, goalAction: { op: "invalid" } }, "fixture", true);
+  assert.equal(result.goalAction, null);
+  assert.equal(result.plan.intent, "chat");
+  assert.ok(result.plan.reply.length <= 500);
+  assert.match(result.plan.reply, /^先核对文件编码。.*…$/u);
+  assert.doesNotMatch(result.plan.reply, /[\uD800-\uDBFF]…$/u);
+  const sparse = parseAssistantProposalPayload({ ...command, reply: "开始学习",
+    goalAction: { op: "create_goal", title: "学习编译" } }, "fixture");
+  assert.equal(sparse.goalAction?.title, "学习编译");
+  assert.equal(sparse.goalAction?.dueDate, null);
+});
+
+test("an explicit refusal removes a question from conversational prose", () => {
+  const reply = "可以先歇一会儿。今天有什么让你累的事？";
+  assert.equal(respectReplyQuestionPreference(reply, "随便聊聊，不要再问。"), "可以先歇一会儿。");
+  assert.equal(respectReplyQuestionPreference(reply, "想聊聊今天的事。"), reply);
+});
+
+test("personal context prefers the selected practice and relevant goal under a combined UTF-8 budget", async () => {
+  const owner = randomUUID();
+  const practiceId = randomUUID();
+  const habit = { id: randomUUID(), title: "晨间" + "阅读🎙️".repeat(40) };
+  const practice = {
+    id: practiceId, revision: 7, dimension: "thinking", title: "术语对照🎙️".repeat(22),
+    nextAction: "对照🎙️".repeat(70), evidence: "合上原文后说出了区别。🎙️".repeat(90),
+    reflection: "用户自述 · AI 辅助。AI 复盘建议：先核对依据", completedAt: new Date(), prediction: null
+  };
+  const selectedGoal = { id: randomUUID(), revision: 3, title: "理解编译".repeat(25), status: "ACTIVE", currentStage: "场景对照".repeat(24) };
+  const unrelated = { id: randomUUID(), title: "跑步", status: "ACTIVE", currentStage: "增加配速" };
+  const secondUnrelated = { id: randomUUID(), title: "法语", status: "ACTIVE", currentStage: "记词" };
+  let queries = 0;
+  const db = {
+    goalLink: { findMany: async (input: { where: { goal: { userId: string }; goalId: { in: string[] } } }) => {
+      queries++;
+      assert.equal(input.where.goal.userId, owner);
+      assert.deepEqual(input.where.goalId.in, [selectedGoal.id]);
+      return [];
+    } },
+    growthPractice: { findMany: async ({ where }: { where: { id: string; revision: number; userId: string } }) => {
+      queries++;
+      assert.deepEqual(where, { id: practice.id, revision: practice.revision, userId: owner });
+      return [practice];
+    } }
+  } as unknown as PrismaClient;
+  const body: AssistantRequest = {
+    requestId: randomUUID(), localDate: "2026-12-04", consentToAI: true, consentUserId: owner,
+    personalGrowthContext: "summary-v1", practiceScope: "conversation-v1",
+    message: "请说说" + selectedGoal.title, selectedPractice: { id: practiceId, revision: 7 }
+  };
+  const goals = [unrelated, secondUnrelated, selectedGoal];
+  const candidateBytes = 2040;
+  const result = await readAssistantPersonalContext(db, owner, body, goals, [habit], candidateBytes);
+  assert.ok(result);
+  assert.deepEqual(result.goals.map(({ id, revision }) => ({ id, revision })), [{ id: selectedGoal.id, revision: 3 }]);
+  assert.equal(result.practices[0]?.revision, 7);
+  assert.equal(result.practices[0]?.source, "user_report");
+  assert.equal(result.practices[0]?.mostRecentAssistance, "AI 辅助");
+  assert.equal(result.truncated, true);
+  assert.ok(Buffer.byteLength(JSON.stringify(result), "utf8") + candidateBytes <= 4096);
+  assert.equal(queries, 2);
+  assert.equal(await readAssistantPersonalContext(db, owner, { ...body, personalGrowthContext: undefined }, goals, [habit]), undefined);
+  assert.equal(queries, 2);
+});
+
+test("assistant goal revisions are a draft until an owner confirms the exact version", {
+  skip: !process.env.STEPMARK_ISOLATED_SCRATCH_ROOT
+}, async (t) => {
+  const db = getDb();
+  const scratch = process.env.STEPMARK_ISOLATED_SCRATCH_ROOT!;
+  const [identity] = await db.$queryRaw<{ directory: string }[]>`SELECT current_setting('data_directory') AS directory`;
+  assert.equal(realpathSync(identity!.directory), realpathSync(join(scratch, "data")));
+  const { id: owner } = await db.user.create({ data: {} });
+  const { id: other } = await db.user.create({ data: {} });
+  t.after(async () => {
+    await db.user.deleteMany({ where: { id: { in: [owner, other] } } });
+    await db.$disconnect();
+  });
+  const { token } = await issueSession(owner, "WECHAT");
+  const { token: otherToken } = await issueSession(other, "WECHAT");
+  const initialStage = { stageKey: "notes", title: "整理基本概念", completionCriterion: "保留笔记" };
+  const goal = await db.$transaction((tx) => createGoal(tx, owner, {
+    title: "编译原理复习", goalType: "learning", progressMode: "staged", status: "ACTIVE",
+    stages: [initialStage, { stageKey: "practice", title: "独立验证", completionCriterion: "提交实验结果" }]
+  }, "USER"));
+  const initialRow = await db.goalStage.findFirstOrThrow({ where: { goalId: goal.id, stageKey: initialStage.stageKey } });
+  const evidence = await db.$transaction((tx) => recordGoalProgress(tx, owner, {
+    goalId: goal.id, stageId: initialRow.id, requestId: randomUUID(), messageDigest: "a".repeat(64),
+    kind: "stage_complete", quote: "独立整理并核对了笔记", source: "web"
+  }));
+  const before = await db.goal.findUniqueOrThrow({ where: { id: goal.id } });
+  const replacement = { stageKey: "practice", title: "二十分钟单例实验", completionCriterion: "确认一组输入与输出" };
+  const env = { AI_ASSISTANT_PROVIDER: "openai", AI_ASSISTANT_API_KEY: "fixture-only", AI_ASSISTANT_MODEL: "fixture-model" };
+  for (const [name, value] of Object.entries(env)) {
+    const previous = process.env[name];
+    process.env[name] = value;
+    t.after(() => { if (previous === undefined) delete process.env[name]; else process.env[name] = previous; });
+  }
+  const fetchStub = t.mock.method(globalThis, "fetch", async () => Response.json({
+    choices: [{ message: { content: JSON.stringify({ ...command, reply: "已记录另一个任务。先缩小实验范围。",
+      goalAction: { op: "update_plan", goalId: goal.id, expectedRevision: before.revision,
+        stages: [initialStage, replacement], planReason: "可用时间减少" }
+    }) } }]
+  }));
+  const request = (path: string, method: string, body: object, auth = token) => new NextRequest("http://localhost:3000" + path, {
+    method, headers: { authorization: "Bearer " + auth, "content-type": "application/json" }, body: JSON.stringify(body)
+  });
+  const response = await postAssistant(request("/api/v1/assistant", "POST", {
+    requestId: randomUUID(), message: "请调整编译原理复习计划，这周可用时间减少。",
+    includeGoalContext: true, selectedGoalId: goal.id, consentToAI: true, consentUserId: owner,
+    localDate: new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(new Date())
+  }));
+  assert.equal(response.status, 200);
+  const { goalPlanProposal, goal: mutation, reply } = await response.json();
+  assert.equal(reply, "先缩小实验范围。");
+  assert.equal(mutation, undefined);
+  assert.deepEqual(goalPlanProposal.stages, [initialStage, replacement]);
+  assert.equal((await db.goal.findUniqueOrThrow({ where: { id: goal.id } })).planVersion, before.planVersion);
+  const { title, goalId, ...plan } = goalPlanProposal;
+  const apply = (auth = token) => putPlan(request(`/api/v1/goals/${goalId}/plan`, "PUT", plan, auth),
+    { params: Promise.resolve({ id: goal.id }) });
+  assert.equal((await apply(otherToken)).status, 404);
+  assert.equal((await apply()).status, 200);
+  assert.equal((await apply()).status, 409);
+  const after = await db.goal.findUniqueOrThrow({ where: { id: goal.id } });
+  assert.equal(after.planVersion, before.planVersion + 1);
+  assert.equal((await db.goalProgressEvidence.findUniqueOrThrow({ where: { id: evidence.evidenceId } })).stageId, initialRow.id);
+  assert.equal(fetchStub.mock.callCount(), 1);
+});

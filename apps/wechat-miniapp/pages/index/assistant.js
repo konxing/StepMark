@@ -113,6 +113,9 @@ function updatePreferences(page, preferences) {
     page.practiceAttempt = null;
     page.setData({ practiceProposal: null, assistantPracticeBusy: false });
   }
+  if (!next.chatConsent || preferences.personalGrowth === false || preferences.researchConsent === false) {
+    page.setData({ goalPlanProposal: null });
+  }
   if (page.pendingChat && !permitsOriginalRequest(page.pendingChat, { ...next, chatConsentUser: userId }, page.researchGrantAt)) {
     page.pendingChat.receiptOnly = true;
   }
@@ -125,12 +128,14 @@ function updatePreferences(page, preferences) {
 
 const assistantHandlers = {
   resetAssistantSession(updatePage = true) {
+    this.stopDictation?.(true, updatePage);
     this.stopResearchPolling();
     this.activeChatAttempt = null;
     this.activeChatTask?.abort();
     this.activeChatTask = null;
     this.pendingChat = null;
     this.practiceAttempt = null;
+    this.goalPlanWrite = null;
     this.workEvidenceRead = null;
     this.researchReceiptRequestId = null;
     this.researchGrantAt = undefined;
@@ -139,6 +144,7 @@ const assistantHandlers = {
       chatConsent: false, chatConsentUser: "", recordGrowthEvidence: false,
       researchConsent: false, researchBusy: false, researchDecision: null,
       personalGrowth: false, selectedPractice: null, practiceProposal: null, assistantPracticeBusy: false,
+      goalPlanProposal: null, goalPlanBusy: false,
       workEvidenceItems: [], workEvidenceSummary: [], workEvidenceNext: null, workEvidenceBusy: false,
       chatMessages: [{ id: "chat-welcome", role: "assistant", text: "说说你做了什么，或者有什么实际结果。" }],
       chatBottomId: "chat-welcome"
@@ -182,7 +188,7 @@ const assistantHandlers = {
     }
   },
   onChatInput(e) {
-    if (!this.pendingChat) this.setData({ chatInput: e.detail.value });
+    if (!this.pendingChat && !this.dictation) this.setData({ chatInput: e.detail.value });
   },
   onChatConsent(e) {
     updatePreferences(this, { chatConsent: e.detail.value === true });
@@ -334,7 +340,7 @@ const assistantHandlers = {
     const retry = Boolean(this.pendingChat);
     const message = this.pendingChat?.body.message ?? this.data.chatInput.trim();
     if (
-      this.data.chatBusy || this.activeChatAttempt || !this.data.authenticated || !userId || !token ||
+      this.data.chatBusy || this.dictation || this.activeChatAttempt || !this.data.authenticated || !userId || !token ||
       (!retry && (message.length < 2 || this.data.chatAvailability !== "ready" || !this.data.chatConsent))
     ) {
       return;
@@ -409,6 +415,9 @@ const assistantHandlers = {
           ? `预测事件 ${prediction.event} · ${Math.round(prediction.probability * 100)}% · 到期 ${new Date(prediction.deadline).toLocaleString()} · 核对 ${prediction.check}`
           : resolution ? `核对预测结果 · ${{ occurred: "已发生", did_not_occur: "未发生", unknown: "无法确认" }[resolution.outcome] || "待确认"} · ${resolution.evidence}` : "";
         this.setData({ practiceProposal: { ...proposal, predictionText } });
+      }
+      if (researchVisible && result.goalPlanProposal && !this.goalPlanWrite) {
+        this.setData({ goalPlanProposal: result.goalPlanProposal });
       }
       const followUp = researchVisible && typeof result.followUp === "string" ? result.followUp.trim() : "";
       const lines = [researchVisible ? result.reply : "这条请求已处理。研究授权已变化。"];

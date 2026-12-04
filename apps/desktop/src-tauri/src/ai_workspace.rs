@@ -29,6 +29,8 @@ pub(crate) struct WorkResult {
     practice_proposal: Option<Value>,
     #[serde(default)]
     practice: Option<Value>,
+    #[serde(default)]
+    goal_plan_proposal: Option<Value>,
 }
 
 impl WorkResult {
@@ -223,6 +225,8 @@ async fn api_write(token: &str, method: reqwest::Method, path: &str, body: Value
         Some("DESKTOP_REAUTH_REQUIRED") =>
             WorkspaceError::new("DESKTOP_REAUTH_REQUIRED", "请在连接设置中重新授权桌面工作台。"),
         Some("RATE_LIMITED") => WorkspaceError::new("RATE_LIMITED", "请求较频繁，请稍后重试。"),
+        Some("GOAL_STALE" | "GOAL_PLAN_REMOVES_EVIDENCED_STAGE") =>
+            WorkspaceError::new("GOAL_PLAN_CHANGED", "计划版本已变化，或草稿缺少已有证据的阶段，请刷新目标。"),
         Some("ASSISTANT_NOT_CONFIGURED") => WorkspaceError::new("ASSISTANT_NOT_CONFIGURED", "服务器尚未配置 AI 服务。"),
         _ if status.is_server_error() || status == reqwest::StatusCode::REQUEST_TIMEOUT =>
             WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN", "服务响应中断，请查看原请求回执。"),
@@ -377,8 +381,18 @@ fn work_result(value: &Value, request_id: String) -> Result<WorkResult, Workspac
         growth_evidence: value.get("growthEvidence").filter(|value| value.is_object()).cloned(),
         practice_proposal: value.get("practiceProposal").filter(|value| value.is_object()).cloned(),
         practice: value.get("practice").filter(|value| value.is_object()).cloned(),
+        goal_plan_proposal: value.get("goalPlanProposal").filter(|value| value.is_object()).cloned(),
     }
     .validate().map_err(|message| WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN", message))
+}
+
+#[tauri::command]
+pub(crate) async fn confirm_goal_plan(goal_id: String, plan: Value) -> Result<Value, WorkspaceError> {
+    if !super::valid_uuid(&goal_id) {
+        return Err(WorkspaceError::new("REQUEST_REJECTED", "目标标识无效。"));
+    }
+    let token = require_workspace_token()?;
+    api_write(&token, reqwest::Method::PUT, &format!("/api/v1/goals/{goal_id}/plan"), plan).await
 }
 
 #[cfg(test)]
@@ -396,6 +410,7 @@ mod tests {
             growth_evidence: None,
             practice_proposal: None,
             practice: None,
+            goal_plan_proposal: None,
         }
     }
 

@@ -12,6 +12,7 @@ use tokio::{
 use url::Url;
 
 mod ai_workspace;
+mod dictation;
 
 const CREDENTIAL_SERVICE: &str = "StepMark Desktop";
 const CREDENTIAL_ACCOUNT: &str = "session";
@@ -519,6 +520,7 @@ async fn sign_out() -> Result<LogoutResult, String> {
 
 pub fn run() {
     tauri::Builder::default()
+        .manage(dictation::Dictation::default())
         .invoke_handler(tauri::generate_handler![
             get_status,
             sign_in,
@@ -538,8 +540,11 @@ pub fn run() {
             ai_workspace::get_assistant_receipt,
             ai_workspace::confirm_growth_context,
             ai_workspace::confirm_assistant_practice,
+            ai_workspace::confirm_goal_plan,
             open_growth_practices,
-            ai_workspace::work_on_problem
+            ai_workspace::work_on_problem,
+            dictation::start_dictation,
+            dictation::stop_dictation
         ])
         .run(tauri::generate_context!())
         .expect("StepMark desktop initialization failed");

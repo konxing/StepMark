@@ -14,16 +14,23 @@
   </view>
 </template>
 <view class="page">
-  <view class="heading">STEP<text class="heading-mark">MARK.</text></view>
-  <view class="overline">PERSONAL GROWTH RESEARCH</view>
-  <view class="hero">让成长，<text>有迹可循。</text></view>
-  <view class="description">习惯和能力分开测量。今天的执行记录，不代表能力自动增加。</view>
-  <view class="note" aria-live="polite">{{status}}</view>
+  <view class="heading"><view class="brand-mark" aria-hidden="true"></view>StepMark</view>
+  <view class="mobile-hero">
+    <view class="hero">今天，想推进什么？</view>
+    <view class="description">从手头的问题出发，和 AI 一起梳理事实、计划与下一步。</view>
+  </view>
+  <view wx:if="{{!authenticated}}" class="note" aria-live="polite">{{status}}</view>
   <button wx:if="{{!authenticated}}" disabled="{{loading}}" bindtap="bootstrap" class="primary">连接我的账户</button>
   <block wx:if="{{authenticated}}">
-    <view class="chat-card">
-      <view class="chat-title">和 AI 聊聊今天的成长</view>
-      <view class="chat-description">说说你的做法和实际结果，AI 会帮你整理成长证据。</view>
+    <view class="mobile-shortcuts" aria-label="工作台导航">
+      <button data-section="chat" bindtap="jumpToSection"><image src="/icons/spark.svg" mode="aspectFit" aria-hidden="true" />AI 工作台</button>
+      <button data-section="habits" bindtap="jumpToSection"><image src="/icons/leaf.svg" mode="aspectFit" aria-hidden="true" />习惯成长</button>
+      <button data-section="goals" bindtap="jumpToSection"><image src="/icons/target.svg" mode="aspectFit" aria-hidden="true" />目标与计划</button>
+      <button data-section="practice" bindtap="jumpToSection"><image src="/icons/training.svg" mode="aspectFit" aria-hidden="true" />专项训练</button>
+    </view>
+    <view class="chat-card" id="section-chat">
+      <view class="chat-title"><image src="/icons/spark.svg" mode="aspectFit" aria-hidden="true" />AI 工作台</view>
+      <view class="chat-description">提问、复盘，或记录一次真实的行动。</view>
       <view class="chat-hint" aria-live="polite">
         <text wx:if="{{chatAvailability == 'checking'}}">正在检查 AI 配置</text>
         <text wx:elif="{{chatAvailability == 'ready'}}">AI 服务已配置</text>
@@ -42,16 +49,40 @@
         </view>
       </scroll-view>
       <view class="chat-compose">
-        <textarea value="{{chatInput}}" maxlength="600" auto-height="true" disabled="{{chatBusy || chatPending}}"
+        <textarea value="{{chatInput}}" maxlength="600" auto-height="true" disabled="{{chatBusy || chatPending || voiceActive}}"
           class="chat-textarea" bindinput="onChatInput"
-          placeholder="说说你做了什么，或有什么实际结果…"/>
-        <button
-          disabled="{{chatBusy || !chatConsentUser || (!chatPending && (!chatInput || !chatConsent || chatAvailability != 'ready'))}}"
+          placeholder="输入你的问题，或用语音说一说…"/>
+        <view class="chat-compose-actions">
+          <button class="chat-dictation {{voiceActive ? 'voice-active' : ''}}" bindtap="toggleDictation"
+            disabled="{{chatBusy || chatPending || !chatConsentUser || voiceStopping}}">
+            <image src="/icons/mic.svg" mode="aspectFit" aria-hidden="true" />{{voiceActive ? '停止' : '语音'}}
+          </button>
+          <button
+          disabled="{{chatBusy || voiceActive || !chatConsentUser || (!chatPending && (!chatInput || !chatConsent || chatAvailability != 'ready'))}}"
           bindtap="sendChat"
           class="chat-send"
         >
           {{chatBusy ? '处理…' : (chatPending ? '查看原请求' : '发送')}}
-        </button>
+          </button>
+        </view>
+      </view>
+      <view class="voice-status" aria-live="polite">{{voiceStatus}}</view>
+      <view wx:if="{{chatConsent && goalPlanProposal}}" class="goal-card">
+        <view class="goal-title">{{goalPlanProposal.title}} · 调整草稿</view>
+        <text class="meta">{{goalPlanProposal.reason}}</text>
+        <view wx:for="{{goalPlanProposal.stages}}" wx:key="stageKey" class="reflection-item">
+          <view>{{item.title}}</view>
+          <text wx:if="{{item.objective}}" class="meta">{{item.objective}}</text>
+          <text wx:if="{{item.content}}" class="meta">{{item.content}}</text>
+          <text class="meta">完成标准 {{item.completionCriterion}}</text>
+          <text wx:if="{{item.dependsOn && item.dependsOn.length}}" class="meta">前置阶段 {{item.dependsOn}}</text>
+          <text wx:if="{{item.estimatedMinutes != null}}" class="meta">预计 {{item.estimatedMinutes}} 分钟</text>
+          <text wx:if="{{item.weight != null}}" class="meta">阶段权重 {{item.weight}}</text>
+        </view>
+        <view class="opportunity-row">
+          <button disabled="{{goalPlanBusy}}" bindtap="confirmGoalPlan">确认新计划</button>
+          <button disabled="{{goalPlanBusy}}" bindtap="dismissGoalPlan">暂不调整</button>
+        </view>
       </view>
       <button wx:if="{{chatPending && !chatBusy}}" class="progress-button" bindtap="startNewChatRequest">发起新请求</button>
       <button wx:if="{{selectedPractice && !chatBusy}}" class="progress-button" bindtap="clearPracticeSelection">取消关联当前实践</button>
@@ -119,7 +150,7 @@
       </view>
     </view>
 
-    <view class="goal-section">
+    <view class="goal-section" id="section-goals">
       <view class="section-title">目标与计划</view>
       <text class="meta">对 AI 说"我想……，帮我记下来"即可建立目标。百分比只来自你的进展反馈。</text>
       <view wx:if="{{goals.length === 0 && inactiveGoals.length === 0 && !goalsBusy && !goalStatus}}" class="meta">暂无目标。</view>
@@ -129,6 +160,8 @@
           <text class="goal-status">{{item.statusText}}</text>
         </view>
         <text class="meta">{{item.progressText}}</text>
+        <progress wx:if="{{item.derivedProgress && item.derivedProgress.percent != null}}" percent="{{item.derivedProgress.percent}}"
+          activeColor="#34a57a" backgroundColor="#e8f5ef" stroke-width="3" border-radius="20" />
         <text wx:if="{{item.nextAction}}" class="meta">下一步：{{item.nextAction}}</text>
         <template is="goal-detail" data="{{detail: goalDetailOpen[item.id]}}" />
         <view class="opportunity-row">
@@ -178,7 +211,7 @@
       </view>
     </view>
     <block wx:if="{{showAdvanced}}">
-      <view class="section-title">推理专项训练</view>
+      <view class="section-title" id="section-practice">推理专项训练</view>
       <text class="meta">可以直接选择题型练习。练习记录保存在个人训练历史中。</text>
       <button class="progress-button" bindtap="openPractice">
         {{practiceOpen ? '收起训练' : '开始 / 继续训练'}}
@@ -221,7 +254,7 @@
         <text class="small-note">复习间隔属于可调整的产品策略，不代表个人能力概率。</text>
       </view>
     </block>
-    <view class="section-title">我的习惯</view>
+    <view class="section-title" id="section-habits">我的习惯</view>
     <view wx:if="{{modules.length===0}}" class="empty">还没有习惯，创建一个可观察的微型行动吧。</view>
     <view class="cards">
       <view wx:for="{{modules}}" wx:key="id" class="card">

@@ -15,6 +15,18 @@ import HabitOpportunityHistory, {
 } from "./habit-opportunity-history";
 import MeasurementEvidencePanel from "./measurement-evidence-panel";
 import HabitAbilityResearchPanel from "./habit-ability-research-panel";
+import { WorkbenchIcon, type WorkbenchIconName } from "./workbench-icon";
+
+const navigation: { href: string; label: string; icon: WorkbenchIconName }[] = [
+  { href: "#workbench", label: "工作台", icon: "home" },
+  { href: "#assistant-records", label: "AI 工作台", icon: "spark" },
+  { href: "#habit-records", label: "习惯成长", icon: "leaf" },
+  { href: "#goals", label: "目标与计划", icon: "target" },
+  { href: "#assessment-records", label: "能力评估", icon: "bars" },
+  { href: "/practice", label: "独立练习", icon: "training" },
+  { href: "#work-evidence", label: "成长证据", icon: "record" },
+  { href: "/settings", label: "账户与设置", icon: "settings" }
+];
 
 type Habit = {
   id: string;
@@ -36,6 +48,10 @@ export default function DashboardClient({ email }: { email: string }) {
   const [showManual, setShowManual] = useState(false);
   const [showCorrections, setShowCorrections] = useState(false);
   const [dueReviews, setDueReviews] = useState<DueHabitReview[]>([]);
+  const [totalDue, setTotalDue] = useState<number | null>(null);
+  const [activeSection, setActiveSection] = useState("#workbench");
+  const [todayLabel, setTodayLabel] = useState("");
+  const [habitsLoaded, setHabitsLoaded] = useState(false);
   const [title, setTitle] = useState("");
   const [action, setAction] = useState("");
   const [cue, setCue] = useState("");
@@ -67,9 +83,11 @@ export default function DashboardClient({ email }: { email: string }) {
     if (!result.ok) throw new Error("LOAD_FAILED");
     const data = (await result.json()) as { habits: Habit[] };
     setHabits(data.habits);
+    setHabitsLoaded(true);
     if (reviewResult.ok) {
-      const reviews = (await reviewResult.json()) as { due: DueHabitReview[] };
+      const reviews = (await reviewResult.json()) as { due: DueHabitReview[]; totalDue: number };
       setDueReviews(reviews.due);
+      setTotalDue(reviews.totalDue);
     }
   }, []);
 
@@ -86,12 +104,17 @@ export default function DashboardClient({ email }: { email: string }) {
 
   useEffect(() => {
     function followAssessmentLink() {
+      setActiveSection(location.hash || "#workbench");
       if (location.hash === "#assessment-records") openAssessmentPanel();
     }
     followAssessmentLink();
     window.addEventListener("hashchange", followAssessmentLink);
     return () => window.removeEventListener("hashchange", followAssessmentLink);
   }, [openAssessmentPanel]);
+
+  useEffect(() => {
+    setTodayLabel(new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long" }).format(new Date()));
+  }, []);
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -254,27 +277,61 @@ export default function DashboardClient({ email }: { email: string }) {
   }
 
   return (
-    <main className="dashboard-shell">
-      <header className="dashboard-header">
-        <a className="wordmark" href="/">
-          STEP<span>MARK</span>
-          <span className="brand-dot">.</span>
+    <div className="workbench-shell">
+      <aside className="workbench-sidebar">
+        <a className="workbench-brand" href="/" aria-label="StepMark 首页">
+          <span className="workbench-brand-mark" aria-hidden="true" />StepMark
         </a>
-        <div>
-          <span className="account-email">{email}</span>{" "}
-          <a href="/settings" className="text-button">
-            账户与数据
-          </a>{" "}
+        <nav aria-label="工作台导航">
+          {navigation.map(({ href, label, icon }) => (
+            <a href={href} key={href} aria-current={href === activeSection ? "location" : undefined}
+              onClick={href === "#assessment-records" ? openAssessmentPanel : undefined}>
+              <WorkbenchIcon name={icon} />{label}
+            </a>
+          ))}
+        </nav>
+      </aside>
+      <main className="dashboard-shell workbench-main" id="workbench">
+      <header className="dashboard-header">
+        <h1>工作台</h1>
+        <div className="workbench-account">
+          {todayLabel && <span className="workbench-date"><WorkbenchIcon name="calendar" />{todayLabel}</span>}
+          <span className="account-email" title={email}>{email}</span>
           <button className="text-button" onClick={logout}>
             退出
           </button>
         </div>
       </header>
-      <section className="dash-welcome">
-        <h1>习惯与能力记录</h1>
-        <p>和 AI 聊聊实际行动、思考过程与结果，查看习惯和成长证据。</p>
+      <section className="workbench-welcome" aria-labelledby="workbench-welcome-title">
+        <div>
+          <h2 id="workbench-welcome-title">今天，想推进什么？</h2>
+          <p>从手头的问题出发，和 AI 一起梳理事实、计划与下一步。</p>
+          <a href="#assistant-records" className="workbench-cta"
+            onClick={() => document.getElementById("assistant-message")?.focus({ preventScroll: true })}>
+            <WorkbenchIcon name="spark" />开始与 AI 对话<WorkbenchIcon name="arrow" />
+          </a>
+        </div>
       </section>
-      <div id="assistant-records">
+      <nav className="workbench-metrics" aria-label="成长概览">
+        <a href="#habit-records">
+          <span className="workbench-stat-icon"><WorkbenchIcon name="leaf" /></span>
+          <span><small>已记录的习惯</small><strong>{habitsLoaded ? habits.length : "—"}</strong></span>
+        </a>
+        <a href="#habit-records">
+          <span className="workbench-stat-icon"><WorkbenchIcon name="record" /></span>
+          <span><small>习惯事件记录</small><strong>{habitsLoaded ? habits.reduce((count, habit) => count + habit._count.events, 0) : "—"}</strong></span>
+        </a>
+        <a href="#habit-reviews">
+          <span className="workbench-stat-icon"><WorkbenchIcon name="clock" /></span>
+          <span><small>待复查的习惯</small><strong>{totalDue ?? "—"}</strong></span>
+        </a>
+        <a href="#assessment-records" onClick={openAssessmentPanel}>
+          <span className="workbench-stat-icon"><WorkbenchIcon name="bars" /></span>
+          <span><small>能力概览</small><strong className="workbench-stat-link">查看证据</strong></span>
+        </a>
+      </nav>
+      <div className="workbench-grid">
+        <div id="assistant-records">
         <AssistantChatPanel
           onChanged={async (id) => {
             await load();
@@ -282,14 +339,25 @@ export default function DashboardClient({ email }: { email: string }) {
             if (id) await detail(id);
           }}
         />
+        </div>
+        <div className="workbench-overview">
+          <section className="dashboard-panel due-review-panel" id="habit-reviews">
+            <h2><WorkbenchIcon name="clock" />习惯复查</h2>
+            {totalDue === null ? <p>等待习惯复查信息。</p> : totalDue === 0 ? <p>目前没有待复查的习惯。</p> :
+              <div className="due-review-list">
+                {dueReviews.slice(0, 4).map((review) => (
+                  <button type="button" key={review.habitId} onClick={() => detail(review.habitId)}>
+                    <span>{review.title}</span>
+                    <small>{review.reviewReason === "recent_difficulty" ? "最近启动更费力" :
+                      review.reviewReason === "recent_misses" ? "复查触发情境与行动难度" : "看看现在是否仍然自然"}</small>
+                  </button>
+                ))}
+              </div>}
+            <a href="#habit-records" className="workbench-panel-link">查看习惯<WorkbenchIcon name="arrow" /></a>
+          </section>
+          <GoalPanel revision={goalRevision} />
+        </div>
       </div>
-      <GoalPanel revision={goalRevision} />
-      <nav className="dashboard-shortcuts" aria-label="成长与练习">
-        <a href="#assistant-records">AI 对话</a>
-        <a href="#habit-records">习惯进度</a>
-        <a href="/practice">独立练习</a>
-        <a href="#assessment-records" onClick={openAssessmentPanel}>测量证据</a>
-      </nav>
       <details
         id="assessment-records"
         className="dashboard-panel"
@@ -298,7 +366,7 @@ export default function DashboardClient({ email }: { email: string }) {
           if (event.currentTarget.open) setAssessmentVisited(true);
         }}
       >
-        <summary>测量证据与历史记录</summary>
+        <summary><WorkbenchIcon name="bars" />能力评估与历史记录</summary>
         {assessmentVisited && (
           <>
             <CapabilityCoachPanel
@@ -322,26 +390,6 @@ export default function DashboardClient({ email }: { email: string }) {
       >
         {showManual ? "收起手动管理" : "展开手动管理与详细记录"}
       </button>
-      {dueReviews.length > 0 && (
-        <section className="dashboard-panel due-review-panel">
-          <h2>值得简短复查的习惯</h2>
-          <p>只是应用内提示，不发送消息；也不会因为你没有填写感受而直接判定退步。</p>
-          <div className="due-review-list">
-            {dueReviews.slice(0, 4).map((review) => (
-              <button type="button" key={review.habitId} onClick={() => detail(review.habitId)}>
-                <span>{review.title}</span>
-                <small>
-                  {review.reviewReason === "recent_difficulty"
-                    ? "最近启动更费力"
-                    : review.reviewReason === "recent_misses"
-                      ? "复查触发情境与行动难度"
-                      : "看看现在是否仍然自然"}
-                </small>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
       <section
         id="habit-records"
         className={showManual ? "dashboard-grid" : "dashboard-grid dashboard-grid-single"}
@@ -453,6 +501,7 @@ export default function DashboardClient({ email }: { email: string }) {
       <p className="notice" role="status" aria-live="polite">
         {message}
       </p>
-    </main>
+      </main>
+    </div>
   );
 }

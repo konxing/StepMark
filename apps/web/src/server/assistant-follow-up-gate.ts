@@ -33,6 +33,13 @@ export type EvidenceUtilityFollowUpProposal = Readonly<{
 
 const DECLINE = /(?:不要|别|不用|不必)(?:再)?(?:问|追问)|不想说|不想回答|跳过/u;
 const SENSITIVE = /密码|口令|验证码|银行卡|身份证|api[\s_-]*key|token|secret|credential/iu;
+const sentences = new Intl.Segmenter("zh", { granularity: "sentence" });
+
+export function respectReplyQuestionPreference(reply: string, message: string): string {
+  if (!DECLINE.test(message)) return reply;
+  return [...sentences.segment(reply)].map(({ segment }) => segment)
+    .filter((sentence) => !/[?？]\s*$/u.test(sentence.trimEnd())).join("").trim() || "好，我按你的节奏来。";
+}
 
 /**
  * Whether executeAssistantCommand stored a replay receipt for this turn.
@@ -66,7 +73,7 @@ export function evaluateFollowUp(input: FollowUpGateInput): FollowUpGateResult {
     return { allowed: false, reason: "sensitive_request", followUp: null };
   if (followUp.length < 4) return { allowed: false, reason: "too_short", followUp: null };
   const normalize = (text: string) => text.replace(/\s+/g, "").toLowerCase();
-  if (normalize(followUp) === normalize(input.reply))
+  if (normalize(input.reply).includes(normalize(followUp)))
     return { allowed: false, reason: "duplicate_of_reply", followUp: null };
   return { allowed: true, reason: "allowed", followUp };
 }

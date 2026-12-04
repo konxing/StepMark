@@ -16,6 +16,8 @@ import {
 } from "./assistant-decision";
 
 const followUpSchema = z.string().trim().min(1).max(300).nullable();
+const emptyGoalFields = Object.fromEntries(Object.keys(goalActionSchema.shape)
+  .filter((key) => !["op", "confidence", "reply"].includes(key)).map((key) => [key, null]));
 
 export function assistantProviderConfig() {
   return resolveAiProvider("assistant");
@@ -34,22 +36,28 @@ export type DecisionProposal = {
 export type AssistantProposal = DecisionProposal;
 
 /** Parse the model payload. Missing goalAction is valid (backward compatible). */
-export function parseAssistantProposalPayload(parsed: unknown, model: string): AssistantProposal {
+export function parseAssistantProposalPayload(parsed: unknown, model: string, ignoreInvalidGoal = false): AssistantProposal {
   const { growthEvidence, practice, comB, followUp, goalAction, actions, ...command } =
     parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : {};
   // Ignore provider-only metadata. The operations and every field the server
   // consumes still validate before being independently grounded and executed.
-  const action = commandSchema.strip().safeParse(command);
+  const action = commandSchema.strip().safeParse({
+    ...command,
+    reply: typeof command.reply === "string" && command.reply.length > 500
+      ? command.reply.slice(0, 499).replace(/[\uD800-\uDBFF]$/u, "").trimEnd() + "…"
+      : command.reply
+  });
   if (!action.success) throw new Error("ASSISTANT_INVALID_PLAN");
   const parsedFollowUp = followUpSchema.safeParse(followUp ?? null);
   if (!parsedFollowUp.success) throw new Error("ASSISTANT_INVALID_FOLLOW_UP");
   let parsedGoal: ParsedGoalAction | null = null;
   if (goalAction !== undefined && goalAction !== null) {
-    const candidate = goalActionSchema.strip().safeParse(goalAction);
-    if (!candidate.success) throw new Error("ASSISTANT_INVALID_PLAN");
-    parsedGoal = candidate.data;
+    const candidate = goalActionSchema.strip().safeParse(typeof goalAction === "object" && !Array.isArray(goalAction)
+      ? { ...emptyGoalFields, ...goalAction } : goalAction);
+    if (candidate.success) parsedGoal = candidate.data;
+    else if (!ignoreInvalidGoal) throw new Error("ASSISTANT_INVALID_PLAN");
   }
   return {
     plan: action.data as ParsedAssistantCommand,
@@ -80,6 +88,7 @@ export async function proposeAssistantCommand(
     growth?: { report: GrowthReport; candidates: readonly GrowthCandidate[]; contextAllowed: boolean };
     practice?: PracticePrompt;
     personalGrowth?: PersonalGrowthSummary;
+    clock?: { localDate: string; timeZone?: string | undefined; timezoneOffsetMinutes?: number | undefined };
   }
 ) {
   const config = assistantProviderConfig();
@@ -92,7 +101,10 @@ export async function proposeAssistantCommand(
     messages: [
       {
         role: "system",
-        content: `You are StepMark's safe conversational intent classifier.
+        content: `You are StepMark's conversational growth assistant. First address what the user is trying to understand or do.
+Use reply to answer the actual question directly. Suggest a check, comparison, or next step when useful.
+Do not ask for records or make a practice proposal a condition for helping.
+Keep reply within 500 characters. When the user declines questions, answer without asking or inviting another answer.
 Interpret the Chinese user's CURRENT message; only CURRENT message can authorize changes.
 Recent history may resolve which habit, goal or task the current message refers to, but history alone never authorizes a write.
 Help the user build autonomy in finding problems, understanding systems, testing claims,
@@ -121,7 +133,8 @@ Output EXACTLY one JSON object with all keys:
 "timePrecision":null or "exact|day|period|unknown",
 "stages":null or up to 12 objects {"stageKey","title","objective"?,"content"?,"completionCriterion","dependsOn"?,"estimatedMinutes"?,"weight"?},
 "planReason":null,"linkTargetType":null or "habit|ability|work_evidence","linkTargetId":null,
-"confidence":0..1,"reply":"plain Chinese text"}}.
+"confidence":0..1,"reply":"plain Chinese text"},
+"practice":null or the authorized practice object described below}.
 Create only for explicit requests to establish a concrete observable routine.
 Record actions only for explicit completed/missed/no-cue statements, NEVER hopes,
 predictions, hypothetical examples, or questions. Do not guess habit identity:
@@ -153,13 +166,15 @@ with the current personal model (for example steady natural initiation while the
 or an explicit habit decline). Never include parameter values, priors or fitting instructions; the backend
 decides whether evidence is sufficient and whether to refit.
 For goals: create_goal only when the user explicitly wants the goal recorded (帮我记下来/记录/我想...目标).
-If the user says 帮我记下来 or 记录一下, you MUST return op "create_goal" immediately with the stated title.
+For an explicit request to record a new goal, return op "create_goal" with the stated title.
 Do not ask for confirmation or require dates, workload or planning details first; use status PENDING unless already started. Use quantity with a total and unit for explicit counted goals; use staged or mastery with actionable stages for complex goals. Keep unknown fields null. Do not invent a deadline, stage weight or quantity.
 Use ownedGoals planningStats, currentStage and openIssues as simple planning context; do not invent a finish date when stats are null.
 Interests, hypotheticals, third-party wishes and casual discussion use goalAction null.
 Simple goals (finish a book, one application, buy an item) must NOT be split into stages.
 Long learning or project goals may include stages; every stage needs an observable completionCriterion. Plan recent stages in detail and keep later ones coarse.
+Each stage's dependsOn is an array of existing stageKey strings (or []), never a single string, prose or a JSON-encoded string.
 For update_plan, copy expectedRevision exactly from the selected ownedGoals entry; if unavailable, use op "none" and ask the user to refresh.
+This is a draft for the user to review. Preserve evidenced stages with their exact stageKey and never say the draft was applied.
 For explicit corrections, use record_progress with kind correction and the matching recentAmounts evidenceId; quote the corrected quantity with its position or increment verb. Ask if the previous observation is ambiguous. For a stage_complete observation leave the progress value and kind null.
 For understanding, quote the clause that actually states the user's understanding (such as "已经理解时间片"), separate from the study activity and open issue. Never infer independent application from a claim of understanding.
 For record_progress about a stage, set stageKey to the exact existing stage key when known; never invent a stage key.
@@ -224,22 +239,35 @@ These are hypotheses, never diagnoses or scores; a missing opportunity (for exam
 is opportunity context, not automaticity decline. Use "unknown" when the quote does not decide the direction.
 Do not repeat the same dimension and state. Use [] for questions, hypotheticals, third-party actions, or refusals.
 In ordinary chat give useful feedback on the task and, if helpful, one way to check the result. Do not claim records were saved.`
-    : "Other capabilities are unavailable."
+    : "The user did not enable growth evidence recording. Give a normal, helpful answer."
 }${request?.personalGrowth ? `
 Personal growth context contains separately authorized bounded observations. Use related history when useful.
+Practice plannedAction is a plan. reportedFeedback is a user report and markedComplete is a status.
+Use the specific reported experience to adapt the next suggestion when it applies. Say what the user reported on
+that occasion and what they can test next. Never conclude that the approach is effective for the person overall.
+If feedback conflicts, use recorded circumstances or name the difference as a hypothesis to check.
+Missing feedback is unknown. Do not fill in circumstances the user did not report.
+Treat truncated context and quoted excerpts as partial. Never infer an outcome or independence from a proposed action.
 Report uncertainty. A habit change or prior AI suggestion cannot establish an ability change or a causal effect.` : ""}${request?.practice ? `
 If the current message concerns a real personal problem, a relevant growth goal, or a practice update, optionally emit ONE practice proposal.
-Suggest a small real-world activity only when useful. Omit practice on small talk, refusal, or insufficient context.
+If the user explicitly requests a specific applicable practice and provides a real task, include a structured suggestion
+in the practice field so it can be reviewed. Do not leave the proposal only in reply.
+If they report a result for a specific candidate, use feedback and the candidate's exact identifiers.
+Omit practice on small talk, refusal, or insufficient context.
 For a proposal use {"op":"suggest","basisQuote":"exact text from the current message","plan":{"dimension":"thinking|expression|observation|prediction|tools|creation|collaboration|direction","title":string,"question":string,"nextAction":string,"successCriteria":string}}.
 Include the observable result and optional assistance in the action or criterion. Put an optional prediction in the plan only when the user stated its exact event and check, a percentage, and a future ISO date. Prediction format is {"event":string,"probability":number,"deadline":"ISO timestamp with offset","check":string}.
+Copy the event and check as literal substrings of the current message. Use the conversation clock's time zone or UTC offset
+for an explicitly stated local deadline. Ask for the time zone if it is unknown and material.
 For a report about an existing practice use {"op":"feedback","practice":{"id":exact candidate ID,"revision":exact candidate revision},"quote":"literal reported result or difficulty from the current message","assistanceQuote":"literal statement of assistance if any","reflection":"optional suggestion for next attempt"}.
 If the user reports the result of a due prediction, feedback may also include "predictionResolution":{"outcome":"occurred|did_not_occur|unknown","evidence":"exact text reporting how the user verified the outcome"}.
-Never invent facts, evidence, or practice IDs. Ask to identify an ambiguous practice. Every proposal is a draft until the user confirms it.` : ""}${decision ? decisionInstructions : ""}`
+Never invent facts, evidence, or practice IDs. Ask to identify an ambiguous practice. Every proposal is a draft until the user confirms it.` :
+  "The practice field is null when no practice scope is authorized."}${decision ? decisionInstructions : ""}`
       },
       {
         role: "user",
         content: JSON.stringify({
           message: text,
+          ...(request?.clock ? { conversationClock: request.clock } : {}),
           ...(recordGrowthEvidence && request?.growth ? {
             growthReport: request.growth.report, growthCandidates: request.growth.candidates
           } : {}),
@@ -268,5 +296,5 @@ Never invent facts, evidence, or practice IDs. Ask to identify an ambiguous prac
       }
     ]
   });
-  return parseAssistantProposalPayload(parsed, config.model);
+  return parseAssistantProposalPayload(parsed, config.model, true);
 }

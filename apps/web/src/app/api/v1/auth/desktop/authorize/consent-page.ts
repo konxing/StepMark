@@ -64,7 +64,7 @@ export function renderDesktopConsentPage(
       <h1>连接 Windows 桌面端</h1>
       <p>当前账号：${escapeHtml(email)}</p>
       ${workspace
-        ? "<p>允许桌面端查看你的账号、习惯和目标，按你的操作更新目标状态，发送 AI 对话、读取回执，以及记录和确认成长证据。启用或撤回研究仍由你在桌面端单独操作。</p>"
+        ? "<p>允许桌面端查看你的账号、习惯和目标，按你的操作更新目标状态或确认计划，发送 AI 对话、读取回执，以及记录和确认成长证据。启用或撤回研究仍由你在桌面端单独操作。</p>"
         : "<p>允许桌面端只读查看你的账号、习惯进度和关联的测评表现。</p>"}
       <p>请确认是你本人启动的桌面登录。</p>
       <form method="post" action="${escapeHtml(authorizationPath)}">

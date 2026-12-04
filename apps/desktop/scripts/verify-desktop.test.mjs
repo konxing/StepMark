@@ -109,12 +109,24 @@ test("workbench starters guide the user's own task and preserve drafts and follo
     }
   };
   let shouldFail = true;
+  let speechChannel;
+  let finishSpeech;
   let recoveredWork = null;
   let copied;
   const consentWrites = [];
   const userId = "9f329603-d0b9-46b1-9a7f-d005e25db8a8";
   const grantedAt = "2026-12-03T00:00:00.000Z";
   const invoke = async (command, args) => {
+    if (command === "start_dictation") {
+      speechChannel = args.events;
+      speechChannel.onmessage({ kind: "ready" });
+      return new Promise((resolve) => { finishSpeech = resolve; });
+    }
+    if (command === "stop_dictation") {
+      if (!args.discard) speechChannel.onmessage({ kind: "final", text: "边说边转写。" });
+      finishSpeech();
+      return;
+    }
     if (command === "assistant_status") return { configured: true, signedIn: true, researchGranted: false, userId };
     if (command === "get_status") return { signedIn: true, apiOrigin: "https://stepmark.xin" };
     if (command === "get_me") return { user: { email: "owner@example.test", id: userId }, desktopWorkspace: true };
@@ -166,7 +178,7 @@ test("workbench starters guide the user's own task and preserve drafts and follo
       }
     }
   };
-  const globals = { document, navigator, window: { __TAURI__: { core: { invoke } } } };
+  const globals = { document, navigator, window: { __TAURI__: { core: { invoke, Channel: class {} } } } };
   for (const [name, value] of Object.entries(globals)) {
     const original = Object.getOwnPropertyDescriptor(globalThis, name);
     Object.defineProperty(globalThis, name, { configurable: true, value });
@@ -182,6 +194,18 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   await nodes.get("research-consent").events.change();
   const input = nodes.get("question");
   const submit = () => nodes.get("composer").events.submit({ preventDefault() {} });
+  input.maxLength = 600;
+  input.value = "键入的草稿";
+  nodes.get("dictation").events.click();
+  speechChannel.onmessage({ kind: "interim", text: "边说" });
+  assert.equal(input.value, "键入的草稿 边说");
+  await submit();
+  assert.equal(calls.length, 0, "speech segments do not send chat");
+  nodes.get("dictation").events.click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(input.value, "键入的草稿 边说边转写。");
+  assert.equal(input.readOnly, false);
+  input.value = "";
   starters[0].events.click();
   assert.equal(input.value, "");
   assert.equal(input.placeholder, starters[0].dataset.starter);

@@ -11,11 +11,20 @@
   <body>
     <div class="app">
       <aside class="sidebar">
-        <div class="brand"><span class="brand-symbol" aria-hidden="true">S</span>StepMark</div>
+        <div class="brand"><span class="brand-symbol" aria-hidden="true"></span>StepMark</div>
         <nav aria-label="主要导航" class="navigation">
-          <button type="button" data-view="workspace" aria-current="page">工作台</button>
-          <button type="button" data-view="habits">习惯成长</button>
-          <button type="button" data-view="connections">连接设置</button>
+          <button type="button" data-view="workspace" aria-current="page">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3c.7 5.2 2.8 7.3 8 8-5.2.7-7.3 2.8-8 8-.7-5.2-2.8-7.3-8-8 5.2-.7 7.3-2.8 8-8Zm7 0v4m-2-2h4M5 17v4m-2-2h4"/></svg>
+            AI 工作台
+          </button>
+          <button type="button" data-view="habits">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 4c-7.6 0-12 3.8-12 9a5 5 0 0 0 5 5c5.2 0 9-4.4 9-14zM3 21 15 9"/></svg>
+            习惯成长
+          </button>
+          <button type="button" data-view="connections">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16M9 5v4m6 1v4m-6 1v4"/></svg>
+            连接设置
+          </button>
         </nav>
         <div class="sidebar-bottom">
           <span id="connection-indicator" class="indicator" aria-hidden="true"></span>
@@ -31,8 +40,10 @@
           </header>
           <div class="work-area">
             <div id="welcome" class="welcome">
-              <h2>哪件事卡住了？</h2>
-              <p>说说你在做什么、卡在哪里。一起弄清问题，先做出一份可以用的东西。</p>
+              <div class="welcome-intro">
+                <h2>今天，想推进什么？</h2>
+                <p>从手头的问题出发，和 AI 一起梳理事实、计划与下一步。</p>
+              </div>
               <div class="examples" aria-label="从哪里开始">
                 <button type="button" data-starter="说一说遇到的问题，以及你已经观察到了什么。">
                   <strong>弄清问题</strong><span>梳理事实、假设和待验证的地方</span>
@@ -62,6 +73,15 @@
                 placeholder="例如，遇到了什么现象？你希望产出什么？"
                 required
               ></textarea>
+              <div class="dictation-row">
+                <button id="dictation" type="button" class="quiet dictation-button" aria-pressed="false" aria-describedby="dictation-status">
+                  <svg aria-hidden="true" viewBox="0 0 24 24">
+                    <rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-4 0h8"/>
+                  </svg>
+                  <span id="dictation-label">语音</span>
+                </button>
+                <small id="dictation-status" role="status"></small>
+              </div>
               <label for="ai-consent">
                 <input id="ai-consent" type="checkbox" />
                 允许将当前问题和最近对话发送给当前 StepMark 账号配置的 AI 服务。

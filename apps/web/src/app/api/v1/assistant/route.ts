@@ -1,5 +1,6 @@
 import { getDb } from "@/server/db";
 import { NextRequest, NextResponse } from "next/server";
+import { goalPlanPutSchema, type AssistantGoalPlanProposal } from "@stepmark/contracts";
 import { z } from "zod";
 import { listOwnHabits } from "@/server/habit-service";
 import {
@@ -34,7 +35,8 @@ import { enqueueEvidenceUtilityResearch } from "@/server/model-fit/enqueue";
 import {
   evaluateEvidenceUtilityFollowUp,
   evaluateFollowUp,
-  hasDurableAssistantReceipt
+  hasDurableAssistantReceipt,
+  respectReplyQuestionPreference
 } from "@/server/assistant-follow-up-gate";
 import { readEvidenceUtilityFollowUpDecision } from "@/server/research/evidence-utility-read";
 import { prepareAssistantGrowth } from "@/server/assistant-growth-application";
@@ -171,7 +173,7 @@ export async function POST(request: NextRequest) {
         prepareAssistantPractice(db, principal.userId, body)
       ]);
       const personalGrowth = await readAssistantPersonalContext(db, principal.userId, body, goals, habits,
-        practice ? Buffer.byteLength(JSON.stringify(practice), "utf8") : 0);
+        practice ? Buffer.byteLength(JSON.stringify(practice), "utf8") : 0, history.at(-1)?.text);
       let decisionError: string | undefined;
       let providerCall: AiCompletionDiagnostics | undefined;
       const proposal = await proposeAssistantCommand(
@@ -181,7 +183,9 @@ export async function POST(request: NextRequest) {
         history,
         goals,
         decision,
-        { signal: request.signal, admission: permit.admission, ...(growth.prompt ? { growth: growth.prompt } : {}),
+        { signal: request.signal, admission: permit.admission, clock: {
+          localDate: body.localDate, timeZone: body.timeZone, timezoneOffsetMinutes: body.timezoneOffsetMinutes
+        }, ...(growth.prompt ? { growth: growth.prompt } : {}),
           ...(practice ? { practice } : {}), ...(personalGrowth ? { personalGrowth } : {}), ...(decision ? {
           onCompletion: (diagnostics) => { providerCall = diagnostics; }
         } : {}) }
@@ -195,6 +199,12 @@ export async function POST(request: NextRequest) {
         }, assistantProviderConfig().model);
       });
       const allowed = authorizeAssistantCommand(proposal.plan, body.message, habits, history);
+      const groundedPractice = groundAssistantPractice(proposal.practice, body.message, practice, body);
+      if (allowed.intent === "clarify" && (groundedPractice || (body.includeGoalContext && proposal.goalAction))) {
+        allowed.intent = "chat";
+        allowed.reply = proposal.plan.reply;
+      }
+      allowed.reply = respectReplyQuestionPreference(allowed.reply, body.message);
       const allowedGoal = authorizeConversationalGoalAction(
         proposal.goalAction,
         body.message,
@@ -202,6 +212,17 @@ export async function POST(request: NextRequest) {
         history,
         body.localDate
       );
+      let goalPlanProposal: AssistantGoalPlanProposal | undefined;
+      if (allowedGoal?.op === "update_plan") {
+        const goal = goals.find(({ id }) => id === allowedGoal.goalId);
+        const draft = goalPlanPutSchema.safeParse({
+          expectedRevision: allowedGoal.expectedRevision, reason: allowedGoal.planReason, stages: allowedGoal.stages
+        });
+        if (goal && draft.success && goal.stages?.every((stage) => stage.status !== "COMPLETED" ||
+          draft.data.stages.some(({ stageKey }) => stage.stageKey === stage.stageKey)) !== false) {
+          goalPlanProposal = { goalId: goal.id, title: goal.title, ...draft.data };
+        }
+      }
       const currentCapabilities = decision && proposal.decision.actions.some((action) => action.kind === "request_research")
         ? (await readAssistantResearchCatalog()).filter((row) => row.available).map((row) => row.capability)
         : [];
@@ -220,7 +241,7 @@ export async function POST(request: NextRequest) {
         requestFingerprint: digest,
         ...(researchAuthorization ? { researchAuthorization } : {}),
         ...growth.ground(proposal),
-        goalAction: allowedGoal,
+        goalAction: allowedGoal?.op === "update_plan" ? null : allowedGoal,
         ...(decision ? {
           decide: (tx, executed) => executeAssistantDecision(tx, {
             ownerId: principal.userId, request: decision, proposal: proposal.decision,
@@ -231,7 +252,6 @@ export async function POST(request: NextRequest) {
           })
         } : {})
       });
-      const groundedPractice = groundAssistantPractice(proposal.practice, body.message, practice, body);
       const entries = executed.growthEvidence?.entries ?? [];
       const linkedEvidence = body.recordGrowthEvidence && groundedPractice?.action.op === "feedback"
         ? await findPracticeFeedbackEvidence(db, principal.userId, groundedPractice.action.quote,
@@ -240,7 +260,10 @@ export async function POST(request: NextRequest) {
         ? issuePracticeProof(groundedPractice, principal.userId, practiceSessionBinding(request), linkedEvidence, researchAuthorization) : null;
       if (researchAuthorization) {
         const { receipt, authorized } = await projectAssistantResult(db, principal.userId, executed, researchAuthorization);
-        return NextResponse.json({ ...receipt, ...(authorized && practiceDraft ? { practiceProposal: practiceDraft } : {}) }, { headers });
+        return NextResponse.json({ ...receipt,
+          ...(authorized && practiceDraft ? { practiceProposal: practiceDraft } : {}),
+          ...(authorized && goalPlanProposal ? { goalPlanProposal } : {})
+        }, { headers });
       }
       // At most one optional clarifying question per day, only when the write
       // produced a durable receipt that can carry the frequency flag.
@@ -301,7 +324,9 @@ export async function POST(request: NextRequest) {
           result
         });
       }
-      if (practiceDraft) return NextResponse.json({ ...result, practiceProposal: practiceDraft }, { headers });
+      if (practiceDraft || goalPlanProposal) return NextResponse.json({ ...result,
+        ...(practiceDraft ? { practiceProposal: practiceDraft } : {}), ...(goalPlanProposal ? { goalPlanProposal } : {})
+      }, { headers });
     } catch (error) {
       if (error instanceof ApiError || error instanceof AiCapacityError) throw error;
       const code = safeAiErrorCode(error);

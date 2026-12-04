@@ -126,11 +126,41 @@ const goalHandlers = {
       this.setData({ goalStatus: "请先查看原请求，或明确发起新请求。" });
       return;
     }
+    this.stopDictation?.(true);
     this.setData({
       chatInput: `聊聊我的目标「${title}」：现在的进展和下一步。`,
       selectedGoalId: id,
       goalStatus: "已在对话中预填目标讨论内容，确认授权后发送即可。"
     });
+    wx.pageScrollTo?.({ selector: "#section-chat", duration: 220 });
+  },
+  dismissGoalPlan() {
+    if (!this.goalPlanWrite) this.setData({ goalPlanProposal: null });
+  },
+  async confirmGoalPlan() {
+    const proposal = this.data.goalPlanProposal;
+    const token = getAccessToken();
+    const owner = this.data.chatConsentUser;
+    if (!proposal || !owner || !token || !this.data.chatConsent || this.goalPlanWrite) return;
+    const attempt = {};
+    this.goalPlanWrite = attempt;
+    const current = () => this.goalPlanWrite === attempt && token === getAccessToken() && owner === this.data.chatConsentUser;
+    this.setData({ goalPlanBusy: true, chatStatus: "" });
+    try {
+      const { goalId, expectedRevision, reason, stages } = proposal;
+      await this.api("/api/v1/goals/" + encodeURIComponent(goalId) + "/plan", "PUT", { expectedRevision, reason, stages });
+      if (!current()) return;
+      this.setData({ goalPlanProposal: null, chatStatus: "新计划已保存。" });
+      await this.loadGoals();
+    } catch (error) {
+      if (current()) this.setData({ chatStatus: error.code === "GOAL_STALE" || error.code === "GOAL_PLAN_REMOVES_EVIDENCED_STAGE"
+        ? "目标的计划或已记录阶段发生变化，请刷新后核对。" : "计划保存未确认，请查看目标的当前计划版本。" });
+    } finally {
+      if (current()) {
+        this.goalPlanWrite = null;
+        this.setData({ goalPlanBusy: false });
+      }
+    }
   }
 };
 

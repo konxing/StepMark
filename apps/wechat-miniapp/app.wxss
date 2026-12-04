@@ -1,5 +1,5 @@
 page {
-  background: #f5f6f2;
+  background: #f7faf8;
   color: #19392c;
-  font-family: Arial, sans-serif;
+  font-family: Inter, Arial, sans-serif;
 }

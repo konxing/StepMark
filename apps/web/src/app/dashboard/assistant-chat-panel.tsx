@@ -3,9 +3,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { aiErrorMessage } from "@/lib/ai-errors";
 import WorkEvidencePanel from "./work-evidence-panel";
+import { useDictation } from "./use-dictation";
+import { WorkbenchIcon } from "./workbench-icon";
 import { freezeChatRequest, permitsOriginalRequest, type PendingChatRequest } from "./assistant-send-state";
 import AssistantPracticeCard from "./assistant-practice-card";
 import type { AssistantPracticeProposal, PracticeReference } from "@/lib/assistant-practice";
+import type { AssistantGoalPlanProposal } from "@stepmark/contracts";
+import { AssistantGoalPlanCard } from "./assistant-goal-plan-card";
 
 const assistantEndpoint = "/api/v1/assistant";
 const availabilityLabels = {
@@ -31,6 +35,7 @@ type Reply = {
   goal?: unknown;
   decision?: ResearchDecision;
   practiceProposal?: AssistantPracticeProposal;
+  goalPlanProposal?: AssistantGoalPlanProposal;
 };
 type AssistantReply = Reply & { error?: { code: string } };
 type ResearchOutcome = {
@@ -190,10 +195,13 @@ export default function AssistantChatPanel({
 }) {
   const [messages, setMessages] = useState<Bubble[]>([welcome]);
   const [draft, setDraft] = useState("");
+  const { start: startDictation, stop: stopDictation, cancel: cancelDictation, phase: dictationPhase,
+    notice: dictationNotice, active: dictating } = useDictation(setDraft, 600);
   const [selectedGoalId, setSelectedGoalId] = useState<string>();
   const [selectedPractice, setSelectedPractice] = useState<PracticeReference>();
   const [growthEvidenceTarget, setGrowthEvidenceTarget] = useState<PracticeReference>();
   const [practiceProposal, setPracticeProposal] = useState<AssistantPracticeProposal>();
+  const [goalPlanProposal, setGoalPlanProposal] = useState<AssistantGoalPlanProposal>();
   const [preferences, setPreferences] = useState(defaultPreferences);
   const [researchBusy, setResearchBusy] = useState(false);
   const [researchDecision, setResearchDecision] = useState<ResearchDecision | null>(null);
@@ -295,6 +303,8 @@ export default function AssistantChatPanel({
     setPreferences(next);
     if (!next.recordEvidence) setGrowthEvidenceTarget(undefined);
     if (!next.consent || (!next.personalGrowth && preferences.personalGrowth)) setPracticeProposal(undefined);
+    if (!next.consent || (!next.personalGrowth && preferences.personalGrowth) ||
+        (!next.researchConsent && preferences.researchConsent)) setGoalPlanProposal(undefined);
     setRetry((pending) => pending && !permitsOriginalRequest(pending, { ...next, userId: consentUser, researchGrantAt: researchGrantAt.current })
       ? { ...pending, receiptOnly: true } : pending);
     setNotice("");
@@ -388,17 +398,19 @@ export default function AssistantChatPanel({
     activeRequest.current = null;
   }, []);
   useEffect(() => {
+    cancelDictation();
     stopResearchPolling();
     setResearchDecision(null);
     activeRequest.current?.abort();
     activeRequest.current = null;
     setMessages([welcome]);
+    setGoalPlanProposal(undefined);
     setRetry(null);
     setDraft("");
     setSelectedGoalId(undefined);
     setBusy(false);
     setResearchBusy(false);
-  }, [consentUser]);
+  }, [consentUser, cancelDictation]);
   useEffect(() => {
     if (!researchConsent) {
       stopResearchPolling();
@@ -428,18 +440,19 @@ export default function AssistantChatPanel({
     function prefill(event: Event) {
       const detail = (event as CustomEvent<{ id: string; text: string }>).detail;
       if (!retry && !activeRequest.current && typeof detail?.text === "string" && typeof detail.id === "string") {
+        cancelDictation();
         setDraft(detail.text.trim().slice(0, 600));
         setSelectedGoalId(detail.id);
       }
     }
     window.addEventListener("stepmark:discuss-goal", prefill);
     return () => window.removeEventListener("stepmark:discuss-goal", prefill);
-  }, [retry]);
+  }, [retry, cancelDictation]);
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const message = retry?.body.message ?? draft.trim();
-    if (busy || activeRequest.current || !consentUser || owner.current !== consentUser ||
+    if (busy || dictating || activeRequest.current || !consentUser || owner.current !== consentUser ||
         (!retry && (message.length < 2 || availability !== "ready" || !consent))) return;
 
     const permissions = { userId: consentUser, ...preferences, researchGrantAt: researchGrantAt.current };
@@ -545,6 +558,7 @@ export default function AssistantChatPanel({
       setGrowthEvidenceTarget(undefined);
       const researchVisible = !pending.body.consentToResearch || researchAllowed.current;
       if (researchVisible && data.practiceProposal) setPracticeProposal(data.practiceProposal);
+      if (researchVisible && data.goalPlanProposal) setGoalPlanProposal(data.goalPlanProposal);
       const followUp = researchVisible && typeof data.followUp === "string" ? data.followUp.trim() : "";
       const lines = [researchVisible ? data.reply : "这条请求已处理。研究授权已变化。"];
       if (typeof data.workEvidenceAdded === "number") {
@@ -580,20 +594,21 @@ export default function AssistantChatPanel({
     }
   }
 
-  const canSend = Boolean(consentUser) && !busy &&
+  const canSend = Boolean(consentUser) && !busy && !dictating &&
     (retry !== null || (availability === "ready" && consent && draft.trim().length >= 2));
   return (
     <section className="dashboard-panel assistant-chat" aria-label="StepMark AI 对话">
       <div className="assistant-chat-heading">
         <div>
-          <h2>AI 成长助手</h2>
-          <p>用对话记录行动、整理成长证据或讨论下一步。</p>
+          <h2><span className="assistant-icon"><WorkbenchIcon name="spark" /></span>AI 工作台</h2>
+          <p>提问、复盘，或记录一次真实的行动。</p>
         </div>
         <span className="assistant-chat-tag" role="status">
           {availabilityLabels[availability]}
         </span>
       </div>
-      <div className="assistant-messages" role="log" aria-live="polite" aria-label="对话消息">
+      <div className="assistant-messages" data-empty={messages.length === 1 && messages[0]?.id === "welcome"}
+        role="log" aria-live="polite" aria-label="对话消息">
         {messages.map((item) => (
           <p
             className={"assistant-bubble " + (item.role === "user" ? "assistant-bubble-user" : "")}
@@ -603,6 +618,14 @@ export default function AssistantChatPanel({
           </p>
         ))}
       </div>
+      {consent && consentUser && goalPlanProposal &&
+        <AssistantGoalPlanCard key={`${goalPlanProposal.goalId}:${goalPlanProposal.expectedRevision}`}
+          proposal={goalPlanProposal} onDismiss={() => setGoalPlanProposal(undefined)} onSaved={() => {
+            if (owner.current !== consentUser) return;
+            setGoalPlanProposal(undefined);
+            setNotice("新计划已保存。");
+            void onChanged(null).catch(() => setNotice("新计划已保存，请刷新工作台。"));
+          }} />}
       {consent && consentUser && practiceProposal && <AssistantPracticeCard key={practiceProposal.id} proposal={practiceProposal}
         ownerId={consentUser} onDismiss={() => setPracticeProposal(undefined)} onSaved={(reference, reply) => {
           if (owner.current !== consentUser) return;
@@ -618,15 +641,28 @@ export default function AssistantChatPanel({
             id="assistant-message"
             value={draft}
             disabled={busy || retry !== null}
+            readOnly={dictating}
             onChange={(event) => setDraft(event.target.value)}
             maxLength={600}
             rows={2}
-            placeholder="说说你做了什么，或有什么实际结果…"
+            placeholder="输入你的问题，或用语音说一说…"
           />
-          <button type="submit" disabled={!canSend}>
-            {busy ? "处理中…" : retry ? "查看原请求" : "发送"}
-          </button>
+          <div className="assistant-compose-actions">
+            <button type="button" className="assistant-dictation" aria-pressed={dictating}
+              aria-describedby="assistant-dictation-help" disabled={busy || retry !== null || !consentUser || dictationPhase === "stopping"}
+              onClick={() => dictating ? stopDictation() : startDictation(draft)}>
+              <WorkbenchIcon name={dictating ? "stop" : "mic"} />{dictating ? "停止" : "语音"}
+            </button>
+            <button type="submit" className="assistant-submit" disabled={!canSend}>
+              <WorkbenchIcon name="send" />{busy ? "处理中…" : retry ? "查看原请求" : "发送"}
+            </button>
+          </div>
         </div>
+        <p id="assistant-dictation-help" className="assistant-dictation-help" role="status">
+          {dictationNotice || (dictationPhase === "listening" ? "正在听写，文字会实时显示。" :
+            dictationPhase === "starting" ? "等待浏览器打开麦克风…" : dictationPhase === "stopping" ? "正在整理最后一段…" :
+              "语音由浏览器识别服务处理，转写后可修改再发送。")}
+        </p>
         {retry && !busy && <button type="button" className="text-button" onClick={() => {
           setRetry(null);
           setNotice("下一次发送会创建新请求。");

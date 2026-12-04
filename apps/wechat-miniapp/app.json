@@ -1,6 +1,6 @@
 {
   "pages": ["pages/index/index"],
-  "window": { "navigationBarTitleText": "StepMark", "navigationBarBackgroundColor": "#173a2c", "navigationBarTextStyle": "white", "backgroundColor": "#f5f6f2" },
+  "window": { "navigationBarTitleText": "StepMark", "navigationBarBackgroundColor": "#f7faf8", "navigationBarTextStyle": "black", "backgroundColor": "#f7faf8" },
   "style": "v2",
   "sitemapLocation": "sitemap.json"
 }

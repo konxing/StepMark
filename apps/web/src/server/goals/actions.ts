@@ -1,7 +1,7 @@
 import type { SafeGoalAction } from "../assistant-goal-command";
 import { ApiError } from "../security";
 import { addGoalLink } from "./links";
-import { createGoal, updateGoalPlan } from "./plan";
+import { createGoal } from "./plan";
 import { correctGoalEvidence, recordGoalProgress } from "./progress";
 import { requireOwnedGoal } from "./shared";
 import { changeGoalStatus } from "./status";
@@ -124,19 +124,6 @@ export async function executeGoalAction(
         evidenceId: row.evidenceId,
         replayed: row.replayed
       };
-    }
-
-    case "update_plan": {
-      const goal = await updateGoalPlan(
-        tx,
-        userId,
-        action.goalId!,
-        action.stages!,
-        action.planReason!,
-        "AI",
-        action.expectedRevision ?? undefined
-      );
-      return { op: action.op, goalId: goal.id, planVersion: goal.planVersion };
     }
 
     case "change_status": {

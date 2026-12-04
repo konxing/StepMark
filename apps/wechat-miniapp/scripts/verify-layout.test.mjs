@@ -100,6 +100,25 @@ test("small-phone layout has width constraints and bottom safe-area protection",
   assert.match(wxss, /\.chat-bubble\s*\{[^}]*overflow-wrap:/s);
   assert.ok(app.pages.includes("pages/index/index"));
 });
+
+test("WeChat shows the evolving speech draft, without sending or updating a switched account", (t) => {
+  const manager = { start() {}, stop() {} };
+  const previous = globalThis.requirePlugin;
+  globalThis.requirePlugin = () => ({ getRecordRecognitionManager: () => manager });
+  t.after(() => { if (previous) globalThis.requirePlugin = previous; else delete globalThis.requirePlugin; });
+  const client = { ...page, data: { ...page.data, chatConsentUser: "owner", chatInput: "输入的草稿" },
+    setData(update) { Object.assign(this.data, update); } };
+  client.toggleDictation();
+  manager.onRecognize({ result: "先说" });
+  assert.equal(client.data.chatInput, "输入的草稿 先说");
+  manager.onRecognize({ result: "先说，再接着讲" });
+  assert.equal(client.data.chatInput, "输入的草稿 先说，再接着讲");
+  assert.equal(client.data.voiceActive, true);
+  client.resetAssistantSession();
+  manager.onStop({ result: "晚到旧账户的转写" });
+  assert.equal(client.data.chatInput, "");
+  assert.equal(client.data.voiceActive, false);
+});
 test("mobile request methods are limited to methods supported by wx.request", () => {
   const literalMethods = [
     ...logic.matchAll(/this\.api\([^,]+,\s*"(GET|POST|PUT|DELETE|PATCH)"/g)

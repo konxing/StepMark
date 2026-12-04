@@ -18,6 +18,8 @@ let researchGeneration = 0;
 let accountGeneration = 0;
 let pendingRequest = null;
 let selectedPractice = null;
+let dictation = null;
+const dictationHint = "使用 Windows 中文听写，文字可修改后再发送。";
 
 const researchStatusLabels = {
   PENDING: "排队等待",
@@ -30,6 +32,7 @@ const researchStatusLabels = {
 };
 
 function showView(view, focus = false) {
+  if (view !== "workspace") stopDictation(true);
   for (const button of navigation) {
     const selected = button.dataset.view === view;
     el("view-" + button.dataset.view).hidden = !selected;
@@ -144,15 +147,76 @@ function syncWorkspace() {
   el("new-problem").hidden = !started;
   el("new-problem").disabled = workBusy;
   el("question").disabled = workBusy || Boolean(pendingRequest);
+  el("question").readOnly = Boolean(dictation);
+  el("dictation").disabled = !provider.userId || !invoke || workBusy || Boolean(pendingRequest) || dictation?.stopping === true;
+  el("dictation").setAttribute("aria-pressed", String(Boolean(dictation)));
+  el("dictation-label").textContent = dictation ? "停止" : "语音";
   el("question").placeholder = started
     ? "补充事实、反馈结果，或让 AI 继续完善成果。"
     : starterPrompt || "说说你希望解决什么，或希望得到什么成果。";
   el("composer-label").textContent = started ? "继续这件事" : "你的问题";
   el("send").textContent = workBusy ? "正在处理…" : pendingRequest ? "查看原请求" : started ? "继续" : "交给 AI";
-  el("send").disabled = !provider.userId || (!pendingRequest && (!provider.configured || !aiConsent)) || workBusy || providerBusy;
+  el("send").disabled = !provider.userId || (!pendingRequest && (!provider.configured || !aiConsent)) || workBusy || providerBusy || Boolean(dictation);
   el("new-assistant-request").hidden = !pendingRequest;
   el("new-assistant-request").disabled = workBusy;
   for (const starter of starters) starter.disabled = workBusy;
+}
+
+function stopDictation(discard = false) {
+  if (!dictation || (dictation.stopping && !discard)) return;
+  dictation.stopping = true;
+  dictation.discard ||= discard;
+  if (!discard) status("dictation-status", "正在整理最后一段…");
+  void invoke("stop_dictation", { discard }).catch(() => status("dictation-status", "正在等待 Windows 结束语音识别。", true));
+  syncWorkspace();
+}
+
+async function toggleDictation() {
+  if (dictation) { stopDictation(); return; }
+  if (!provider.userId || !invoke || workBusy || pendingRequest) return;
+  const Channel = window.__TAURI__?.core?.Channel;
+  if (!Channel) { status("dictation-status", "可在输入框中按 Win + H 听写。", true); return; }
+  const input = el("question");
+  if (input.value.length >= input.maxLength) {
+    status("dictation-status", "输入已达到长度上限，请先缩短草稿。", true);
+    return;
+  }
+  const run = { base: input.value, final: "", seen: false, discard: false, stopping: false };
+  dictation = run;
+  const events = new Channel();
+  events.onmessage = ({ kind, text }) => {
+    if (dictation !== run) return;
+    if (run.discard) {
+      if (kind === "ready") stopDictation(true);
+      return;
+    }
+    if (kind === "ready") {
+      if (!run.stopping) status("dictation-status", "正在听写，文字会实时显示。");
+      else void invoke("stop_dictation", { discard: false }).catch(() => {});
+      return;
+    }
+    const transcript = text.trim();
+    run.seen ||= Boolean(transcript);
+    if (kind === "final" && transcript) run.final = [run.final, transcript].filter(Boolean).join(" ");
+    const recognized = kind === "interim" ? [run.final, transcript].filter(Boolean).join(" ") : run.final;
+    const spacer = run.base && !/\s$/u.test(run.base) ? " " : "";
+    const full = recognized ? run.base + spacer + recognized : run.base;
+    input.value = full.slice(0, input.maxLength).replace(/[\uD800-\uDBFF]$/u, "");
+    if (full.length >= input.maxLength) stopDictation();
+  };
+  status("dictation-status", "正在打开 Windows 麦克风…");
+  syncWorkspace();
+  try {
+    await invoke("start_dictation", { events });
+    if (!run.discard) status("dictation-status", run.seen ? "可检查或修改转写后发送。" : "暂未听到语音，可以再试一次。");
+  } catch (error) {
+    if (!run.discard) status("dictation-status", typeof error === "string" ? error : "语音不可用，可按 Win + H 听写。", true);
+  } finally {
+    if (dictation === run) {
+      dictation = null;
+      syncWorkspace();
+    }
+  }
 }
 
 function syncProvider() {
@@ -227,6 +291,7 @@ async function changeResearchConsent(granted) {
     researchConsent = false;
     if (pendingRequest?.request.consentToResearch) pendingRequest.receiptOnly = true;
     for (const node of document.querySelectorAll("[data-growth-context]")) node.hidden = true;
+    for (const node of document.querySelectorAll("[data-goal-plan]")) node.remove();
     stopResearchPolling();
     presentResearchDecision(null);
     syncProvider();
@@ -295,6 +360,50 @@ function addTurn({ question, result }) {
   turn.append(textElement("p", question, "question-bubble"), reply);
   el("conversation").append(turn);
   return turn;
+}
+
+function presentGoalPlan(turn, proposal) {
+  if (!proposal?.goalId || !proposal.stages?.length) return;
+  const { goalId, title, expectedRevision, reason, stages } = proposal;
+  const card = document.createElement("section");
+  card.className = "goal-card plan-proposal";
+  card.dataset.goalPlan = "";
+  const items = document.createElement("ol");
+  for (const stage of stages) {
+    const item = textElement("li", stage.title);
+    const fields = [stage.objective, stage.content, "完成标准 " + stage.completionCriterion,
+      stage.dependsOn?.length ? "前置阶段 " + stage.dependsOn.map((key) => stages.find((other) => other.stageKey === key)?.title ?? key).join("、") : "",
+      stage.estimatedMinutes == null ? "" : "预计 " + stage.estimatedMinutes + " 分钟",
+      stage.weight == null ? "" : "阶段权重 " + stage.weight];
+    for (const field of fields.filter(Boolean)) item.append(textElement("small", field));
+    items.append(item);
+  }
+  const confirm = textElement("button", "确认新计划", "primary");
+  const dismiss = textElement("button", "暂不调整", "quiet");
+  const feedback = textElement("p", "", "status-line");
+  feedback.setAttribute("role", "status");
+  const generation = accountGeneration;
+  confirm.addEventListener("click", async () => {
+    if (confirm.disabled || generation !== accountGeneration || !provider.userId || !el("ai-consent").checked) return;
+    confirm.disabled = dismiss.disabled = true;
+    try {
+      await invoke("confirm_goal_plan", { goalId, plan: { expectedRevision, reason, stages } });
+      if (generation !== accountGeneration || !card.isConnected) return;
+      card.replaceChildren(textElement("p", "新计划已保存。"));
+      document.dispatchEvent(new Event("goals-changed"));
+    } catch (error) {
+      if (generation === accountGeneration) feedback.textContent = error?.code === "GOAL_PLAN_CHANGED"
+        ? "目标已更改，请刷新后核对计划。" : "计划保存未确认，请查看目标后再试。";
+    } finally {
+      confirm.disabled = dismiss.disabled = false;
+    }
+  });
+  dismiss.addEventListener("click", () => card.remove());
+  const actions = document.createElement("div");
+  actions.className = "goal-actions";
+  actions.append(confirm, dismiss);
+  card.append(textElement("h3", title + " · 调整草稿"), textElement("p", reason), items, actions, feedback);
+  turn.append(card);
 }
 
 const contextLabels = {
@@ -411,7 +520,7 @@ function presentPractice(turn, proposal) {
 
 async function sendQuestion(event) {
   event.preventDefault();
-  if (workBusy || providerBusy || !provider.userId) return;
+  if (workBusy || providerBusy || dictation || !provider.userId) return;
   const input = el("question");
   const question = pendingRequest?.request.question ?? input.value.trim();
   if (!question) {
@@ -457,7 +566,10 @@ async function sendQuestion(event) {
     const completed = { question, result };
     turn = addTurn(completed);
     presentGrowthReceipt(turn, result);
-    if (!pending.request.consentToResearch || researchConsent) presentPractice(turn, result.practiceProposal);
+    if (!pending.request.consentToResearch || researchConsent) {
+      presentPractice(turn, result.practiceProposal);
+      presentGoalPlan(turn, result.goalPlanProposal);
+    }
     conversation.push(completed);
     if (conversation.length > maxVisibleTurns) {
       conversation.splice(0, conversation.length - maxVisibleTurns);
@@ -491,6 +603,8 @@ async function sendQuestion(event) {
 }
 
 function resetWorkspaceAccount() {
+  stopDictation(true);
+  status("dictation-status", dictationHint);
   accountGeneration += 1;
   pendingRequest = null;
   selectedPractice = null;
@@ -525,6 +639,8 @@ function initialize() {
     });
   el("new-problem").addEventListener("click", () => {
     if (workBusy || !window.confirm("当前对话只保留在这个窗口。确定要开启新问题吗？")) return;
+    stopDictation(true);
+    status("dictation-status", dictationHint);
     conversation.length = 0;
     pendingRequest = null;
     starterPrompt = "";
@@ -537,6 +653,9 @@ function initialize() {
     el("question").focus();
   });
   el("composer").addEventListener("submit", sendQuestion);
+  el("dictation").addEventListener("click", () => void toggleDictation());
+  status("dictation-status", dictationHint);
+  window.addEventListener?.("pagehide", () => stopDictation(true));
   el("growth-practices").addEventListener("click", () => {
     if (invoke) void invoke("open_growth_practices").catch((error) => status("work-status", assistantErrorMessage(error), true));
   });
@@ -547,6 +666,7 @@ function initialize() {
     if (!checked) {
       if (pendingRequest?.request.personalGrowth) pendingRequest.receiptOnly = true;
       for (const node of document.querySelectorAll("[data-practice-proposal]")) node.remove();
+      for (const node of document.querySelectorAll("[data-goal-plan]")) node.remove();
     }
     if (invoke && userId) void invoke("set_personal_growth_preference", { granted: checked, userId }).catch(() => {
       if (provider.userId !== userId) return;
@@ -562,6 +682,7 @@ function initialize() {
   el("ai-consent").addEventListener("change", () => {
     if (!el("ai-consent").checked && pendingRequest) pendingRequest.receiptOnly = true;
     if (!el("ai-consent").checked) for (const node of document.querySelectorAll("[data-practice-proposal]")) node.remove();
+    if (!el("ai-consent").checked) for (const node of document.querySelectorAll("[data-goal-plan]")) node.remove();
     syncProvider();
     syncWorkspace();
   });

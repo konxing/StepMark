@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import GoalEditor from "./goal-editor";
 import type { GoalSummaryRow } from "./goal-view-types";
+import { WorkbenchIcon } from "./workbench-icon";
 
 export type { GoalSummaryRow } from "./goal-view-types";
 type GoalStageRow = {
@@ -172,7 +173,7 @@ export default function GoalPanel({ revision }: { revision: number }) {
     <section id="goals" className="dashboard-panel goal-panel" aria-label="目标与计划">
       <div className="goal-panel-heading">
         <div>
-          <h2>目标与计划</h2>
+          <h2><WorkbenchIcon name="target" />目标与计划</h2>
           <p>告诉 AI 你想做什么，它会记录、规划并跟进。百分比只来自你报告的进展。</p>
         </div>
         <button
@@ -207,6 +208,9 @@ export default function GoalPanel({ revision }: { revision: number }) {
               </span>
             </header>
             <p>{progressText(goal)}</p>
+            {goal.derivedProgress?.percent != null &&
+              <progress className="workbench-progress" value={goal.derivedProgress.percent} max={100}
+                aria-label={`${goal.title}进度`} />}
             <small>{latestText(goal)}</small>
             {goal.nextAction && <small>下一步：{goal.nextAction}</small>}
             <div className="goal-actions">

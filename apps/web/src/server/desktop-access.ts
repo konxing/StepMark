@@ -7,6 +7,7 @@ const tokenSecret = /^[A-Za-z0-9_-]{43}$/u;
 const uuid = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 const habitDetail = new RegExp(`^/api/v1/habits/${uuid}/(?:progress|training)$`, "u");
 const goalDetail = new RegExp(`^/api/v1/goals/${uuid}$`, "u");
+const goalPlan = new RegExp(`^/api/v1/goals/${uuid}/plan$`, "u");
 const desktopStatuses = new Set(["PENDING", "ACTIVE", "PAUSED", "COMPLETED", "ARCHIVED"]);
 
 export function desktopTokenScope(token: string): DesktopScope | null {
@@ -26,6 +27,7 @@ export function desktopAccessAllowed(scope: DesktopScope, method: string, path: 
   if (path === "/api/v1/assistant/evidence") return method === "GET" || method === "PATCH";
   if (path === "/api/v1/quant/model-ai-consent") return method === "GET" || method === "PUT";
   if (path === "/api/v1/goals") return method === "GET";
+  if (method === "PUT" && goalPlan.test(path)) return true;
   return goalDetail.test(path) && (method === "GET" || method === "PATCH");
 }
 

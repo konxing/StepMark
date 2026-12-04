@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import {spawn} from "node:child_process";
+import {spawn, spawnSync} from "node:child_process";
 import {createHash,randomBytes,randomUUID} from "node:crypto";
 import {setTimeout as delay} from "node:timers/promises";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {basename, isAbsolute, resolve, join} from "node:path";
 import {mkdirSync, realpathSync, writeFileSync} from "node:fs";
+import {release} from "node:os";
 import {test} from "node:test";
 import pg from "pg";
 import {assertReaped,ownedTreeState,resourceSample} from "./test-fixtures/owned-process-observability.mjs";
@@ -107,6 +108,24 @@ async function waitUntilHealthy(site){
   assert.fail("local production server did not start");
 }
 
+function smokeDiagnostics(site, phase, error) {
+  const listener = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+    "Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess"
+  ], {encoding:"utf8", timeout:4000, windowsHide:true});
+  // Emit only known lifecycle records and error codes. Request and service output can contain session material.
+  const lifecycle = site?.output().split(/\r?\n/u).filter((line) =>
+    /^STEPMARK_WORKER (?:running|exited|restarted) \d+$|^配置与数据库检查通过。$|^StepMark 正在监听 http:\/\/127\.0\.0\.1:8080 · 本机模式$/u.test(line)
+  ).slice(-8);
+  const code = error?.cause?.code ?? error?.code;
+  return {
+    phase, node:process.version, osRelease:release(), launcherPid:site?.processHandle.pid,
+    launcherExit:site?.processHandle.exitCode, launcherSignal:site?.processHandle.signalCode,
+    listenerPids:(listener.stdout ?? "").split(/\s+/u).filter((pid) => /^\d+$/u.test(pid)).map(Number),
+    listenerCheck:listener.error?.code ?? listener.status, lifecycle,
+    code:typeof code === "string" && /^[A-Z0-9_]{1,50}$/u.test(code) ? code : undefined
+  };
+}
+
 async function connectionCounts(db) {
   const {rows}=await db.query(
     "SELECT application_name, count(*)::int AS count FROM pg_stat_activity WHERE application_name = ANY($1::text[]) GROUP BY application_name",
@@ -188,16 +207,19 @@ test("local production startup, login, AI research, feedback, revocation and des
     samples.push(resourceSample("running-1",firstState));
     assertServiceGeneration(site,samples.at(-1));
 
-    phase="login and dashboard";
+    phase="GET login page";
     const homepage=await fetch(origin+"/login");
     assert.equal(homepage.status,200);
     assert.ok(homepage.headers.get("content-security-policy")?.includes("frame-ancestors 'none'"));
     assert.doesNotMatch(homepage.headers.get("content-security-policy")??"",/upgrade-insecure-requests/);
+    phase="GET forwarded-host rejection";
     assert.equal((await fetch(origin+"/api/health",{headers:{"x-forwarded-host":"stepmark.xin"}})).status,421);
     const body=JSON.stringify({email,password});
     const login=(requestOrigin)=>fetch(origin+"/api/v1/auth/login",{method:"POST",
       body,headers:{origin:requestOrigin,"Content-Type":"application/json"}});
+    phase="POST cross-origin login rejection";
     assert.equal((await login("https://stepmark.xin")).status,403);
+    phase="POST local login";
     const authenticated=await login(origin);
     assert.equal(authenticated.status,200);
     const setCookie=authenticated.headers.get("set-cookie")??"";
@@ -205,15 +227,19 @@ test("local production startup, login, AI research, feedback, revocation and des
     assert.doesNotMatch(setCookie,/; ?secure(?:;|$)/i);
     const cookie=setCookie.split(";")[0];
     const consentRead=origin+"/api/v1/quant/model-ai-consent";
+    phase="GET cross-origin consent rejection";
     assert.equal((await fetch(consentRead,{headers:{cookie,"sec-fetch-site":"cross-site"}})).status,403);
+    phase="GET authenticated dashboard";
     const dashboard=await fetch(origin+"/dashboard",{headers:{cookie},redirect:"manual"});
     assert.equal(dashboard.status,200);
     const dashboardHtml=await dashboard.text();
-    assert.ok(/<a href="\/practice">独立练习<\/a>/.test(dashboardHtml),"new accounts must have a direct practice link");
+    assert.ok(/<a\b[^>]*\bhref="\/practice"[^>]*>.*?独立练习.*?<\/a>/u.test(dashboardHtml),"new accounts must have a direct practice link");
     assert.ok(!/可选练习、初测与复测|逻辑推理训练与复测/.test(dashboardHtml),"new accounts must not enter the old assessment flow from the dashboard");
+    phase="GET independent practice";
     const practice=await fetch(origin+"/practice",{headers:{cookie},redirect:"manual"});
     assert.equal(practice.status,200);
     assert.ok((await practice.text()).includes("<h1>推理专项训练</h1>"),"independent practice must render without assessment history");
+    phase="GET ability coaching snapshot";
     const coaching=await fetch(origin+"/api/v1/ability-coaching",{headers:{cookie}});
     assert.equal(coaching.status,200);
     assert.equal((await coaching.json()).canCoach,false);
@@ -309,7 +335,8 @@ test("local production startup, login, AI research, feedback, revocation and des
     phase="Edge research and feedback";
     let requestId=await verifyWebAssistantInEdge({origin,cookie,message,...study});
     if(requestId){
-      console.log("STEPMARK_LOCAL_BROWSER "+JSON.stringify({browser:"Edge",renderedJobResult:true,receiptAfterReload:true}));
+      console.log("STEPMARK_LOCAL_BROWSER "+JSON.stringify({browser:"Edge",renderedJobResult:true,receiptAfterReload:true,
+        interimDictationFixture:true,mobileHorizontalOverflow:false}));
     }else{
       const granted=await api("/api/v1/quant/model-ai-consent","PUT",{granted:true});
       assert.equal(granted.status,200,JSON.stringify(granted.body));
@@ -379,7 +406,7 @@ test("local production startup, login, AI research, feedback, revocation and des
     console.log("STEPMARK_LOCAL_RESTART "+JSON.stringify({session:"OK",revocationPersisted:true}));
     console.log("STEPMARK_LOCAL_RESOURCE_SAMPLE "+JSON.stringify(samples));
   }catch(error){
-    console.error("STEPMARK_LOCAL_FAILED_PHASE "+JSON.stringify({phase,
+    console.error("STEPMARK_LOCAL_FAILED_PHASE "+JSON.stringify({...smokeDiagnostics(site, phase, error),
       controlledProvider:Boolean(site?.output().includes("STEPMARK_CONTROLLED_PROVIDER_FETCH")),
       controlledPracticeProvider:Boolean(site?.output().includes("STEPMARK_CONTROLLED_PROVIDER_PRACTICE"))}));
     if(phase==="desktop practice proposal"){
