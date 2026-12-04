@@ -202,8 +202,11 @@ test("local production startup, login, AI research, feedback, revocation and des
     const dashboard=await fetch(origin+"/dashboard",{headers:{cookie},redirect:"manual"});
     assert.equal(dashboard.status,200);
     const dashboardHtml=await dashboard.text();
-    assert.match(dashboardHtml,/可选练习、初测与复测/);
-    assert.doesNotMatch(dashboardHtml,/逻辑推理训练与复测/);
+    assert.ok(/<a href="\/practice">独立练习<\/a>/.test(dashboardHtml),"new accounts must have a direct practice link");
+    assert.ok(!/可选练习、初测与复测|逻辑推理训练与复测/.test(dashboardHtml),"new accounts must not enter the old assessment flow from the dashboard");
+    const practice=await fetch(origin+"/practice",{headers:{cookie},redirect:"manual"});
+    assert.equal(practice.status,200);
+    assert.ok((await practice.text()).includes("<h1>推理专项训练</h1>"),"independent practice must render without assessment history");
     const coaching=await fetch(origin+"/api/v1/ability-coaching",{headers:{cookie}});
     assert.equal(coaching.status,200);
     assert.equal((await coaching.json()).canCoach,false);
@@ -230,6 +233,30 @@ test("local production startup, login, AI research, feedback, revocation and des
     const me=await fetch(origin+"/api/v1/me",{headers:{authorization:"Bearer "+accessToken}});
     assert.equal(me.status,200);
     assert.equal((await me.json()).user.email,email);
+    const desktopAssistant=(token)=>fetch(origin+"/api/v1/assistant",{headers:{authorization:"Bearer "+token}});
+    assert.equal((await desktopAssistant(accessToken)).status,403);
+    authUrl.searchParams.set("scope","workspace-v1");
+    const workspaceConsent=await fetch(authUrl,{method:"POST",headers:{cookie,origin},redirect:"manual",
+      body:new URLSearchParams({approveScope:"workspace-v1"})});
+    assert.equal(workspaceConsent.status,303);
+    const workspaceCallback=new URL(workspaceConsent.headers.get("location"));
+    assert.equal(workspaceCallback.origin+workspaceCallback.pathname,redirectUri);
+    assert.equal(workspaceCallback.searchParams.get("state"),state);
+    const workspaceExchange=await fetch(origin+"/api/v1/auth/desktop/exchange",{method:"POST",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify({
+        code:workspaceCallback.searchParams.get("code"),codeVerifier:verifier,redirectUri
+      })});
+    assert.equal(workspaceExchange.status,200);
+    const {accessToken:workspaceToken}=await workspaceExchange.json();
+    assert.match(workspaceToken,/^sm_desktop_v2\./);
+    const workbench=await desktopAssistant(workspaceToken);
+    assert.equal(workbench.status,200);
+    assert.equal((await workbench.json()).userId,study.userId);
+    const desktopLogout=await fetch(origin+"/api/v1/auth/desktop/logout",{method:"POST",
+      headers:{authorization:"Bearer "+workspaceToken}});
+    assert.equal(desktopLogout.status,200);
+    assert.equal((await desktopAssistant(workspaceToken)).status,401);
+    console.log("STEPMARK_LOCAL_DESKTOP_WORKSPACE "+JSON.stringify({legacyDenied:true,explicitApproval:true,revoked:true}));
 
     const api=async(path,method="GET",body)=>{
       const response=await fetch(origin+path,{method,headers:{cookie,origin,

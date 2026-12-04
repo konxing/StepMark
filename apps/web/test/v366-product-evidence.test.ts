@@ -273,6 +273,10 @@ test("assistant evidence distinguishes occurrences and fences corrections indepe
   const duplicate = await run(owner, "昨天那次核对，" + actionQuote, [{ op: "duplicate", ...reference }]);
   assert.equal(duplicate.status, "duplicate");
   assert.equal(rows.length, 1);
+  const unresolved = await run(owner, "昨天那次核对，" + actionQuote, [{ ...create, op: "duplicate" }]);
+  assert.equal(unresolved.status, "needs_confirmation");
+  assert.equal(unresolved.entries.length, 0);
+  assert.equal(rows[0]!.revision, 0);
   const outcomeQuote = "实测发现遗漏两项";
   const enriched = await run(owner, `${reference.anchorQuote}，${outcomeQuote}。`, [{ op: "enrich", ...reference, outcomeQuote }]);
   assert.equal(enriched.entries[0]?.revision, 1);

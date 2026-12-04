@@ -518,6 +518,7 @@ test("two owner goals reach real Worker handlers and closed independent scoring 
     const result = decision.outcomes[0];
     assert.ok(result?.status === "queued");
     assert.equal(result.targetRef, scenario.subject);
+    assert.equal(result.jobStatus, "PENDING");
     if (scenario.subject === habitId) {
       assert.deepEqual(decision.outcomes.slice(1).map((item) => item.reason), ["duplicate"]);
     }

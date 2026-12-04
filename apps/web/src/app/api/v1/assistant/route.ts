@@ -13,14 +13,13 @@ import {
 import { assistantProviderConfig, parseAssistantProposalPayload, proposeAssistantCommand } from "@/server/assistant-provider";
 import {
   executeAssistantDecision, prepareAssistantDecision,
-  projectAssistantDecisionReceipt, readAssistantResearchCatalog
+  readAssistantResearchCatalog
 } from "@/server/assistant-decision-application";
 import { claimAssistantRequest, hasAssistantRequestAttempt } from "@/server/assistant-request-claim";
 import { assistantRequestFingerprint, assistantRequestSchema } from "@/server/assistant-request";
 import {
-  findAssistantReceipt, projectAssistantReceipt, redactAssistantResearch, requireMatchingAssistantRequest
+  findAssistantReceipt, projectAssistantReceipt, projectAssistantResult, requireMatchingAssistantRequest
 } from "@/server/assistant-receipt";
-import { isAssistantResearchAuthorized } from "@/server/research/assistant-research-authorization";
 import {
   authorizeAssistantCommand,
   validateClientLocalDate
@@ -204,14 +203,8 @@ export async function POST(request: NextRequest) {
         } : {})
       });
       if (researchAuthorization) {
-        if (!await isAssistantResearchAuthorized(db, principal.userId, researchAuthorization)) {
-          const projected = executed.decision
-            ? await projectAssistantDecisionReceipt(db, principal.userId, executed.decision, false)
-            : null;
-          const { decision: _decision, ...result } = redactAssistantResearch(executed);
-          return NextResponse.json({ ...result, ...(projected ? { decision: projected } : {}) }, { headers });
-        }
-        return NextResponse.json(executed, { headers });
+        const { receipt } = await projectAssistantResult(db, principal.userId, executed, researchAuthorization);
+        return NextResponse.json(receipt, { headers });
       }
       // At most one optional clarifying question per day, only when the write
       // produced a durable receipt that can carry the frequency flag.

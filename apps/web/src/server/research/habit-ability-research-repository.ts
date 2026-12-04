@@ -206,6 +206,7 @@ export async function readHabitAbilityResearchSnapshot(
         userId: input.userId,
         abilityCode: input.abilityCode,
         rubric: { notIn: [...REPORTED_WORK_RUBRICS] },
+        reviewStatus: { not: "rejected" },
         createdAt: { lte: asOf },
         taskId: { not: null },
         behaviorLevel: { not: null },

@@ -25,7 +25,8 @@ const proposal = z.discriminatedUnion("op", [
     op: z.literal("correct"), ...reference, anchorQuote: excerpt, actionQuote: excerpt.min(8).optional(),
     outcomeQuote: outcome.optional(), timing: timing.optional(), context: contextProposalSchema.optional()
   }),
-  z.strictObject({ op: z.literal("duplicate"), ...reference, anchorQuote: excerpt }),
+  // A duplicate only acknowledges a grounded reference. Extra provider fields cannot write evidence.
+  z.object({ op: z.literal("duplicate"), ...reference, anchorQuote: excerpt }),
   z.strictObject({ op: z.literal("clarify") }),
   z.strictObject({ op: z.literal("no_action") })
 ]);
@@ -95,6 +96,10 @@ export function groundGrowthPlan(
   if (!canGroundWorkEvidence(message) || value === undefined) return result;
   const parsed = proposals.safeParse(value);
   if (!parsed.success) {
+    if (Array.isArray(value) && value.some((item) => item && typeof item === "object" && Object.hasOwn(item, "op"))) {
+      result.needsConfirmation = true;
+      return result;
+    }
     // Older provider payloads carry quotes without an event relationship. They
     // can record an initial event only when there is no ambiguous history.
     const legacy = groundedWorkEvidence(value, message, "legacy-proposal");

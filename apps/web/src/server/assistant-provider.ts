@@ -176,8 +176,10 @@ Use {"op":"enrich","evidenceId":exact candidate ID,"expectedRevision":exact cand
 "anchorQuote":"exact excerpt from CURRENT message linking new evidence to this event","outcomeQuote":"observed result"}
 when the same event gains a result or other previously missing details. Omit absent fields.
 Use op "correct" with the same anchor only for an explicit correction, with actionQuote and/or outcomeQuote.
-An explicitly withdrawn result can be null in a correction. Use op "duplicate" with the same ID, revision
-and anchor for retellings without any change. Use {"op":"clarify"} only when unresolved overlap or
+An explicitly withdrawn result can be null in a correction. For retellings without any change use only
+{"op":"duplicate","evidenceId":exact candidate ID,"expectedRevision":exact candidate revision,
+"anchorQuote":"exact excerpt from CURRENT message linking it to this event"}.
+Use {"op":"clarify"} only when unresolved overlap or
 a material ambiguity needs confirmation. Use [] or {"op":"no_action"} for no actionable evidence.
 Create, enrich or correct may include "timing":{"day":"YYYY-MM-DD","precision":"exact|day|period",
 "quote":"exact date/time phrase in CURRENT message","source":"stated|inferred"}.

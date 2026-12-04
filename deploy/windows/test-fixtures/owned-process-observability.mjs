@@ -6,7 +6,8 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function processRows(pids) {
   const ids = [...new Set(pids.filter((pid) => Number.isSafeInteger(pid) && pid > 0))];
   if (ids.length === 0) return [];
-  const command = `$ids = @(${ids.join(",")}); @(Get-CimInstance Win32_Process | Where-Object { $ids -contains $_.ProcessId } | Select-Object ProcessId,Name,ThreadCount,WorkingSetSize,@{n='Created';e={$_.CreationDate.ToFileTimeUtc().ToString()}}) | ConvertTo-Json -Compress`;
+  const filter = ids.map((pid) => `ProcessId = ${pid}`).join(" OR ");
+  const command = `@(Get-CimInstance Win32_Process -Filter '${filter}' -Property ProcessId,Name,ThreadCount,WorkingSetSize,CreationDate | Select-Object ProcessId,Name,ThreadCount,WorkingSetSize,@{n='Created';e={$_.CreationDate.ToFileTimeUtc().ToString()}}) | ConvertTo-Json -Compress`;
   const output = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], {
     encoding: "utf8", timeout: 5000, windowsHide: true
   }).trim();
@@ -28,9 +29,10 @@ function ownedRows(state) {
 }
 
 function processTreeSnapshot() {
-  const command = "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,@{n='Created';e={$_.CreationDate.ToFileTimeUtc().ToString()}} | ConvertTo-Json -Compress";
+  const command = "Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,CreationDate | Select-Object ProcessId,ParentProcessId,@{n='Created';e={$_.CreationDate.ToFileTimeUtc().ToString()}} | ConvertTo-Json -Compress";
   const output = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], {
-    encoding: "utf8", timeout: 5000, windowsHide: true
+    // The Windows runner had a cold CIM start during the first snapshot.
+    encoding: "utf8", timeout: 12_000, windowsHide: true
   }).trim();
   const parsed = output ? JSON.parse(output) : [];
   return Array.isArray(parsed) ? parsed : [parsed];

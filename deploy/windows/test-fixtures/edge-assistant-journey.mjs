@@ -65,7 +65,7 @@ async function connect(url) {
 
 const platformLabels = {
   chat: "允许向服务器配置的第三方",
-  research: "允许 AI 在已认可目标和已有证据范围内选择后台研究"
+  research: "允许 AI 选择后台研究。"
 };
 
 export async function verifyWebAssistantInEdge({ origin, cookie, message, goalId, userId }) {

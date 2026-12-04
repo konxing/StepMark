@@ -60,7 +60,8 @@ test("relocated production release runs the real HTTP AI journey without source 
       if (marker >= 0) markers.push(line.slice(marker));
     }
     for (const expected of [
-      "STEPMARK_LOCAL_ASSISTANT ", "STEPMARK_LOCAL_RESTART ", "STEPMARK_LOCAL_RESOURCE_SAMPLE "
+      "STEPMARK_LOCAL_DESKTOP_WORKSPACE ", "STEPMARK_LOCAL_ASSISTANT ",
+      "STEPMARK_LOCAL_RESTART ", "STEPMARK_LOCAL_RESOURCE_SAMPLE "
     ]) assert.ok(
       markers.some((line) => line.startsWith(expected)),
       `missing ${expected.trim()}\n${journey.stdout.slice(-6000)}\n${journey.stderr.slice(-6000)}`

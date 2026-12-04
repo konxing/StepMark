@@ -359,7 +359,7 @@ test("assisted-only and one-ability fixtures never lift the other abilities", as
   }
 });
 
-test("old/new rubrics, a new task, correction and deletion reopen and replace research", async (t) => {
+test("old/new rubrics, a new task, withdrawal and deletion reopen and replace research", async (t) => {
   const user = await owner(t);
   const other = await owner(t);
   const session = await token(user.id);
@@ -381,7 +381,7 @@ test("old/new rubrics, a new task, correction and deletion reopen and replace re
     index: 1,
     level: 1
   });
-  await addEvidence({
+  const differentRubric = await addEvidence({
     userId: user.id,
     taskId: newRubricTask.id,
     abilityCode: "thinking",
@@ -418,14 +418,26 @@ test("old/new rubrics, a new task, correction and deletion reopen and replace re
   });
   assert.equal(foreignJob.status, "DONE");
 
-  const corrected = await correctEvidence(
+  const denied = await correctEvidence(
     request(`/api/v1/assistant/evidence?id=${first.id}`, session, "PATCH", {
       expectedRevision: 0,
       behaviorLevel: 4,
       reviewStatus: "user_confirmed"
     })
   );
+  assert.equal(denied.status, 403);
+  assert.equal((await denied.json()).error.code, "INDEPENDENT_EVIDENCE_REVIEW_REQUIRED");
+  assert.equal((await db.modelFitJob.findUniqueOrThrow({ where: { id: foreignJob.id } })).status, "DONE");
+
+  const corrected = await correctEvidence(
+    request(`/api/v1/assistant/evidence?id=${first.id}`, session, "PATCH", {
+      expectedRevision: 0, reviewStatus: "rejected"
+    })
+  );
   assert.equal(corrected.status, 200);
+  const { evidence: withdrawn } = await corrected.json();
+  assert.equal(withdrawn.revision, 1);
+  assert.equal(withdrawn.behaviorLevel, 1);
   const reopened = await db.modelFitJob.findFirstOrThrow({
     where: { userId: user.id, jobType: "ability_measurement" }
   });
@@ -438,10 +450,12 @@ test("old/new rubrics, a new task, correction and deletion reopen and replace re
     runResearch: (jobDb, input, fence) => runAbilityVolatilityResearch(jobDb, input, runtime, fence)
   });
   const afterCorrection = await projection(user.id);
-  assert.equal(researchAbility(afterCorrection, "thinking").level, 3);
+  assert.equal(researchAbility(afterCorrection, "thinking").independentTaskCount, 2);
+  assert.equal(researchAbility(afterCorrection, "thinking").level, 2);
+  assert.equal(researchAbility(afterCorrection, "thinking").mixedVersionCount, 1);
 
   const removed = await deleteEvidence(
-    request(`/api/v1/assistant/evidence?id=${first.id}`, session, "DELETE")
+    request(`/api/v1/assistant/evidence?id=${differentRubric.id}`, session, "DELETE")
   );
   assert.equal(removed.status, 200);
   await processModelFitJobs(db, {
@@ -452,6 +466,7 @@ test("old/new rubrics, a new task, correction and deletion reopen and replace re
   const afterDeletion = await projection(user.id);
   assert.equal(researchAbility(afterDeletion, "thinking").independentTaskCount, 2);
   assert.equal(researchAbility(afterDeletion, "thinking").level, 2);
+  assert.equal(researchAbility(afterDeletion, "thinking").mixedVersionCount, 0);
   assert.equal(researchAbility(afterDeletion, "prediction").level, null);
 });
 

@@ -993,10 +993,12 @@ test("WorkEvidence mutations reopen only the affected B10 revisions and never se
   });
   const foreignHabit = await habit(other.id);
   await addSeries(user.id, firstHabit.id, 34);
-  const evidenceTarget = await db.workEvidence.findFirstOrThrow({
+  const [evidenceTarget, deletionTarget] = await db.workEvidence.findMany({
     where: { userId: user.id, modelId: "b10-series" },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }]
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    take: 2
   });
+  assert.ok(evidenceTarget && deletionTarget);
   const session = (await issueSession(user.id, "WECHAT")).token;
   const runResearch = createResearchRunner(runtime);
   const inputPayload = {
@@ -1110,12 +1112,20 @@ test("WorkEvidence mutations reopen only the affected B10 revisions and never se
   assert.equal((await storedJob(secondThinkingJob.id)).status, "DONE");
 
   const evidencePath = `/api/v1/assistant/evidence?id=${evidenceTarget.id}`;
-  const corrected = await correctWorkEvidence(new NextRequest(`http://localhost:3000${evidencePath}`, {
+  const editEvidence = (body: Record<string, unknown>) => correctWorkEvidence(new NextRequest(`http://localhost:3000${evidencePath}`, {
     method: "PATCH",
     headers: { authorization: `Bearer ${session}`, "content-type": "application/json" },
-    body: JSON.stringify({ expectedRevision: 0, behaviorLevel: 4 })
+    body: JSON.stringify({ expectedRevision: 0, ...body })
   }));
+  const denied = await editEvidence({ behaviorLevel: 4 });
+  assert.equal(denied.status, 403);
+  assert.equal((await denied.json()).error.code, "INDEPENDENT_EVIDENCE_REVIEW_REQUIRED");
+  assert.equal((await storedJob(firstThinking.jobId)).status, "DONE");
+  const corrected = await editEvidence({ reviewStatus: "rejected" });
   assert.equal(corrected.status, 200);
+  const { evidence: withdrawn } = await corrected.json();
+  assert.equal(withdrawn.revision, 1);
+  assert.equal(withdrawn.behaviorLevel, evidenceTarget.behaviorLevel);
   const afterCorrection = await storedJob(firstThinking.jobId);
   const secondAfterCorrection = await storedJob(secondThinkingJob.id);
   for (const [job, revision] of [[afterCorrection, 3], [secondAfterCorrection, 2]] as const) {
@@ -1139,6 +1149,7 @@ test("WorkEvidence mutations reopen only the affected B10 revisions and never se
   assert.equal(correctedDone.requestedRevision, 3);
   assert.ok(correctedDone.evidenceRevisionHash);
   assert.notEqual(correctedDone.evidenceRevisionHash, originalHash);
+  assert.equal(correctedDone.inputRevisionText?.includes(evidenceTarget.id), false);
   const correctedRead = await readLatestHabitAbilityResearch(db, {
     userId: user.id,
     habitId: firstHabit.id,
@@ -1147,7 +1158,7 @@ test("WorkEvidence mutations reopen only the affected B10 revisions and never se
   assert.ok("inputRevisionHash" in correctedRead);
   assert.equal(correctedRead.inputRevisionHash, correctedDone.evidenceRevisionHash);
 
-  const removed = await deleteWorkEvidence(new NextRequest(`http://localhost:3000${evidencePath}`, {
+  const removed = await deleteWorkEvidence(new NextRequest(`http://localhost:3000/api/v1/assistant/evidence?id=${deletionTarget.id}`, {
     method: "DELETE",
     headers: { authorization: `Bearer ${session}` }
   }));
@@ -1175,6 +1186,7 @@ test("WorkEvidence mutations reopen only the affected B10 revisions and never se
   assert.equal(deletionDone.requestedRevision, 4);
   assert.notEqual(deletionDone.evidenceRevisionHash, correctedDone.evidenceRevisionHash);
   assert.equal(deletionDone.inputRevisionText?.includes(evidenceTarget.id), false);
+  assert.equal(deletionDone.inputRevisionText?.includes(deletionTarget.id), false);
 
   const noHabitAction = "我验证了两种不同的修复路径";
   const noHabitOutcome = "结果发现第二条路径少一次失败";

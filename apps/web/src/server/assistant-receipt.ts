@@ -35,13 +35,10 @@ export function redactAssistantResearch(result: AssistantResult): AssistantResul
   };
 }
 
-export async function projectAssistantReceipt(
-  db: Prisma.TransactionClient, ownerId: string, row: ReceiptRow
+export async function projectAssistantResult(
+  db: Prisma.TransactionClient, ownerId: string, { decision, ...result }: AssistantResult,
+  authorization: AssistantResearchAuthorization
 ) {
-  const { researchAuthorization, decision, ...result } = row.result as AssistantResult & {
-    researchAuthorization?: AssistantResearchAuthorization;
-  };
-  const authorization = researchAuthorization ?? { authorizedAtMs: row.createdAt.getTime(), goalRevisions: [] };
   let authorized = await isAssistantResearchAuthorized(db, ownerId, authorization);
   let projected = decision ? await projectAssistantDecisionReceipt(db, ownerId, decision, authorized) : null;
   if (decision && authorized && !await isAssistantResearchAuthorized(db, ownerId, authorization)) {
@@ -54,4 +51,12 @@ export async function projectAssistantReceipt(
     receipt: { ...receipt, ...(projected ? { decision: projected } : {}) },
     decision: projected
   };
+}
+
+export function projectAssistantReceipt(db: Prisma.TransactionClient, ownerId: string, row: ReceiptRow) {
+  const { researchAuthorization, ...result } = row.result as AssistantResult & {
+    researchAuthorization?: AssistantResearchAuthorization;
+  };
+  const authorization = researchAuthorization ?? { authorizedAtMs: row.createdAt.getTime(), goalRevisions: [] };
+  return projectAssistantResult(db, ownerId, result, authorization);
 }
