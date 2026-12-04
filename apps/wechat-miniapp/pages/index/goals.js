@@ -1,4 +1,5 @@
 const { getAccessToken } = require("./session");
+const { newGoalPages, acceptGoalPage } = require("./goal-pages");
 
 const GOAL_STATUS_TEXT = {
   PENDING: "待开始",
@@ -28,15 +29,22 @@ function progressText(goal) {
 const goalHandlers = {
   async loadGoals() {
     if (!this.data.authenticated) return;
-    const token = getAccessToken();
-    const load = {};
-    this.goalLoad = load;
-    const isCurrent = () => token === getAccessToken() && this.goalLoad === load;
+    this.goalLoad = newGoalPages(getAccessToken());
+    this.setData({ goals: [], inactiveGoals: [], goalDetailOpen: {}, goalsNextOffset: null, goalStatus: "" });
+    await this.moreGoals();
+  },
+  async moreGoals() {
+    const load = this.goalLoad;
+    if (!load || !this.data.authenticated || !load.token || load.token !== getAccessToken() ||
+        load.loading || load.nextOffset === null) return;
+    const isCurrent = () => load.token === getAccessToken() && this.goalLoad === load;
+    const offset = load.nextOffset;
+    load.loading = true;
     this.setData({ goalsBusy: true, goalStatus: "" });
     try {
-      const page = await this.api("/api/v1/goals", "GET");
+      const page = await this.api(`/api/v1/goals?offset=${offset}`, "GET");
       if (!isCurrent()) return;
-      const items = (page.items || []).map((goal) => ({
+      const items = acceptGoalPage(load, offset, page).map((goal) => ({
         ...goal,
         statusText: GOAL_STATUS_TEXT[goal.status] || goal.status,
         progressText: progressText(goal)
@@ -46,12 +54,15 @@ const goalHandlers = {
         inactiveGoals: items.filter(
           (goal) => !["ACTIVE", "PENDING", "PAUSED"].includes(goal.status)
         ),
-        goalDetailOpen: {},
+        goalsNextOffset: load.nextOffset,
         goalsBusy: false
       });
     } catch (error) {
-      if (isCurrent())
-        this.setData({ goalsBusy: false, goalStatus: error.message || "目标列表读取失败。" });
+      if (isCurrent()) this.setData({
+        goalsBusy: false, goalsNextOffset: load.nextOffset, goalStatus: error.message || "目标列表读取失败。"
+      });
+    } finally {
+      load.loading = false;
     }
   },
   async toggleGoalDetail(event) {
@@ -83,7 +94,7 @@ const goalHandlers = {
       };
       this.setData({ goalDetailOpen: { ...this.data.goalDetailOpen, [id]: current } });
     } catch (error) {
-      if (token === getAccessToken())
+      if (token === getAccessToken() && load === this.goalLoad)
         this.setData({ goalStatus: error.message || "目标详情读取失败。" });
     }
   },
@@ -92,15 +103,16 @@ const goalHandlers = {
     const { id, status, revision } = event.currentTarget.dataset;
     if (!id || !status) return;
     const token = getAccessToken();
+    const load = this.goalLoad;
     this.setData({ goalsBusy: true, goalStatus: "" });
     try {
       await this.api(`/api/v1/goals/${encodeURIComponent(id)}`, "PUT", {
         expectedRevision: Number(revision || 0),
         status
       });
-      if (token === getAccessToken()) await this.loadGoals();
+      if (token === getAccessToken() && load === this.goalLoad) await this.loadGoals();
     } catch (error) {
-      if (token !== getAccessToken()) return;
+      if (token !== getAccessToken() || load !== this.goalLoad) return;
       this.setData({
         goalsBusy: false,
         goalStatus: error.message || "状态更新未确认，请刷新后重试。"
@@ -110,6 +122,10 @@ const goalHandlers = {
   discussGoal(event) {
     const { id, title } = event.currentTarget.dataset;
     if (!title) return;
+    if (this.pendingChat) {
+      this.setData({ goalStatus: "请先查看原请求，或明确发起新请求。" });
+      return;
+    }
     this.setData({
       chatInput: `聊聊我的目标「${title}」：现在的进展和下一步。`,
       selectedGoalId: id,

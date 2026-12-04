@@ -1,7 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {practiceResponseSchema} from "@stepmark/contracts";
 import {getDb} from "@/server/db";
-import {getLogicFormOverview,SKILLS} from "@/server/assessment-forms";
+import {getLogicFormOverview,hasOwnedLegacyAttempt} from "@/server/assessment-forms";
 import {ApiError,boundedJson,enforceRateLimit,errorResponse,principalFromRequest,requireSameOrigin}
  from "@/server/security";
 import {getPracticeSchedule,findPracticeItem,publicPracticeItem,PRACTICE_BANK_VERSION,
@@ -15,14 +15,16 @@ export async function GET(request:NextRequest){
   const requested=new URL(request.url).searchParams.get("skill");
   if(requested!==null && !PRACTICE_SKILLS.some(s=>s.code===requested))
     throw new ApiError(400,"INVALID_PRACTICE_SKILL");
-  const [forms,history]=await Promise.all([
-   getLogicFormOverview(principal.userId),
-   getDb().practiceAttempt.findMany({
+  const db = getDb();
+  const [historical,history]=await Promise.all([
+   hasOwnedLegacyAttempt(db,principal.userId),
+   db.practiceAttempt.findMany({
     where:{userId:principal.userId},orderBy:{createdAt:"desc"},take:300,
     select:{itemId:true,correct:true,hintUsed:true,dayKey:true,createdAt:true}
    })
   ]);
-  const completed=[...forms.forms].reverse().find(f=>f.status==="completed");
+  const forms=historical?await getLogicFormOverview(principal.userId):null;
+  const completed=forms?.forms.slice().reverse().find(f=>f.status==="completed");
   const byScore=PRACTICE_SKILLS.map(s=>({
    ...s,wrong:completed?completed.dimensions.find(d=>d.code===s.code)?.total!-
     completed.dimensions.find(d=>d.code===s.code)?.correct!:null

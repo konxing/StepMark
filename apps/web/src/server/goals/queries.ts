@@ -13,7 +13,7 @@ export async function listGoals(
 
   const rows = await db.goal.findMany({
     where,
-    orderBy: { updatedAt: "desc" },
+    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     skip: options.offset,
     take: 51
   });

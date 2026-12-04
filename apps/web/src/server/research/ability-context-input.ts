@@ -8,18 +8,26 @@ const reference = z.string().min(1).max(80).regex(/^[a-z0-9][a-z0-9._:-]*$/iu);
 const abilityCode = z.enum(["thinking", "expression", "observation", "prediction"]);
 const authorization = { schemaVersion: z.literal(1), authorizedAtMs: timestamp };
 
-export const abilityContextRecord = z.strictObject({
+export const abilityContextVariables = z.strictObject({
   sleepHours: z.number().min(0).max(16).nullish(),
   fatigue: z.number().min(0).max(10).nullish(),
   stress: z.number().min(0).max(10).nullish(),
   energy: z.number().min(0).max(10).nullish(),
   exerciseMinutes: z.number().min(0).max(600).nullish(),
   localTimeMinutes: z.int().min(0).max(1439).nullish(),
-  timezoneOffsetMinutes: z.int().min(-840).max(840).nullish(),
+  timezoneOffsetMinutes: z.int().min(-840).max(840).nullish()
+});
+
+export function hasAbilityContextObservation(values: z.infer<typeof abilityContextVariables>): boolean {
+  const { timezoneOffsetMinutes: _offset, ...observations } = values;
+  return Object.values(observations).some((value) => typeof value === "number");
+}
+
+export const abilityContextRecord = abilityContextVariables.extend({
   source: z.enum(["self_report", "device_authorized"]),
   consent: z.literal(true),
   reportedAtMs: timestamp
-});
+}).refine(({ source: _source, reportedAtMs: _reported, consent: _consent, ...values }) => hasAbilityContextObservation(values));
 
 export const abilityContextBaseline = z.strictObject({
   theta: z.number(),

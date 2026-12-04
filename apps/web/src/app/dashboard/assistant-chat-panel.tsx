@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { aiErrorMessage } from "@/lib/ai-errors";
 import WorkEvidencePanel from "./work-evidence-panel";
+import { freezeChatRequest, permitsOriginalRequest, type PendingChatRequest } from "./assistant-send-state";
 
 const assistantEndpoint = "/api/v1/assistant";
 const availabilityLabels = {
@@ -24,9 +25,11 @@ type Reply = {
     evidenceStale: boolean;
   } | null;
   workEvidenceAdded?: number;
+  growthEvidence?: { status: string };
   goal?: unknown;
   decision?: ResearchDecision;
 };
+type AssistantReply = Reply & { error?: { code: string } };
 type ResearchOutcome = {
   kind: string;
   status: string;
@@ -45,7 +48,7 @@ type Bubble = { id: string; role: "assistant" | "user"; text: string };
 type ChatPreferences = { consent: boolean; recordEvidence: boolean; researchConsent: boolean };
 const defaultPreferences: ChatPreferences = {
   consent: false,
-  recordEvidence: true,
+  recordEvidence: false,
   researchConsent: false
 };
 const researchStatusLabels: Record<string, string> = {
@@ -147,25 +150,16 @@ function preferencesStorageKey(userId: string) {
 function readPreferences(userId: string): ChatPreferences {
   try {
     const stored = JSON.parse(localStorage.getItem(preferencesStorageKey(userId)) ?? "null") as
-      | (Partial<ChatPreferences> & { scope?: string })
+      | (Partial<ChatPreferences> & { scope?: string; growthEvidenceScope?: string })
       | null;
     return {
       consent: stored?.consent === true && stored.scope === "goals-v1",
-      recordEvidence: stored?.recordEvidence !== false,
+      recordEvidence: stored?.recordEvidence === true && stored.growthEvidenceScope === "history-v1",
       researchConsent: stored?.researchConsent === true && stored.scope === "goals-v1"
     };
   } catch {
     return defaultPreferences;
   }
-}
-
-function localDay() {
-  const date = new Date();
-  return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, "0"),
-    String(date.getDate()).padStart(2, "0")
-  ].join("-");
 }
 
 function rateLimitMessage(response: Response) {
@@ -198,17 +192,15 @@ export default function AssistantChatPanel({
   const researchPoll = useRef<{ requestId: string; controller: AbortController } | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
   const researchAllowed = useRef(false);
+  const researchGrantAt = useRef<string | undefined>(undefined);
+  const owner = useRef<string | null>(null);
   const [consentUser, setConsentUser] = useState<string | null>(null);
   const [availability, setAvailability] = useState<Availability>("checking");
   const [statusCheck, setStatusCheck] = useState(0);
   const [evidenceRevision, setEvidenceRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const [retry, setRetry] = useState<{
-    message: string;
-    requestId: string;
-    history: { role: Bubble["role"]; text: string }[];
-  } | null>(null);
+  const [retry, setRetry] = useState<PendingChatRequest | null>(null);
   const { consent, recordEvidence, researchConsent } = preferences;
   useEffect(() => {
     researchAllowed.current = researchConsent;
@@ -237,13 +229,15 @@ export default function AssistantChatPanel({
           signal: controller.signal
         }).catch(() => null);
         const research = researchResponse?.ok
-          ? await researchResponse.json().catch(() => null) as { granted?: unknown } | null
+          ? await researchResponse.json().catch(() => null) as { granted?: unknown; grantedAt?: unknown } | null
           : null;
         if (controller.signal.aborted) return;
+        owner.current = data.userId;
+        researchGrantAt.current = research?.granted === true && typeof research.grantedAt === "string" ? research.grantedAt : undefined;
         setConsentUser(data.userId);
         setPreferences({
           ...preferences,
-          researchConsent: preferences.researchConsent && research?.granted === true
+          researchConsent: preferences.researchConsent && researchGrantAt.current !== undefined
         });
         setAvailability(data.configured ? "ready" : "unconfigured");
       } catch {
@@ -259,7 +253,12 @@ export default function AssistantChatPanel({
     if (!userId) return;
     const key = preferencesStorageKey(userId);
     const syncPreferences = (event: StorageEvent) => {
-      if (event.key === key || event.key === null) setPreferences(readPreferences(userId));
+      if (event.key !== key && event.key !== null) return;
+      const next = readPreferences(userId);
+      researchAllowed.current = next.researchConsent;
+      setPreferences(next);
+      setRetry((pending) => pending && !permitsOriginalRequest(pending, { ...next, userId, researchGrantAt: researchGrantAt.current })
+        ? { ...pending, receiptOnly: true } : pending);
     };
     window.addEventListener("storage", syncPreferences);
     return () => window.removeEventListener("storage", syncPreferences);
@@ -274,11 +273,13 @@ export default function AssistantChatPanel({
   function changePreferences(next: ChatPreferences) {
     if (!consentUser) return;
     setPreferences(next);
+    setRetry((pending) => pending && !permitsOriginalRequest(pending, { ...next, userId: consentUser, researchGrantAt: researchGrantAt.current })
+      ? { ...pending, receiptOnly: true } : pending);
     setNotice("");
     try {
       localStorage.setItem(
         preferencesStorageKey(consentUser),
-        JSON.stringify({ ...next, scope: "goals-v1" })
+        JSON.stringify({ ...next, scope: "goals-v1", growthEvidenceScope: "history-v1" })
       );
     } catch {
       setNotice("浏览器未能保存授权更改。当前页面已更新，重新进入时请确认开关状态。");
@@ -289,6 +290,7 @@ export default function AssistantChatPanel({
     if (!consentUser || researchBusy) return;
     if (!granted) {
       researchAllowed.current = false;
+      researchGrantAt.current = undefined;
       stopResearchPolling();
       changePreferences({ ...preferences, researchConsent: false });
       setResearchDecision(null);
@@ -300,15 +302,18 @@ export default function AssistantChatPanel({
       const response = await fetch("/api/v1/quant/model-ai-consent", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ granted })
+        body: JSON.stringify({ granted, consentUserId: consentUser })
       });
-      const saved = await response.json().catch(() => null) as { granted?: unknown } | null;
-      if (!response.ok || saved?.granted !== granted) throw new Error("CONSENT_FAILED");
+      const saved = await response.json().catch(() => null) as { granted?: unknown; grantedAt?: unknown } | null;
+      if (owner.current !== consentUser) return;
+      if (!response.ok || saved?.granted !== granted || (granted && typeof saved?.grantedAt !== "string"))
+        throw new Error("CONSENT_FAILED");
+      researchGrantAt.current = granted ? saved.grantedAt as string : undefined;
       changePreferences({ ...preferences, researchConsent: granted });
     } catch {
-      setNotice("研究授权未能更新，请稍后重试。撤回时，本页面已停止发送新的研究授权。");
+      if (owner.current === consentUser) setNotice("研究授权未能更新，请稍后重试。撤回时，本页面已停止发送新的研究授权。");
     } finally {
-      setResearchBusy(false);
+      if (owner.current === consentUser) setResearchBusy(false);
     }
   }
 
@@ -370,6 +375,7 @@ export default function AssistantChatPanel({
     setDraft("");
     setSelectedGoalId(undefined);
     setBusy(false);
+    setResearchBusy(false);
   }, [consentUser]);
   useEffect(() => {
     if (!researchConsent) {
@@ -399,34 +405,34 @@ export default function AssistantChatPanel({
   useEffect(() => {
     function prefill(event: Event) {
       const detail = (event as CustomEvent<{ id: string; text: string }>).detail;
-      if (typeof detail?.text === "string" && typeof detail.id === "string") {
+      if (!retry && !activeRequest.current && typeof detail?.text === "string" && typeof detail.id === "string") {
         setDraft(detail.text.trim().slice(0, 600));
         setSelectedGoalId(detail.id);
       }
     }
     window.addEventListener("stepmark:discuss-goal", prefill);
     return () => window.removeEventListener("stepmark:discuss-goal", prefill);
-  }, []);
+  }, [retry]);
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const message = draft.trim();
-    if (busy || activeRequest.current || message.length < 2 || availability !== "ready" || !consent || !consentUser) return;
+    const message = retry?.body.message ?? draft.trim();
+    if (busy || activeRequest.current || !consentUser || owner.current !== consentUser ||
+        (!retry && (message.length < 2 || availability !== "ready" || !consent))) return;
 
-    const sameRetry = retry?.message === message;
-    const requestId = sameRetry ? retry.requestId : crypto.randomUUID();
-    const history = sameRetry
-      ? retry.history
-      : messages
-          .filter((item) => item.id !== "welcome")
-          .slice(-6)
-          .map(({ role, text }) => ({ role, text: text.trim().slice(0, 300).trimEnd() }))
-          .filter((item) => item.text);
-    setRetry({ message, requestId, history });
+    const permissions = { userId: consentUser, ...preferences, researchGrantAt: researchGrantAt.current };
+    const pending = retry ?? { body: freezeChatRequest({
+      ...permissions, message, selectedGoalId,
+      history: messages.filter((item) => item.id !== "welcome").slice(-6)
+        .map(({ role, text }) => ({ role, text: text.trim().slice(0, 300).trimEnd() }))
+        .filter((item) => item.text)
+    }), receiptOnly: false };
+    const requestId = pending.body.requestId;
+    setRetry(pending);
     setBusy(true);
     setNotice("");
-    setDraft("");
-    if (!sameRetry) {
+    setDraft(message);
+    if (!retry) {
       setMessages((previous) =>
         [...previous, { id: crypto.randomUUID(), role: "user" as const, text: message }].slice(-16)
       );
@@ -434,49 +440,75 @@ export default function AssistantChatPanel({
 
     const controller = new AbortController();
     activeRequest.current = controller;
+    const current = () => !controller.signal.aborted && owner.current === consentUser;
     try {
-      const response = await fetch(assistantEndpoint, {
-        method: "POST",
-        signal: controller.signal,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message,
-          requestId,
-          localDate: localDay(),
-          consentToAI: true,
-          ...(researchConsent ? { consentToResearch: true } : {}),
-          includeGoalContext: true,
-          selectedGoalId,
-          consentUserId: consentUser,
-          recordGrowthEvidence: recordEvidence,
-          history
-        })
-      });
-      const data = (await response.json().catch(() => null)) as
-        | (Reply & { error?: { code: string } })
-        | null;
-      if (controller.signal.aborted) return;
-      if (!response.ok) {
+      let data: AssistantReply | null = null;
+      if (retry) {
+        const response = await fetch(`${assistantEndpoint}?requestId=${encodeURIComponent(requestId)}`, {
+          cache: "no-store", signal: controller.signal
+        });
+        const recovered = (await response.json().catch(() => null)) as {
+          userId?: string; receiptState?: string; receipt?: Reply;
+        } | null;
+        if (!current()) return;
+        if (response.status === 401 || (recovered?.userId && recovered.userId !== consentUser)) {
+          owner.current = null;
+          setConsentUser(null);
+          setPreferences(defaultPreferences);
+          checkAvailability();
+          return;
+        }
+        if (!response.ok || recovered?.userId !== consentUser) throw new Error("暂时无法确认原请求状态。");
+        data = recovered.receipt ?? null;
+        if (!data && (recovered.receiptState !== "not_found" ||
+            !permitsOriginalRequest(pending, { ...permissions, researchGrantAt: researchGrantAt.current }) ||
+            (pending.body.consentToResearch && !researchAllowed.current))) {
+          setRetry({ ...pending, receiptOnly: true });
+          setNotice("原请求的保存状态未确认。可以继续查询原回执，或明确发起新请求。");
+          return;
+        }
+      }
+      if (!data) {
+        const response = await fetch(assistantEndpoint, {
+          method: "POST",
+          signal: controller.signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(pending.body)
+        });
+        data = (await response.json().catch(() => null)) as AssistantReply | null;
+        if (!current()) return;
         const code = data?.error?.code;
+        if (!response.ok) {
         if (code === "ASSISTANT_NOT_CONFIGURED") {
           setAvailability("unconfigured");
           throw new Error("服务器暂未配置对话 AI，可以使用手动管理。");
         }
-        if (code === "ASSISTANT_CONSENT_ACCOUNT_CHANGED") {
+        if (code === "ASSISTANT_CONSENT_ACCOUNT_CHANGED" || response.status === 401) {
+          owner.current = null;
           setConsentUser(null);
           setPreferences(defaultPreferences);
           setRetry(null);
           checkAvailability();
-          throw new Error("登录账户已切换。请确认当前账户与授权后再发送。");
+          setNotice("登录账户已切换或过期。请确认当前账户与授权后再发送。");
+          return;
         }
         if (code === "RATE_LIMITED") throw new Error(rateLimitMessage(response));
-        if (code === "ASSISTANT_REQUEST_ALREADY_ATTEMPTED") {
-          setRetry(null);
-          throw new Error("这条请求已尝试过。请先查看已有记录，再决定是否发起新请求。");
+        if (code === "ASSISTANT_RESEARCH_AUTHORIZATION_CHANGED") {
+          setRetry({ ...pending, receiptOnly: true });
+          researchAllowed.current = false;
+          researchGrantAt.current = undefined;
+          changePreferences({ ...preferences, researchConsent: false });
+          throw new Error("研究授权已变化。重新确认后可发起新请求。");
+        }
+        if (code === "ASSISTANT_REQUEST_ALREADY_ATTEMPTED" || code === "ASSISTANT_RECEIPT_RECOVERY_REQUIRED" ||
+            code === "ASSISTANT_REQUEST_ID_REUSED") {
+          setRetry({ ...pending, receiptOnly: true });
+          throw new Error("这条请求已尝试过。请通过原编号查看已有回执。");
         }
         throw new Error(
           aiErrorMessage(code) ?? "本次请求未确认保存，请检查记录后重试，避免重复登记。"
         );
+        }
       }
       if (!data || typeof data.reply !== "string") {
         throw new Error("AI 返回的数据无效，请稍后重试。");
@@ -486,12 +518,17 @@ export default function AssistantChatPanel({
         void watchResearchDecision(requestId, data.decision);
       }
       setRetry(null);
+      setDraft("");
       setSelectedGoalId(undefined);
-      const followUp =
-        typeof data.followUp === "string" && data.followUp.trim() ? data.followUp.trim() : "";
-      const reply = data.workEvidenceAdded
-        ? `${data.reply}\n已更新 ${data.workEvidenceAdded} 条成长证据。`
-        : data.reply;
+      const researchVisible = !pending.body.consentToResearch || researchAllowed.current;
+      const followUp = researchVisible && typeof data.followUp === "string" ? data.followUp.trim() : "";
+      const lines = [researchVisible ? data.reply : "这条请求已处理。研究授权已变化。"];
+      if (typeof data.workEvidenceAdded === "number") {
+        lines.push(data.growthEvidence?.status === "duplicate" && !data.workEvidenceAdded
+          ? "已关联原行为，本次没有重复记录。" : `本次保存或更新了 ${data.workEvidenceAdded} 条成长证据。`);
+      }
+      if (data.growthEvidence?.status === "needs_confirmation") lines.push("部分信息待确认，可补充发生日期或对应的行为。");
+      const reply = lines.join("\n");
       const assistantText = followUp && !reply.includes(followUp) ? `${reply}\n${followUp}` : reply;
       setMessages((previous) =>
         [
@@ -504,11 +541,11 @@ export default function AssistantChatPanel({
         try {
           await onChanged(data.change?.habitId ?? data.progress?.habitId ?? null);
         } catch {
-          setNotice("记录已成功处理，但页面统计暂时刷新失败；请重新进入成长进度查看。");
+          if (current()) setNotice("记录已成功处理，但页面统计暂时刷新失败；请重新进入成长进度查看。");
         }
       }
     } catch (error) {
-      if (controller.signal.aborted) return;
+      if (!current()) return;
       setDraft(message);
       setNotice(error instanceof Error ? error.message : "网络错误，请检查连接。");
     } finally {
@@ -519,7 +556,8 @@ export default function AssistantChatPanel({
     }
   }
 
-  const canSend = availability === "ready" && consent && !busy && draft.trim().length >= 2;
+  const canSend = Boolean(consentUser) && !busy &&
+    (retry !== null || (availability === "ready" && consent && draft.trim().length >= 2));
   return (
     <section className="dashboard-panel assistant-chat" aria-label="StepMark AI 对话">
       <div className="assistant-chat-heading">
@@ -547,15 +585,20 @@ export default function AssistantChatPanel({
           <textarea
             id="assistant-message"
             value={draft}
+            disabled={busy || retry !== null}
             onChange={(event) => setDraft(event.target.value)}
             maxLength={600}
             rows={2}
             placeholder="说说你做了什么，或有什么实际结果…"
           />
           <button type="submit" disabled={!canSend}>
-            {busy ? "处理中…" : "发送"}
+            {busy ? "处理中…" : retry ? "查看原请求" : "发送"}
           </button>
         </div>
+        {retry && !busy && <button type="button" className="text-button" onClick={() => {
+          setRetry(null);
+          setNotice("下一次发送会创建新请求。");
+        }}>发起新请求</button>}
         <label className="assistant-consent">
           <input
             type="checkbox"
@@ -580,7 +623,7 @@ export default function AssistantChatPanel({
                 changePreferences({ ...preferences, recordEvidence: event.target.checked })
               }
             />
-            <span>从我报告的行动自动保存成长证据（仅保留相关原话）。</span>
+            <span>记录成长证据时，AI 会结合当前原话和少量已有记录区分新行为与历史补充。</span>
           </label>
         )}
         {consent && (
@@ -592,7 +635,7 @@ export default function AssistantChatPanel({
               onChange={(event) => void changeResearchConsent(event.target.checked)}
             />
             <span>
-              允许 AI 在已认可目标和已有证据范围内选择后台研究。研究结果仅供复核，不改变正式能力分；关闭会撤回授权并请求取消所属任务。
+              允许 AI 选择后台研究。记录成长证据时，也可从你主动提供的信息中提出待确认的情境。关闭会撤回授权并请求取消所属任务。
             </span>
           </label>
         )}
@@ -635,7 +678,7 @@ export default function AssistantChatPanel({
           </p>
         )}
       </form>
-      <WorkEvidencePanel revision={evidenceRevision} />
+      <WorkEvidencePanel key={consentUser} revision={evidenceRevision} researchConsent={researchConsent} userId={consentUser} />
     </section>
   );
 }

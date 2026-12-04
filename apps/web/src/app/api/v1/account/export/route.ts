@@ -6,6 +6,7 @@ import { getLogicFormOverview } from "@/server/assessment-forms";
 import { projectDeferredAssessment } from "@/server/deferred-assessment";
 import { growthPracticeSelect } from "@/server/growth-practice";
 import { workEvidenceSelect } from "@/server/work-evidence";
+import { readGrowthMetadata } from "@/server/work-evidence-context";
 
 export const runtime = "nodejs";
 /** Small owner-scoped pages prevent large JSON responses and avoid exposing secrets. */
@@ -96,13 +97,25 @@ export async function GET(request: NextRequest) {
           }
         });
         break;
-      case "assistant_actions":
-        data = await db.assistantAction.findMany({
+      case "assistant_actions": {
+        const rows = await db.assistantAction.findMany({
           where: { userId: principal.userId },
           ...paging,
           select: { id: true, requestId: true, intent: true, result: true, createdAt: true }
         });
+        data = rows.map(({ result, ...row }) => {
+          if (!result || typeof result !== "object" || Array.isArray(result)) return { ...row, result };
+          const { researchAuthorization: _authorization, decision, ...record } = result;
+          return {
+            ...row, result: decision ? {
+              reply: "已处理。研究状态可在助手回执中查看。",
+              change: record.change, progress: record.progress, goal: record.goal,
+              workEvidenceAdded: record.workEvidenceAdded
+            } : record
+          };
+        });
         break;
+      }
       case "growth_practices":
         data = await db.growthPractice.findMany({
           where: { userId: principal.userId },
@@ -110,13 +123,18 @@ export async function GET(request: NextRequest) {
           select: growthPracticeSelect
         });
         break;
-      case "work_evidence":
-        data = await db.workEvidence.findMany({
+      case "work_evidence": {
+        const rows = await db.workEvidence.findMany({
           where: { userId: principal.userId },
           ...paging,
-          select: workEvidenceSelect
+          select: { ...workEvidenceSelect, context: true }
+        });
+        data = rows.map(({ context, ...item }) => {
+          const metadata = readGrowthMetadata(context);
+          return metadata ? { ...item, growthMetadata: metadata } : item;
         });
         break;
+      }
       case "goals":
         data = await db.goal.findMany({
           where: { userId: principal.userId },

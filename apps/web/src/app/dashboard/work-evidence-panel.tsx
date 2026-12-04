@@ -19,14 +19,20 @@ type EvidenceItem = {
   independentContribution: boolean;
   reviewStatus: string;
   revision: number;
+  proposedTiming?: { day: string; state: "inferred" | "grounded"; precision: string };
+  contextCandidate?: { status: "pending" | "confirmed"; values: Record<string, number | null> };
 };
 type EvidencePage = {
-  summary: { domain: string; label: string; reportedDays: number; outcomeDays: number }[];
+  summary: { domain: string; label: string; recordedEvents: number; reportedDays: number; outcomeDays: number }[];
   items: EvidenceItem[];
   labels: Record<string, string>;
   nextOffset: number | null;
 };
 const endpoint = "/api/v1/assistant/evidence";
+const contextLabels: Record<string, string> = {
+  sleepHours: "睡眠（小时）", fatigue: "疲劳", stress: "压力", energy: "精力",
+  exerciseMinutes: "运动（分钟）", localTimeMinutes: "本地时间（分钟）", timezoneOffsetMinutes: "时区偏移（分钟）"
+};
 
 function EvidenceReviewForm({
   item,
@@ -185,7 +191,9 @@ function EvidenceReviewForm({
   );
 }
 
-export default function WorkEvidencePanel({ revision }: { revision: number }) {
+export default function WorkEvidencePanel({ revision, researchConsent, userId }: {
+  revision: number; researchConsent: boolean; userId: string | null;
+}) {
   const [opened, setOpened] = useState(true);
   const [data, setData] = useState<EvidencePage | null>(null);
   const [busy, setBusy] = useState(false);
@@ -229,7 +237,25 @@ export default function WorkEvidencePanel({ revision }: { revision: number }) {
   }, []);
   useEffect(() => {
     if (opened) void load();
-  }, [opened, revision, load]);
+    return () => { loadId.current += 1; };
+  }, [opened, revision, researchConsent, load]);
+
+  async function confirmContext(item: EvidenceItem) {
+    if (busy || !userId || !researchConsent) return;
+    setBusy(true);
+    try {
+      const response = await fetch(`${endpoint}?id=${encodeURIComponent(item.id)}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expectedRevision: item.revision, confirmContext: true, consentUserId: userId })
+      });
+      if (!response.ok) throw new Error();
+      await load();
+    } catch {
+      setNotice("情境确认未生效，请重新读取证据及授权状态。");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function remove(id: string) {
     if (busy || !window.confirm("删除这条成长证据？对应的统计也会更新。")) return;
@@ -256,7 +282,7 @@ export default function WorkEvidencePanel({ revision }: { revision: number }) {
   return (
     <details open={opened} onToggle={(event) => setOpened(event.currentTarget.open)}>
       <summary>能力成长证据 · 来自日常对话</summary>
-      <p>近 30 天按你的本地报告日期计数。同一天、同一方向只计一天。相同的行动原话保留首次归类。</p>
+      <p>统计覆盖近 30 个本地报告日。同一天可记录多次实际行为。</p>
       {data && (
         <>
           <ul>
@@ -264,7 +290,7 @@ export default function WorkEvidencePanel({ revision }: { revision: number }) {
               <li key={row.domain}>
                 {row.label}：
                 {row.reportedDays
-                  ? `${row.reportedDays} 天报告行动，${row.outcomeDays} 天有对应结果原话`
+                  ? `${row.recordedEvents} 次行为，${row.reportedDays} 天报告，${row.outcomeDays} 天有对应结果原话`
                   : "等待行动证据"}
               </li>
             ))}
@@ -276,10 +302,25 @@ export default function WorkEvidencePanel({ revision }: { revision: number }) {
               </small>
               <p>{item.actionQuote}</p>
               {item.outcomeQuote && <p>{item.outcomeQuote}</p>}
+              {item.observedOn ? <p>发生于 {item.observedOn.slice(0, 10)}</p> : item.proposedTiming
+                ? <p>可能发生于 {item.proposedTiming.day}，日期待确认。</p> : <p>发生日期未知。</p>}
+              {researchConsent && item.contextCandidate && (
+                <div>
+                  <p>{Object.entries(item.contextCandidate.values)
+                    .filter(([key, value]) => Object.hasOwn(contextLabels, key) && typeof value === "number")
+                    .map(([key, value]) => `${contextLabels[key]} ${value}`).join("，")}</p>
+                  <p>{item.contextCandidate.status === "confirmed" ? "情境已确认" : "情境待确认"}。暂不满足研究条件，正式评分未变化。</p>
+                  {item.contextCandidate.status === "pending" && (
+                    <button type="button" className="text-button" disabled={busy} onClick={() => void confirmContext(item)}>
+                      确认情境事实
+                    </button>
+                  )}
+                </div>
+              )}
               {item.outcomeNeedsReview && (
                 <p>这条旧记录的结果关联待核对。沿用这句行动原话，接着描述实际结果，可更新统计。</p>
               )}
-              <EvidenceReviewForm item={item} busy={busy} onSaved={load} />
+              <EvidenceReviewForm key={item.revision} item={item} busy={busy} onSaved={load} />
               <button
                 type="button"
                 className="text-button"

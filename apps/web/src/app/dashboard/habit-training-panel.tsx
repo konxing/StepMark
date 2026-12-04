@@ -2,7 +2,7 @@
 import {useCallback,useEffect,useState} from "react";
 
 type Form={status:string;correct:number|null;total:number;integrity:string;availableAt:string|null};
-type Training={target:null}|{
+type Training={target:null;legacyHistory?:boolean}|{
   target:"reasoning.logic";baseline:Form|null;retest:Form|null;
   recordedTrainingBetweenTests:number|null;rawDifferencePoints:number|null;
 };
@@ -51,8 +51,8 @@ export default function HabitTrainingPanel({habitId,revision,onChanged}:{
     finally{setBusy(false);}
   }
 
-  return <section className="habit-training" aria-label="相关能力复测">
-    <h3>相关能力复测</h3>
+  return <section className="habit-training" aria-label="练习与历史关联">
+    <h3>练习与历史关联</h3>
     {training?.target ? <>
       <div className="habit-measures">
         <p><small>逻辑推理初测</small><strong>{describeForm(training.baseline,"待初测")}</strong></p>
@@ -63,12 +63,13 @@ export default function HabitTrainingPanel({habitId,revision,onChanged}:{
       {training.retest?.status==="completed"&&training.rawDifferencePoints===null&&
         <p>训练对照需要可核验的初测与复测，以及两次测验之间的关联习惯记录。</p>}
       <div className="habit-actions">
-        <a className="text-button" href="/assess">打开逻辑推理测评</a>
+        <a className="text-button" href="/assess">查看历史测评</a>
         <button type="button" className="text-button" disabled={busy} onClick={()=>void save(null)}>取消训练关联</button>
       </div>
     </>:training ? <>
-      <p>如果这个习惯用于练习逻辑推理，可以关联初测、期间的练习记录和复测表现。</p>
-      <button type="button" className="text-button" disabled={busy} onClick={()=>void save("reasoning.logic")}>关联逻辑推理</button>
+      <a className="text-button" href="/practice">进入独立练习</a>
+      {training.legacyHistory&&
+        <button type="button" className="text-button" disabled={busy} onClick={()=>void save("reasoning.logic")}>关联已有历史测验</button>}
     </>:message ? <>
       <button type="button" className="text-button" onClick={()=>{setMessage("");void load().catch(()=>setMessage("训练关联暂时无法读取。"));}}>重试</button>
     </>:<p role="status">正在读取训练关联…</p>}

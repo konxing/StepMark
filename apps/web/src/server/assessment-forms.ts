@@ -1,4 +1,5 @@
 import {getDb} from "./db";
+import type {Prisma} from "@/generated/prisma/client";
 import {verifyTaskAttemptEvidence} from "./assessment-integrity";
 import {describePublicReasoningEvidence,type ObservedForm,
   type FormEvidenceStatus,type ItemIntegrity} from "@stepmark/core";
@@ -22,6 +23,13 @@ const WAIT_MS=RETEST_WAIT_DAYS*86400000;
 
 export function isLogicFormCode(value:string):boolean {
   return LOGIC_FORMS.some(form=>form.code===value);
+}
+
+export async function hasOwnedLegacyAttempt(db: Pick<Prisma.TransactionClient, "assessmentAttempt">, userId: string) {
+  return Boolean(await db.assessmentAttempt.findFirst({
+    where: { userId, task: { constructCode: "reasoning.logic", formCode: { in: LOGIC_FORMS.map(({code})=>code) } } },
+    select: { id: true }
+  }));
 }
 
 /**

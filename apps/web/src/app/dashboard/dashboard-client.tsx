@@ -284,12 +284,11 @@ export default function DashboardClient({ email }: { email: string }) {
         />
       </div>
       <GoalPanel revision={goalRevision} />
-      <nav className="dashboard-shortcuts" aria-label="记录与测评">
+      <nav className="dashboard-shortcuts" aria-label="成长与练习">
         <a href="#assistant-records">AI 对话</a>
         <a href="#habit-records">习惯进度</a>
-        <a href="#assessment-records" onClick={openAssessmentPanel}>
-          可选训练与复测
-        </a>
+        <a href="/practice">独立练习</a>
+        <a href="#assessment-records" onClick={openAssessmentPanel}>测量证据</a>
       </nav>
       <details
         id="assessment-records"
@@ -299,7 +298,7 @@ export default function DashboardClient({ email }: { email: string }) {
           if (event.currentTarget.open) setAssessmentVisited(true);
         }}
       >
-        <summary>可选练习、初测与复测</summary>
+        <summary>测量证据与历史记录</summary>
         {assessmentVisited && (
           <>
             <CapabilityCoachPanel

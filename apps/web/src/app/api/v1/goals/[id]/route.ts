@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { goalPatchSchema } from "@stepmark/contracts";
 import { getDb } from "@/server/db";
+import { desktopGoalStatusAllowed } from "@/server/desktop-access";
 import { changeGoalStatus, getGoalDetail, lockOwnedGoal } from "@/server/goal-service";
 import {
   ApiError,
@@ -31,6 +32,9 @@ export async function PATCH(request: NextRequest, context: Context) {
     if (principal.kind === "WEB") requireSameOrigin(request);
     const { id } = await context.params;
     const input = await boundedJson(request, goalPatchSchema);
+    if (principal.kind === "DESKTOP" && !desktopGoalStatusAllowed(input)) {
+      throw new ApiError(403, "DESKTOP_SCOPE_DENIED");
+    }
     await enforceRateLimit("goal-patch", principal.userId, 30, 60 * 60 * 1000);
     const db = getDb();
     const updated = await db.$transaction(async (tx) => {

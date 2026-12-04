@@ -14,6 +14,7 @@ export interface CoachingForm {
 }
 
 export interface CoachingOverview {
+  legacyHistory: boolean;
   aiConfigured: boolean;
   canCoach: boolean;
   baseline: CoachingForm;

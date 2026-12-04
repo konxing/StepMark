@@ -1,7 +1,6 @@
 import { getDb } from "@/server/db";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { assistantHistorySchema } from "@stepmark/contracts";
 import { listOwnHabits } from "@/server/habit-service";
 import {
   ApiError,
@@ -14,13 +13,17 @@ import {
 import { assistantProviderConfig, parseAssistantProposalPayload, proposeAssistantCommand } from "@/server/assistant-provider";
 import {
   executeAssistantDecision, prepareAssistantDecision,
-  readAssistantDecisionReceipt, readAssistantResearchCatalog
+  projectAssistantDecisionReceipt, readAssistantResearchCatalog
 } from "@/server/assistant-decision-application";
-import { claimAssistantRequest } from "@/server/assistant-request-claim";
+import { claimAssistantRequest, hasAssistantRequestAttempt } from "@/server/assistant-request-claim";
+import { assistantRequestFingerprint, assistantRequestSchema } from "@/server/assistant-request";
+import {
+  findAssistantReceipt, projectAssistantReceipt, redactAssistantResearch, requireMatchingAssistantRequest
+} from "@/server/assistant-receipt";
+import { isAssistantResearchAuthorized } from "@/server/research/assistant-research-authorization";
 import {
   authorizeAssistantCommand,
-  validateClientLocalDate,
-  assistantMessageDigest
+  validateClientLocalDate
 } from "@/server/assistant-command";
 import { authorizeConversationalGoalAction } from "@/server/assistant-goal-command";
 import { executeAssistantCommand } from "@/server/assistant-execute";
@@ -35,26 +38,13 @@ import {
   hasDurableAssistantReceipt
 } from "@/server/assistant-follow-up-gate";
 import { readEvidenceUtilityFollowUpDecision } from "@/server/research/evidence-utility-read";
-import { groundedWorkEvidence } from "@/server/work-evidence";
-import { groundedComBHypotheses } from "@/server/com-b-grounding";
+import { prepareAssistantGrowth } from "@/server/assistant-growth-application";
+import { readPersonalModelAiConsent } from "@/server/personal-model-ai-consent";
 import { listAssistantGoals } from "@/server/goal-service";
 import { safeAiErrorCode } from "@/server/ai-network";
 import type { AiCompletionDiagnostics } from "@/server/ai-completion-contract";
 export const runtime = "nodejs";
-const requestSchema = z
-  .object({
-    message: z.string().trim().min(2).max(600),
-    requestId: z.uuid(),
-    localDate: z.iso.date(),
-    consentToAI: z.literal(true),
-    consentToResearch: z.boolean().optional(),
-    includeGoalContext: z.boolean().optional(),
-    selectedGoalId: z.uuid().optional(),
-    consentUserId: z.uuid().optional(),
-    recordGrowthEvidence: z.boolean().optional(),
-    history: assistantHistorySchema.optional()
-  })
-  .strict();
+const headers = { "Cache-Control": "private, no-store" };
 
 export async function GET(request: NextRequest) {
   try {
@@ -70,21 +60,24 @@ export async function GET(request: NextRequest) {
     if (requestId !== undefined && !z.uuid().safeParse(requestId).success) {
       throw new ApiError(400, "INVALID_REQUEST_ID");
     }
-    const evidenceUtility = requestId
-      ? await readEvidenceUtilityFollowUpDecision(getDb(), { userId, requestId })
-      : undefined;
-    const decision = requestId ? await readAssistantDecisionReceipt(getDb(), userId, requestId) : null;
-    return NextResponse.json(
-      {
-        configured,
-        userId,
-        ...(requestId ? { evidenceUtility } : {}),
-        ...(decision ? { decision } : {})
-      },
-      {
-        headers: { "Cache-Control": "private, no-store" }
-      }
-    );
+    if (!requestId) return NextResponse.json({ configured, userId }, { headers });
+    const db = getDb();
+    const row = await findAssistantReceipt(db, userId, requestId);
+    if (!row) {
+      const attempted = await hasAssistantRequestAttempt(db, userId, requestId);
+      return NextResponse.json({
+        configured, userId, evidenceUtility: null,
+        receiptState: attempted ? "attempted_without_receipt" : "not_found"
+      }, { headers });
+    }
+    const { receipt, decision, authorized } = await projectAssistantReceipt(db, userId, row);
+    const evidenceUtility = authorized
+      ? await readEvidenceUtilityFollowUpDecision(db, { userId, requestId })
+      : null;
+    return NextResponse.json({
+      configured, userId, evidenceUtility, receiptState: "committed", receipt,
+      ...(decision ? { decision } : {})
+    }, { headers });
   } catch (error) {
     return errorResponse(error);
   }
@@ -94,30 +87,31 @@ export async function POST(request: NextRequest) {
   try {
     const principal = await principalFromRequest(request);
     if (principal.kind === "WEB") requireSameOrigin(request);
-    const body = await boundedJson(request, requestSchema, 16 * 1024);
-    if (body.consentUserId !== undefined && body.consentUserId !== principal.userId) {
+    const body = await boundedJson(request, assistantRequestSchema, 16 * 1024);
+    if ((body.consentUserId !== undefined || principal.kind === "DESKTOP") &&
+        body.consentUserId?.toLowerCase() !== principal.userId) {
       throw new ApiError(409, "ASSISTANT_CONSENT_ACCOUNT_CHANGED");
+    }
+    const digest = assistantRequestFingerprint(principal.userId, body);
+    const db = getDb();
+    const findReceipt = () => findAssistantReceipt(db, principal.userId, body.requestId);
+    const replay = async (row: NonNullable<Awaited<ReturnType<typeof findReceipt>>>) => {
+      requireMatchingAssistantRequest(row, digest);
+      const { receipt } = await projectAssistantReceipt(db, principal.userId, row);
+      return NextResponse.json(receipt, { headers });
+    };
+    const earlier = await findReceipt();
+    if (earlier) return await replay(earlier);
+    const currentGrant = body.researchGrantAt || (body.consentToResearch && principal.kind === "DESKTOP")
+      ? await readPersonalModelAiConsent(db, principal.userId) : undefined;
+    if (currentGrant && (!currentGrant.granted || currentGrant.grantedAt?.toISOString() !== body.researchGrantAt)) {
+      throw new ApiError(409, "ASSISTANT_RESEARCH_AUTHORIZATION_CHANGED");
     }
     try {
       validateClientLocalDate(body.localDate);
     } catch {
       throw new ApiError(400, "INVALID_LOCAL_DATE");
     }
-    // Return an identical completed request without paying for a second model call.
-    const digest = assistantMessageDigest(body.message);
-    const db = getDb();
-    const findReceipt = () => db.assistantAction.findUnique({
-      where: { userId_requestId: { userId: principal.userId, requestId: body.requestId } },
-      select: { messageDigest: true, result: true }
-    });
-    const replay = (receipt: NonNullable<Awaited<ReturnType<typeof findReceipt>>>) => {
-      if (receipt.messageDigest !== digest) throw new ApiError(409, "ASSISTANT_REQUEST_ID_REUSED");
-      return NextResponse.json(receipt.result, {
-        headers: { "Cache-Control": "private, no-store" }
-      });
-    };
-    const earlier = await findReceipt();
-    if (earlier) return replay(earlier);
     // Fail safely BEFORE using any external provider when consent or server
     // configuration is missing. No raw user text is logged.
     try {
@@ -128,7 +122,7 @@ export async function POST(request: NextRequest) {
     await enforceRateLimit("assistant-chat", principal.userId, 30, 60 * 60 * 1000);
     if (!await claimAssistantRequest(db, principal.userId, body.requestId)) {
       const receipt = await findReceipt();
-      if (receipt) return replay(receipt);
+      if (receipt) return await replay(receipt);
       throw new ApiError(409, "ASSISTANT_REQUEST_ALREADY_ATTEMPTED");
     }
     const habits = await listOwnHabits(principal.userId);
@@ -144,18 +138,25 @@ export async function POST(request: NextRequest) {
     try {
       const decision = body.consentToResearch ? await prepareAssistantDecision(db, {
         ownerId: principal.userId, message: body.message, habits, goals,
-        selectedGoalId: body.includeGoalContext ? body.selectedGoalId : undefined
+        selectedGoalId: body.includeGoalContext ? body.selectedGoalId : undefined,
+        ...(currentGrant?.grantedAt ? { persistentGrantAtMs: currentGrant.grantedAt.getTime() } : {})
       }) : undefined;
+      const researchAuthorization = decision ? {
+        authorizedAtMs: decision.startedAtMs,
+        goalRevisions: decision.goalRevisions,
+        ...(decision.persistentGrantAtMs !== undefined ? { persistentGrantAtMs: decision.persistentGrantAtMs } : {})
+      } : undefined;
+      const growth = await prepareAssistantGrowth(db, principal.userId, body, currentGrant);
       let decisionError: string | undefined;
       let providerCall: AiCompletionDiagnostics | undefined;
       const proposal = await proposeAssistantCommand(
         body.message,
         habits,
-        body.recordGrowthEvidence,
+        growth.groundable,
         history,
         goals,
         decision,
-        { signal: request.signal, ...(decision ? {
+        { signal: request.signal, ...(growth.prompt ? { growth: growth.prompt } : {}), ...(decision ? {
           onCompletion: (diagnostics) => { providerCall = diagnostics; }
         } : {}) }
       ).catch((error: unknown) => {
@@ -188,10 +189,9 @@ export async function POST(request: NextRequest) {
         message: body.message,
         command: allowed,
         model: proposal.model,
-        workEvidence: body.recordGrowthEvidence
-          ? groundedWorkEvidence(proposal.growthEvidence, body.message, principal.userId)
-          : [],
-        comB: body.recordGrowthEvidence ? groundedComBHypotheses(proposal.comB, body.message) : [],
+        requestFingerprint: digest,
+        ...(researchAuthorization ? { researchAuthorization } : {}),
+        ...growth.ground(proposal),
         goalAction: allowedGoal,
         ...(decision ? {
           decide: (tx, executed) => executeAssistantDecision(tx, {
@@ -203,8 +203,15 @@ export async function POST(request: NextRequest) {
           })
         } : {})
       });
-      if (decision) {
-        return NextResponse.json(executed, { headers: { "Cache-Control": "private, no-store" } });
+      if (researchAuthorization) {
+        if (!await isAssistantResearchAuthorized(db, principal.userId, researchAuthorization)) {
+          const projected = executed.decision
+            ? await projectAssistantDecisionReceipt(db, principal.userId, executed.decision, false)
+            : null;
+          const { decision: _decision, ...result } = redactAssistantResearch(executed);
+          return NextResponse.json({ ...result, ...(projected ? { decision: projected } : {}) }, { headers });
+        }
+        return NextResponse.json(executed, { headers });
       }
       // At most one optional clarifying question per day, only when the write
       // produced a durable receipt that can carry the frequency flag.
@@ -270,7 +277,7 @@ export async function POST(request: NextRequest) {
       const code = safeAiErrorCode(error);
       throw new ApiError(code === "AI_TIMEOUT" ? 504 : 502, code ?? "ASSISTANT_UNAVAILABLE");
     }
-    return NextResponse.json(result, { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json(result, { headers });
   } catch (error) {
     return errorResponse(error);
   }

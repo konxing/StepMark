@@ -4,6 +4,7 @@ import {
   type AbilityEvidenceState,
   type CoreAbilityCode
 } from "@stepmark/core";
+import { isReportedWorkRubric } from "./work-evidence";
 
 export type WorkEvidenceRow = {
   id: string;
@@ -32,6 +33,7 @@ export function buildAbilityEvidenceStates(
 ): AbilityEvidenceState[] {
   return coreAbilityCodes.map((abilityCode) => {
     const evidence = rows.flatMap((row) => {
+      if (isReportedWorkRubric(row.rubric)) return [];
       const code = row.abilityCode ?? row.domain;
       if (code !== abilityCode || !abilityCodes.has(code)) return [];
       return [

@@ -188,7 +188,7 @@ test("configured chat requires explicit consent and remembers preferences only f
     const differentAccount = openChat("account-b");
     await differentAccount.loadChatAvailability();
     assert.equal(differentAccount.data.chatConsent, false);
-    assert.equal(differentAccount.data.recordGrowthEvidence, true);
+    assert.equal(differentAccount.data.recordGrowthEvidence, false);
     await differentAccount.sendChat();
     assert.equal(requests.at(-1).method, "GET");
 
@@ -237,7 +237,7 @@ test("research consent is explicit, revocable, and never implied by chat consent
       requests.push({ path, method, data });
       if (path === "/api/v1/quant/model-ai-consent") {
         if (method === "PUT") granted = data.granted;
-        return { granted };
+        return { granted, grantedAt: granted ? "2026-12-03T00:00:00.000Z" : null };
       }
       assert.equal(path, "/api/v1/assistant");
       if (method === "GET") return { configured: true, userId: "account-a" };
@@ -257,6 +257,7 @@ test("research consent is explicit, revocable, and never implied by chat consent
     chat.data.chatInput = "只研究这个目标";
     await chat.sendChat();
     assert.equal(requests.at(-1).data.consentToResearch, true);
+    assert.equal(requests.at(-1).data.researchGrantAt, "2026-12-03T00:00:00.000Z");
 
     await chat.onResearchConsent({ detail: { value: false } });
     assert.equal(granted, false);
@@ -290,6 +291,100 @@ test("research formatter shows native no_action without treating unavailable rec
     availabilityReasons: ["goal_paused"]
   }), "建议：本次不采取行动 · 不作因果结论");
   assert.equal(render({ decision: "recommend", selectedCandidateId: "stale", available: false }), "");
+});
+
+test("retries preserve the mini-program request and resolve a lost response by its original ID", async (t) => {
+  const originalWx = globalThis.wx;
+  let auth = "fixture-token";
+  globalThis.wx = { getStorageSync: () => auth };
+  t.after(() => { globalThis.wx = originalWx; });
+  const posts = [];
+  const reads = [];
+  let committed = false;
+  const user = {
+    ...page,
+    data: { ...structuredClone(page.data), authenticated: true, chatAvailability: "ready",
+      chatConsentUser: "user-a", chatConsent: true, recordGrowthEvidence: true,
+      chatInput: "我核对了两份报告", selectedGoalId: "goal-a" },
+    setData(update) { Object.assign(this.data, update); },
+    async api(path, method, payload) {
+      if (method === "POST") {
+        posts.push(structuredClone(payload));
+        throw Object.assign(new Error("连接中断"), { code: "NETWORK_ERROR" });
+      }
+      reads.push(path);
+      return committed
+        ? { userId: "user-a", receiptState: "committed", receipt: { reply: "已处理", workEvidenceAdded: 0 } }
+        : { userId: "user-a", receiptState: "not_found" };
+    }
+  };
+  await user.sendChat();
+  const original = posts[0];
+  user.data.selectedGoalId = "goal-b";
+  user.data.chatInput = "另一条消息";
+  await user.sendChat();
+  assert.deepEqual(posts, [original, original]);
+  committed = true;
+  await user.sendChat();
+  assert.equal(posts.length, 2);
+  assert.deepEqual(reads, Array(2).fill("/api/v1/assistant?requestId=" + original.requestId));
+  assert.match(user.data.chatMessages.at(-1).text, /0 条成长证据/);
+
+  user.data.chatInput = "我做了第二轮对照";
+  await user.sendChat();
+  assert.notEqual(posts.at(-1).requestId, original.requestId);
+  auth = "fixture-other-token";
+  user.data.chatConsentUser = "user-b";
+  user.loadChatAvailability = async () => {};
+  await user.sendChat();
+  assert.equal(posts.length, 3);
+  assert.equal(user.data.chatPending, false);
+});
+
+test("goal paging keeps the cursor on failure and fences late reads after refresh and account changes", async (t) => {
+  const previousWx = globalThis.wx;
+  let token = "a";
+  globalThis.wx = { getStorageSync: () => token };
+  t.after(() => { globalThis.wx = previousWx; });
+  const source = Array.from({ length: 51 }, (_, i) => ({ id: `goal-${i}`, status: "ACTIVE", revision: 0 }));
+  let failPage = true;
+  let delayed = false;
+  let release;
+  let secondPageReads = 0;
+  const view = {
+    ...page,
+    data: { ...structuredClone(page.data), authenticated: true },
+    setData(update) { Object.assign(this.data, update); },
+    async api(path, method) {
+      if (method === "PUT") return { goal: source[0] };
+      if (path.endsWith("offset=0")) return token === "a"
+        ? { items: source.slice(0, 50), nextOffset: 50 }
+        : { items: [{ id: "b-only", status: "ACTIVE" }], nextOffset: null };
+      assert.match(path, /offset=50$/);
+      secondPageReads++;
+      if (failPage) throw new Error("page offline");
+      if (delayed) return new Promise((resolve) => { release = resolve; });
+      return { items: [source[49], source[50]], nextOffset: null };
+    }
+  };
+  await view.loadGoals();
+  assert.equal(view.data.goals.length, 50);
+  await view.moreGoals();
+  assert.equal(view.data.goalsNextOffset, 50);
+  failPage = false;
+  await Promise.all([view.moreGoals(), view.moreGoals()]);
+  assert.equal(secondPageReads, 2);
+  assert.equal(view.data.goals.length, 51);
+  assert.equal(view.data.goalsNextOffset, null);
+  await view.changeGoalStatus({ currentTarget: { dataset: { id: source[0].id, status: "PAUSED", revision: 0 } } });
+  assert.equal(view.data.goalsNextOffset, 50);
+  delayed = true;
+  const previousPage = view.moreGoals();
+  token = "b";
+  await view.loadGoals();
+  release({ items: [source[50]], nextOffset: null });
+  await previousPage;
+  assert.deepEqual(view.data.goals.map(({ id }) => id), ["b-only"]);
 });
 
 test("research receipt polling stops at a terminal job status", async () => {

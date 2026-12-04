@@ -7,6 +7,7 @@ import {
   writePersonalModelAiConsent
 } from "@/server/personal-model-ai-consent";
 import {
+  ApiError,
   boundedJson,
   enforceRateLimit,
   errorResponse,
@@ -15,7 +16,7 @@ import {
 } from "@/server/security";
 
 export const runtime = "nodejs";
-const input = z.object({ granted: z.boolean() }).strict();
+const input = z.strictObject({ granted: z.boolean(), consentUserId: z.uuid().optional() });
 const headers = { "Cache-Control": "private, no-store" };
 
 /** Owner-scoped continuous AI grant for background model adaptation. */
@@ -40,7 +41,11 @@ export async function PUT(request: NextRequest) {
     const principal = await principalFromRequest(request);
     if (principal.kind === "WEB") requireSameOrigin(request);
     await enforceRateLimit("model-ai-consent", principal.userId, 20, 60 * 60 * 1000);
-    const { granted } = await boundedJson(request, input, 256);
+    const { granted, consentUserId } = await boundedJson(request, input, 256);
+    if ((consentUserId !== undefined || principal.kind === "DESKTOP") &&
+        consentUserId?.toLowerCase() !== principal.userId) {
+      throw new ApiError(409, "ASSISTANT_CONSENT_ACCOUNT_CHANGED");
+    }
     const db = getDb();
     const consent = await db.$transaction(async (tx) => {
       const saved = await writePersonalModelAiConsent(tx, principal.userId, granted);

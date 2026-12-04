@@ -1,3 +1,5 @@
+import type { DesktopScope } from "@/server/desktop-access";
+
 const htmlEntities: Record<string, string> = {
   "&": "&amp;",
   "<": "&lt;",
@@ -10,7 +12,10 @@ function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => htmlEntities[character] ?? character);
 }
 
-export function renderDesktopConsentPage(authorizationPath: string, email: string): string {
+export function renderDesktopConsentPage(
+  authorizationPath: string, email: string, scope: DesktopScope = "read-only"
+): string {
+  const workspace = scope === "workspace-v1";
   return `<!doctype html>
 <html lang="zh-CN">
   <head>
@@ -58,9 +63,14 @@ export function renderDesktopConsentPage(authorizationPath: string, email: strin
     <main>
       <h1>连接 Windows 桌面端</h1>
       <p>当前账号：${escapeHtml(email)}</p>
-      <p>确认后，StepMark Windows 可以<strong>只读查看</strong>你的账号、习惯进度和关联的测评表现。请确认是你本人启动的桌面登录。</p>
+      ${workspace
+        ? "<p>允许桌面端查看你的账号、习惯和目标，按你的操作更新目标状态，发送 AI 对话、读取回执，以及记录和确认成长证据。启用或撤回研究仍由你在桌面端单独操作。</p>"
+        : "<p>允许桌面端只读查看你的账号、习惯进度和关联的测评表现。</p>"}
+      <p>请确认是你本人启动的桌面登录。</p>
       <form method="post" action="${escapeHtml(authorizationPath)}">
-        <button type="submit">确认连接</button>
+        ${workspace
+          ? '<button type="submit" name="approveScope" value="workspace-v1">授权桌面工作台</button>'
+          : '<button type="submit">确认连接</button>'}
       </form>
       <p><small>授权码仅可使用一次，约 2 分钟后失效。你可随时在桌面端注销。</small></p>
     </main>

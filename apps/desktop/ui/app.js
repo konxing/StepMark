@@ -1,20 +1,22 @@
 import { initializeAccountPanel } from "./account.js";
 import { initializeGoalsPanel } from "./goals.js";
 import { el, status, textElement } from "./dom.js";
+import { assistantErrorMessage, canRetryAssistantRequest, freezeAssistantRequest } from "./assistant-state.js";
 
 const invoke = window.__TAURI__?.core?.invoke;
 const navigation = [...document.querySelectorAll("[data-view]")];
 const starters = [...document.querySelectorAll("[data-starter]")];
 const conversation = [];
-const contextTurns = 6;
 const maxVisibleTurns = 50;
-const provider = { configured: false, signedIn: false, researchGranted: false };
+const provider = { configured: false, signedIn: false, researchGranted: false, researchGrantAt: null, userId: null, reauthorize: false };
 let providerBusy = false;
 let researchBusy = false;
 let researchConsent = false;
 let workBusy = false;
 let starterPrompt = "";
 let researchGeneration = 0;
+let accountGeneration = 0;
+let pendingRequest = null;
 
 const researchStatusLabels = {
   PENDING: "排队等待",
@@ -94,10 +96,12 @@ function presentResearchDecision(decision) {
   }
   receipt.hidden = false;
   receipt.textContent = outcomes.map((outcome) => {
-    const state = researchStatusLabels[outcome.jobStatus] ?? outcome.reason ?? outcome.errorCode ?? "等待状态";
+    const state = outcome.status === "queued" && !outcome.jobStatus
+      ? "已提交研究，排队等待"
+      : researchStatusLabels[outcome.jobStatus] ?? outcome.errorCode ?? outcome.reason ?? "等待状态";
     const resultText = researchResultText(outcome.resultSummary);
     return `${outcome.capabilityRef ?? "研究"}：${state}${outcome.modelVersion ? ` · ${outcome.modelVersion}` : ""}${resultText ? `\n${resultText}` : ""}`;
-  }).join("\n");
+  }).concat("研究结果供复核，正式评分未变化。").join("\n");
 }
 
 function stopResearchPolling() {
@@ -115,8 +119,9 @@ async function watchResearchDecision(requestId, decision) {
   const generation = researchGeneration;
   const decisionId = decision.decisionId;
   for (let attempt = 0; attempt < 40; attempt += 1) {
+    if (generation !== researchGeneration || !researchConsent) return;
     try {
-      const value = await invoke("get_assistant_receipt", { requestId });
+      const value = await invoke("get_assistant_receipt", { requestId, consentUserId: provider.userId });
       if (generation !== researchGeneration) return;
       const current = value?.decision;
       if (!current || current.decisionId !== decisionId || !Array.isArray(current.outcomes)) return;
@@ -137,13 +142,15 @@ function syncWorkspace() {
   el("welcome").hidden = started;
   el("new-problem").hidden = !started;
   el("new-problem").disabled = workBusy;
-  el("question").disabled = workBusy;
+  el("question").disabled = workBusy || Boolean(pendingRequest);
   el("question").placeholder = started
     ? "补充事实、反馈结果，或让 AI 继续完善成果。"
     : starterPrompt || "说说你希望解决什么，或希望得到什么成果。";
   el("composer-label").textContent = started ? "继续这件事" : "你的问题";
-  el("send").textContent = workBusy ? "正在处理…" : started ? "继续" : "交给 AI";
-  el("send").disabled = !provider.configured || !provider.signedIn || !aiConsent || workBusy || providerBusy;
+  el("send").textContent = workBusy ? "正在处理…" : pendingRequest ? "查看原请求" : started ? "继续" : "交给 AI";
+  el("send").disabled = !provider.userId || (!pendingRequest && (!provider.configured || !aiConsent)) || workBusy || providerBusy;
+  el("new-assistant-request").hidden = !pendingRequest;
+  el("new-assistant-request").disabled = workBusy;
   for (const starter of starters) starter.disabled = workBusy;
 }
 
@@ -151,10 +158,13 @@ function syncProvider() {
   el("connection-indicator").classList.toggle("ready", provider.configured && provider.signedIn);
   el("connection-status").textContent = !provider.signedIn
     ? "StepMark 账号未连接"
-    : provider.configured
+    : provider.reauthorize ? "需要重新授权桌面工作台" : provider.configured
       ? "StepMark AI 已配置"
       : "服务器未配置 AI";
   el("ai-unavailable").hidden = provider.configured && provider.signedIn;
+  el("ai-unavailable-copy").textContent = provider.reauthorize
+    ? "当前凭据只可读取习惯。请在连接设置中重新授权桌面工作台。"
+    : "连接 StepMark 账号并确认 AI 授权后即可开始。";
   el("provider-label").textContent = !provider.signedIn
     ? "未连接账号"
     : provider.configured
@@ -164,18 +174,24 @@ function syncProvider() {
   research.checked = researchConsent && provider.researchGranted;
   research.disabled = !provider.signedIn || !provider.configured || researchBusy || !invoke;
   el("ai-consent").disabled = workBusy || providerBusy || !invoke;
+  el("record-growth-evidence").disabled = workBusy || providerBusy || !provider.userId;
   syncWorkspace();
 }
 
 async function readProvider() {
   if (providerBusy) return;
   providerBusy = true;
+  const generation = accountGeneration;
   syncProvider();
   try {
     const result = await invoke("assistant_status");
+    if (generation !== accountGeneration) return;
     provider.configured = result.configured === true;
     provider.signedIn = result.signedIn === true;
+    provider.userId = typeof result.userId === "string" ? result.userId : null;
+    provider.reauthorize = result.reauthorizationRequired === true;
     provider.researchGranted = result.researchGranted === true;
+    provider.researchGrantAt = result.researchGrantAt ?? null;
     if (!provider.researchGranted || !provider.signedIn) {
       researchConsent = false;
       stopResearchPolling();
@@ -183,20 +199,26 @@ async function readProvider() {
     }
     status("key-status", "");
   } catch (error) {
+    if (generation !== accountGeneration) return;
     provider.configured = false;
     provider.researchGranted = false;
     researchConsent = false;
     status("key-status", String(error), true);
   } finally {
-    providerBusy = false;
-    syncProvider();
+    if (generation === accountGeneration) {
+      providerBusy = false;
+      syncProvider();
+    }
   }
 }
 
 async function changeResearchConsent(granted) {
-  if (researchBusy || !provider.signedIn) return;
+  if (researchBusy || !provider.userId) return;
+  const generation = accountGeneration;
   if (!granted) {
     researchConsent = false;
+    if (pendingRequest?.request.consentToResearch) pendingRequest.receiptOnly = true;
+    for (const node of document.querySelectorAll("[data-growth-context]")) node.hidden = true;
     stopResearchPolling();
     presentResearchDecision(null);
     syncProvider();
@@ -204,17 +226,22 @@ async function changeResearchConsent(granted) {
   researchBusy = true;
   syncProvider();
   try {
-    const saved = await invoke("set_research_consent", { granted });
-    if (saved?.granted !== granted) throw new Error("研究授权状态未确认");
+    const saved = await invoke("set_research_consent", { granted, consentUserId: provider.userId });
+    if (generation !== accountGeneration) return;
+    if (saved?.granted !== granted || (granted && typeof saved.grantedAt !== "string")) throw new Error("研究授权状态未确认");
     provider.researchGranted = granted;
+    provider.researchGrantAt = granted ? saved.grantedAt : null;
     researchConsent = granted;
   } catch (error) {
+    if (generation !== accountGeneration) return;
     researchConsent = false;
     provider.researchGranted = granted ? false : provider.researchGranted;
-    status("work-status", String(error), true);
+    status("work-status", assistantErrorMessage(error), true);
   } finally {
-    researchBusy = false;
-    syncProvider();
+    if (generation === accountGeneration) {
+      researchBusy = false;
+      syncProvider();
+    }
   }
 }
 
@@ -262,35 +289,108 @@ function addTurn({ question, result }) {
   return turn;
 }
 
-function localDay() {
-  const now = new Date();
-  const pad = (value) => String(value).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+const contextLabels = {
+  sleepHours: "睡眠时长（小时）", fatigue: "疲劳", stress: "压力", energy: "精力",
+  exerciseMinutes: "运动（分钟）", localTimeMinutes: "本地时间（分钟）", timezoneOffsetMinutes: "时区偏移（分钟）"
+};
+
+function presentGrowthReceipt(turn, result) {
+  if (typeof result.workEvidenceAdded === "number") {
+    const noChange = result.growthEvidence?.status === "duplicate" ? "已关联原行为，本次没有重复记录。"
+      : "本次保存了 0 条成长证据。";
+    turn.append(textElement("p", result.workEvidenceAdded > 0
+      ? `已保存或更新 ${result.workEvidenceAdded} 条成长证据。` : noChange));
+  }
+  if (result.growthEvidence?.status === "needs_confirmation") {
+    turn.append(textElement("p", "部分信息待确认。可以补充发生日期或说明是哪一次行动。"));
+  }
+  if (!researchConsent) return;
+  const generation = accountGeneration;
+  for (const entry of result.growthEvidence?.entries ?? []) {
+    const candidate = entry.contextCandidate;
+    if (!candidate || !Number.isInteger(entry.revision)) continue;
+    const details = document.createElement("div");
+    details.dataset.growthContext = "";
+    const values = Object.entries(candidate.values ?? {}).filter(([key, value]) =>
+      Object.hasOwn(contextLabels, key) && Number.isFinite(value)
+    ).map(([key, value]) => `${contextLabels[key]} ${value}`).join("，");
+    if (!values) continue;
+    const feedback = textElement("p", `${values} · 待确认 · 暂不满足研究条件，正式评分未变化。`);
+    details.append(feedback);
+    if (candidate.status === "pending") {
+      const button = textElement("button", "确认情境事实", "quiet");
+      button.type = "button";
+      button.addEventListener("click", async () => {
+        if (generation !== accountGeneration || !researchConsent || button.disabled) return;
+        button.disabled = true;
+        try {
+          const saved = await invoke("confirm_growth_context", {
+            evidenceId: entry.id, expectedRevision: entry.revision, consentUserId: provider.userId
+          });
+          if (generation !== accountGeneration || !researchConsent) return;
+          if (saved?.evidence?.contextCandidate?.status !== "confirmed") throw new Error("未收到确认回执");
+          feedback.textContent = `${values} · 已确认 · 暂不满足研究条件，正式评分未变化。`;
+          button.hidden = true;
+        } catch (error) {
+          if (generation === accountGeneration && researchConsent) {
+            status("work-status", assistantErrorMessage(error), true);
+            button.disabled = false;
+          }
+        }
+      });
+      details.append(button);
+    } else feedback.textContent = `${values} · 已确认 · 暂不满足研究条件，正式评分未变化。`;
+    turn.append(details);
+  }
 }
 
 async function sendQuestion(event) {
   event.preventDefault();
-  if (workBusy || providerBusy || !provider.configured || !provider.signedIn || !el("ai-consent").checked) return;
+  if (workBusy || providerBusy || !provider.userId) return;
   const input = el("question");
-  const question = input.value.trim();
+  const question = pendingRequest?.request.question ?? input.value.trim();
   if (!question) {
     input.focus();
     return;
   }
+  const preferences = {
+    userId: provider.userId, ai: el("ai-consent").checked === true,
+    research: researchConsent && provider.researchGranted,
+    researchGrantAt: provider.researchGrantAt,
+    recordGrowth: el("record-growth-evidence").checked === true
+  };
+  const retry = Boolean(pendingRequest);
+  if (!retry && (!preferences.ai || !provider.configured)) return;
+  pendingRequest ??= { request: freezeAssistantRequest(question, conversation, preferences), receiptOnly: false };
+  const pending = pendingRequest;
+  const generation = accountGeneration;
   workBusy = true;
   stopResearchPolling();
   syncProvider();
   status("work-status", "StepMark AI 正在处理这件事…");
   let turn;
   try {
-    const result = await invoke("work_on_problem", {
-      question,
-      history: conversation.slice(-contextTurns),
-      localDate: localDay(),
-      consentToResearch: researchConsent && provider.researchGranted
-    });
+    let result;
+    if (retry) {
+      const receipt = await invoke("get_assistant_receipt", {
+        requestId: pending.request.requestId, consentUserId: pending.request.consentUserId
+      });
+      if (generation !== accountGeneration) return;
+      result = receipt?.workResult;
+      if (!result && !canRetryAssistantRequest(pending.request, receipt, { ...preferences, receiptOnly: pending.receiptOnly })) {
+        pending.receiptOnly = true;
+        status("work-status", "原请求的保存状态未确认。可以继续查询原回执，或明确发起新请求。");
+        return;
+      }
+    }
+    result ??= await invoke("work_on_problem", { request: pending.request });
+    if (generation !== accountGeneration) return;
+    if (pending.request.consentToResearch && !researchConsent) {
+      result = { ...result, analysis: "这条请求已处理。研究授权已变化。", decision: null, nextStep: "" };
+    }
     const completed = { question, result };
     turn = addTurn(completed);
+    presentGrowthReceipt(turn, result);
     conversation.push(completed);
     if (conversation.length > maxVisibleTurns) {
       conversation.splice(0, conversation.length - maxVisibleTurns);
@@ -298,22 +398,50 @@ async function sendQuestion(event) {
       while (list.children.length > maxVisibleTurns) list.firstChild?.remove();
     }
     input.value = "";
+    pendingRequest = null;
     status("work-status", "");
-    if (result.requestId && result.decision) {
+    if (researchConsent && result.requestId && result.decision) {
       void watchResearchDecision(result.requestId, result.decision);
     } else {
       presentResearchDecision(null);
     }
   } catch (error) {
-    status("work-status", String(error), true);
+    if (generation !== accountGeneration) return;
+    if (["ASSISTANT_REQUEST_ALREADY_ATTEMPTED", "ASSISTANT_REQUEST_ID_REUSED",
+         "ASSISTANT_RECEIPT_RECOVERY_REQUIRED", "RESEARCH_CONSENT_REVOKED", "ASSISTANT_RESEARCH_AUTHORIZATION_CHANGED",
+         "ASSISTANT_CONSENT_ACCOUNT_CHANGED", "UNAUTHENTICATED"].includes(error?.code)) pending.receiptOnly = true;
+    status("work-status", assistantErrorMessage(error), true);
   } finally {
-    workBusy = false;
-    syncProvider();
+    if (generation === accountGeneration) {
+      workBusy = false;
+      syncProvider();
+    }
   }
   if (!el("view-workspace").hidden) {
     input.focus({ preventScroll: true });
     turn?.scrollIntoView({ block: "start" });
   }
+}
+
+function resetWorkspaceAccount() {
+  accountGeneration += 1;
+  pendingRequest = null;
+  conversation.length = 0;
+  starterPrompt = "";
+  providerBusy = false;
+  researchBusy = false;
+  workBusy = false;
+  Object.assign(provider, { userId: null, configured: false, signedIn: false, researchGranted: false, reauthorize: false });
+  provider.researchGrantAt = null;
+  researchConsent = false;
+  el("ai-consent").checked = false;
+  el("record-growth-evidence").checked = false;
+  el("question").value = "";
+  el("conversation").replaceChildren();
+  stopResearchPolling();
+  presentResearchDecision(null);
+  status("work-status", "");
+  syncProvider();
 }
 
 function initialize() {
@@ -329,6 +457,7 @@ function initialize() {
   el("new-problem").addEventListener("click", () => {
     if (workBusy || !window.confirm("当前对话只保留在这个窗口。确定要开启新问题吗？")) return;
     conversation.length = 0;
+    pendingRequest = null;
     starterPrompt = "";
     stopResearchPolling();
     presentResearchDecision(null);
@@ -339,20 +468,26 @@ function initialize() {
     el("question").focus();
   });
   el("composer").addEventListener("submit", sendQuestion);
-  el("ai-consent").addEventListener("change", syncWorkspace);
+  el("new-assistant-request").addEventListener("click", () => {
+    if (workBusy) return;
+    pendingRequest = null;
+    status("work-status", "下一次发送会创建新请求。");
+    syncWorkspace();
+  });
+  el("ai-consent").addEventListener("change", () => {
+    if (!el("ai-consent").checked && pendingRequest) pendingRequest.receiptOnly = true;
+    syncWorkspace();
+  });
+  el("record-growth-evidence").addEventListener("change", () => {
+    if (!el("record-growth-evidence").checked && pendingRequest?.request.recordGrowthEvidence) pendingRequest.receiptOnly = true;
+  });
   el("research-consent").addEventListener("change", () =>
     void changeResearchConsent(el("research-consent").checked));
-  document.addEventListener?.("account-ready", () => void readProvider());
-  document.addEventListener?.("account-signed-out", () => {
-    provider.configured = false;
-    provider.signedIn = false;
-    provider.researchGranted = false;
-    researchConsent = false;
-    el("ai-consent").checked = false;
-    stopResearchPolling();
-    presentResearchDecision(null);
-    syncProvider();
+  document.addEventListener?.("account-ready", (event) => {
+    if (event.detail?.sessionChanged) resetWorkspaceAccount();
+    void readProvider();
   });
+  document.addEventListener?.("account-signed-out", resetWorkspaceAccount);
   syncProvider();
   if (invoke) {
     void readProvider();

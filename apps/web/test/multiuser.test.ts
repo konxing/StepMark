@@ -654,7 +654,7 @@ test("owned correction history is paginated, exportable and isolated across acco
   }
 });
 
-test("independent logic forms require elapsed retest time and expose only owned deferred evidence",async()=>{
+test("archived logic forms preserve enrolled retests and expose only owned deferred evidence",async()=>{
   const a=await db.user.create({data:{},select:{id:true}});
   const b=await db.user.create({data:{},select:{id:true}});
   try{
@@ -686,13 +686,32 @@ test("independent logic forms require elapsed retest time and expose only owned 
     assert.equal(initialEvidence.verifiedCompletedItems,0);
     const formTasks=async(form:string,t:string)=>tasksGET(req(
       "/api/v1/tasks?construct=reasoning.logic&form="+form,"GET",undefined,t,"WECHAT"));
+    const newAccount = await formTasks("logic-a-v1", token);
+    assert.deepEqual((await newAccount.json()).tasks, []);
+    const historical = await db.task.findFirstOrThrow({
+      where: { formCode: "logic-a-v1", formOrder: 1 },
+      select: { id: true, version: true, skillCode: true, content: true }
+    });
+    const newAttempt = await assessPOST(req("/api/v1/assessments","POST",
+      { taskId: historical.id, selectedKey: "A" }, token, "WECHAT"));
+    assert.equal(newAttempt.status, 409);
+    assert.equal((await newAttempt.json()).error.code, "FORM_ARCHIVED");
+    const { taskContentDigest } = await import("../src/server/assessment-integrity");
+    const firstTask = historical.content as { correctKey: string };
+    // A historical enrollment predates closure of new forms.
+    await db.assessmentAttempt.create({ data: {
+      userId: a.id, taskId: historical.id, taskVersion: historical.version, evidenceKind: "OBJECTIVE", rawScore: 100,
+      evidence: { selectedKey: firstTask.correctKey, correct: true, taskContentSha256: taskContentDigest(historical.content) }
+    } });
     const aRaw=await formTasks("logic-a-v1",token);
     const textA=await aRaw.text();
     assert.equal(textA.includes("correctKey"),false);
     assert.equal(textA.includes("explanation"),false);
     const itemsA=(JSON.parse(textA) as {tasks:{id:string;skillCode:string;options:{key:string}[]}[]}).tasks;
-    assert.equal(itemsA.length,6);
-    assert.deepEqual([...new Set(itemsA.map(t=>t.skillCode))].sort(),
+    assert.equal(itemsA.length,5);
+    const aTaskIds = [historical.id, ...itemsA.map((task) => task.id)];
+    const skillsA = [historical.skillCode, ...itemsA.map((task) => task.skillCode)];
+    assert.deepEqual([...new Set(skillsA)].sort(),
       ["conditional","evidence","quantitative"]);
     assert.equal((await formTasks("logic-b-v1",token)).status,200);
     assert.equal((await formTasks("unknown",token)).status,400);
@@ -711,7 +730,7 @@ test("independent logic forms require elapsed retest time and expose only owned 
       assert.equal(json.deferredFeedback,true);
       assert.equal("correct" in json,false);
       assert.equal("explanation" in json,false);
-      if(i<5){
+      if(i<itemsA.length-1){
         const mid=await overview(token);
         const midData=await mid.json() as {forms:{reviews:unknown[]}[]};
         assert.deepEqual(midData.forms[0]!.reviews,[]);
@@ -725,16 +744,16 @@ test("independent logic forms require elapsed retest time and expose only owned 
         // correctness while the independent form is unfinished.
         const history=await assessGET(req("/api/v1/assessments","GET",undefined,token,"WECHAT"));
         const records=await history.json() as {attempts:{taskId:string;rawScore:number|null;scoreDeferred:boolean}[]};
-        const scored=records.attempts.filter(x=>itemsA.some(t=>t.id===x.taskId));
-        assert.equal(scored.length,i+1);
+        const scored=records.attempts.filter(x=>aTaskIds.includes(x.taskId));
+        assert.equal(scored.length,i+2);
         assert.ok(scored.every(x=>x.scoreDeferred&&x.rawScore===null));
         const exported=await exportGET(req("/api/v1/account/export?kind=assessments&offset=0",
           "GET",undefined,token,"WECHAT"));
         assert.equal(exported.status,200);
         const ex=await exported.json() as {items:{taskId:string;rawScore:number|null;
           scoreDeferred:boolean;evidence:Record<string,unknown>}[]};
-        const items=ex.items.filter(x=>itemsA.some(t=>t.id===x.taskId));
-        assert.equal(items.length,i+1);
+        const items=ex.items.filter(x=>aTaskIds.includes(x.taskId));
+        assert.equal(items.length,i+2);
         assert.ok(items.every(x=>x.scoreDeferred&&x.rawScore===null &&
           !Object.hasOwn(x.evidence,"correct")&&!Object.hasOwn(x.evidence,"scorerVersion")));
       }
@@ -758,14 +777,14 @@ test("independent logic forms require elapsed retest time and expose only owned 
     const scoreHistory=await assessGET(req("/api/v1/assessments","GET",undefined,token,"WECHAT"));
     const historyItems=(await scoreHistory.json() as {attempts:{
       taskId:string;rawScore:number|null;scoreDeferred:boolean}[]}).attempts
-      .filter(x=>itemsA.some(t=>t.id===x.taskId));
+      .filter(x=>aTaskIds.includes(x.taskId));
     assert.equal(historyItems.length,6);
     assert.ok(historyItems.every(x=>!x.scoreDeferred&&x.rawScore!==null));
     const fullExport=await exportGET(req("/api/v1/account/export?kind=assessments&offset=0",
       "GET",undefined,token,"WECHAT"));
     const exportedItems=(await fullExport.json() as {items:{
       taskId:string;rawScore:number|null;scoreDeferred:boolean;evidence:Record<string,unknown>}[]}).items
-      .filter(x=>itemsA.some(t=>t.id===x.taskId));
+      .filter(x=>aTaskIds.includes(x.taskId));
     assert.equal(exportedItems.length,6);
     assert.ok(exportedItems.every(x=>!x.scoreDeferred&&typeof x.evidence.correct==="boolean"));
     assert.ok(exportedItems.every(x=>
@@ -796,7 +815,7 @@ test("independent logic forms require elapsed retest time and expose only owned 
     const masked=await (await assessGET(req("/api/v1/assessments","GET",
       undefined,token,"WECHAT"))).json() as {attempts:{
       taskId:string;rawScore:number|null;scoreDeferred:boolean}[]};
-    assert.ok(masked.attempts.filter(x=>itemsA.some(t=>t.id===x.taskId))
+    assert.ok(masked.attempts.filter(x=>aTaskIds.includes(x.taskId))
       .every(x=>x.rawScore===null&&x.scoreDeferred));
     await db.assessmentAttempt.update({where:{id:row.id},
       data:{evidence:originalEvidence}});
@@ -816,7 +835,6 @@ test("independent logic forms require elapsed retest time and expose only owned 
     assert.equal(otherBody.forms[0]!.status,"ready");
     assert.equal((await assessPOST(req("/api/v1/assessments","POST",
       {taskId:bItems[0]!.id,selectedKey:"A"},token,"WECHAT"))).status,409);
-    const aTaskIds=itemsA.map(t=>t.id);
     await db.assessmentAttempt.updateMany({where:{userId:a.id,taskId:{in:aTaskIds}},
       data:{createdAt:new Date(Date.now()-8*86400000)}});
     const unlocked=await overview(token);

@@ -11,6 +11,16 @@ function claimKey(ownerId: string, requestId: string) {
   return createHash("sha256").update(`assistant-decision-request:${ownerId}:${requestId}`).digest("hex");
 }
 
+export async function hasAssistantRequestAttempt(
+  db: Pick<Prisma.TransactionClient, "rateLimitBucket">, ownerId: string, requestId: string
+): Promise<boolean> {
+  const keys = [...new Set([claimKey(ownerId.toLowerCase(), requestId.toLowerCase()), claimKey(ownerId, requestId)])];
+  return Boolean(await db.rateLimitBucket.findFirst({
+    where: { key: { in: keys }, expiresAt: { gt: new Date() } },
+    select: { key: true }
+  }));
+}
+
 async function pruneExpiredWindowsBuckets(db: ClaimDb, now: Date) {
   if (process.platform !== "win32" || now.getTime() < nextPruneAt) return;
   nextPruneAt = now.getTime() + PRUNE_INTERVAL_MS;

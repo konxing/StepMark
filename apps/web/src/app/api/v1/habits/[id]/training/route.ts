@@ -1,6 +1,6 @@
 import {NextRequest, NextResponse} from "next/server";
 import {z} from "zod";
-import {getLogicFormOverview,RETEST_WAIT_DAYS} from "@/server/assessment-forms";
+import {getLogicFormOverview,hasOwnedLegacyAttempt,RETEST_WAIT_DAYS} from "@/server/assessment-forms";
 import {getDb} from "@/server/db";
 import {findOwnHabit} from "@/server/habit-service";
 import {logicTrainingConstruct,readLogicTrainingCounts} from "@/server/habit-training-evidence";
@@ -22,7 +22,9 @@ export async function GET(request:NextRequest,context:Context){
       where:{habitId_constructCode:{habitId:id,constructCode}},
       select:{updatedAt:true}
     });
-    if(!target)return NextResponse.json({target:null},{headers});
+    if(!target)return NextResponse.json({
+      target:null,...(await hasOwnedLegacyAttempt(db,userId)?{legacyHistory:true}:{})
+    },{headers});
 
     const now=new Date();
     const overview=await getLogicFormOverview(userId,now);

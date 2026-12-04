@@ -13,6 +13,10 @@ export const workDomains = {
 } as const;
 export type WorkDomain = keyof typeof workDomains;
 export const WORK_EVIDENCE_RUBRIC = "reported-action-v2";
+export const REPORTED_WORK_RUBRICS = ["reported-action-v1", WORK_EVIDENCE_RUBRIC] as const;
+export function isReportedWorkRubric(rubric: string): boolean {
+  return (REPORTED_WORK_RUBRICS as readonly string[]).includes(rubric);
+}
 export const workEvidenceSelect = {
   id: true,
   domain: true,
@@ -82,11 +86,12 @@ function insideQuotation(message: string, offset: number) {
   return endings.length > 0;
 }
 
-function sourceSpan(message: string, quote: string) {
-  const start = message.indexOf(quote);
+function sourceSpan(message: string, quote: string, offset?: number) {
+  const start = offset ?? message.indexOf(quote);
   if (
     start < 0 ||
-    message.indexOf(quote, start + 1) >= 0 ||
+    (offset === undefined && message.indexOf(quote, start + 1) >= 0) ||
+    !message.startsWith(quote, start) ||
     /[？?]/u.test(quote) ||
     quote.split(sentenceBoundary).filter((part) => part.trim()).length !== 1
   )
@@ -103,12 +108,26 @@ function sourceSpan(message: string, quote: string) {
   return { start, end, clause: before + quote + after };
 }
 
+export function canGroundWorkEvidence(message: string): boolean {
+  return !excludedMessage.test(message) && !sensitive.test(message);
+}
+
+/** Exact source and safety checks. How excerpts relate to past events is a proposal. */
+export function groundedWorkSource(
+  message: string, quote: string, use: "action" | "result" | "reference", start?: number
+) {
+  const span = sourceSpan(message, quote, start);
+  if (!span || hypotheticalSetup.test(span.clause) || temporalOrOther.test(span.clause)) return null;
+  if (use === "action" && delegatedAction.test(quote)) return null;
+  if (use === "result" && speculativeResult.test(span.clause)) return null;
+  return span;
+}
+
 export function groundedWorkEvidence(raw: unknown, message: string, userId: string) {
   if (
     !Array.isArray(raw) ||
     raw.length > 2 ||
-    excludedMessage.test(message) ||
-    sensitive.test(message)
+    !canGroundWorkEvidence(message)
   )
     return [];
   const seenDomains = new Set<WorkDomain>();

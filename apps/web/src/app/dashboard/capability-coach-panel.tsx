@@ -32,7 +32,7 @@ async function requestCoaching<T>(init?: RequestInit): Promise<T> {
     const body = (await response.json().catch(() => null)) as { error?: { code?: string } } | null;
     const code = body?.error?.code;
     if (response.status === 429) throw new Error("操作有点频繁，请稍后再试。");
-    if (code === "VERIFIED_BASELINE_REQUIRED") throw new Error("请先完成可核验的 A 卷。");
+    if (code === "VERIFIED_BASELINE_REQUIRED") throw new Error("缺少可核验的历史测验记录。你仍可直接练习。");
     if (code === "HABIT_QUOTA_EXCEEDED")
       throw new Error("活跃习惯数量已达上限，暂时无法新增训练习惯。");
     if (code === "TRAINING_TARGET_UNAVAILABLE") throw new Error("逻辑推理训练关联暂不可用。");
@@ -143,15 +143,17 @@ export default function CapabilityCoachPanel({
     }
   }
 
+  if (overview && !overview.legacyHistory) return null;
+
   return (
     <section
       id="capability-coach"
       className={`dashboard-panel ${styles.panel}`}
       aria-labelledby="capability-coach-title"
     >
-      <h2 id="capability-coach-title">逻辑推理训练与复测</h2>
+      <h2 id="capability-coach-title">历史测验关联</h2>
       <p className={styles.intro}>
-        用初测选一个练习方向，把训练方案变成能执行的习惯，再用另一份短卷观察表现。
+        按已有作答查看旧训练关联和原始表现。
       </p>
       {overview && <RetestEvidence overview={overview} />}
       {!overview && !loadError && <p role="status">正在读取初测、训练和复测记录…</p>}
@@ -216,7 +218,7 @@ export default function CapabilityCoachPanel({
           </div>
         </>
       ) : (
-        overview && <p>完成可核验的 A 卷后，可以按答题表现生成训练方案。</p>
+        overview && <p>历史记录暂不足以生成基于作答的训练方案。可直接练习。</p>
       )}
       {notice && (
         <p role="status" className={notice.error ? styles.error : styles.status}>
@@ -237,7 +239,7 @@ export default function CapabilityCoachPanel({
         <LinkedTrainingHabits habits={overview.linkedHabits} onViewHabit={onViewHabit} />
       )}
       <div className={styles.actions}>
-        <a href="/assess">{overview?.canCoach ? "打开独立初测与复测" : "打开逻辑推理初测"}</a>
+        <a href="/assess">查看历史测验</a>
         <a href="/practice">练习独立题库</a>
         {overview?.canCoach && <a href="#habit-records">在已有习惯的成长进度中关联训练</a>}
       </div>

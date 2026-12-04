@@ -1,4 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
+import { REPORTED_WORK_RUBRICS } from "../work-evidence";
 import { canonicalJsonText, sha256Text } from "../evidence-trace";
 
 export const HABIT_ABILITY_CODES = ["thinking", "expression", "observation", "prediction"] as const;
@@ -204,6 +205,7 @@ export async function readHabitAbilityResearchSnapshot(
       where: {
         userId: input.userId,
         abilityCode: input.abilityCode,
+        rubric: { notIn: [...REPORTED_WORK_RUBRICS] },
         createdAt: { lte: asOf },
         taskId: { not: null },
         behaviorLevel: { not: null },

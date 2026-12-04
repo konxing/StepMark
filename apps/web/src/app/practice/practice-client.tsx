@@ -30,7 +30,7 @@ export default function PracticeClient(){
    if(!response.ok)throw new Error("LOAD_FAILED");
    const result=await response.json() as PracticeResponse;
    setData(result);setSkill(result.skill);setSelected("");setFeedback(null);setHintUsed(false);
-   setMessage(result.item?"练习题不计入 A/B 卷成绩。作答后可以立即查看解释。":
+   setMessage(result.item?"作答后可以立即查看解析。":
     result.nextReviewUtc?"此类别目前没有到期练习，下次建议复习："+result.nextReviewUtc:
       "此类别今天的练习已完成，可以选择其他类别，或之后再练。");
   }catch{setMessage("练习题加载失败，请检查连接。");}
@@ -53,20 +53,18 @@ export default function PracticeClient(){
    }
    const result=await response.json() as Feedback;
    setFeedback(result);
-   setMessage("练习结果已保存；不会影响 A/B 卷的客观测量。");
+   setMessage("练习结果已保存。");
   }catch{setMessage("网络异常，未能确认保存；请刷新后查看下一题。");}
   finally{setBusy(false);}
  }
  return <main className="account-shell assess-shell">
   <a className="wordmark" href="/">STEP<span>MARK</span><span className="brand-dot">.</span></a>
   <div className="assess-top"><a href="/dashboard">← 我的成长控制台</a>
-   <a href="/assess">查看独立测验</a></div>
+   {data?.lastFormCode && <a href="/assess">查看历史测验</a>}</div>
   <div className="kicker">PRACTICE · TRAINING ONLY</div>
   <h1>推理专项训练</h1>
-  <p>依据已完成的独立测验找到值得练习的题型。为了减少操作，系统默认选取上一份完整测验中答错较多的类别；
-   也可以自行切换类别。这里的题与 A/B 卷完全不同，训练表现不会变成能力分。</p>
-  {data?.recommendationBasis==="no_completed_form"?
-   <p className="progress-caveat">尚无完整测验，先按固定顺序提供基础练习。也可先去完成 A 卷。</p>:
+  <p>可直接选题型练习，提交后查看解析。已有历史测验时，可参考之前答错较多的题型。</p>
+  {data?.lastFormCode &&
    <p className="progress-caveat">推荐依据：{data?.lastFormCode} 的错误题型分布。每类只有 2 道测验题，
     因此这里只是一个训练起点，不是能力诊断。</p>}
   <div className="assessment-form-list" aria-label="训练题型">
@@ -114,8 +112,7 @@ export default function PracticeClient(){
    </p>
   </section>}
   <p role="status" aria-live="polite">{message}</p>
-  <p className="progress-caveat">训练时允许查看提示与即时解析；正式测验仍维持独立题库、延迟解析及 7 天复测间隔。
-   系统采用可调整的间隔复习策略（1/3/7/14/28 天），不是经个人数据校准的最佳间隔；
+  <p className="progress-caveat">系统采用可调整的间隔复习策略（1/3/7/14/28 天）；
    显示的正确次数不代表能力提升。近期统计窗口最多 300 条，每天按 UTC 日期防重复提交。</p>
  </main>;
 }

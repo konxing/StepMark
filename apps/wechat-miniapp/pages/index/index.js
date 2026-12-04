@@ -30,7 +30,7 @@ Page({
     chatConsentUser: "",
     chatAvailability: "checking",
     chatStatus: "",
-    recordGrowthEvidence: true,
+    recordGrowthEvidence: false,
     workEvidenceOpen: false,
     workEvidenceBusy: false,
     workEvidenceStatus: "",
@@ -38,9 +38,7 @@ Page({
     workEvidenceItems: [],
     workEvidenceNext: null,
     chatBottomId: "chat-welcome",
-    chatRetryId: "",
-    chatRetryMessage: "",
-    chatRetryHistory: [],
+    chatPending: false,
 
     creating: false,
     title: "",
@@ -77,6 +75,7 @@ Page({
     goals: [],
     inactiveGoals: [],
     goalsBusy: false,
+    goalsNextOffset: null,
     goalStatus: "",
     goalDetailOpen: {}
   },
@@ -99,9 +98,9 @@ Page({
       const active = decision?.outcomes?.some((outcome) =>
         outcome.status === "queued" && ["PENDING", "CLAIMED"].includes(outcome.jobStatus || "PENDING")
       );
-      if (active && this.data.researchConsent && this.researchPollTimer == null) {
+      if (active && this.data.researchConsent && this.researchReceiptRequestId && !this.finishResearchWait && !this.researchPollTask) {
         const token = wx.getStorageSync("stepmark_mobile_access");
-        if (token) void this.pollResearchDecision(decision.decisionId, token);
+        if (token) void this.pollResearchDecision(this.researchReceiptRequestId, decision.decisionId, token);
       }
     }
   },
@@ -109,7 +108,8 @@ Page({
     this.stopResearchPolling();
   },
   onUnload() {
-    this.stopResearchPolling();
+    this.resetAssistantSession(false);
+    this.goalLoad = null;
   },
   toggleAdvanced() {
     this.setData({ showAdvanced: !this.data.showAdvanced });

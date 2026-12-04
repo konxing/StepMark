@@ -1,4 +1,5 @@
 import { el, status, textElement } from "./dom.js";
+import { acceptGoalPage, newGoalPages } from "./goal-pages.js";
 
 const GOAL_STATUS = {
   PENDING: "待开始",
@@ -25,7 +26,7 @@ function progressText(goal) {
   return derived.latestProgressAtMs != null ? "已有进展反馈，详见记录" : "尚无进展记录";
 }
 
-function goalCard(invoke, reload, goal) {
+function goalCard(invoke, reload, goal, current) {
   const card = document.createElement("article");
   card.className = "habit-card";
   const heading = document.createElement("div");
@@ -41,11 +42,14 @@ function goalCard(invoke, reload, goal) {
   const body = document.createElement("div");
   details.append(textElement("summary", "查看计划与进展"), body);
   let loaded = false;
+  let loading = false;
   details.addEventListener("toggle", async () => {
-    if (!details.open || loaded) return;
+    if (!current() || !details.open || loaded || loading) return;
+    loading = true;
     body.replaceChildren(textElement("p", "正在读取…"));
     try {
       const detail = await invoke("get_goal_detail", { goalId: goal.id });
+      if (!current()) return;
       const rows = [];
       const stages = (detail.stages ?? [])
         .filter((stage) => stage.planVersion === detail.goal.planVersion)
@@ -79,7 +83,9 @@ function goalCard(invoke, reload, goal) {
       body.replaceChildren(...rows);
       loaded = true;
     } catch {
-      body.replaceChildren(textElement("p", "暂时无法读取。可收起后重试，或在网页查看。"));
+      if (current()) body.replaceChildren(textElement("p", "暂时无法读取。可收起后重试，或在网页查看。"));
+    } finally {
+      loading = false;
     }
   });
   details.className = "habit-detail";
@@ -89,7 +95,7 @@ function goalCard(invoke, reload, goal) {
   actions.className = "goal-actions";
   let saving = false;
   async function change(target) {
-    if (saving) return;
+    if (saving || !current()) return;
     saving = true;
     status("goal-status", "正在更新…");
     try {
@@ -98,10 +104,11 @@ function goalCard(invoke, reload, goal) {
         status: target,
         expectedRevision: goal.revision
       });
+      if (!current()) return;
       status("goal-status", "");
       await reload();
     } catch (error) {
-      status("goal-status", String(error), true);
+      if (current()) status("goal-status", String(error), true);
     } finally {
       saving = false;
     }
@@ -118,7 +125,7 @@ function goalCard(invoke, reload, goal) {
     "click",
     () =>
       void invoke("open_goal_workspace", { goalId: goal.id }).catch((error) =>
-        status("goal-status", String(error), true)
+        current() && status("goal-status", String(error), true)
       )
   );
   actions.append(discuss);
@@ -134,48 +141,75 @@ function goalCard(invoke, reload, goal) {
 
 export function initializeGoalsPanel(invoke) {
   let connected = false;
-  let generation = 0;
+  let pages = newGoalPages();
 
   async function reload() {
     if (!connected || !invoke) return;
-    const current = ++generation;
+    pages = newGoalPages();
+    el("goal-list").replaceChildren();
+    el("goal-list-inactive").replaceChildren();
+    el("goal-inactive-group").hidden = true;
+    el("goal-hint").textContent = "";
+    await more();
+  }
+
+  async function more() {
+    const load = pages;
+    const offset = load.nextOffset;
+    if (!connected || load.loading || offset === null) return;
+    const current = () => connected && pages === load;
+    load.loading = true;
+    el("goal-more").hidden = false;
+    el("goal-more").disabled = true;
+    el("goal-more").textContent = "正在读取…";
+    status("goal-status", "");
     try {
-      const data = await invoke("get_goals");
-      if (current !== generation) return;
-      const items = data.items ?? [];
+      const data = await invoke("get_goals", { offset });
+      if (!current()) return;
+      const items = acceptGoalPage(load, offset, data);
       const active = items.filter((goal) => ["ACTIVE", "PENDING", "PAUSED"].includes(goal.status));
       const inactive = items.filter(
         (goal) => !["ACTIVE", "PENDING", "PAUSED"].includes(goal.status)
       );
-      el("goal-list").replaceChildren(...active.map((goal) => goalCard(invoke, reload, goal)));
+      el("goal-list").replaceChildren(...active.map((goal) => goalCard(invoke, reload, goal, current)));
       const inactiveContainer = el("goal-list-inactive");
-      inactiveContainer.replaceChildren(...inactive.map((goal) => goalCard(invoke, reload, goal)));
+      inactiveContainer.replaceChildren(...inactive.map((goal) => goalCard(invoke, reload, goal, current)));
       el("goal-inactive-group").hidden = inactive.length === 0;
       el("goal-hint").textContent = items.length
         ? "目标进展来自你的反馈；桌面端可查看计划与调整状态。"
         : "暂无目标。打开目标工作区即可创建目标或与 AI 规划。";
       status("goal-status", "");
     } catch (error) {
-      if (current === generation) status("goal-status", String(error), true);
+      if (current()) status("goal-status", String(error), true);
+    } finally {
+      load.loading = false;
+      if (current()) {
+        el("goal-more").hidden = load.nextOffset === null;
+        el("goal-more").textContent = offset === 0 && load.nextOffset === 0 ? "重新读取" : "加载更多目标";
+        el("goal-more").disabled = false;
+      }
     }
   }
 
   function setConnected(value) {
-    generation += 1;
+    pages = newGoalPages();
     connected = value;
     el("goal-list").replaceChildren();
     el("goal-list-inactive").replaceChildren();
     el("goal-hint").textContent = "";
+    el("goal-inactive-group").hidden = true;
+    el("goal-more").hidden = true;
     status("goal-status", "");
     el("goal-panel").hidden = !connected;
     if (connected) void reload();
   }
 
   if (typeof document.addEventListener === "function") {
-    document.addEventListener("account-ready", () => setConnected(true));
+    document.addEventListener("account-ready", (event) => setConnected(event.detail?.workspace === true));
     document.addEventListener("account-signed-out", () => setConnected(false));
   }
   el("goal-refresh").addEventListener("click", () => void reload());
+  el("goal-more").addEventListener("click", () => void more());
   el("goal-workspace").addEventListener(
     "click",
     () =>

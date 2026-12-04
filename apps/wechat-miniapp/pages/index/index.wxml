@@ -42,17 +42,18 @@
         </view>
       </scroll-view>
       <view class="chat-compose">
-        <textarea value="{{chatInput}}" maxlength="600" auto-height="true"
+        <textarea value="{{chatInput}}" maxlength="600" auto-height="true" disabled="{{chatBusy || chatPending}}"
           class="chat-textarea" bindinput="onChatInput"
           placeholder="说说你做了什么，或有什么实际结果…"/>
         <button
-          disabled="{{chatBusy || !chatInput || !chatConsent || chatAvailability != 'ready'}}"
+          disabled="{{chatBusy || !chatConsentUser || (!chatPending && (!chatInput || !chatConsent || chatAvailability != 'ready'))}}"
           bindtap="sendChat"
           class="chat-send"
         >
-          {{chatBusy ? '处理…' : '发送'}}
+          {{chatBusy ? '处理…' : (chatPending ? '查看原请求' : '发送')}}
         </button>
       </view>
+      <button wx:if="{{chatPending && !chatBusy}}" class="progress-button" bindtap="startNewChatRequest">发起新请求</button>
       <view class="chat-consent">
         <switch
           checked="{{chatConsent}}"
@@ -66,11 +67,11 @@
       <text wx:if="{{chatStatus}}" class="chat-status">{{chatStatus}}</text>
       <view wx:if="{{chatConsent}}" class="chat-consent">
         <switch checked="{{recordGrowthEvidence}}" disabled="{{chatBusy}}" color="#317655" bindchange="onGrowthEvidenceConsent"/>
-        <text>从我报告的行动自动保存成长证据（仅保留相关原话）。</text>
+        <text>记录成长证据时，AI 会结合当前原话和少量已有记录区分新行为与历史补充。</text>
       </view>
       <view wx:if="{{chatConsent}}" class="chat-consent">
         <switch checked="{{researchConsent}}" disabled="{{chatBusy || researchBusy || !chatConsentUser}}" color="#317655" bindchange="onResearchConsent"/>
-        <text>允许 AI 在已认可目标和已有证据范围内选择后台研究。研究结果仅供复核，不改变正式能力分；关闭会撤回授权并请求取消所属任务。</text>
+        <text>允许 AI 选择后台研究。记录成长证据时，也可从你主动提供的信息中提出待确认的情境。关闭会撤回授权并请求取消所属任务。</text>
       </view>
       <view wx:if="{{researchDecision}}" class="chat-status" aria-live="polite">
         <text>本次研究 · 不自动采用研究结论</text>
@@ -83,9 +84,9 @@
       </view>
       <button class="progress-button" bindtap="toggleWorkEvidence">{{workEvidenceOpen ? '收起成长证据' : '查看成长证据'}}</button>
       <view wx:if="{{workEvidenceOpen}}">
-        <text class="meta">近 30 天按本地报告日期计数。同一天、同一方向只计一天。相同的行动原话保留首次归类。</text>
+        <text class="meta">统计覆盖近 30 个本地报告日。同一天可记录多次实际行为。</text>
         <view wx:for="{{workEvidenceSummary}}" wx:key="domain" class="reflection-item">
-          <text>{{item.label}} · {{item.reportedDays ? item.reportedDays + ' 天报告行动，' + item.outcomeDays + ' 天有对应结果原话' : '等待行动证据'}}</text>
+          <text>{{item.label}} · {{item.reportedDays ? item.recordedEvents + ' 次行为，' + item.reportedDays + ' 天报告，' + item.outcomeDays + ' 天有对应结果原话' : '等待行动证据'}}</text>
         </view>
         <view wx:for="{{workEvidenceItems}}" wx:key="id" class="reflection-item">
           <text class="meta">{{item.label}} · 报告于 {{item.reportDay}}</text>
@@ -93,6 +94,12 @@
           <view wx:if="{{item.outcomeQuote}}">{{item.outcomeQuote}}</view>
           <text wx:if="{{item.outcomeNeedsReview}}" class="meta">这条旧记录的结果关联待核对。沿用这句行动原话，接着描述实际结果，可更新统计。</text>
           <button class="progress-button" data-id="{{item.id}}" disabled="{{workEvidenceBusy}}" bindtap="deleteWorkEvidence">删除这条证据</button>
+          <text class="meta">{{item.observedDay ? '发生于 ' + item.observedDay : (item.proposedTiming ? '可能发生于 ' + item.proposedTiming.day + '，待确认' : '发生日期未知')}}</text>
+          <view wx:if="{{researchConsent && item.contextCandidate}}">
+            <text class="meta">{{item.contextText}} · {{item.contextCandidate.status == 'confirmed' ? '情境已确认' : '情境待确认'}}。暂不满足研究条件，正式评分未变化。</text>
+            <button wx:if="{{item.contextCandidate.status == 'pending'}}" class="progress-button" data-id="{{item.id}}"
+              data-revision="{{item.revision}}" disabled="{{workEvidenceBusy}}" bindtap="confirmGrowthContext">确认情境事实</button>
+          </view>
         </view>
         <button wx:if="{{workEvidenceNext != null}}" class="progress-button" disabled="{{workEvidenceBusy}}" bindtap="moreWorkEvidence">加载更早的证据</button>
         <button wx:if="{{workEvidenceStatus}}" class="progress-button" disabled="{{workEvidenceBusy}}" bindtap="retryWorkEvidence">{{workEvidenceStatus}} · 重试</button>
@@ -102,7 +109,7 @@
     <view class="goal-section">
       <view class="section-title">目标与计划</view>
       <text class="meta">对 AI 说"我想……，帮我记下来"即可建立目标。百分比只来自你的进展反馈。</text>
-      <view wx:if="{{goals.length === 0}}" class="meta">暂无目标。</view>
+      <view wx:if="{{goals.length === 0 && inactiveGoals.length === 0 && !goalsBusy && !goalStatus}}" class="meta">暂无目标。</view>
       <view wx:for="{{goals}}" wx:key="id" class="goal-card">
         <view class="goal-card-heading">
           <text class="goal-title">{{item.title}}</text>
@@ -139,6 +146,9 @@
         <button data-id="{{item.id}}" bindtap="toggleGoalDetail">{{goalDetailOpen[item.id] ? '收起详情' : '详情'}}</button>
         <template is="goal-detail" data="{{detail: goalDetailOpen[item.id]}}" />
       </view>
+      <button wx:if="{{goalsBusy || goalsNextOffset != null}}" class="progress-button"
+        disabled="{{goalsBusy}}" bindtap="moreGoals">{{goalsBusy ? '正在读取…' : '加载更多目标'}}</button>
+      <button class="progress-button" disabled="{{goalsBusy}}" bindtap="loadGoals">从第一页刷新</button>
       <text wx:if="{{goalStatus}}" class="meta" role="status">{{goalStatus}}</text>
     </view>
 
@@ -156,7 +166,7 @@
     </view>
     <block wx:if="{{showAdvanced}}">
       <view class="section-title">推理专项训练</view>
-      <text class="meta">原创训练题与正式 A/B 卷完全分开，练习不会提升能力分数。</text>
+      <text class="meta">可以直接选择题型练习。练习记录保存在个人训练历史中。</text>
       <button class="progress-button" bindtap="openPractice">
         {{practiceOpen ? '收起训练' : '开始 / 继续训练'}}
       </button>

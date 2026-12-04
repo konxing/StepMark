@@ -3,11 +3,16 @@ import type { Prisma } from "@/generated/prisma/client";
 export type AssistantResearchAuthorization = Readonly<{
   authorizedAtMs: number;
   goalRevisions: readonly { id: string; revision: number }[];
+  persistentGrantAtMs?: number;
 }>;
 
 export function assistantResearchOwnerWhere(input: AssistantResearchAuthorization): Prisma.UserWhereInput {
   return {
     deletedAt: null,
+    ...(input.persistentGrantAtMs === undefined ? {} : {
+      personalModelAiConsentAt: new Date(input.persistentGrantAtMs),
+      personalModelAiConsentRevokedAt: null
+    }),
     OR: [
       { personalModelAiConsentRevokedAt: null },
       { personalModelAiConsentRevokedAt: { lt: new Date(input.authorizedAtMs) } }

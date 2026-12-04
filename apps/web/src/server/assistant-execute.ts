@@ -9,15 +9,20 @@ import { executeAssistantHabitAction, type AssistantHabitResult } from "./assist
 import { getDb } from "./db";
 import { ApiError } from "./security";
 import type { groundedWorkEvidence } from "./work-evidence";
-import { saveAssistantWorkEvidence } from "./work-evidence-store";
+import {
+  applyAssistantGrowthEvidence, saveAssistantWorkEvidence,
+  type GrowthEvidenceExecution, type GrowthEvidenceReceipt
+} from "./work-evidence-store";
 import { invalidateAllAbilitySnapshots, refreshHabitShadowSnapshot } from "./quant-snapshots";
 import { enqueueHabitFitCheck } from "./model-fit/enqueue";
 import { executeGoalAction } from "./goal-service";
 import { writeComBHypotheses, type SourcedComBHypothesis } from "./habit-com-b";
 import type { DecisionReceipt } from "./assistant-decision";
+import type { AssistantResearchAuthorization } from "./research/assistant-research-authorization";
 
 export type AssistantResult = AssistantHabitResult & {
   workEvidenceAdded?: number;
+  growthEvidence?: GrowthEvidenceReceipt;
   goal?: unknown;
   decision?: DecisionReceipt;
   followUp?: string | null;
@@ -30,7 +35,10 @@ type AssistantExecution = {
   localDate: string;
   command: SafeAssistantCommand;
   model: string;
+  requestFingerprint?: string;
+  researchAuthorization?: AssistantResearchAuthorization;
   workEvidence?: ReturnType<typeof groundedWorkEvidence>;
+  growthEvidence?: GrowthEvidenceExecution;
   goalAction?: SafeGoalAction | null;
   /** Server-grounded COM-B hypotheses about the anchored habit behavior. */
   comB?: SourcedComBHypothesis[];
@@ -51,13 +59,18 @@ async function readReceipt(
   if (!receipt) return undefined;
   if (receipt.messageDigest !== messageDigest)
     throw new ApiError(409, "ASSISTANT_REQUEST_ID_REUSED");
-  return receipt.result as AssistantResult;
+  if (!receipt.result || typeof receipt.result !== "object" || Array.isArray(receipt.result) ||
+      typeof receipt.result.reply !== "string") throw new ApiError(409, "ASSISTANT_RECEIPT_RECOVERY_REQUIRED");
+  const { researchAuthorization: _authorization, ...result } = receipt.result as unknown as AssistantResult & {
+    researchAuthorization?: AssistantResearchAuthorization;
+  };
+  return result;
 }
 
 export async function executeAssistantCommand(args: AssistantExecution): Promise<AssistantResult> {
   const { userId, requestId, message, command, model, workEvidence = [], goalAction = null } = args;
   const localDate = validateClientLocalDate(args.localDate);
-  const hasWorkEvidence = workEvidence.length > 0;
+  const hasWorkEvidence = workEvidence.length > 0 || Boolean(args.growthEvidence?.changes.length);
   const hasGoalAction = goalAction !== null && goalAction.op !== "none";
   const noWriteReply =
     /(?:已(?:经)?|帮你|为你)(?:帮你|为你|替你)?(?:记下|记录好|保存|创建|建立|更新|归档|取消)|(?:已经|已)把.{1,30}(?:记入|记到|保存|更新)/u.test(
@@ -77,14 +90,23 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
     return {
       reply: goalAction?.followUp || (noWriteReply || "我没有改动任何记录。").slice(0, 500),
       change: null,
-      progress: null
+      progress: null,
+      ...(args.growthEvidence ? {
+        workEvidenceAdded: 0,
+        growthEvidence: {
+          entries: [],
+          status: args.growthEvidence.needsConfirmation ? "needs_confirmation" :
+            args.growthEvidence.duplicate ? "duplicate" : "none"
+        } satisfies GrowthEvidenceReceipt
+      } : {})
     };
   }
 
   const messageDigest = assistantMessageDigest(message);
+  const receiptDigest = args.requestFingerprint ?? messageDigest;
   const db = getDb();
   const where = { userId_requestId: { userId, requestId } };
-  const old = await readReceipt(db, where, messageDigest);
+  const old = await readReceipt(db, where, receiptDigest);
   if (old !== undefined) return old;
 
   // The mutation and its replay receipt commit together.
@@ -94,7 +116,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
         // Serialize a decision receipt with competing executions and revocation for this owner.
         await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`;
       }
-      const previous = await readReceipt(tx, where, messageDigest);
+      const previous = await readReceipt(tx, where, receiptDigest);
       if (previous !== undefined) return previous;
 
       const fallback =
@@ -115,7 +137,13 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
         progress: null
       };
 
-      if (hasWorkEvidence) {
+      if (args.growthEvidence) {
+        result.growthEvidence = await applyAssistantGrowthEvidence(tx, {
+          userId, requestId, reportDay: localDate, model, plan: args.growthEvidence
+        });
+        result.workEvidenceAdded = result.growthEvidence.entries.length;
+        if (!result.workEvidenceAdded && !result.change && !result.progress) result.reply = noWriteReply || fallback;
+      } else if (hasWorkEvidence) {
         result.workEvidenceAdded = await saveAssistantWorkEvidence(
           tx,
           userId,
@@ -173,19 +201,24 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
       if (args.decide) {
         Object.assign(result, await args.decide(tx, result));
       }
-      if (command.intent !== "check_progress" || hasWorkEvidence || hasGoalAction || args.decide) {
+      const wroteEvidence = Boolean(result.workEvidenceAdded);
+      if ((command.intent !== "check_progress" && command.intent !== "chat" && command.intent !== "clarify") ||
+          wroteEvidence || hasGoalAction || args.decide) {
         const receipt =
-          (hasWorkEvidence || args.decide) && !result.change && !result.progress && !result.goal
+          (wroteEvidence || args.decide) && !result.change && !result.progress && !result.goal
             ? { ...result, reply: "这条消息已处理。" }
             : result;
         await tx.assistantAction.create({
           data: {
             userId,
             requestId,
-            messageDigest,
+            messageDigest: receiptDigest,
             intent: command.intent,
             ...(args.decide ? { followUpAsked: Boolean(result.followUp) } : {}),
-            result: JSON.parse(JSON.stringify(receipt)) as Prisma.InputJsonValue
+            result: JSON.parse(JSON.stringify({
+              ...receipt,
+              ...(args.researchAuthorization ? { researchAuthorization: args.researchAuthorization } : {})
+            })) as Prisma.InputJsonValue
           }
         });
       }
@@ -193,7 +226,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
     });
   } catch (error) {
     // A competing request may commit its receipt while this transaction rolls back.
-    const recorded = await readReceipt(db, where, messageDigest);
+    const recorded = await readReceipt(db, where, receiptDigest);
     if (recorded !== undefined) return recorded;
     throw error;
   }

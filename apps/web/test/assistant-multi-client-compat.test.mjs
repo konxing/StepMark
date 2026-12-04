@@ -5,10 +5,13 @@ import { readFileSync } from "node:fs";
 const read = (path) =>
   readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const route = read("../src/app/api/v1/assistant/route.ts");
+const request = read("../src/server/assistant-request.ts");
 const execute = read("../src/server/assistant-execute.ts");
 const miniapp = read("../../wechat-miniapp/pages/index/assistant.js");
+const miniRequest = read("../../wechat-miniapp/pages/index/assistant-send-state.js");
 
 test("the assistant API keeps the request and response shape the mini-program consumes", () => {
+  assert.match(route, /boundedJson\(request, assistantRequestSchema/);
   for (const key of [
     "message",
     "requestId",
@@ -18,10 +21,10 @@ test("the assistant API keeps the request and response shape the mini-program co
     "selectedGoalId",
     "consentUserId",
     "recordGrowthEvidence",
-    "history"
+    "history", "growthEvidenceScope", "researchGrantAt"
   ]) {
-    assert.match(route, new RegExp(`\\b${key}\\b`), `route must accept ${key}`);
-    assert.match(miniapp, new RegExp(`\\b${key}\\b`), `mini-program sends ${key}`);
+    assert.match(request, new RegExp(`\\b${key}\\b`), `route must accept ${key}`);
+    assert.match(miniRequest, new RegExp(`\\b${key}\\b`), `mini-program sends ${key}`);
   }
   // GET status stays {configured,userId}; POST preserves execution fields and followUp.
   assert.match(route, /configured/);

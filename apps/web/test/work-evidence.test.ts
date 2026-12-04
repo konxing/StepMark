@@ -78,15 +78,24 @@ test("consented chat writes bounded evidence, incorporates later results and iso
       ...(body?{body:JSON.stringify(body)}:{})});
   }
   function send(message:string,recordGrowthEvidence:boolean,requestId=randomUUID()){
-    return chat(request("/api/v1/assistant",a.token,"POST",{message,requestId,localDate,consentToAI:true,recordGrowthEvidence}));
+    return chat(request("/api/v1/assistant",a.token,"POST",{
+      message,requestId,localDate,consentToAI:true,recordGrowthEvidence,
+      ...(recordGrowthEvidence?{growthEvidenceScope:"history-v1"}:{})
+    }));
   }
   try{
     Object.assign(process.env,vars);
-    globalThis.fetch=async()=>{
+    globalThis.fetch=async(_url,init)=>{
       calls++;
+      const prompt=JSON.parse(String(init?.body));
+      const context=JSON.parse(prompt.messages.at(-1).content);
+      const prior=context.growthCandidates?.[0];
+      const growthEvidence=prior?
+        [{op:"enrich",evidenceId:prior.id,expectedRevision:prior.revision,anchorQuote:actionQuote,outcomeQuote}]:
+        [{op:"create",domain:candidate.domain,actionQuote}];
       return Response.json({choices:[{finish_reason:"stop",message:{content:JSON.stringify({
         intent:"chat",habitId:null,title:null,action:null,cue:null,status:null,when:null,initiationLevel:null,
-        confidence:0,quote:null,reply:actionQuote,growthEvidence:[candidate]
+        confidence:0,quote:null,reply:actionQuote,growthEvidence
       })}}]});
     };
     const initial=await send(actionQuote,false);
@@ -114,7 +123,7 @@ test("consented chat writes bounded evidence, incorporates later results and iso
     assert.equal(items.length,1);
     assert.equal(items[0].digest,undefined);
     assert.deepEqual(summary.find((row:{domain:string})=>row.domain==="thinking"),
-      {domain:"thinking",label:workDomains.thinking,reportedDays:1,outcomeDays:1});
+      {domain:"thinking",label:workDomains.thinking,reportedDays:1,recordedEvents:1,outcomeDays:1});
     assert.deepEqual((await (await list(request(base,b.token))).json()).items,[]);
     const exported=await exportData(request("/api/v1/account/export?kind=work_evidence"));
     assert.equal(exported.status,200);
@@ -192,7 +201,7 @@ test("summary uses 30 report dates and flags unmatched historical outcomes",asyn
     assert.equal(response.status,200);
     const page=await response.json();
     assert.deepEqual(page.summary.find((row:{domain:string})=>row.domain==="thinking"),
-      {domain:"thinking",label:workDomains.thinking,reportedDays:2,outcomeDays:1});
+      {domain:"thinking",label:workDomains.thinking,reportedDays:2,recordedEvents:2,outcomeDays:1});
     assert.equal(page.summary.find((row:{domain:string})=>row.domain==="creation").reportedDays,0);
     assert.equal(page.items.find((item:{rubric:string})=>item.rubric==="reported-action-v1").outcomeNeedsReview,true);
     assert(page.items.filter((item:{rubric:string})=>item.rubric===WORK_EVIDENCE_RUBRIC)

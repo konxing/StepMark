@@ -100,6 +100,7 @@ export async function getCoachingOverview(userId: string): Promise<CoachingOverv
   const linkedHabits = await linkedProgress(userId, now, before.completedAt, retest!.startedAt);
   return {
     aiConfigured: isAiProviderConfigured("assistant"),
+    legacyHistory: overview.forms.some((form) => form.attempted > 0) || linkedHabits.length > 0,
     canCoach,
     baseline: before,
     retest: after,

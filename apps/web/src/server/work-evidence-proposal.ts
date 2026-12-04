@@ -1,0 +1,160 @@
+import { z } from "zod";
+import { canGroundWorkEvidence, groundedWorkEvidence, groundedWorkSource, workDomains, type WorkDomain } from "./work-evidence";
+import { contextProposalSchema, retainStatedContextValues, type ContextProposal, type GrowthTiming } from "./work-evidence-context";
+
+const domain = z.enum(Object.keys(workDomains) as WorkDomain[]);
+const excerpt = z.string().trim().min(2).max(180);
+const outcome = excerpt.nullable();
+const timing = z.strictObject({
+  day: z.iso.date(),
+  precision: z.enum(["exact", "day", "period"]),
+  quote: z.string().trim().min(1).max(100),
+  source: z.enum(["stated", "inferred"])
+});
+const reference = { evidenceId: z.uuid(), expectedRevision: z.int().min(0) };
+const proposal = z.discriminatedUnion("op", [
+  z.strictObject({
+    op: z.literal("create"), domain, actionQuote: excerpt.min(8), actionStart: z.int().min(0).optional(),
+    outcomeQuote: outcome.optional(), timing: timing.optional(), context: contextProposalSchema.optional()
+  }),
+  z.strictObject({
+    op: z.literal("enrich"), ...reference, anchorQuote: excerpt, outcomeQuote: excerpt.optional(),
+    timing: timing.optional(), context: contextProposalSchema.optional()
+  }),
+  z.strictObject({
+    op: z.literal("correct"), ...reference, anchorQuote: excerpt, actionQuote: excerpt.min(8).optional(),
+    outcomeQuote: outcome.optional(), timing: timing.optional(), context: contextProposalSchema.optional()
+  }),
+  z.strictObject({ op: z.literal("duplicate"), ...reference, anchorQuote: excerpt }),
+  z.strictObject({ op: z.literal("clarify") }),
+  z.strictObject({ op: z.literal("no_action") })
+]);
+const proposals = z.array(proposal).max(2);
+
+export type GrowthCandidate = {
+  id: string;
+  revision: number;
+  domain: string;
+  actionQuote: string;
+  outcomeRecorded: boolean;
+  observedOn: string | null;
+  reportDay: string;
+  createdAt: string;
+  modelId: string;
+  source: "user_report";
+};
+export type GrowthReport = {
+  reportDay: string;
+  timeZone?: string | undefined;
+  timezoneOffsetMinutes?: number | undefined;
+};
+
+type ProposedFields = {
+  actionQuote?: string;
+  outcomeQuote?: string | null;
+  timing?: GrowthTiming;
+  context?: ContextProposal;
+};
+export type GroundedGrowthChange =
+  | (ProposedFields & { op: "create"; domain: WorkDomain; actionQuote: string; slot: number })
+  | (ProposedFields & { op: "enrich" | "correct"; evidenceId: string; expectedRevision: number });
+export type GroundedGrowthPlan = {
+  changes: GroundedGrowthChange[];
+  needsConfirmation: boolean;
+  duplicate: boolean;
+};
+
+function groundedTiming(
+  value: z.infer<typeof timing>, message: string, report: GrowthReport
+): GrowthTiming | undefined {
+  if (value.day > report.reportDay || !groundedWorkSource(message, value.quote, "reference")) return;
+  const [year, month, day] = value.day.split("-").map(Number);
+  const relativeDays = new Map([["今天", 0], ["昨天", 1], ["前天", 2], ["today", 0], ["yesterday", 1]]);
+  const difference = relativeDays.get(value.quote.toLowerCase());
+  const relativeDay = difference === undefined ? null
+    : new Date(Date.parse(report.reportDay + "T00:00:00Z") - difference * 86_400_000).toISOString().slice(0, 10);
+  if (relativeDay !== null && relativeDay !== value.day) return;
+  const absoluteQuote = value.quote === value.day || value.quote === `${year}年${month}月${day}日`;
+  const localAnchor = report.timeZone !== undefined || report.timezoneOffsetMinutes !== undefined;
+  const grounded = value.source === "stated" && (absoluteQuote || (localAnchor && relativeDay === value.day));
+  return {
+    day: value.day,
+    precision: grounded && value.precision === "exact" ? "day" : value.precision,
+    state: grounded ? "grounded" : "inferred",
+    quote: value.quote,
+    ...(report.timeZone !== undefined ? { timeZone: report.timeZone } : {}),
+    ...(report.timezoneOffsetMinutes !== undefined ? { timezoneOffsetMinutes: report.timezoneOffsetMinutes } : {})
+  };
+}
+
+export function groundGrowthPlan(
+  value: unknown, message: string, report: GrowthReport,
+  candidates: readonly GrowthCandidate[], contextAllowed: boolean
+): GroundedGrowthPlan {
+  const result: GroundedGrowthPlan = { changes: [], needsConfirmation: false, duplicate: false };
+  if (!canGroundWorkEvidence(message) || value === undefined) return result;
+  const parsed = proposals.safeParse(value);
+  if (!parsed.success) {
+    // Older provider payloads carry quotes without an event relationship. They
+    // can record an initial event only when there is no ambiguous history.
+    const legacy = groundedWorkEvidence(value, message, "legacy-proposal");
+    if (legacy.length && candidates.length) result.needsConfirmation = true;
+    else result.changes = legacy.map(({ domain, actionQuote, outcomeQuote }, slot) =>
+      ({ op: "create", domain, actionQuote, outcomeQuote, slot }));
+    return result;
+  }
+  const usedActions = new Set<number>();
+  const usedRows = new Set<string>();
+  for (const [slot, item] of parsed.data.entries()) {
+    if (item.op === "no_action") continue;
+    if (item.op === "clarify") {
+      result.needsConfirmation = true;
+      continue;
+    }
+    if (item.op !== "create") {
+      const target = candidates.find((row) => row.id === item.evidenceId && row.revision === item.expectedRevision);
+      if (!target || usedRows.has(target.id) || !groundedWorkSource(message, item.anchorQuote, "reference")) {
+        result.needsConfirmation = true;
+        continue;
+      }
+      usedRows.add(target.id);
+      if (item.op === "duplicate") {
+        result.duplicate = true;
+        continue;
+      }
+    }
+    const actionQuote = item.op === "enrich" ? undefined : item.actionQuote;
+    const action = actionQuote
+      ? groundedWorkSource(message, actionQuote, "action", item.op === "create" ? item.actionStart : undefined)
+      : null;
+    if (actionQuote && (!action || usedActions.has(action.start))) {
+      result.needsConfirmation = true;
+      continue;
+    }
+    if (action) usedActions.add(action.start);
+    const fields: ProposedFields = {};
+    if (actionQuote) fields.actionQuote = actionQuote;
+    if (item.outcomeQuote === null && item.op === "correct") fields.outcomeQuote = null;
+    if (item.outcomeQuote) {
+      const supported = groundedWorkSource(message, item.outcomeQuote, "result");
+      if (!supported || (action && supported.start < action.end)) {
+        result.needsConfirmation = true;
+        if (item.op !== "create") continue;
+      } else fields.outcomeQuote = item.outcomeQuote;
+    }
+    if (item.timing) {
+      const resolved = groundedTiming(item.timing, message, report);
+      if (resolved) fields.timing = resolved;
+    }
+    if (contextAllowed && item.context && groundedWorkSource(message, item.context.quote, "reference")) {
+      const stated = retainStatedContextValues(item.context);
+      if (stated) fields.context = stated;
+    }
+    if (item.op === "create") {
+      result.changes.push({ ...fields, op: "create", domain: item.domain, actionQuote: item.actionQuote, slot });
+    } else if (Object.keys(fields).length) {
+      result.changes.push({ ...fields, op: item.op, evidenceId: item.evidenceId, expectedRevision: item.expectedRevision });
+    }
+  }
+  return result;
+}

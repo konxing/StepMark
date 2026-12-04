@@ -1,8 +1,7 @@
 use super::{
-    account_connection_error, api_get, api_origin, clear_token, client, read_limited_json,
-    saved_token,
+    account_connection_error, api_get, api_origin, clear_token_if_current, client, read_limited_json,
+    saved_token, workspace_token,
 };
-use rand::{rngs::OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -22,6 +21,10 @@ pub(crate) struct WorkResult {
     request_id: String,
     #[serde(default)]
     decision: Option<Value>,
+    #[serde(default)]
+    work_evidence_added: Option<u32>,
+    #[serde(default)]
+    growth_evidence: Option<Value>,
 }
 
 impl WorkResult {
@@ -50,22 +53,43 @@ pub(crate) struct AssistantStatus {
     configured: bool,
     signed_in: bool,
     research_granted: bool,
+    research_grant_at: Option<String>,
+    reauthorization_required: bool,
+    user_id: Option<String>,
 }
 
-fn new_request_id() -> String {
-    let mut bytes = [0u8; 16];
-    OsRng.fill_bytes(&mut bytes);
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let hex = bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
-    format!(
-        "{}-{}-{}-{}-{}",
-        &hex[0..8],
-        &hex[8..12],
-        &hex[12..16],
-        &hex[16..20],
-        &hex[20..32]
-    )
+#[derive(Debug, Serialize)]
+pub(crate) struct WorkspaceError {
+    code: &'static str,
+    message: String,
+}
+
+impl WorkspaceError {
+    fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self { code, message: message.into() }
+    }
+}
+
+impl From<String> for WorkspaceError {
+    fn from(message: String) -> Self {
+        Self::new("ASSISTANT_INVALID_CLIENT_STATE", message)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct WorkRequest {
+    question: String,
+    history: Vec<WorkTurn>,
+    local_date: String,
+    time_zone: Option<String>,
+    timezone_offset_minutes: Option<i16>,
+    request_id: String,
+    consent_user_id: String,
+    consent_to_research: bool,
+    research_grant_at: Option<String>,
+    record_growth_evidence: bool,
+    selected_goal_id: Option<String>,
 }
 
 fn valid_request_id(value: &str) -> bool {
@@ -122,8 +146,15 @@ fn assistant_history(history: Vec<WorkTurn>) -> Result<Vec<Value>, String> {
     Ok(messages)
 }
 
-async fn api_write(method: reqwest::Method, path: &str, body: Value) -> Result<Value, String> {
+fn require_workspace_token() -> Result<String, WorkspaceError> {
     let token = saved_token()?.ok_or_else(|| "请先连接 StepMark 账号".to_owned())?;
+    if !workspace_token(&token) {
+        return Err(WorkspaceError::new("DESKTOP_REAUTH_REQUIRED", "请在连接设置中重新授权桌面工作台。"));
+    }
+    Ok(token)
+}
+
+async fn api_write(token: &str, method: reqwest::Method, path: &str, body: Value) -> Result<Value, WorkspaceError> {
     let origin = api_origin()?;
     let response = client(&origin)?
         .request(method, format!("{}{}", origin, path))
@@ -132,94 +163,153 @@ async fn api_write(method: reqwest::Method, path: &str, body: Value) -> Result<V
         .json(&body)
         .send()
         .await
-        .map_err(|_| account_connection_error(&origin))?;
-    if response.status() == reqwest::StatusCode::UNAUTHORIZED {
-        let _ = clear_token();
-        return Err("登录已过期，请重新连接账号".into());
+        .map_err(|_| WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN", account_connection_error(&origin)))?;
+    let status = response.status();
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        let _ = clear_token_if_current(token);
+        return Err(WorkspaceError::new("UNAUTHENTICATED", "登录已过期，请重新连接账号。"));
     }
-    if response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
-        return Err("请求较频繁，请稍后重试。".into());
+    let value = read_limited_json(response).await
+        .map_err(|message| WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN", message))?;
+    if status.is_success() {
+        return Ok(value);
     }
-    if response.status() == reqwest::StatusCode::SERVICE_UNAVAILABLE {
-        return Err("服务器尚未配置 AI 服务。".into());
-    }
-    if !response.status().is_success() {
-        return Err("StepMark AI 请求未获接受，请检查输入和授权状态。".into());
-    }
-    read_limited_json(response).await
+    let error = match value["error"]["code"].as_str() {
+        Some("ASSISTANT_REQUEST_ALREADY_ATTEMPTED") =>
+            WorkspaceError::new("ASSISTANT_REQUEST_ALREADY_ATTEMPTED", "服务端已尝试处理，请查看原回执。"),
+        Some("ASSISTANT_RECEIPT_RECOVERY_REQUIRED") =>
+            WorkspaceError::new("ASSISTANT_RECEIPT_RECOVERY_REQUIRED", "此请求已有历史回执。"),
+        Some("ASSISTANT_REQUEST_ID_REUSED") =>
+            WorkspaceError::new("ASSISTANT_REQUEST_ID_REUSED", "原请求参数不一致，请查看原回执。"),
+        Some("ASSISTANT_CONSENT_ACCOUNT_CHANGED") =>
+            WorkspaceError::new("ASSISTANT_CONSENT_ACCOUNT_CHANGED", "账号已切换，请重新确认授权。"),
+        Some("ASSISTANT_RESEARCH_AUTHORIZATION_CHANGED") =>
+            WorkspaceError::new("ASSISTANT_RESEARCH_AUTHORIZATION_CHANGED", "研究授权已变化，请重新确认后发起新请求。"),
+        Some("DESKTOP_REAUTH_REQUIRED") =>
+            WorkspaceError::new("DESKTOP_REAUTH_REQUIRED", "请在连接设置中重新授权桌面工作台。"),
+        Some("RATE_LIMITED") => WorkspaceError::new("RATE_LIMITED", "请求较频繁，请稍后重试。"),
+        Some("ASSISTANT_NOT_CONFIGURED") => WorkspaceError::new("ASSISTANT_NOT_CONFIGURED", "服务器尚未配置 AI 服务。"),
+        _ if status.is_server_error() || status == reqwest::StatusCode::REQUEST_TIMEOUT =>
+            WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN", "服务响应中断，请查看原请求回执。"),
+        _ => WorkspaceError::new("REQUEST_REJECTED", "服务未接受请求，请检查输入和授权。"),
+    };
+    Err(error)
 }
 
 #[tauri::command]
 pub(crate) async fn assistant_status() -> Result<AssistantStatus, String> {
     let Some(token) = saved_token()? else {
-        return Ok(AssistantStatus { configured: false, signed_in: false, research_granted: false });
+        return Ok(AssistantStatus {
+            configured: false, signed_in: false, research_granted: false,
+            reauthorization_required: false, user_id: None, research_grant_at: None,
+        });
     };
+    if !workspace_token(&token) {
+        return Ok(AssistantStatus {
+            configured: false, signed_in: true, research_granted: false,
+            reauthorization_required: true, user_id: None, research_grant_at: None,
+        });
+    }
     let availability = api_get(ASSISTANT_PATH, &token).await?;
-    let research_granted = api_get(RESEARCH_CONSENT_PATH, &token)
-        .await
-        .ok()
-        .and_then(|value| value["granted"].as_bool())
-        .unwrap_or(false);
+    let consent = api_get(RESEARCH_CONSENT_PATH, &token).await.ok();
+    let research_grant_at = consent.as_ref().filter(|value| value["granted"].as_bool() == Some(true))
+        .and_then(|value| value["grantedAt"].as_str()).map(str::to_owned);
     Ok(AssistantStatus {
         configured: availability["configured"].as_bool() == Some(true)
             && availability["userId"].as_str().is_some_and(|id| !id.is_empty()),
         signed_in: true,
-        research_granted,
+        research_granted: research_grant_at.is_some(),
+        research_grant_at,
+        reauthorization_required: false,
+        user_id: availability["userId"].as_str().map(str::to_owned),
     })
 }
 
 #[tauri::command]
-pub(crate) async fn set_research_consent(granted: bool) -> Result<Value, String> {
-    api_write(reqwest::Method::PUT, RESEARCH_CONSENT_PATH, json!({"granted":granted})).await
+pub(crate) async fn set_research_consent(granted: bool, consent_user_id: String) -> Result<Value, WorkspaceError> {
+    let token = require_workspace_token()?;
+    api_write(&token, reqwest::Method::PUT, RESEARCH_CONSENT_PATH,
+        json!({"granted":granted,"consentUserId":consent_user_id})).await
 }
 
 #[tauri::command]
-pub(crate) async fn get_assistant_receipt(request_id: String) -> Result<Value, String> {
+pub(crate) async fn get_assistant_receipt(request_id: String, consent_user_id: Option<String>) -> Result<Value, WorkspaceError> {
     if !valid_request_id(&request_id) {
-        return Err("研究回执标识无效。".into());
+        return Err(WorkspaceError::new("ASSISTANT_INVALID_CLIENT_STATE", "回执标识无效。"));
     }
-    let token = saved_token()?.ok_or_else(|| "请先连接 StepMark 账号".to_owned())?;
-    api_get(&format!("{ASSISTANT_PATH}?requestId={request_id}"), &token).await
+    let token = require_workspace_token()?;
+    let mut receipt = api_get(&format!("{ASSISTANT_PATH}?requestId={request_id}"), &token).await?;
+    if consent_user_id.as_deref().is_some_and(|id| receipt["userId"].as_str() != Some(id)) {
+        return Err(WorkspaceError::new("ASSISTANT_CONSENT_ACCOUNT_CHANGED", "账号已切换，请重新确认授权。"));
+    }
+    if let Some(result) = receipt.get("receipt") {
+        receipt["workResult"] = serde_json::to_value(work_result(result, request_id)?)
+            .map_err(|_| WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN", "回执格式无效。"))?;
+    }
+    Ok(receipt)
 }
 
 #[tauri::command]
-pub(crate) async fn work_on_problem(
-    question: String,
-    history: Vec<WorkTurn>,
-    local_date: String,
-    consent_to_research: bool,
-) -> Result<WorkResult, String> {
-    let question = checked_question(&question)?;
-    let local_date = checked_local_date(&local_date)?;
-    let history = assistant_history(history)?;
-    let token = saved_token()?.ok_or_else(|| "请先连接 StepMark 账号".to_owned())?;
-    if consent_to_research {
+pub(crate) async fn confirm_growth_context(
+    evidence_id: String, expected_revision: u32, consent_user_id: String,
+) -> Result<Value, WorkspaceError> {
+    if !valid_request_id(&evidence_id) {
+        return Err(WorkspaceError::new("ASSISTANT_INVALID_CLIENT_STATE", "证据标识无效。"));
+    }
+    let token = require_workspace_token()?;
+    api_write(&token, reqwest::Method::PATCH, &format!("{ASSISTANT_PATH}/evidence?id={evidence_id}"),
+        json!({"expectedRevision":expected_revision,"confirmContext":true,"consentUserId":consent_user_id})).await
+}
+
+impl WorkRequest {
+    fn to_payload(self) -> Result<Value, WorkspaceError> {
+        let question = checked_question(&self.question)?;
+        let local_date = checked_local_date(&self.local_date)?;
+        if !valid_request_id(&self.request_id) || !valid_request_id(&self.consent_user_id)
+            || self.selected_goal_id.as_deref().is_some_and(|id| !valid_request_id(id))
+            || self.time_zone.as_deref().is_some_and(|zone| zone.is_empty() || zone.len() > 80)
+            || self.timezone_offset_minutes.is_some_and(|offset| !(-840..=840).contains(&offset)) {
+            return Err(WorkspaceError::new("ASSISTANT_INVALID_CLIENT_STATE", "请求身份或时区参数无效。"));
+        }
+        let mut payload = json!({
+            "message":question, "requestId":self.request_id, "localDate":local_date,
+            "consentToAI":true, "consentUserId":self.consent_user_id,
+            "includeGoalContext":true, "recordGrowthEvidence":self.record_growth_evidence,
+            "consentToResearch":self.consent_to_research, "history":assistant_history(self.history)?
+        });
+        if let Some(zone) = self.time_zone { payload["timeZone"] = json!(zone); }
+        if let Some(offset) = self.timezone_offset_minutes { payload["timezoneOffsetMinutes"] = json!(offset); }
+        if let Some(goal_id) = self.selected_goal_id { payload["selectedGoalId"] = json!(goal_id); }
+        if let Some(grant_at) = self.research_grant_at { payload["researchGrantAt"] = json!(grant_at); }
+        if self.record_growth_evidence { payload["growthEvidenceScope"] = json!("history-v1"); }
+        Ok(payload)
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn work_on_problem(request: WorkRequest) -> Result<WorkResult, WorkspaceError> {
+    let token = require_workspace_token()?;
+    let research = request.consent_to_research;
+    let request_id = request.request_id.clone();
+    let payload = request.to_payload()?;
+    if research {
         let consent = api_get(RESEARCH_CONSENT_PATH, &token).await?;
         if consent["granted"].as_bool() != Some(true) {
-            return Err("研究授权已撤回，请确认后再发送。".into());
+            return Err(WorkspaceError::new("RESEARCH_CONSENT_REVOKED", "研究授权已撤回，请确认后再发送。"));
         }
     }
-    let request_id = new_request_id();
-    let mut request = json!({
-        "message":question,
-        "requestId":request_id,
-        "localDate":local_date,
-        "consentToAI":true,
-        "includeGoalContext":true,
-        "recordGrowthEvidence":false,
-        "history":history
-    });
-    if consent_to_research {
-        request["consentToResearch"] = Value::Bool(true);
-    }
-    let value = api_write(reqwest::Method::POST, ASSISTANT_PATH, request).await?;
+    let value = api_write(&token, reqwest::Method::POST, ASSISTANT_PATH, payload).await?;
+    work_result(&value, request_id)
+}
+
+fn work_result(value: &Value, request_id: String) -> Result<WorkResult, WorkspaceError> {
     let reply = value["reply"].as_str().unwrap_or("").trim();
     if reply.is_empty() || reply.chars().count() > 500 {
-        return Err("StepMark AI 返回格式不完整，请重试。".into());
+        return Err(WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN", "StepMark AI 返回格式不完整，请查看原回执。"));
     }
     let next_step = value["followUp"].as_str().unwrap_or("").trim();
     if next_step.chars().count() > 500 {
-        return Err("StepMark AI 返回的后续问题超出范围。".into());
+        return Err(WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN", "StepMark AI 返回的后续问题超出范围。"));
     }
     WorkResult {
         analysis: reply.to_owned(),
@@ -227,8 +317,10 @@ pub(crate) async fn work_on_problem(
         next_step: next_step.to_owned(),
         request_id,
         decision: value.get("decision").filter(|value| value.is_object()).cloned(),
+        work_evidence_added: value["workEvidenceAdded"].as_u64().and_then(|count| u32::try_from(count).ok()),
+        growth_evidence: value.get("growthEvidence").filter(|value| value.is_object()).cloned(),
     }
-    .validate()
+    .validate().map_err(|message| WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN", message))
 }
 
 #[cfg(test)]
@@ -240,8 +332,10 @@ mod tests {
             analysis: "Finding".into(),
             deliverable: String::new(),
             next_step: String::new(),
-            request_id: new_request_id(),
+            request_id: "b82f9701-35a0-4162-9aa2-8929c4fe36a1".to_owned(),
             decision: None,
+            work_evidence_added: None,
+            growth_evidence: None,
         }
     }
 
@@ -261,12 +355,39 @@ mod tests {
 
     #[test]
     fn request_ids_and_local_dates_are_strict() {
-        let first = new_request_id();
-        assert!(valid_request_id(&first));
-        assert_ne!(first, new_request_id());
+        assert!(valid_request_id(&result().request_id));
+        assert!(!valid_request_id("not-a-request-id"));
         assert!(checked_local_date("2026-12-03").is_ok());
         assert!(checked_local_date("2026-12-03T00:00:00Z").is_err());
         assert!(checked_question(" ").is_err());
         assert!(checked_question(&"界".repeat(MAX_INPUT + 1)).is_err());
+    }
+
+    #[test]
+    fn transport_keeps_the_original_request_and_independent_evidence_consent() {
+        let base = json!({
+            "question":"我核对了任务的两个结果",
+            "requestId":result().request_id,
+            "consentUserId":"54391549-8e89-4e16-94a6-2fcbc551b43d",
+            "localDate":"2026-12-03",
+            "timeZone":"Asia/Shanghai",
+            "timezoneOffsetMinutes":480,
+            "consentToResearch":false,
+            "recordGrowthEvidence":true,
+            "history":[]
+        });
+        let payload = |value| serde_json::from_value::<WorkRequest>(value).unwrap().to_payload().unwrap();
+        let first = payload(base.clone());
+        assert_eq!(first, payload(base.clone()));
+        assert_eq!(first["requestId"], base["requestId"]);
+        assert_eq!(first["localDate"], base["localDate"]);
+        assert_eq!(first["recordGrowthEvidence"], true);
+        assert_eq!(first["consentToResearch"], false);
+        assert_eq!(first["growthEvidenceScope"], "history-v1");
+        let mut off = base;
+        off["recordGrowthEvidence"] = json!(false);
+        assert!(payload(off).get("growthEvidenceScope").is_none());
+        let receipt = work_result(&json!({"reply":"已处理", "workEvidenceAdded":0}), result().request_id).unwrap();
+        assert_eq!(receipt.work_evidence_added, Some(0));
     }
 }

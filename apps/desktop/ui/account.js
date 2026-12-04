@@ -75,30 +75,37 @@ function habitDetails(invoke, habitId) {
 
 export function initializeAccountPanel(invoke) {
   let accountBusy = false;
+  let accountId = null;
   let signedIn = false;
 
   function setAccountBusy(value) {
     accountBusy = value;
-    for (const id of ["login", "habit-login", "logout", "refresh"])
+    for (const id of ["login", "habit-login", "logout", "refresh", "reauthorize"])
       el(id).disabled = value || !invoke;
   }
 
-  function showAccount(connected, email) {
+  function showAccount(connected, result, replaceSession = false) {
+    const userId = connected ? result?.user?.id ?? null : null;
+    const sessionChanged = replaceSession || userId !== accountId;
+    accountId = userId;
     signedIn = connected;
     el("login").hidden = connected;
     el("habit-login").hidden = connected;
     el("refresh").hidden = !connected;
+    el("reauthorize").hidden = !connected || result?.desktopWorkspace === true;
     el("open-assessments").hidden = !connected;
     el("logout").hidden = !connected;
     el("account-name").textContent = connected
-      ? email || "已连接 StepMark 账号"
+      ? result?.user?.email || "已连接 StepMark 账号"
       : "未连接。连接账号后可查看习惯记录。";
     if (!connected) {
       el("habit-list").replaceChildren();
       el("list-hint").textContent = "连接 StepMark 账号后查看已记录的习惯。";
     }
     if (typeof document.dispatchEvent === "function")
-      document.dispatchEvent(new CustomEvent(connected ? "account-ready" : "account-signed-out"));
+      document.dispatchEvent(new CustomEvent(connected ? "account-ready" : "account-signed-out", {
+        detail: { userId, sessionChanged, workspace: result?.desktopWorkspace === true }
+      }));
   }
 
   async function readHabits() {
@@ -131,6 +138,7 @@ export function initializeAccountPanel(invoke) {
     try {
       const result = await invoke(command);
       if (command === "sign_out") {
+        if (!result.localCleared) return;
         showAccount(false);
         status(
           "account-status",
@@ -138,7 +146,7 @@ export function initializeAccountPanel(invoke) {
           !result.serverRevoked
         );
       } else {
-        showAccount(true, result?.user?.email);
+        showAccount(true, result, command === "sign_in");
         await readHabits();
         status("account-status", "");
       }
@@ -163,7 +171,7 @@ export function initializeAccountPanel(invoke) {
           : current.apiOrigin;
       if (current.signedIn) {
         const me = await invoke("get_me");
-        showAccount(true, me?.user?.email);
+        showAccount(true, me);
         await readHabits();
       } else showAccount(false);
     } catch (error) {
@@ -175,6 +183,7 @@ export function initializeAccountPanel(invoke) {
   }
 
   el("login").addEventListener("click", () => void accountAction("sign_in"));
+  el("reauthorize").addEventListener("click", () => void accountAction("sign_in"));
   el("habit-login").addEventListener("click", () => void accountAction("sign_in"));
   el("logout").addEventListener("click", () => void accountAction("sign_out"));
   el("refresh").addEventListener("click", () => {

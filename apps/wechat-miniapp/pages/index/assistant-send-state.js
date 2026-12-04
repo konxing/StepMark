@@ -1,0 +1,26 @@
+function freezeChatRequest(input, now = new Date()) {
+  const localDate = [
+    now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")
+  ].join("-");
+  let timeZone;
+  try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { /* Offset remains available. */ }
+  return {
+    requestId: input.requestId, message: input.message, localDate,
+    ...(timeZone ? { timeZone } : {}), timezoneOffsetMinutes: -now.getTimezoneOffset(),
+    consentToAI: true, consentUserId: input.userId, includeGoalContext: true,
+    ...(input.selectedGoalId ? { selectedGoalId: input.selectedGoalId } : {}),
+    consentToResearch: input.researchConsent === true,
+    ...(input.researchConsent && input.researchGrantAt ? { researchGrantAt: input.researchGrantAt } : {}),
+    recordGrowthEvidence: input.recordGrowthEvidence === true,
+    ...(input.recordGrowthEvidence ? { growthEvidenceScope: "history-v1" } : {}),
+    history: input.history.map(({ role, text }) => ({ role, text }))
+  };
+}
+
+function permitsOriginalRequest(pending, data, researchGrantAt) {
+  return !pending.receiptOnly && pending.body.consentUserId === data.chatConsentUser && data.chatConsent &&
+    (!pending.body.consentToResearch || (data.researchConsent && pending.body.researchGrantAt === researchGrantAt)) &&
+    (!pending.body.recordGrowthEvidence || data.recordGrowthEvidence);
+}
+
+module.exports = { freezeChatRequest, permitsOriginalRequest };

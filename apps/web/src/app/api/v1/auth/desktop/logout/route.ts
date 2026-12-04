@@ -1,13 +1,13 @@
 import {NextRequest,NextResponse} from "next/server";
 import {getDb} from "@/server/db";
-import {DESKTOP_TOKEN_PREFIX} from "@/server/desktop-auth";
+import {desktopTokenScope} from "@/server/desktop-access";
 import {ApiError,errorResponse,hashToken,lookupSession} from "@/server/security";
 
 export const runtime="nodejs";
 export async function POST(request:NextRequest){
   try{
     const authorization=request.headers.get("authorization")??"";
-    if(!authorization.startsWith("Bearer "+DESKTOP_TOKEN_PREFIX))
+    if(!authorization.startsWith("Bearer ") || !desktopTokenScope(authorization.slice(7)))
       throw new ApiError(401,"UNAUTHENTICATED");
     const token=authorization.slice(7);
     const p=await lookupSession(token,"WEB",true);

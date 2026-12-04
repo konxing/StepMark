@@ -49,11 +49,12 @@ export default function AssessmentClient(){
       if(!response.ok)throw new Error("FORM_LOAD_FAILED");
       const body=await response.json() as Overview;
       setOverview(body);
-      const choice=body.forms.find(f=>f.code===preferred) ??
-        body.forms.find(f=>f.status==="in_progress"||f.status==="ready") ?? body.forms[0];
+      const historical = body.forms.some((form) => form.attempted > 0);
+      const choice=historical ? body.forms.find(f=>f.code===preferred) ??
+        body.forms.find(f=>f.status==="completed") ?? body.forms.find(f=>f.attempted>0) : undefined;
       const code=choice?.code??null;
       setActive(code);setSelected("");setSubmitted(false);
-      if(choice && (choice.status==="ready"||choice.status==="in_progress")){
+      if(preferred && choice && (choice.status==="ready"||choice.status==="in_progress")){
         const itemsResponse=await fetch("/api/v1/tasks?construct=reasoning.logic&form="+
           encodeURIComponent(choice.code),{cache:"no-store"});
         if(!itemsResponse.ok)throw new Error("TASK_LOAD_FAILED");
@@ -62,11 +63,12 @@ export default function AssessmentClient(){
         setMessage(items.tasks.length?"请选择答案。整卷完成前不公布正确答案。":"这一批次暂无待完成题目。");
       }else{
         setTasks([]);
-        setMessage(choice?.status==="completed"?"该卷已完成，以下为你的个人证据与答题解析。":
-          choice?.status==="locked"?"复测暂未开放；完成初测后至少间隔 7 天。":"题库尚未初始化。");
+        setMessage(!historical?"你没有旧版卷组记录，可以直接使用练习或成长控制台。":
+          choice?.status==="completed"?"该卷已完成。以下为你的个人证据与答题解析。":
+          choice?.status==="in_progress"?"可选择旧卷继续，也可直接进入独立练习。":"");
       }
     }catch{
-      setTasks([]);setMessage("测验加载失败，请检查网络与数据库服务。");
+      setTasks([]);setMessage("暂时无法读取历史测验记录，请稍后重试。");
     }finally{setLoading(false);}
   },[]);
   useEffect(()=>{void refresh();},[refresh]);
@@ -98,15 +100,12 @@ export default function AssessmentClient(){
 
   return <main className="account-shell assess-shell">
     <a className="wordmark" href="/">STEP<span>MARK</span><span className="brand-dot">.</span></a>
-    <div className="assess-top"><a href="/dashboard">← 我的成长控制台</a><span>独立测验 · 实验阶段</span></div>
-    <div className="kicker">REASONING DEMO · V1</div>
-    <h1>思维能力 · 逻辑推理演示测验</h1>
-    <p>这两套题目和答案已包含在公开源代码中，仅适合功能演示与自我练习，不能作为保密能力考试。
-      两卷覆盖相同推理类别，但尚未完成题目等值、常模和信度验证；
-      结果仅是当前答题证据，不能直接判断能力高低或证明能力增长。</p>
+    <div className="assess-top"><a href="/dashboard">← 我的成长控制台</a><a href="/practice">直接练习</a></div>
+    <h1>历史逻辑推理记录</h1>
+    <p>这里保留已有卷组及作答解析。两卷尚未完成等值、常模和信度验证，公开演示题的成绩只代表当次原始表现。</p>
 
     <section className="assessment-form-list" aria-label="独立测验批次">
-      {overview?.forms.map(form=><button type="button" key={form.code}
+      {overview?.forms.some(form=>form.attempted>0) && overview.forms.map(form=><button type="button" key={form.code}
         className={"assessment-form-choice"+(active===form.code?" active":"")}
         onClick={()=>{if(!busy&&!loading)void refresh(form.code);}}
         disabled={busy||loading}>
@@ -181,9 +180,6 @@ export default function AssessmentClient(){
       {current.legacyAttemptCount>0&&<p className="progress-caveat">
         本卷有 {current.legacyAttemptCount} 条较早的答题记录没有题目内容指纹；成绩仍保留，但无法追溯核验题目是否曾被同版本修改。
       </p>}
-      {current.phase === "baseline" && current.integrityStatus === "verified" && (
-        <p><a className="primary-link" href="/dashboard#assessment-records">根据初测制定训练习惯</a></p>
-      )}
       <h3>逐题证据与解析</h3>
       {current.reviews.map((r,i)=><article className="assessment-review" key={r.taskId}>
         <strong>第 {i+1} 题 · {skills[r.skillCode??""]??"推理"} · {r.correct?"答对":"未答对"}</strong>
@@ -192,9 +188,7 @@ export default function AssessmentClient(){
         <p>{r.explanation}</p>
       </article>)}
     </section>}
-    {current?.status==="unavailable"&&<p>题库尚未成功初始化，请先运行数据库迁移与种子命令。</p>}
+    {current?.status==="unavailable"&&<p>该卷暂时无法核对，已保存的历史作答继续保留。</p>}
     <p role="status" aria-live="polite">{message}</p>
-    <p className="progress-caveat">本测验不自动修改“能力值”，不会根据习惯打卡给能力加分；
-      分析只用于后续构建有独立复测证据的训练体系。</p>
   </main>;
 }

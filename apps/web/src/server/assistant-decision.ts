@@ -116,6 +116,7 @@ export type DecisionRequest = Readonly<{
   decisionId: string;
   ownerId: string;
   startedAtMs: number;
+  persistentGrantAtMs?: number;
   goalRevisions: readonly { id: string; revision: number }[];
   capabilities: readonly AssistantResearchCapability[];
   candidates: readonly DecisionCandidate[];

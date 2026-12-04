@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import type { z } from "zod";
 import { getDb } from "./db";
 import { usesWindowsLocalOrigin } from "./local-origin";
+import { DESKTOP_TOKEN_PREFIX, desktopAccessAllowed, desktopTokenScope } from "./desktop-access";
 
 export const SESSION_COOKIE = "sm_session";
 const WEB_SESSION_MS = 14 * 24 * 60 * 60 * 1000;
@@ -57,15 +58,14 @@ export function requireJson(request: Request): void {
   }
 }
 /** Bound request bytes while streaming; Content-Length alone is not sufficient. */
-export async function boundedJson<S extends z.ZodType>(request: Request, schema: S, maxBytes = 8192): Promise<z.infer<S>> {
-  requireJson(request);
+export async function boundedBodyText(request: Request, maxBytes: number, invalidBody: string): Promise<string> {
   const len = Number(request.headers.get("content-length") ?? 0);
   if (Number.isFinite(len) && len > maxBytes) {
     await request.body?.cancel().catch(() => {});
     throw new ApiError(413, "REQUEST_TOO_LARGE");
   }
   const reader = request.body?.getReader();
-  if (!reader) throw new ApiError(400, "INVALID_JSON");
+  if (!reader) throw new ApiError(400, invalidBody);
   let count = 0;
   const chunks: Uint8Array[] = [];
   try {
@@ -82,13 +82,22 @@ export async function boundedJson<S extends z.ZodType>(request: Request, schema:
     const bytes = new Uint8Array(count);
     let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-    const parsed = schema.safeParse(JSON.parse(new TextDecoder("utf-8", {fatal:true}).decode(bytes)));
-    if (!parsed.success) throw new ApiError(400, "INVALID_INPUT");
-    return parsed.data as z.infer<S>;
+    return new TextDecoder("utf-8", {fatal:true}).decode(bytes);
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    throw new ApiError(400, "INVALID_JSON");
+    throw new ApiError(400, invalidBody);
   } finally { reader.releaseLock(); }
+}
+
+export async function boundedJson<S extends z.ZodType>(request: Request, schema: S, maxBytes = 8192): Promise<z.infer<S>> {
+  requireJson(request);
+  const text = await boundedBodyText(request, maxBytes, "INVALID_JSON");
+  let json: unknown;
+  try { json = JSON.parse(text); }
+  catch { throw new ApiError(400, "INVALID_JSON"); }
+  const parsed = schema.safeParse(json);
+  if (!parsed.success) throw new ApiError(400, "INVALID_INPUT");
+  return parsed.data as z.infer<S>;
 }
 
 export function errorResponse(error: unknown): NextResponse {
@@ -179,40 +188,46 @@ export async function enforceRateLimit(
 }
 
 export type Principal = {userId:string; kind:"WEB"|"WECHAT"|"DESKTOP"; email:string|null};
-const DESKTOP_PREFIX="sm_desktop_";
-const DESKTOP_READ_PATHS=new Set(["/api/v1/me","/api/v1/habits"]);
-const DESKTOP_HABIT_DETAIL=/^\/api\/v1\/habits\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/(progress|training)$/i;
-export async function lookupSession(token: string | undefined, kind: "WEB"|"WECHAT", desktop=false): Promise<Principal|null> {
-  if (!token || token.length < 32 || token.length > 128) return null;
-  // A desktop bearer can never be silently accepted as a browser cookie.
-  if (kind==="WEB" && token.startsWith(DESKTOP_PREFIX)!==desktop) return null;
-  const session = await getDb().session.findUnique({
-    where:{tokenHash:hashToken(token)},
+function readStoredSession(tokenHash: string) {
+  return getDb().session.findUnique({
+    where:{tokenHash},
     select:{userId:true, kind:true, expiresAt:true, revokedAt:true,
       user:{select:{deletedAt:true, credential:{select:{email:true,verifiedAt:true}}}}}
   });
+}
+export async function lookupSession(
+  token: string | undefined, kind: "WEB"|"WECHAT", desktop=false,
+  read: (hash: string) => PromiseLike<Awaited<ReturnType<typeof readStoredSession>>> = readStoredSession
+): Promise<Principal|null> {
+  if (!token || token.length < 32 || token.length > 128) return null;
+  if (desktop ? kind !== "WEB" || !desktopTokenScope(token) : token.startsWith(DESKTOP_TOKEN_PREFIX)) return null;
+  const session = await read(hashToken(token));
   if (!session || session.kind !== kind || session.expiresAt <= new Date() || session.revokedAt ||
       session.user.deletedAt || (kind === "WEB" && !session.user.credential?.verifiedAt)) return null;
   return {userId:session.userId,kind:desktop?"DESKTOP":kind,email:session.user.credential?.email ?? null};
 }
-export async function principalFromRequest(request: NextRequest): Promise<Principal> {
+export async function principalFromRequest(
+  request: NextRequest, authenticate: (token: string | undefined, kind: "WEB"|"WECHAT", desktop?: boolean) => Promise<Principal|null> = lookupSession
+): Promise<Principal> {
   const authorization = request.headers.get("authorization");
   if (authorization !== null) {
     if (!authorization.startsWith("Bearer ")) throw new ApiError(401, "UNAUTHENTICATED");
     const token=authorization.slice(7);
-    if(token.startsWith(DESKTOP_PREFIX)){
-      const path=request.nextUrl.pathname;
-      if(request.method!=="GET"||(!DESKTOP_READ_PATHS.has(path)&&!DESKTOP_HABIT_DETAIL.test(path)))
-        throw new ApiError(403,"DESKTOP_SCOPE_DENIED");
-      const desktop=await lookupSession(token,"WEB",true);
+    if(token.startsWith(DESKTOP_TOKEN_PREFIX)){
+      const scope = desktopTokenScope(token);
+      if (!scope) throw new ApiError(401,"UNAUTHENTICATED");
+      const desktop=await authenticate(token,"WEB",true);
       if(!desktop)throw new ApiError(401,"UNAUTHENTICATED");
+      if (!desktopAccessAllowed(scope, request.method, request.nextUrl.pathname)) {
+        throw new ApiError(403, scope === "read-only" ? "DESKTOP_REAUTH_REQUIRED" : "DESKTOP_SCOPE_DENIED");
+      }
       return desktop;
     }
-    const p = await lookupSession(token, "WECHAT");
+    const p = await authenticate(token, "WECHAT");
     if (!p) throw new ApiError(401, "UNAUTHENTICATED");
     return p;
   }
-  const p = await lookupSession(request.cookies.get(SESSION_COOKIE)?.value, "WEB");
+  const p = await authenticate(request.cookies.get(SESSION_COOKIE)?.value, "WEB");
   if (!p) throw new ApiError(401, "UNAUTHENTICATED");
   return p;
 }

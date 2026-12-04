@@ -12,14 +12,11 @@ import {
   principalFromRequest,
   requireSameOrigin
 } from "@/server/security";
-import {
-  invalidateSubjectSnapshots,
-  markSubjectParametersPendingRefit
-} from "@/server/quant-snapshots";
 import { validateClientLocalDate } from "@/server/assistant-command";
-import { WORK_EVIDENCE_RUBRIC, workDomains, workEvidenceSelect } from "@/server/work-evidence";
-import { enqueueWorkEvidenceHabitAbilityResearch } from "@/server/work-evidence-store";
-import { enqueueAbilityEvidenceResearch } from "@/server/model-fit/enqueue";
+import { isReportedWorkRubric, WORK_EVIDENCE_RUBRIC, workDomains, workEvidenceSelect } from "@/server/work-evidence";
+import { lockGrowthEvidenceOwner, refreshGrowthEvidence, reviseWorkEvidence } from "@/server/work-evidence-store";
+import { confirmGrowthContext, projectGrowthMetadata, readGrowthMetadata } from "@/server/work-evidence-context";
+import { readPersonalModelAiConsent } from "@/server/personal-model-ai-consent";
 
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "private, no-store" };
@@ -47,6 +44,10 @@ const correctionSchema = z
     }
   });
 
+const confirmationSchema = z.strictObject({
+  expectedRevision: z.int().min(0), confirmContext: z.literal(true), consentUserId: z.uuid().optional()
+});
+
 export async function GET(request: NextRequest) {
   try {
     const { userId } = await principalFromRequest(request);
@@ -65,18 +66,19 @@ export async function GET(request: NextRequest) {
     start.setUTCDate(start.getUTCDate() - 29);
     const firstDay = start.toISOString().slice(0, 10);
     const db = getDb();
-    const [items, rows] = await Promise.all([
+    const [items, rows, consent] = await Promise.all([
       db.workEvidence.findMany({
         where: { userId },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip: offset,
         take: pageSize + 1,
-        select: workEvidenceSelect
+        select: { ...workEvidenceSelect, context: true }
       }),
       // Keep the earliest report when older data contains the same action
       // under multiple domains. Summaries stay inside the reported date window.
-      db.$queryRaw<{ domain: string; reportedDays: number; outcomeDays: number }[]>`
+      db.$queryRaw<{ domain: string; reportedDays: number; outcomeDays: number; recordedEvents: number }[]>`
         SELECT recent."domain", COUNT(DISTINCT recent."reportDay")::int AS "reportedDays",
+          COUNT(*)::int AS "recordedEvents",
           COUNT(DISTINCT recent."reportDay") FILTER (
             WHERE recent."stage" = 2 AND recent."rubric" = ${WORK_EVIDENCE_RUBRIC}
           )::int AS "outcomeDays"
@@ -92,7 +94,8 @@ export async function GET(request: NextRequest) {
               AND (earlier."createdAt",earlier."id") < (recent."createdAt",recent."id")
           )
         GROUP BY recent."domain"
-      `
+      `,
+      readPersonalModelAiConsent(db, userId)
     ]);
     const byDomain = new Map(rows.map((row) => [row.domain, row]));
     const summary = Object.entries(workDomains).map(([domain, label]) => {
@@ -101,11 +104,14 @@ export async function GET(request: NextRequest) {
         domain,
         label,
         reportedDays: row?.reportedDays ?? 0,
+        recordedEvents: row?.recordedEvents ?? 0,
         outcomeDays: row?.outcomeDays ?? 0
       };
     });
-    const page = items.slice(0, pageSize).map((item) => ({
+    const grantAt = consent.granted ? consent.grantedAt?.getTime() : undefined;
+    const page = items.slice(0, pageSize).map(({ context, ...item }) => ({
       ...item,
+      ...projectGrowthMetadata(context, grantAt),
       outcomeNeedsReview: !!item.outcomeQuote && item.rubric !== WORK_EVIDENCE_RUBRIC
     }));
     return NextResponse.json(
@@ -128,10 +134,18 @@ export async function PATCH(request: NextRequest) {
     if (principal.kind === "WEB") requireSameOrigin(request);
     const id = z.uuid().safeParse(request.nextUrl.searchParams.get("id"));
     if (!id.success) throw new ApiError(404, "NOT_FOUND");
-    const input = await boundedJson(request, correctionSchema, 4096);
+    const input = await boundedJson(request, z.union([confirmationSchema, correctionSchema]), 4096);
+    if (principal.kind === "DESKTOP" && !("confirmContext" in input)) {
+      throw new ApiError(403, "DESKTOP_SCOPE_DENIED");
+    }
+    if ("confirmContext" in input && (input.consentUserId !== undefined || principal.kind === "DESKTOP") &&
+        input.consentUserId?.toLowerCase() !== principal.userId) {
+      throw new ApiError(409, "ASSISTANT_CONSENT_ACCOUNT_CHANGED");
+    }
     await enforceRateLimit("work-evidence-correct", principal.userId, 40, 60 * 60 * 1000);
     const db = getDb();
     const updated = await db.$transaction(async (tx) => {
+      await lockGrowthEvidenceOwner(tx, principal.userId);
       const previous = await tx.workEvidence.findFirst({
         where: { id: id.data, userId: principal.userId },
         select: {
@@ -150,15 +164,46 @@ export async function PATCH(request: NextRequest) {
           taskDifficulty: true,
           reviewStatus: true,
           confidence: true,
-          timePrecision: true
+          timePrecision: true,
+          rubric: true,
+          context: true
         }
       });
       if (!previous) throw new ApiError(404, "NOT_FOUND");
       if (previous.revision !== input.expectedRevision)
         throw new ApiError(409, "STALE_WORK_EVIDENCE_REVISION");
+      if ("confirmContext" in input) {
+        const consent = await readPersonalModelAiConsent(tx, principal.userId);
+        if (!consent.granted || !consent.grantedAt) throw new ApiError(403, "CONTEXT_CONSENT_REQUIRED");
+        if (!isReportedWorkRubric(previous.rubric) || previous.reviewStatus === "rejected") {
+          throw new ApiError(409, "CONTEXT_CANDIDATE_UNAVAILABLE");
+        }
+        const grantAt = consent.grantedAt.getTime();
+        const current = readGrowthMetadata(previous.context);
+        const metadata = confirmGrowthContext(previous.context, grantAt, Date.now());
+        if (!metadata) throw new ApiError(409, "CONTEXT_CANDIDATE_UNAVAILABLE");
+        if (current?.context?.status !== "confirmed") {
+          const changed = await reviseWorkEvidence(tx, {
+            userId: principal.userId, id: id.data, revision: input.expectedRevision,
+            data: { context: metadata }, action: "work_evidence.context_confirm",
+            audit: { source: "user_self_report", researchEligible: false }
+          });
+          if (!changed) throw new ApiError(409, "STALE_WORK_EVIDENCE_REVISION");
+        }
+        return {
+          ...await tx.workEvidence.findFirstOrThrow({ where: { id: id.data, userId: principal.userId }, select: workEvidenceSelect }),
+          ...projectGrowthMetadata(metadata, grantAt)
+        };
+      }
+      const taskContext = previous.context !== null && !readGrowthMetadata(previous.context);
+      if ((previous.reviewStatus === "system_verified" || taskContext) &&
+          (input.reviewStatus !== "rejected" || Object.keys(input).some((key) =>
+            key !== "expectedRevision" && key !== "reviewStatus"))) {
+        throw new ApiError(403, "INDEPENDENT_EVIDENCE_REVIEW_REQUIRED");
+      }
       if (input.observedOn && input.observedOn > previous.reportDay)
         throw new ApiError(400, "ACTION_AFTER_REPORT");
-      const data: Prisma.WorkEvidenceUpdateManyMutationInput = { revision: { increment: 1 } };
+      const data: Prisma.WorkEvidenceUpdateManyMutationInput = {};
       if (input.outcomeQuote !== undefined) {
         data.outcomeQuote = input.outcomeQuote;
         data.stage = input.outcomeQuote === null ? 1 : 2;
@@ -168,6 +213,11 @@ export async function PATCH(request: NextRequest) {
       if (input.observedOn !== undefined) {
         data.observedOn = input.observedOn ? new Date(input.observedOn + "T00:00:00Z") : null;
         data.timePrecision = input.observedOn ? "day" : "unknown";
+        const metadata = readGrowthMetadata(previous.context);
+        if (metadata?.timing) {
+          const { timing: _proposal, ...confirmed } = metadata;
+          data.context = confirmed;
+        }
       }
       if (input.subdimension !== undefined) data.subdimension = input.subdimension;
       if (input.behaviorLevel !== undefined) data.behaviorLevel = input.behaviorLevel;
@@ -179,54 +229,19 @@ export async function PATCH(request: NextRequest) {
       if (input.confidence !== undefined) data.confidence = input.confidence;
       if (input.timePrecision !== undefined && input.observedOn === undefined)
         data.timePrecision = input.timePrecision;
-      const result = await tx.workEvidence.updateMany({
-        where: { id: id.data, userId: principal.userId, revision: input.expectedRevision },
-        data
+      const { context: _privateContext, ...previousFields } = previous;
+      const changed = await reviseWorkEvidence(tx, {
+        userId: principal.userId, id: id.data, revision: input.expectedRevision,
+        action: "work_evidence.correct", data,
+        audit: { previous: { ...previousFields, observedOn: previous.observedOn?.toISOString() ?? null }, next: input }
       });
-      if (result.count !== 1) throw new ApiError(409, "STALE_WORK_EVIDENCE_REVISION");
-      await tx.auditLog.create({
-        data: {
-          userId: principal.userId,
-          action: "work_evidence.correct",
-          subject: id.data,
-          details: {
-            previous: { ...previous, observedOn: previous.observedOn?.toISOString() ?? null },
-            next: input,
-            revision: previous.revision + 1
-          }
-        }
-      });
+      if (!changed) throw new ApiError(409, "STALE_WORK_EVIDENCE_REVISION");
       const previousSubject = previous.abilityCode ?? previous.domain;
       const nextSubject =
         input.abilityCode === undefined ? previousSubject : (input.abilityCode ?? previous.domain);
-      const affectedSubjects = new Set([previousSubject, nextSubject]);
-      for (const subjectId of affectedSubjects) {
-        await invalidateSubjectSnapshots({
-          db: tx,
-          userId: principal.userId,
-          subjectType: "ability",
-          subjectId
-        });
-        await markSubjectParametersPendingRefit({
-          db: tx,
-          userId: principal.userId,
-          subjectType: "ability",
-          subjectId,
-          modelCode: "ability-dynamic-irt-v1"
-        });
-      }
-      await enqueueAbilityEvidenceResearch(tx, {
-        userId: principal.userId,
-        abilityCodes: [...affectedSubjects],
-        source: "correction"
-      });
-      await enqueueWorkEvidenceHabitAbilityResearch(tx, {
-        userId: principal.userId,
-        abilityCodes: [...affectedSubjects],
-        source: "correction"
-      });
-      return tx.workEvidence.findUniqueOrThrow({
-        where: { id: id.data },
+      await refreshGrowthEvidence(tx, principal.userId, [...new Set([previousSubject, nextSubject])], "correction");
+      return tx.workEvidence.findFirstOrThrow({
+        where: { id: id.data, userId: principal.userId },
         select: workEvidenceSelect
       });
     });
@@ -245,6 +260,7 @@ export async function DELETE(request: NextRequest) {
     await enforceRateLimit("work-evidence-delete", principal.userId, 40, 60 * 60 * 1000);
     const db = getDb();
     await db.$transaction(async (tx) => {
+      await lockGrowthEvidenceOwner(tx, principal.userId);
       const existing = await tx.workEvidence.findFirst({
         where: { id: id.data, userId: principal.userId },
         select: { abilityCode: true, domain: true }
@@ -253,35 +269,13 @@ export async function DELETE(request: NextRequest) {
         where: { id: id.data, userId: principal.userId }
       });
       if (!result.count) throw new ApiError(404, "NOT_FOUND");
-      if (existing) {
-        const subjectId = existing.abilityCode ?? existing.domain;
-        await invalidateSubjectSnapshots({
-          db: tx,
-          userId: principal.userId,
-          subjectType: "ability",
-          subjectId
-        });
-        await markSubjectParametersPendingRefit({
-          db: tx,
-          userId: principal.userId,
-          subjectType: "ability",
-          subjectId,
-          modelCode: "ability-dynamic-irt-v1"
-        });
-        await enqueueAbilityEvidenceResearch(tx, {
-          userId: principal.userId,
-          abilityCodes: [subjectId],
-          source: "correction"
-        });
-        await enqueueWorkEvidenceHabitAbilityResearch(tx, {
-          userId: principal.userId,
-          abilityCodes: [subjectId],
-          source: "correction"
-        });
-      }
+      if (existing) await refreshGrowthEvidence(tx, principal.userId, [existing.abilityCode ?? existing.domain], "correction");
     });
     return NextResponse.json({ ok: true }, { headers });
   } catch (error) {
     return errorResponse(error);
   }
 }
+
+/** WeChat's request API uses PUT for an owner-confirmed revision. */
+export { PATCH as PUT };

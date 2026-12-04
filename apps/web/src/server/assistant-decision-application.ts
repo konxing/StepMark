@@ -129,6 +129,7 @@ export async function prepareAssistantDecision(
     habits: readonly OwnedHabit[];
     goals: readonly OwnedGoal[];
     selectedGoalId?: string | undefined;
+    persistentGrantAtMs?: number;
   }
 ): Promise<DecisionRequest> {
   const startedAtMs = Date.now();
@@ -139,9 +140,13 @@ export async function prepareAssistantDecision(
     .map((goal) => ({ id: goal.id, revision: goal.revision ?? 0 }))
     .sort((a, b) => a.id.localeCompare(b.id));
   const catalog = await readAssistantResearchCatalog();
+  const authorization = {
+    authorizedAtMs: startedAtMs, goalRevisions,
+    ...(input.persistentGrantAtMs !== undefined ? { persistentGrantAtMs: input.persistentGrantAtMs } : {})
+  };
   const authorized = !declined.test(input.message) &&
     (!input.selectedGoalId || goalRevisions.some(({ id }) => id === input.selectedGoalId)) &&
-    await isAssistantResearchAuthorized(db, input.ownerId, { authorizedAtMs: startedAtMs, goalRevisions });
+    await isAssistantResearchAuthorized(db, input.ownerId, authorization);
   const capabilities = catalog
     .filter((row) => row.available && handlerFor(row.capability))
     .map((row) => row.capability);
@@ -160,15 +165,13 @@ export async function prepareAssistantDecision(
     candidates = prepared.batches.flatMap((batch) => batch.candidates);
     for (const [ref, reason] of prepared.reasons) reasons.set(ref, reason);
   }
-  const stillAuthorized = authorized && await isAssistantResearchAuthorized(db, input.ownerId, {
-    authorizedAtMs: startedAtMs,
-    goalRevisions
-  });
+  const stillAuthorized = authorized && await isAssistantResearchAuthorized(db, input.ownerId, authorization);
   const disclosed = stillAuthorized ? candidates : [];
   return {
     ownerId: input.ownerId,
     decisionId: randomUUID(),
     startedAtMs,
+    ...(input.persistentGrantAtMs !== undefined ? { persistentGrantAtMs: input.persistentGrantAtMs } : {}),
     goalRevisions,
     capabilities,
     candidates: disclosed,
@@ -185,21 +188,13 @@ export async function prepareAssistantDecision(
 }
 
 /** Job IDs are projected only through owner, exact revision and typed domain summaries. */
-export async function readAssistantDecisionReceipt(
+export async function projectAssistantDecisionReceipt(
   db: Prisma.TransactionClient,
   ownerId: string,
-  requestId: string
+  receipt: DecisionReceipt,
+  receiptAuthorized: boolean
 ) {
-  const row = await db.assistantAction.findUnique({
-    where: { userId_requestId: { userId: ownerId, requestId } },
-    select: { result: true, createdAt: true }
-  });
-  const receipt = (row?.result as { decision?: DecisionReceipt } | null)?.decision;
-  if (!row || receipt?.schemaVersion !== DECISION_SCHEMA_VERSION) return null;
-  const receiptAuthorized = await isAssistantResearchAuthorized(db, ownerId, {
-    authorizedAtMs: row.createdAt.getTime(),
-    goalRevisions: []
-  });
+  if (receipt.schemaVersion !== DECISION_SCHEMA_VERSION || !Array.isArray(receipt.outcomes)) return null;
   const jobs = receipt.outcomes.flatMap((outcome) => outcome.status === "queued" ? [outcome.jobId] : []);
   const states = jobs.length === 0 ? [] : await db.modelFitJob.findMany({
     where: { userId: ownerId, id: { in: jobs } },
@@ -226,7 +221,7 @@ export async function readAssistantDecisionReceipt(
       item.jobType === capability?.jobType && item.subjectId === outcome.targetRef);
     const jobStatus = state?.status ?? "SUPERSEDED";
     const errorCode = state?.lastError;
-    const safeError = errorCode &&
+    const safeError = receiptAuthorized && errorCode &&
       /^(?:NATIVE_[A-Z_]+|RESEARCH_[A-Z_]+|ASSISTANT_RESEARCH_[A-Z_]+|cancelled_by_owner)$/u.test(errorCode)
       ? errorCode
       : undefined;
@@ -240,8 +235,9 @@ export async function readAssistantDecisionReceipt(
           jobId: outcome.jobId
         })
       : null;
+    const { resultSummary: _oldSummary, errorCode: _oldError, ...reference } = outcome;
     outcomes.push({
-      ...outcome,
+      ...reference,
       jobStatus,
       ...(safeError ? { errorCode: safeError } : {}),
       resultSummary: feedbackResultSummary({
@@ -290,7 +286,8 @@ export async function executeAssistantDecision(
   const authorized = ownerId === request.ownerId && !declined.test(input.message) &&
     await isAssistantResearchAuthorized(tx, ownerId, {
       authorizedAtMs: request.startedAtMs,
-      goalRevisions: request.goalRevisions
+      goalRevisions: request.goalRevisions,
+      ...(request.persistentGrantAtMs !== undefined ? { persistentGrantAtMs: request.persistentGrantAtMs } : {})
     });
   const requested = new Set(proposal.actions.flatMap((action) =>
     action.kind === "request_research" ? [`${action.capabilityRef}:${action.targetRef}`] : []

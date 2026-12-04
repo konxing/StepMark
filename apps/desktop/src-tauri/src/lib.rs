@@ -3,7 +3,7 @@ use rand::{rngs::OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::time::{Duration, Instant};
+use std::{sync::Mutex, time::{Duration, Instant}};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
@@ -18,6 +18,9 @@ const CREDENTIAL_ACCOUNT: &str = "session";
 const LOCAL_ORIGIN: &str = "http://127.0.0.1:8080";
 const CALLBACK_WAIT: Duration = Duration::from_secs(180);
 const MAX_API_RESPONSE: usize = 256 * 1024;
+const LEGACY_DESKTOP_PREFIX: &str = "sm_desktop_";
+const WORKSPACE_DESKTOP_PREFIX: &str = "sm_desktop_v2.";
+static CREDENTIAL_MUTATION: Mutex<()> = Mutex::new(());
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,17 +86,34 @@ fn credential() -> Result<keyring::Entry, String> {
     keyring::Entry::new(CREDENTIAL_SERVICE, account)
         .map_err(|_| "Windows 凭据存储不可用".to_owned())
 }
+fn token_has_prefix(token: &str, prefix: &str) -> bool {
+    token.strip_prefix(prefix).is_some_and(|secret| secret.len() == 43 &&
+        secret.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_'))
+}
+
+fn workspace_token(token: &str) -> bool {
+    token_has_prefix(token, WORKSPACE_DESKTOP_PREFIX)
+}
+
 fn saved_token() -> Result<Option<String>, String> {
     match credential()?.get_password() {
-        Ok(token) if token.starts_with("sm_desktop_") => Ok(Some(token)),
+        Ok(token) if workspace_token(&token) || token_has_prefix(&token, LEGACY_DESKTOP_PREFIX) => Ok(Some(token)),
         Ok(_) => Err("本机保存的登录凭据格式无效".to_owned()),
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(_) => Err("无法读取 Windows 登录凭据".to_owned()),
     }
 }
-fn clear_token() -> Result<(), String> {
+fn clear_token_if_current(token: &str) -> Result<bool, String> {
+    let _guard = CREDENTIAL_MUTATION.lock().map_err(|_| "Windows 凭据存储不可用".to_owned())?;
+    let current = saved_token()?;
+    if current.is_none() {
+        return Ok(true);
+    }
+    if current.as_deref() != Some(token) {
+        return Ok(false);
+    }
     match credential()?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(true),
         Err(_) => Err("无法清除 Windows 登录凭据".to_owned()),
     }
 }
@@ -221,7 +241,7 @@ async fn api_get(path: &str, token: &str) -> Result<Value, String> {
         .await
         .map_err(|_| account_connection_error(&origin))?;
     if response.status() == reqwest::StatusCode::UNAUTHORIZED {
-        let _ = clear_token();
+        let _ = clear_token_if_current(token);
         return Err("登录已过期，请重新连接账号".to_owned());
     }
     if !response.status().is_success() {
@@ -240,10 +260,11 @@ fn account_connection_error(origin: &str) -> String {
 
 #[tauri::command]
 fn get_status() -> Result<DesktopStatus, String> {
+    let token = saved_token()?;
     Ok(DesktopStatus {
         api_origin: api_origin()?,
-        signed_in: saved_token()?.is_some(),
-        read_only: true,
+        signed_in: token.is_some(),
+        read_only: !token.as_deref().is_some_and(workspace_token),
     })
 }
 
@@ -275,7 +296,8 @@ async fn sign_in() -> Result<Value, String> {
     url.query_pairs_mut()
         .append_pair("code_challenge", &challenge)
         .append_pair("state", &state)
-        .append_pair("redirect_uri", &redirect_uri);
+        .append_pair("redirect_uri", &redirect_uri)
+        .append_pair("scope", "workspace-v1");
     webbrowser::open(url.as_str()).map_err(|_| "无法打开系统默认浏览器".to_owned())?;
     let code = wait_for_callback(listener, &state).await?;
     let response = http
@@ -296,21 +318,26 @@ async fn sign_in() -> Result<Value, String> {
         .json()
         .await
         .map_err(|_| "授权服务器响应格式无效".to_owned())?;
-    if !exchange.access_token.starts_with("sm_desktop_") {
+    if !workspace_token(&exchange.access_token) && !token_has_prefix(&exchange.access_token, LEGACY_DESKTOP_PREFIX) {
         return Err("授权令牌格式无效".to_owned());
     }
     // Validate the server identity before persisting the credential.
-    let me = api_get("/api/v1/me", &exchange.access_token).await?;
-    credential()?
-        .set_password(&exchange.access_token)
-        .map_err(|_| "无法安全保存 Windows 登录凭据".to_owned())?;
+    let mut me = api_get("/api/v1/me", &exchange.access_token).await?;
+    {
+        let _guard = CREDENTIAL_MUTATION.lock().map_err(|_| "Windows 凭据存储不可用".to_owned())?;
+        credential()?.set_password(&exchange.access_token)
+            .map_err(|_| "无法安全保存 Windows 登录凭据".to_owned())?;
+    }
+    me["desktopWorkspace"] = json!(workspace_token(&exchange.access_token));
     Ok(me)
 }
 
 #[tauri::command]
 async fn get_me() -> Result<Value, String> {
     let token = saved_token()?.ok_or_else(|| "请先连接账号".to_owned())?;
-    api_get("/api/v1/me", &token).await
+    let mut me = api_get("/api/v1/me", &token).await?;
+    me["desktopWorkspace"] = json!(workspace_token(&token));
+    Ok(me)
 }
 
 #[tauri::command]
@@ -344,7 +371,7 @@ async fn api_patch(path: &str, token: &str, body: Value) -> Result<Value, String
         .await
         .map_err(|_| account_connection_error(&origin))?;
     if response.status() == reqwest::StatusCode::UNAUTHORIZED {
-        let _ = clear_token();
+        let _ = clear_token_if_current(token);
         return Err("登录已过期，请重新连接账号".to_owned());
     }
     if response.status() == reqwest::StatusCode::CONFLICT {
@@ -357,9 +384,13 @@ async fn api_patch(path: &str, token: &str, body: Value) -> Result<Value, String
 }
 
 #[tauri::command]
-async fn get_goals() -> Result<Value, String> {
+async fn get_goals(offset: Option<u32>) -> Result<Value, String> {
+    let offset = offset.unwrap_or(0);
+    if offset > 100_000 {
+        return Err("目标分页参数无效".to_owned());
+    }
     let token = saved_token()?.ok_or_else(|| "请先连接账号".to_owned())?;
-    let value = api_get("/api/v1/goals", &token).await?;
+    let value = api_get(&format!("/api/v1/goals?offset={offset}"), &token).await?;
     if !value.get("items").is_some_and(Value::is_array) {
         return Err("目标数据格式无效".to_owned());
     }
@@ -437,9 +468,9 @@ fn open_goal_workspace(goal_id: Option<String>) -> Result<(), String> {
 
 #[tauri::command]
 fn open_assessments() -> Result<(), String> {
-    webbrowser::open(&format!("{}/dashboard", api_origin()?))
+    webbrowser::open(&format!("{}/practice", api_origin()?))
         .map(|_| ())
-        .map_err(|_| "无法打开成长控制台".to_owned())
+        .map_err(|_| "无法打开网页练习".to_owned())
 }
 
 #[derive(Serialize)]
@@ -468,9 +499,13 @@ async fn sign_out() -> Result<LogoutResult, String> {
             }
         }
     }
-    clear_token()?;
+    let local_cleared = if let Some(ref token) = token {
+        clear_token_if_current(token)?
+    } else {
+        true
+    };
     Ok(LogoutResult {
-        local_cleared: true,
+        local_cleared,
         server_revoked,
     })
 }
@@ -493,6 +528,7 @@ pub fn run() {
             ai_workspace::assistant_status,
             ai_workspace::set_research_consent,
             ai_workspace::get_assistant_receipt,
+            ai_workspace::confirm_growth_context,
             ai_workspace::work_on_problem
         ])
         .run(tauri::generate_context!())

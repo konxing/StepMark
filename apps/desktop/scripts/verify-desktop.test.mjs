@@ -109,19 +109,24 @@ test("workbench starters guide the user's own task and preserve drafts and follo
     }
   };
   let shouldFail = true;
+  let recoveredWork = null;
   let copied;
   const consentWrites = [];
+  const userId = "9f329603-d0b9-46b1-9a7f-d005e25db8a8";
+  const grantedAt = "2026-12-03T00:00:00.000Z";
   const invoke = async (command, args) => {
-    if (command === "assistant_status") return { configured: true, signedIn: true, researchGranted: false };
+    if (command === "assistant_status") return { configured: true, signedIn: true, researchGranted: false, userId };
     if (command === "get_status") return { signedIn: true, apiOrigin: "https://stepmark.xin" };
-    if (command === "get_me") return { user: { email: "owner@example.test" } };
+    if (command === "get_me") return { user: { email: "owner@example.test", id: userId }, desktopWorkspace: true };
     if (command === "get_habits") return { habits: [] };
     if (command === "set_research_consent") {
       consentWrites.push(args.granted);
-      return { granted: args.granted };
+      assert.equal(args.consentUserId, userId);
+      return { granted: args.granted, grantedAt: args.granted ? grantedAt : null };
     }
     if (command === "get_assistant_receipt") {
       return {
+        userId, receiptState: recoveredWork ? "committed" : "not_found", workResult: recoveredWork,
         decision: {
           decisionId: "decision-1",
           outcomes: [{
@@ -187,10 +192,12 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   assert.equal(input.placeholder, starters[2].dataset.starter);
   assert.equal(input.value, "Investigate why the result changed");
   await submit();
+  assert.equal(calls[0].request.recordGrowthEvidence, false);
   assert.equal(input.value, "Investigate why the result changed");
   assert.equal(nodes.get("work-status").dataset.error, "true");
   shouldFail = false;
   await submit();
+  assert.deepEqual(calls[0].request, calls[1].request, "retry keeps the date, permissions and original request");
   assert.equal(input.value, "");
   assert.equal(nodes.get("welcome").hidden, true);
   const turn = nodes.get("conversation").children[0];
@@ -200,12 +207,15 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(copied, result.deliverable);
   input.value = "I tested it and got new evidence";
+  nodes.get("record-growth-evidence").checked = true;
   await submit();
-  assert.deepEqual(calls.at(-1).history, [
-    { question: "Investigate why the result changed", result }
+  assert.deepEqual(calls.at(-1).request.history, [
+    { question: "Investigate why the result changed", result: { analysis: result.analysis, deliverable: "", nextStep: "" } }
   ]);
-  assert.equal(calls.at(-1).consentToResearch, true);
-  assert.match(calls.at(-1).localDate, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(calls.at(-1).request.consentToResearch, true);
+  assert.equal(calls.at(-1).request.researchGrantAt, grantedAt);
+  assert.equal(calls.at(-1).request.recordGrowthEvidence, true);
+  assert.match(calls.at(-1).request.localDate, /^\d{4}-\d{2}-\d{2}$/);
   await new Promise((resolve) => setImmediate(resolve));
   const receiptText = nodes.get("research-receipt").textContent;
   assert.match(receiptText, /建议：task_decomposition/);
@@ -215,6 +225,16 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   nodes.get("research-consent").checked = false;
   await nodes.get("research-consent").events.change();
   assert.deepEqual(consentWrites, [true, false]);
+  input.value = "I kept independent growth evidence";
+  shouldFail = true;
+  await submit();
+  assert.equal(calls.at(-1).request.consentToResearch, false);
+  assert.equal(calls.at(-1).request.recordGrowthEvidence, true);
+  const writes = calls.length;
+  recoveredWork = { ...result, decision: null, workEvidenceAdded: 0 };
+  await submit();
+  assert.equal(calls.length, writes, "recovering a saved receipt never posts another attempt");
+  assert.match(nodes.get("conversation").children.at(-1).children.at(-1).textContent, /0 条成长证据/);
 });
 
 test("desktop AI uses only the authenticated StepMark assistant and consent APIs", () => {
@@ -230,9 +250,9 @@ test("desktop AI uses only the authenticated StepMark assistant and consent APIs
   assert.doesNotMatch(rust, /save_deepseek_key|check_deepseek|deepseek_status/);
 });
 
-test("goal view uses the shared backend without any local progress calculation or token exposure", () => {
+test("goal view uses the shared backend without any local progress calculation or token exposure", async () => {
   const rust = read("src-tauri/src/lib.rs");
-  assert.match(rust, /async fn get_goals\(\)/);
+  assert.match(rust, /async fn get_goals\(offset: Option<u32>\)/);
   assert.match(rust, /async fn get_goal_detail\(/);
   assert.match(rust, /async fn set_goal_status\(/);
   assert.match(rust, /expectedRevision/);
@@ -243,6 +263,14 @@ test("goal view uses the shared backend without any local progress calculation o
   assert.match(goals, /derivedProgress/);
   assert.doesNotMatch(goals, /progressValue|quantityProgress|stageProgress/);
   assert.match(goals, /expectedRevision/);
+  const { newGoalPages, acceptGoalPage } = await import(new URL("ui/goal-pages.js", root));
+  const pages = newGoalPages();
+  const source = Array.from({ length: 51 }, (_, i) => ({ id: `fixture-${i}`, revision: 0 }));
+  assert.equal(acceptGoalPage(pages, 0, { items: source.slice(0, 50), nextOffset: 50 }).length, 50);
+  assert.throws(() => acceptGoalPage(pages, 50, { items: [], nextOffset: 50 }), /分页响应无效/);
+  assert.equal(pages.nextOffset, 50);
+  assert.equal(acceptGoalPage(pages, 50, { items: source.slice(49), nextOffset: null }).length, 51);
+  assert.equal(pages.nextOffset, null);
 });
 
 test("the Windows preview uses the local account server and keeps DeepSeek separate", () => {

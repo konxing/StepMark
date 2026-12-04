@@ -1,7 +1,8 @@
 import {NextRequest,NextResponse} from "next/server";
 import {z} from "zod";
 import {getDb} from "@/server/db";
-import {desktopCodeHash,DESKTOP_TOKEN_PREFIX,verifyDesktopCode} from "@/server/desktop-auth";
+import {desktopCodeHash,verifyDesktopGrant} from "@/server/desktop-auth";
+import {DESKTOP_TOKEN_PREFIX,DESKTOP_WORKSPACE_PREFIX,DESKTOP_WORKSPACE_SCOPE} from "@/server/desktop-access";
 import {ApiError,boundedJson,enforceRateLimit,errorResponse,hashToken,newSecret,sourceKey} from "@/server/security";
 
 export const runtime="nodejs";
@@ -14,11 +15,11 @@ export async function POST(request:NextRequest){
   try{
     const {code,codeVerifier,redirectUri}=await boundedJson(request,input,4096);
     await enforceRateLimit("desktop-exchange",sourceKey(request),40,15*60*1000);
-    const nonce=verifyDesktopCode(code,codeVerifier,redirectUri);
+    const {nonce, scope}=verifyDesktopGrant(code,codeVerifier,redirectUri);
     const now=new Date();
     const result=await getDb().$transaction(async tx=>{
       const authorization=await tx.session.findUnique({
-        where:{tokenHash:desktopCodeHash(nonce)},
+        where:{tokenHash:desktopCodeHash(nonce,scope)},
         select:{id:true,userId:true,expiresAt:true,revokedAt:true,kind:true,
           user:{select:{deletedAt:true,credential:{select:{verifiedAt:true}}}}}
       });
@@ -32,7 +33,7 @@ export async function POST(request:NextRequest){
         data:{revokedAt:now}
       });
       if(claimed.count!==1)throw new ApiError(400,"INVALID_OR_EXPIRED_DESKTOP_CODE");
-      const accessToken=DESKTOP_TOKEN_PREFIX+newSecret();
+      const accessToken=(scope===DESKTOP_WORKSPACE_SCOPE?DESKTOP_WORKSPACE_PREFIX:DESKTOP_TOKEN_PREFIX)+newSecret();
       const expiresAt=new Date(now.getTime()+14*24*60*60*1000);
       await tx.session.create({data:{
         userId:authorization.userId,kind:"WEB",tokenHash:hashToken(accessToken),expiresAt

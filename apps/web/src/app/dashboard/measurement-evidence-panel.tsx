@@ -275,11 +275,11 @@ export default function MeasurementEvidencePanel() {
             </section>
           )}
           <p>
-            <a href="/assess">查看原始答题证据与解释</a>
+            <a href="/assess">查看历史答题证据与解释</a>
           </p>
         </>
       ) : failed ? (
-        <p>测量证据暂时不可用。请稍后进入测验页面检查记录。</p>
+        <p>测量证据暂时不可用，请稍后重新查看。</p>
       ) : (
         <p>正在获取可核验的测量证据…</p>
       )}

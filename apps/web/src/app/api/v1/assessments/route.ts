@@ -6,6 +6,7 @@ import {ApiError,boundedJson,enforceRateLimit,errorResponse,principalFromRequest
 import {getLogicFormOverview,isLogicFormCode} from "@/server/assessment-forms";
 import {taskContentDigest} from "@/server/assessment-integrity";
 import {isAllowedPublicDemoTask} from "@/server/public-assessment-policy";
+import {hasLegacyAssessmentHistory,mayContinueLegacyForm} from "@/server/legacy-assessment-access";
 export const runtime="nodejs";
 export async function GET(request:NextRequest){
   try{
@@ -44,9 +45,11 @@ export async function POST(request:NextRequest){
     if(task.formCode){
       if(!isLogicFormCode(task.formCode))throw new ApiError(503,"FORM_DEFINITION_INVALID");
       const overview=await getLogicFormOverview(p.userId);
-      const form=overview.forms.find(f=>f.code===task.formCode);
-      if(!form||form.status==="locked"||form.status==="unavailable")
-        throw new ApiError(409,"FORM_LOCKED");
+      if(!hasLegacyAssessmentHistory(overview.forms))throw new ApiError(409,"FORM_ARCHIVED");
+      if(!mayContinueLegacyForm(overview.forms,task.formCode)){
+        const form=overview.forms.find(f=>f.code===task.formCode);
+        throw new ApiError(409,form?.status==="completed"?"TASK_ALREADY_SUBMITTED":"FORM_LOCKED");
+      }
     }
     const definition=singleChoiceContentSchema.safeParse(task.content);
     if(!definition.success)throw new ApiError(503,"TASK_DEFINITION_INVALID");

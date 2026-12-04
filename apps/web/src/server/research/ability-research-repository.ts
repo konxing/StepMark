@@ -1,4 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
+import { REPORTED_WORK_RUBRICS } from "../work-evidence";
 import type { EvidenceDto } from "@stepmark/core/ai-native";
 import { canonicalJsonText, sha256Text } from "../evidence-trace";
 import { ABILITY_CODES, isAbilityCode, type AbilityCode } from "./research-capabilities";
@@ -134,6 +135,7 @@ export async function readAbilityEvidenceSnapshot(
     where: {
       userId: input.userId,
       abilityCode: { in: [...ABILITY_CODES] },
+      rubric: { notIn: [...REPORTED_WORK_RUBRICS] },
       createdAt: { lte: asOf },
       OR: [{ observedOn: null }, { observedOn: { lte: asOf } }]
     },

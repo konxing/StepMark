@@ -5,6 +5,7 @@ import {getDb} from "@/server/db";
 import {ApiError,errorResponse,principalFromRequest} from "@/server/security";
 import {getLogicFormOverview,isLogicFormCode} from "@/server/assessment-forms";
 import {PUBLIC_DEMO_TASK_IDS} from "@/server/public-assessment-policy";
+import {hasLegacyAssessmentHistory,mayContinueLegacyForm} from "@/server/legacy-assessment-access";
 export const runtime="nodejs";
 export async function GET(request:NextRequest){
   try{
@@ -19,9 +20,10 @@ export async function GET(request:NextRequest){
     if(requestedForm){
       const overview=await getLogicFormOverview(p.userId);
       const form=overview.forms.find(f=>f.code===requestedForm)!;
-      if(form.status==="locked"||form.status==="unavailable"){
+      if(!mayContinueLegacyForm(overview.forms,requestedForm)){
+        const historical=hasLegacyAssessmentHistory(overview.forms);
         return NextResponse.json({construct,form:requestedForm,tasks:[],
-          status:form.status,availableAt:form.availableAt,notice:overview.interpretation},
+          status:historical?form.status:"archived",availableAt:historical?form.availableAt:null,notice:overview.interpretation},
           {headers:{"Cache-Control":"private, no-store"}});
       }
     }
