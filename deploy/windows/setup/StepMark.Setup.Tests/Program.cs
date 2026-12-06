@@ -137,8 +137,9 @@ try
         const string openAiEndpoint = "https://api.openai.com/v1/chat/completions";
         var namedSettings = new AiSetupSettings("工作台", "openai", "assistant-fixture-key", "assistant-model", openAiEndpoint, openAiEndpoint);
         Require(namedSettings.Provider == "openai", "The built-in address must keep the named provider.");
+        const string workbenchBase = "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1";
         var assistantSettings = new AiSetupSettings("工作台", "openai", "assistant-fixture-key", "assistant-model",
-            "https://Workbench.Example.com/v1/chat/completions", openAiEndpoint);
+            workbenchBase, openAiEndpoint);
         var habitSettings = new AiSetupSettings("习惯分析", "compatible", "habit-fixture-key", "habit-model",
             "https://habits.example.org/compatible-mode/v1/chat/completions");
         var aiChanges = new Dictionary<string, string?>();
@@ -147,8 +148,8 @@ try
         await saved.SaveAsync(aiChanges, CancellationToken.None);
         var separateAi = new Configuration(scratch, false);
         Require(separateAi.Get("AI_ASSISTANT_PROVIDER") == "compatible" &&
-            separateAi.Get("AI_ASSISTANT_ENDPOINT") == assistantSettings.Endpoint &&
-            separateAi.Get("AI_ASSISTANT_ALLOWED_HOST") == "workbench.example.com" &&
+            separateAi.Get("AI_ASSISTANT_ENDPOINT") == workbenchBase + "/chat/completions" &&
+            separateAi.Get("AI_ASSISTANT_ALLOWED_HOST") == "token-plan.maas.qianwenaiapi.com" &&
             separateAi.Get("AI_ASSISTANT_API_KEY") == "assistant-fixture-key" &&
             separateAi.Get("AI_HABIT_ENDPOINT") == habitSettings.Endpoint &&
             separateAi.Get("AI_HABIT_ALLOWED_HOST") == "habits.example.org" &&

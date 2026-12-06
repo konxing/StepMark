@@ -17,7 +17,7 @@
 
 向导为 `https://api.example.com/v1` 这类带版本的基础地址补全 `/chat/completions`，保留完整地址中已有的路径和地域域名，并显示实际请求地址。已知服务商的域名根地址按其接口规则补全。路径含义不明确时，请从服务商文档复制完整接口地址。
 
-千问 AI 平台按量付费的基础地址为 `https://maas.qianwenaiapi.com/compatible-mode/v1`，请使用该计费方式的 API Key。Token Plan 的 `token-plan.maas.qianwenaiapi.com` 供符合服务条款的客户端和场景使用，平台禁止将该套餐用作自建应用后端。StepMark 在连接前提示这项限制。[按量付费地址与密钥类型](https://platform.qianwenai.com/docs/developer-guides/clients-and-developer-tools/chatbox) · [Token Plan 使用规范](https://platform.qianwenai.com/docs/token-plan/token-plan-permissions-and-usage)
+千问 AI 平台按量付费的基础地址为 `https://maas.qianwenaiapi.com/compatible-mode/v1`，请使用该计费方式的 API Key。对于千问 AI 平台的 `token-plan.maas.qianwenaiapi.com`，StepMark 按填写的地址进行连接测试，服务商决定是否接受请求和如何计量。千问规定 Token Plan 适用于获准的交互式工具。[地址与密钥类型](https://platform.qianwenai.com/docs/developer-guides/clients-and-developer-tools/chatbox) · [Token Plan 使用规范](https://platform.qianwenai.com/docs/token-plan/token-plan-permissions-and-usage)
 
 服务端配置分别使用 `AI_ASSISTANT_` 和 `AI_HABIT_` 前缀。向导从各自的 `ENDPOINT` 读取域名，自动写入对应的 `ALLOWED_HOST`，供服务端校验连接目标。旧配置的地址和允许域名不一致时，请在向导重新录入并确认该用途的设置。工作台没有显式配置时，可以沿用完整的习惯分析配置。旧部署可以继续仅设置 `DEEPSEEK_API_KEY`，由 DeepSeek Flash 处理。显式关停时设置对应组的 `PROVIDER=disabled`。变更配置后请重启 Web 和 Worker。
 

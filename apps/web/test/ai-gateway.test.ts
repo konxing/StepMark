@@ -94,6 +94,8 @@ test("custom OpenAI-compatible endpoint is server-allowlisted, HTTPS and public"
   assert.throws(()=>resolveAiProvider("habit",{...env,AI_HABIT_PROVIDER:"compatible",
     AI_HABIT_ENDPOINT:good}),"allowlist must be explicitly configured");
   assert.throws(()=>validateCompatibleEndpoint(good,"different.example.com"),/AI_ENDPOINT_HOST_MISMATCH/);
+  assert.throws(()=>validateCompatibleEndpoint("https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
+    "maas.qianwenaiapi.com"),/AI_ENDPOINT_HOST_MISMATCH/);
 });
 test("bounded AI gateway parses JSON, denies redirects and oversized replies",async()=>{
   const original=globalThis.fetch;
@@ -197,6 +199,7 @@ test("diagnostic validates one synthetic, admitted request per selected provider
     ["compatible","qwen-plus","https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",{enable_thinking:false}],
     ["compatible","qwen-plus","https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",{enable_thinking:false}],
     ["compatible","qwen4-max","https://maas.qianwenaiapi.com/compatible-mode/v1/chat/completions",{enable_thinking:false}],
+    ["compatible","qwen4-max","https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1/chat/completions",{enable_thinking:false}],
     ["compatible","glm-5.3-flash","https://open.bigmodel.cn/api/paas/v4/chat/completions",{thinking:{type:"disabled"}}],
     ["compatible","kimi-k3","https://api.moonshot.cn/v1/chat/completions",{reasoning_effort:"low",max_completion_tokens:256}],
     ["openai","gpt-4.1-mini","https://api.openai.com/v1/chat/completions",{max_completion_tokens:96}],
@@ -303,16 +306,19 @@ test("diagnostic CLI confines the staged key to stdin and redacts results",()=>{
   assert.equal(invalid.reply.code,"AI_ENDPOINT_INVALID");
   assert.equal(invalid.reply.stage,"endpoint");
   const blocked=run(["--test"],{...config,provider:"compatible",
-    endpoint:"https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1"});
+    endpoint:"https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"});
   assert.equal(blocked.exit,1);
   assert.equal(blocked.reply.code,"AI_ENDPOINT_PLAN_RESTRICTED");
   assert.equal(blocked.reply.stage,"policy");
   assert.equal(blocked.reply.httpStatus,null);
-  assert.equal(blocked.reply.target.endpoint,"https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1/chat/completions");
-  const paid=run(["--status"],{...config,provider:"compatible",model:"qwen4-max",
-    endpoint:"https://maas.qianwenaiapi.com/compatible-mode/v1"},
-    {HTTPS_PROXY:"http://127.0.0.1:9",https_proxy:"http://127.0.0.1:9",NODE_USE_ENV_PROXY:"1"});
-  assert.equal(paid.exit,0);
-  assert.equal(paid.reply.network,"environment_proxy");
-  assert.equal(paid.reply.target.endpoint,"https://maas.qianwenaiapi.com/compatible-mode/v1/chat/completions");
+  assert.equal(blocked.reply.target.endpoint,"https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions");
+  for(const host of ["maas.qianwenaiapi.com","token-plan.maas.qianwenaiapi.com"]){
+    const endpoint=`https://${host}/compatible-mode/v1`;
+    const staged=run(["--status"],{...config,provider:"compatible",model:"qwen4-max",endpoint},
+      {HTTPS_PROXY:"http://127.0.0.1:9",https_proxy:"http://127.0.0.1:9",NODE_USE_ENV_PROXY:"1"});
+    assert.equal(staged.exit,0);
+    assert.equal(staged.reply.status,"configured_unverified");
+    assert.equal(staged.reply.network,"environment_proxy");
+    assert.deepEqual(staged.reply.target,{provider:"qwen",model:"qwen4-max",endpoint:`${endpoint}/chat/completions`});
+  }
 });

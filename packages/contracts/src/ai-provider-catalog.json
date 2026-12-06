@@ -11,12 +11,11 @@
     {"label":"自定义兼容服务","provider":"compatible","model":"","endpoint":""}
   ],
   "officialRoutes": [
-    {"style":"qwen","basePath":"/compatible-mode/v1","hosts":["dashscope.aliyuncs.com","dashscope-intl.aliyuncs.com","dashscope-us.aliyuncs.com","cn-hongkong.dashscope.aliyuncs.com","maas.qianwenaiapi.com","maas.qwencloudapi.com"]},
+    {"style":"qwen","basePath":"/compatible-mode/v1","hosts":["dashscope.aliyuncs.com","dashscope-intl.aliyuncs.com","dashscope-us.aliyuncs.com","cn-hongkong.dashscope.aliyuncs.com","maas.qianwenaiapi.com","maas.qwencloudapi.com","token-plan.maas.qianwenaiapi.com"]},
     {"style":"glm","basePath":"/api/paas/v4","hosts":["open.bigmodel.cn","api.z.ai"]},
     {"style":"kimi","basePath":"/v1","hosts":["api.moonshot.cn","api.moonshot.ai"]}
   ],
   "restrictedHosts": [
-    "token-plan.maas.qianwenaiapi.com",
     "token-plan.cn-beijing.maas.aliyuncs.com",
     "token-plan.maas.qwencloudapi.com",
     "coding.dashscope.aliyuncs.com"
