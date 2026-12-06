@@ -7,15 +7,17 @@ Multiuser Alpha. The maintained `main` branch contains working authenticated acc
 1. Install Node.js 22+, PostgreSQL 16+ and Git. Create a database and least-privilege test user.
 2. Check out `main` (`git switch main`); pull the latest commits (`git pull --ff-only`).
 3. Run `npm ci`, then copy `apps/web/.env.example` to `apps/web/.env`.
-4. Set `DATABASE_URL`, `APP_ORIGIN=http://localhost:3000`, a new `RATE_LIMIT_SECRET`. To enable email account sign-up, configure an authenticated Resend sender with `RESEND_API_KEY` and `AUTH_FROM_EMAIL`.
+4. Set `DATABASE_URL`, `APP_ORIGIN=http://localhost:3000`, and a new `RATE_LIMIT_SECRET`. Configure `RESEND_API_KEY` and `AUTH_FROM_EMAIL` when email password recovery is needed.
 5. Run `npm run db:generate`, `npm run db:deploy --workspace @stepmark/web`, `npm run db:seed --workspace @stepmark/web`.
-6. Run `npm run dev`. Visit /register, /dashboard, /assess.
+6. For a database without a usable email account, run `./deploy/windows/create-local-account.ps1 -Email operator@example.test` on Windows to create the first account. The complete Windows installer can do this during setup.
+7. Set `STEPMARK_ADMIN_EMAIL` to the selected existing email account and run `npm run dev`. The packaged Windows service reads `config/.env`, and Docker Compose reads `deploy/production.env`. Apply configuration changes by restarting the service or recreating the container.
+8. Sign in at `/login` and use **账户与设置 → 添加用户**. The administrator supplies an initial password. Choose a replacement administrator in the deployment configuration before deleting the current administrator account.
 
 ## WeChat
 - Obtain a legitimate mini-program AppID through WeChat; set server-only WECHAT_APP_ID and WECHAT_APP_SECRET.
 - Register the HTTPS request domain in official mini-program backend. Put only PUBLIC API base URL in `apps/wechat-miniapp/config.js`.
 - Import native project into WeChat developer tools. HTTPS, code2Session and token revocation must be validated with official accounts.
-- The first verified WeChat OpenID creates a distinct StepMark User. Linking to web/email accounts requires future explicit ownership verification.
+- Only a WeChat OpenID with an existing StepMark identity may sign in. An unlinked OpenID receives a prompt to contact the administrator.
 
 ## Production tasks
 - Provision DB and runtime credentials separately, backups with restore testing, migration rollback strategy.
@@ -29,5 +31,4 @@ Multiuser Alpha. The maintained `main` branch contains working authenticated acc
 - Demo reasoning items are public in `prisma/seed.ts` (including answers) and are not psychometrically calibrated. Raw task score must not be sold as a human skill percentile or a secure independent test.
 - For any new private candidate reasoning bank, use [offline private-bank admission](../../docs/research/PRIVATE_RESEARCH_BANK_ADMISSION_2026-11-17.md) on a file stored outside this git checkout. The CLI validates **structure only**; it does not publish, encrypt or store the questions in the production database.
 - Behavior completion cannot directly add ability points.
-- The Resend/email integration is synchronous for registration/recovery; it can take multiple seconds if provider is slow and deserves a queued outbox if traffic grows.
-- Registering public users requires production rollout of all security and privacy blockers, even if CI is green.
+- The Resend email integration sends recovery mail synchronously and can take multiple seconds when the provider is slow.

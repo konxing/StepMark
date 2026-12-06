@@ -39,7 +39,8 @@ Current schema is a draft. Before production, add migrations, verified tenant-le
 ## API contract plan
 - GET /api/health — public, no PII
 - GET /api/v1/catalog — public constructs (implemented)
-- POST /api/v1/auth/wechat — not implemented; server exchanges single-use wx.login code with WeChat; must bind OpenID to StepMark identity, enforce anti-replay
+- POST /api/v1/auth/wechat exchanges a single-use wx.login code and signs in an existing WeChat identity.
+- POST /api/v1/admin/users provisions an email account from the single configured administrator's Web session.
 - GET/POST /api/v1/habits — auth required; not implemented
 - POST /api/v1/observations — auth required; intentionally returns 501
 - POST /api/v1/assessments — auth required; intentionally returns 501

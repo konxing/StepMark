@@ -34,6 +34,7 @@ function requestApi({apiBase,path,method="GET",data,accessToken,authenticated=tr
         const seconds=/^[0-9]{1,5}$/.test(raw)?Number(raw):0;
         const backoff=seconds>=1&&seconds<=86400?"请在约 "+Math.ceil(seconds/60)+" 分钟后重试。":"请稍后再试。";
         const error=new Error(res.statusCode===401?"登录信息已过期":
+          code==="REGISTRATION_CLOSED"?"此微信账号尚未开通，请联系管理员。":
           code==="ASSISTANT_NOT_CONFIGURED"?"服务器暂未配置对话 AI，可先使用手动管理。":
           code==="RATE_LIMITED"?"操作过于频繁，"+backoff:
           "服务请求失败（"+res.statusCode+"）");

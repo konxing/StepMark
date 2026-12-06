@@ -22,6 +22,7 @@ public partial class MainWindow
         var tools = build!;
         var databaseTarget = target!;
         var originalPlan = database!;
+        var chooseAdministrator = databaseTarget.IsLocal && CanChooseAccountAdministrator && !string.IsNullOrWhiteSpace(accountEmail);
         var configurationSaved = false;
         List<InstallStep> steps = [.. tools.Steps()];
 
@@ -97,10 +98,16 @@ public partial class MainWindow
             var current = await DatabaseSetup.ProbeAsync(selected.Root, databaseTarget, ct);
             if (!databaseTarget.IsLocal && string.IsNullOrWhiteSpace(accountEmail)) return Probe.Ready("沿用远程服务现有登录方式。");
             if (current.HasAccount && (string.IsNullOrWhiteSpace(accountEmail) || accountChecked)) return Probe.Ready("已确认数据库中存在可用本机账号。");
-            return Probe.Needs("ACCOUNT_VERIFY", "验证已有账号，或通过现有建号程序创建本机账号。");
+            return Probe.Needs("ACCOUNT_VERIFY", chooseAdministrator ? "验证或建立本机账号，并设为管理员。" : "验证本机账号。");
         }, ct => DatabaseCall(async () =>
         {
             await DatabaseSetup.AccountAsync(selected.Root, tools.Node!, databaseTarget, accountEmail, accountPassword, ct);
+            if (chooseAdministrator)
+            {
+                var live = selected.Config;
+                if (live.Get(AccountAdministratorKey).Length == 0)
+                    await live.SaveAsync(new Dictionary<string, string?> { [AccountAdministratorKey] = accountEmail.Trim().ToLowerInvariant() }, ct);
+            }
             accountChecked = true;
         })));
         return new(steps);

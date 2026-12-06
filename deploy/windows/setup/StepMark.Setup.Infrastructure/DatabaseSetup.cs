@@ -227,7 +227,7 @@ public static partial class DatabaseSetup
             exists = await ScalarAsync(connection, HasAccountSql + """ AND c."email" = @email)""", ct, ("email", email));
             if (exists is true) return;
             if (!target.IsLocal)
-                throw Fail("DB_ACCOUNT_LOCAL_ONLY", "本机建号仅支持本机 PostgreSQL；请通过远程站点已有登录方式创建账号。");
+                throw Fail("DB_ACCOUNT_LOCAL_ONLY", "本机建号仅支持本机 PostgreSQL。请联系远程站点的管理员。");
             if (string.IsNullOrEmpty(password) || password.Length is < 12 or > 128 || password.Any(char.IsControl))
                 throw Fail("DB_ACCOUNT_PASSWORD", "请输入 12 到 128 字符的密码。");
             var result = await RunNodeAsync(root, nodePath, target,
@@ -237,6 +237,8 @@ public static partial class DatabaseSetup
             {
                 if (result.Stderr.Trim() == "ACCOUNT_EXISTS")
                     throw Fail("DB_ACCOUNT_EXISTS", "该账号已存在，请使用原账号登录。");
+                if (result.Stderr.Trim() == "BOOTSTRAP_ALREADY_COMPLETE")
+                    throw Fail("DB_ACCOUNT_BOOTSTRAP_COMPLETE", "已有可用邮箱账号。请由管理员在网站「账户与设置」添加用户。");
                 if (result.Stderr.Trim() is "INVALID_INPUT" or "INVALID_PASSWORD")
                     throw Fail("DB_ACCOUNT_INPUT", "请输入有效邮箱和符合要求的密码。");
                 throw Fail("DB_ACCOUNT_FAILED", "账号创建失败。请核对数据库状态和账号配置。");

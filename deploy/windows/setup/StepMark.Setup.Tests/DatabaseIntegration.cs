@@ -40,6 +40,8 @@ public static class DatabaseIntegration
         const string email = "fixture-setup@example.test";
         await DatabaseSetup.AccountAsync(root, node, first, email, "synthetic-local-credential-1", ct);
         await DatabaseSetup.AccountAsync(root, node, first, email, "must-not-replace-original-1", ct);
+        await ExpectCode(() => DatabaseSetup.AccountAsync(root, node, first, "second-setup@example.test",
+            "synthetic-second-credential-1", ct), "DB_ACCOUNT_BOOTSTRAP_COMPLETE");
         Require((await DatabaseSetup.ProbeAsync(root, first, ct)).HasAccount, "Usable account was not confirmed.");
         await DatabaseSetup.ApplyAsync(root, node, first, null, false, ct);
         await using (var writer = Connection(isolated.Port, first.Name, "setup_migrator", migratePassword))

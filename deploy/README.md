@@ -36,10 +36,10 @@ here supplies DNS and (optionally) the CDN/WAF, **not** the application runtime.
    Restrict permissions (e.g. chmod 600), replace all placeholder secrets,
    use the managed PostgreSQL private hostname and require provider-supported
    TLS. The example is intentionally not a runnable production secret set.
-   Configure at least one sign-in channel: verified transactional email
-   (required for web/desktop account onboarding) or real WeChat credentials
-   (mini-program only). Neither configured will fail the production preflight.
-   A syntactically valid key does not prove external provider delivery.
+   Set `STEPMARK_ADMIN_EMAIL` to one existing, verified email account.
+   That administrator uses **账户与设置 → 添加用户** to create accounts.
+   Configure a verified email sender for password recovery and real WeChat
+   credentials to sign in users with existing WeChat identities as needed.
    Generate RATE_LIMIT_SECRET with Node.js, then paste the output into
    production.env (never commit the result):
 
@@ -94,7 +94,7 @@ here supplies DNS and (optionally) the CDN/WAF, **not** the application runtime.
    never Flexible TLS; never cache private API/login/dashboard responses.
 7. From a separate machine run:
    node apps/desktop/scripts/check-deployment.mjs
-   Then verify real browser login, cookie/CSRF behavior, registration email,
+   Then verify real browser login, cookie/CSRF behavior, administrator account creation,
    password reset, WeChat (after registering the request domain in its
    administration console), desktop loopback PKCE, backup restoration and
    independent account isolation. Only then consider a public alpha.

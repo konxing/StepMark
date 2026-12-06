@@ -52,6 +52,9 @@ test("WeChat transport retains rate-limit, login expiry and network errors",asyn
     globalThis.wx={request(options){options.success({statusCode:401,
       data:{error:{code:"UNAUTHENTICATED"}}});}};
     await assert.rejects(requestApi(base),/登录信息已过期/);
+    globalThis.wx={request(options){options.success({statusCode:403,
+      data:{error:{code:"REGISTRATION_CLOSED"}}});}};
+    await assert.rejects(requestApi(base),/请联系管理员/);
     globalThis.wx={request(options){options.fail({});}};
     await assert.rejects(requestApi(base),/网络请求失败/);
   }finally{globalThis.wx=original;}

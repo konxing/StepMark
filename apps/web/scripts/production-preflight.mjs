@@ -1,6 +1,9 @@
 import {isIP} from "node:net";
 import {fileURLToPath} from "node:url";
 import {resolve} from "node:path";
+import {z} from "zod";
+
+const administratorEmail = z.email().max(254);
 
 /**
  * Fail closed before starting the production Node server. This checks only
@@ -74,9 +77,9 @@ export function validateProductionEnv(env=process.env,{windowsLoopback=false}={}
   if(Boolean(wxId)!==Boolean(wxSecret))invalid("WECHAT_APP_ID / WECHAT_APP_SECRET");
   if(wxId && (!nonPlaceholder(wxId)||!nonPlaceholder(wxSecret)))
     invalid("WECHAT_APP_ID / WECHAT_APP_SECRET");
-  // With neither provider configured, new users cannot sign in through any
-  // supported registration path. Fail rather than serve an unusable release.
-  if(!resend && !wxId && !windowsLocal)invalid("AUTH_PROVIDER");
+  const administrator=env.STEPMARK_ADMIN_EMAIL?.trim();
+  if(administrator&&!administratorEmail.safeParse(administrator).success)invalid("STEPMARK_ADMIN_EMAIL");
+  if(!administrator && !resend && !wxId && !windowsLocal)invalid("AUTH_PROVIDER");
   return {emailConfigured:Boolean(resend),wechatConfigured:Boolean(wxId)};
 }
 
@@ -85,7 +88,7 @@ if(process.argv[1] && fileURLToPath(import.meta.url)===resolve(process.argv[1]))
     const state=validateProductionEnv();
     process.stdout.write("Production configuration preflight passed (offline checks only).\n");
     if(!state.emailConfigured)
-      process.stdout.write("Email registration/recovery unavailable until configured.\n");
+      process.stdout.write("Email password recovery unavailable until configured.\n");
     if(!state.wechatConfigured)
       process.stdout.write("WeChat login unavailable until configured.\n");
   }catch(error){

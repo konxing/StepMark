@@ -10,6 +10,10 @@ import {POST as eventPOST, GET as eventGET} from "../src/app/api/v1/observations
 import {GET as correctionGET,PUT as correctionPUT} from "../src/app/api/v1/observations/[id]/route";
 import {POST as logoutPOST} from "../src/app/api/v1/auth/logout/route";
 import {POST as loginPOST} from "../src/app/api/v1/auth/login/route";
+import {POST as registerPOST} from "../src/app/api/v1/auth/register/route";
+import {POST as resendPOST} from "../src/app/api/v1/auth/resend/route";
+import {POST as verifyPOST} from "../src/app/api/v1/auth/verify/route";
+import {POST as createAccountPOST} from "../src/app/api/v1/admin/users/route";
 import {GET as insightGET} from "../src/app/api/v1/habits/[id]/insights/route";
 import {GET as habitProgressGET} from "../src/app/api/v1/habits/[id]/progress/route";
 import {GET as dueReviewsGET} from "../src/app/api/v1/habits/due/route";
@@ -135,7 +139,83 @@ test("per-user queries, CSRF rejection, idempotency and revocation",async()=>{
   }
 });
 
-test("WeChat code exchanges are single-use and bearer sessions isolate identities",async()=>{
+test("only the configured browser administrator can provision users",async()=>{
+  const suffix=randomUUID()+"@example.test";
+  const adminEmail="admin-"+suffix, memberEmail="member-"+suffix, newEmail="new-"+suffix, pendingEmail="pending-"+suffix;
+  const password="an-initial-test-password-123";
+  const legacyPassword="an-unused-registration-password";
+  const verificationToken="legacy-"+randomUUID();
+  const oldAdministrator=process.env.STEPMARK_ADMIN_EMAIL;
+  const passwordHash=await hashPassword(legacyPassword);
+  const administrator=await db.user.create({data:{credential:{create:{email:adminEmail,passwordHash,verifiedAt:new Date()}}}});
+  const member=await db.user.create({data:{credential:{create:{email:memberEmail,passwordHash,verifiedAt:new Date()}}}});
+  const pending=await db.user.create({data:{credential:{create:{email:pendingEmail,passwordHash,
+    verifications:{create:{tokenHash:hashToken(verificationToken),purpose:"VERIFY",expiresAt:new Date(Date.now()+60000)}}
+  }}}});
+  try{
+    const {token:adminToken}=await issueSession(administrator.id,"WEB");
+    const {token:memberToken}=await issueSession(member.id,"WEB");
+    const {token:wechatToken}=await issueSession(administrator.id,"WECHAT");
+    const path="/api/v1/admin/users";
+    const body={email:newEmail,password};
+    const confirmRegistration=()=>verifyPOST(req("/api/v1/auth/verify","POST",{token:verificationToken}));
+    const closed=[
+      await registerPOST(req("/api/v1/auth/register","POST",body)),
+      await resendPOST(req("/api/v1/auth/resend","POST",{email:pendingEmail})),
+      await confirmRegistration(),
+    ];
+    for(const response of closed){
+      assert.equal(response.status,403);
+      assert.deepEqual(await response.json(),{error:{code:"REGISTRATION_CLOSED"}});
+    }
+    assert.equal(await db.credential.findUnique({where:{email:newEmail}}),null);
+    assert.equal((await db.credential.findUniqueOrThrow({where:{email:pendingEmail}})).verifiedAt,null);
+
+    delete process.env.STEPMARK_ADMIN_EMAIL;
+    assert.equal((await createAccountPOST(req(path,"POST",body,adminToken))).status,403);
+    process.env.STEPMARK_ADMIN_EMAIL=adminEmail.toUpperCase();
+    assert.equal((await createAccountPOST(req(path,"POST",body))).status,401);
+    assert.equal((await createAccountPOST(req(path,"POST",body,memberToken))).status,403);
+    assert.equal((await createAccountPOST(req(path,"POST",body,wechatToken,"WECHAT"))).status,403);
+    assert.equal((await createAccountPOST(req(path,"POST",body,adminToken,"WEB","https://other.example"))).status,403);
+    assert.equal((await createAccountPOST(req(path,"POST",{...body,role:"ADMIN"},adminToken))).status,400);
+    assert.equal(await db.credential.findUnique({where:{email:newEmail}}),null);
+
+    const attempts=await Promise.all([
+      createAccountPOST(req(path,"POST",{...body,email:newEmail.toUpperCase()},adminToken)),
+      createAccountPOST(req(path,"POST",body,adminToken)),
+    ]);
+    assert.deepEqual(attempts.map(response=>response.status).sort(),[201,409]);
+    const login=await loginPOST(req("/api/v1/auth/login","POST",body));
+    assert.equal(login.status,200);
+    const newToken=login.cookies.get(SESSION_COOKIE)?.value;
+    assert.ok(newToken);
+    assert.equal((await createAccountPOST(req(path,"POST",{email:memberEmail,password},newToken))).status,403);
+    assert.equal((await createAccountPOST(req(path,"POST",{email:memberEmail,password},adminToken))).status,409);
+    assert.equal((await db.credential.findUniqueOrThrow({where:{email:memberEmail}})).passwordHash,passwordHash);
+
+    const approved=await createAccountPOST(req(path,"POST",{email:pendingEmail,password},adminToken));
+    assert.equal(approved.status,201);
+    const approvedCredential=await db.credential.findUniqueOrThrow({where:{email:pendingEmail}});
+    assert.equal(approvedCredential.userId,pending.id);
+    assert.ok(approvedCredential.verifiedAt);
+    assert.equal(await db.verificationToken.count({where:{credentialId:approvedCredential.id}}),0);
+    assert.equal((await loginPOST(req("/api/v1/auth/login","POST",{email:pendingEmail,password:legacyPassword}))).status,401);
+    assert.equal((await loginPOST(req("/api/v1/auth/login","POST",{email:pendingEmail,password}))).status,200);
+    assert.equal(await db.auditLog.count({where:{userId:administrator.id,action:"ADMIN_CREATE_ACCOUNT"}}),2);
+    const deletion=await deletePOST(req("/api/v1/account/delete","POST",
+      {password:legacyPassword,confirmation:"DELETE"},adminToken));
+    assert.equal(deletion.status,409);
+    assert.deepEqual(await deletion.json(),{error:{code:"ADMIN_ACCOUNT_REQUIRED"}});
+  }finally{
+    if(oldAdministrator===undefined)delete process.env.STEPMARK_ADMIN_EMAIL;
+    else process.env.STEPMARK_ADMIN_EMAIL=oldAdministrator;
+    await db.auditLog.deleteMany({where:{userId:administrator.id}});
+    await db.user.deleteMany({where:{credential:{email:{in:[adminEmail,memberEmail,newEmail,pendingEmail]}}}});
+  }
+});
+
+test("WeChat admits linked identities only and keeps the single-use code guard",async()=>{
   const oldFetch=globalThis.fetch;
   const oldWechat={id:process.env.WECHAT_APP_ID,secret:process.env.WECHAT_APP_SECRET};
   process.env.WECHAT_APP_ID="isolated-test-app";
@@ -149,8 +229,16 @@ test("WeChat code exchanges are single-use and bearer sessions isolate identitie
       status:200,headers:{"Content-Type":"application/json"}
     });
   };
-  let userId:string|null=null;
   try{
+    const unknown=await mobilePOST(req("/api/v1/auth/wechat","POST",{code:"unknown-"+randomUUID()}));
+    assert.equal(unknown.status,403);
+    assert.deepEqual(await unknown.json(),{error:{code:"REGISTRATION_CLOSED"}});
+    assert.equal(await db.externalIdentity.findUnique({
+      where:{provider_providerSubject:{provider:"WECHAT",providerSubject:subject}}
+    }),null);
+    const user=await db.user.create({
+      data:{identities:{create:{provider:"WECHAT",providerSubject:subject}}}
+    });
     const code="test-"+randomUUID();
     const response=await mobilePOST(req("/api/v1/auth/wechat","POST",{code}));
     assert.equal(response.status,200);
@@ -158,7 +246,7 @@ test("WeChat code exchanges are single-use and bearer sessions isolate identitie
     assert.ok(output.accessToken);
     const principal=await lookupSession(output.accessToken,"WECHAT");
     assert.ok(principal);
-    userId=principal.userId;
+    assert.equal(principal.userId,user.id);
     const replay=await mobilePOST(req("/api/v1/auth/wechat","POST",{code}));
     assert.equal(replay.status,409);
     const habits=await habitsGET(req("/api/v1/habits","GET",undefined,output.accessToken,"WECHAT"));
@@ -170,7 +258,7 @@ test("WeChat code exchanges are single-use and bearer sessions isolate identitie
     else process.env.WECHAT_APP_ID=oldWechat.id;
     if(oldWechat.secret===undefined)delete process.env.WECHAT_APP_SECRET;
     else process.env.WECHAT_APP_SECRET=oldWechat.secret;
-    if(userId)await db.user.deleteMany({where:{id:userId}});
+    await db.user.deleteMany({where:{identities:{some:{provider:"WECHAT",providerSubject:subject}}}});
   }
 });
 

@@ -8,6 +8,9 @@ namespace StepMark.Setup.App;
 
 public partial class MainWindow
 {
+    private const string AccountAdministratorKey = "STEPMARK_ADMIN_EMAIL";
+    private bool CanChooseAccountAdministrator => config?.Get(AccountAdministratorKey).Length == 0 &&
+        Environment.GetEnvironmentVariable(AccountAdministratorKey) is null;
     private int databaseMode;
     private bool databaseInitialized;
     private string dbHost = "127.0.0.1", dbPort = "5432", dbName = "stepmark", dbRole = "stepmark_app", dbPassword = "";
@@ -95,7 +98,7 @@ public partial class MainWindow
 
         var user = Card(PageBody);
         user.Children.Add(Paragraph("本机邮箱账号", true));
-        accountNote = Paragraph(database?.HasAccount == true ? "已验证存在可用本机账号。可用原账号登录。" : "如需首次本机登录，请填邮箱和 12–128 位密码。已有账号时可留空。");
+        accountNote = Paragraph(AccountSetupHint());
         user.Children.Add(accountNote);
         emailBox = Field(user, "登录邮箱", accountEmail);
         accountSecret = Secret(user, "登录密码", accountPassword);
@@ -200,9 +203,16 @@ public partial class MainWindow
             (config.Get("DATABASE_URL").Length == 0 || database.Code is "DB_EMPTY" or "DB_NEW_AVAILABLE"))
             newInstallSecret ??= Configuration.NewSecret();
         dbResult.Text = database.Message + (database.ServerVersion is int version ? $" PostgreSQL {version / 10000}。" : "");
-        accountNote.Text = database.HasAccount ? "已验证存在可用本机账号。留空可继续使用已有账号。" :
-            "还没有确认本机登录账号。首次本机安装请填写邮箱和密码。";
+        accountNote.Text = AccountSetupHint();
         Report("database", database.Code, database.Ready ? "Ready" : "Checked");
+    }
+
+    private string AccountSetupHint()
+    {
+        if (target is { IsLocal: false }) return "远程站点使用部署配置指定管理员。";
+        if (database?.HasAccount == true)
+            return CanChooseAccountAdministrator ? "可填写已有邮箱来指定管理员，或留空沿用当前配置。" : "已有可用本机账号，可用原账号登录。";
+        return CanChooseAccountAdministrator ? "首次本机登录请填写管理员邮箱和 12–128 位密码。" : "请填写配置中指定的管理员邮箱和 12–128 位密码。";
     }
 
     private bool CanUseDatabase()

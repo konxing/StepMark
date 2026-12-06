@@ -44,11 +44,16 @@ async function main(){
   const passwordHash=await hashPassword(password);
   const db=getDb();
   try{
-    // One explicit operator action. Existing accounts keep their current
-    // password and verification state.
-    const existing=await db.credential.findUnique({where:{email:email.data},select:{id:true}});
-    if(existing)throw new Error("ACCOUNT_EXISTS");
-    await db.user.create({data:{credential:{create:{email:email.data,passwordHash,verifiedAt:new Date()}}}});
+    await db.$transaction(async tx=>{
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('stepmark-account-bootstrap', 0))`;
+      const existing=await tx.credential.findUnique({where:{email:email.data},select:{id:true}});
+      if(existing)throw new Error("ACCOUNT_EXISTS");
+      const active=await tx.credential.findFirst({
+        where:{verifiedAt:{not:null},user:{deletedAt:null}},select:{id:true}
+      });
+      if(active)throw new Error("BOOTSTRAP_ALREADY_COMPLETE");
+      await tx.user.create({data:{credential:{create:{email:email.data,passwordHash,verifiedAt:new Date()}}}});
+    });
     console.log("已建立本机账号，可在 http://127.0.0.1:8080/login 登录。");
   }finally{await db.$disconnect();}
 }
@@ -56,10 +61,11 @@ async function main(){
 void main().catch(error=>{
   const message=error instanceof Error?error.message:"";
   if(process.argv[2]==="--setup-stdin"){
-    const codes=["ACCOUNT_EXISTS","INVALID_PASSWORD","INVALID_INPUT","DATABASE_NOT_CONFIGURED","LOCAL_DATABASE_REQUIRED"];
+    const codes=["ACCOUNT_EXISTS","BOOTSTRAP_ALREADY_COMPLETE","INVALID_PASSWORD","INVALID_INPUT","DATABASE_NOT_CONFIGURED","LOCAL_DATABASE_REQUIRED"];
     console.error(codes.includes(message)?message:"ACCOUNT_CREATE_FAILED");
   }
   else if(message==="ACCOUNT_EXISTS")console.error("该账号已存在，请使用原账号登录。");
+  else if(message==="BOOTSTRAP_ALREADY_COMPLETE")console.error("已有可用邮箱账号。请用管理员账户在「账户与设置」添加用户。");
   else if(message==="INVALID_PASSWORD"||message==="INVALID_INPUT")console.error("请输入有效邮箱和 12 到 128 字符的密码。");
   else if(message==="DATABASE_NOT_CONFIGURED")console.error("请在网站环境文件配置 DATABASE_URL。");
   else if(message==="LOCAL_DATABASE_REQUIRED")console.error("本机建号只接受本机 PostgreSQL 地址。");

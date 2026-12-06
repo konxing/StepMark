@@ -28,27 +28,12 @@ export async function POST(request:NextRequest) {
     if(!parsed.success) throw new ApiError(401,"WECHAT_CODE_INVALID");
     const openid=parsed.data.openid;
     const db=getDb();
-    let identity=await db.externalIdentity.findUnique({
+    const identity=await db.externalIdentity.findUnique({
       where:{provider_providerSubject:{provider:"WECHAT",providerSubject:openid}},
       select:{userId:true,user:{select:{deletedAt:true}}}
     });
-    if(!identity){
-      try{
-        const user=await db.user.create({
-          data:{identities:{create:{provider:"WECHAT",providerSubject:openid}}},
-          select:{id:true}
-        });
-        identity={userId:user.id,user:{deletedAt:null}};
-      }catch{
-        // Concurrent requests for the same provider subject must still map
-        // to one canonical user, never to separate account copies.
-        identity=await db.externalIdentity.findUnique({
-          where:{provider_providerSubject:{provider:"WECHAT",providerSubject:openid}},
-          select:{userId:true,user:{select:{deletedAt:true}}}
-        });
-      }
-    }
-    if(!identity || identity.user.deletedAt) throw new ApiError(401,"ACCOUNT_UNAVAILABLE");
+    if(!identity) throw new ApiError(403,"REGISTRATION_CLOSED");
+    if(identity.user.deletedAt) throw new ApiError(401,"ACCOUNT_UNAVAILABLE");
     const session=await issueSession(identity.userId,"WECHAT");
     return NextResponse.json({accessToken:session.token,tokenType:"Bearer",
       expiresAt:session.expiresAt.toISOString()},{headers:{"Cache-Control":"no-store"}});

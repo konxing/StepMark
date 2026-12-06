@@ -5,7 +5,7 @@ This document distinguishes controls verified by tests from controls still requi
 
 ## Implemented, tested on ephemeral PostgreSQL
 
-- Email register -> verification -> password session; server-side scrypt hash with per-account random salt, generic login failures, one-hour and 15-minute DB-backed limits, email verification and reset (Resend provider must be configured).
+- Account creation requires the designated administrator's Web session and same-origin requests. Each creation is rate-limited and recorded in the audit log. Password sign-in uses salted scrypt hashes and generic failures. Email recovery requires Resend.
 - Web sessions: random opaque token, SHA-256 hash stored in database, HttpOnly/SameSite=Lax/production Secure cookies, 14-day expiry, revocation. Session revocation tested.
 - WeChat: official code2Session exchanged against a fixed HTTPS upstream on the server, app secret server-only, consumed code hashes prevent reuse, OpenID maps to canonical local identity. 24-hour random bearer token, hashed in DB. **Do not claim this links existing email and WeChat accounts**.
 - API-owned habit/attempt queries use authenticated server principal and userId. PostgreSQL integration tests show A cannot access B's habits or event records. URLs and UUIDs are not authorization.
@@ -19,7 +19,7 @@ This document distinguishes controls verified by tests from controls still requi
 ## Production release blockers (all must be resolved)
 - [ ] Deploy HTTPS with controlled reverse proxy and verified `APP_ORIGIN`, ensure HSTS only after TLS validated; configure domain-specific access logging without personal payloads.
 - [ ] Harden CSP to a vetted nonce/hash-based policy (current Next.js header still allows `unsafe-inline` for script/style) and run browser regression tests.
-- [ ] Review registration abuse/bot defense under real traffic, apply WAF and trusted-edge IP control; never trust unstripped `x-real-ip` or `cf-connecting-ip`.
+- [ ] Review login abuse under real traffic and apply WAF and trusted-edge IP control. Trust forwarded client IP headers only when the edge overwrites them.
 - [ ] Verify Resend sender identity, delivery failure recovery and anti-enumeration tests; limit mail provider cost and abuse. Check password reset UX.
 - [ ] Complete production-accurate WeChat mini-program compliance, official domain verification, token storage/rotation threat review and API quota protection.
 - [ ] Review retention, encryption at rest/backups, deletion and user data export with real policy/processor documentation; privacy page currently a **draft**.

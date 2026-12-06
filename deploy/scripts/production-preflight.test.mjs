@@ -88,7 +88,7 @@ test("refuses unverified CDN forwarding and invalid pool limits",()=>{
   rejected("DB_POOL_MAX","0");
 });
 
-test("authentication requires a complete email or WeChat channel",()=>{
+test("authentication supports a single account administrator or configured providers",()=>{
   rejected("RESEND_API_KEY",undefined);
   rejected("AUTH_FROM_EMAIL",undefined);
   rejected("WECHAT_APP_ID","wx1234567890");
@@ -101,8 +101,13 @@ test("authentication requires a complete email or WeChat channel",()=>{
     emailConfigured:false,wechatConfigured:true
   });
   rejected("RESEND_API_KEY",undefined); // Email alone cannot be partially configured.
-  assert.throws(()=>validateProductionEnv({...base,
-    RESEND_API_KEY:undefined,AUTH_FROM_EMAIL:undefined}),/AUTH_PROVIDER/);
+  const privateSite={...base,RESEND_API_KEY:undefined,AUTH_FROM_EMAIL:undefined};
+  assert.throws(()=>validateProductionEnv(privateSite),/AUTH_PROVIDER/);
+  assert.deepEqual(validateProductionEnv({...privateSite,STEPMARK_ADMIN_EMAIL:"operator@stepmark.xin"}),{
+    emailConfigured:false,wechatConfigured:false
+  });
+  assert.throws(()=>validateProductionEnv({...privateSite,
+    STEPMARK_ADMIN_EMAIL:"one@stepmark.xin,two@stepmark.xin"}),/STEPMARK_ADMIN_EMAIL/);
 });
 
 test("CLI exits before startup and never prints credential values",()=>{

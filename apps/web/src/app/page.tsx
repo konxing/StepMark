@@ -26,7 +26,6 @@ export default function Home() {
         </a>
         <nav className="top-links">
           <a href="/login">登录</a>
-          <a href="/register">创建账户</a>
         </nav>
       </header>
 
