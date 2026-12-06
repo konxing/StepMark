@@ -1,20 +1,25 @@
 import assert from "node:assert/strict";
-import {spawn, spawnSync} from "node:child_process";
+import {execFile,spawn} from "node:child_process";
 import {createHash,randomBytes,randomUUID} from "node:crypto";
+import {channel} from "node:diagnostics_channel";
 import {setTimeout as delay} from "node:timers/promises";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {basename, isAbsolute, resolve, join} from "node:path";
 import {mkdirSync, realpathSync, writeFileSync} from "node:fs";
 import {release} from "node:os";
 import {test} from "node:test";
+import {promisify} from "node:util";
 import pg from "pg";
 import {assertReaped,ownedTreeState,resourceSample} from "./test-fixtures/owned-process-observability.mjs";
 import {verifyWebAssistantInEdge} from "./test-fixtures/edge-assistant-journey.mjs";
+import {probeLoopbackHealth} from "./test-fixtures/loopback-health.mjs";
 
 const root=process.env.STEPMARK_LOCAL_SITE_ROOT?
   resolve(process.env.STEPMARK_LOCAL_SITE_ROOT):fileURLToPath(new URL("../../",import.meta.url));
 const web=join(root,"apps","web");
 const origin="http://127.0.0.1:8080";
+const runFile=promisify(execFile);
+const loginTransport=channel("undici:client:sendHeaders");
 
 async function verifiedIsolatedDatabase() {
   const scratch=process.env.STEPMARK_ISOLATED_SCRATCH_ROOT;
@@ -97,33 +102,65 @@ async function seedIntervention(db,email){
 }
 
 async function waitUntilHealthy(site){
-  for(let tries=0;tries<120&&site.processHandle.exitCode===null;tries++){
+  const running=()=>site.processHandle.exitCode===null&&site.processHandle.signalCode===null;
+  for(let tries=0;tries<120&&running();tries++){
     try{
-      const response=await fetch(origin+"/api/health",{signal:AbortSignal.timeout(500)});
-      if(response.ok&&(await response.json()).service==="stepmark-web")return;
+      const health=await probeLoopbackHealth(origin,AbortSignal.timeout(500));
+      if(health)return health;
     }catch{}
     await delay(200);
   }
-  if(site.processHandle.exitCode!==null)assert.fail((await site.done).output);
-  assert.fail("local production server did not start");
+  assert.fail(!running()?"local production server exited before becoming healthy":
+    "local production server did not start");
 }
 
-function smokeDiagnostics(site, phase, error) {
-  const listener = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
-    "Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess"
-  ], {encoding:"utf8", timeout:4000, windowsHide:true});
+function httpEvents(site){
+  const prefix="STEPMARK_SMOKE_HTTP ";
+  return (site?.output()??"").split(/\r?\n/u)
+    .filter(line=>line.startsWith(prefix)&&line.endsWith("}"))
+    .map(line=>JSON.parse(line.slice(prefix.length))).slice(-28);
+}
+
+async function smokeDiagnostics(site,phase,error,startup) {
+  const pid=site?.processHandle.pid;
+  const [listener,owned]=await Promise.allSettled([
+    runFile("powershell.exe",["-NoProfile","-NonInteractive","-Command",
+      "Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess"
+    ],{encoding:"utf8",timeout:4000,windowsHide:true}),
+    pid&&site.processHandle.exitCode===null ?
+      ownedTreeState(pid).then(state=>resourceSample("failure",state)) : null
+  ]);
   // Emit only known lifecycle records and error codes. Request and service output can contain session material.
   const lifecycle = site?.output().split(/\r?\n/u).filter((line) =>
     /^STEPMARK_WORKER (?:running|exited|restarted) \d+$|^配置与数据库检查通过。$|^StepMark 正在监听 http:\/\/127\.0\.0\.1:8080 · 本机模式$/u.test(line)
   ).slice(-8);
   const code = error?.cause?.code ?? error?.code;
   return {
-    phase, node:process.version, osRelease:release(), launcherPid:site?.processHandle.pid,
+    phase, node:process.version, osRelease:release(), launcherPid:pid,
     launcherExit:site?.processHandle.exitCode, launcherSignal:site?.processHandle.signalCode,
-    listenerPids:(listener.stdout ?? "").split(/\s+/u).filter((pid) => /^\d+$/u.test(pid)).map(Number),
-    listenerCheck:listener.error?.code ?? listener.status, lifecycle,
+    listenerPids:(listener.value?.stdout??"").split(/\s+/u).filter((pid) => /^\d+$/u.test(pid)).map(Number),
+    listenerCheck:listener.status==="fulfilled"?0:listener.reason?.code,
+    ownedProcesses:owned.value, lifecycle, startup, http:httpEvents(site),
     code:typeof code === "string" && /^[A-Z0-9_]{1,50}$/u.test(code) ? code : undefined
   };
+}
+
+async function expectStatus(response,status){
+  await response.arrayBuffer();
+  assert.equal(response.status,status);
+}
+
+async function responseJson(response){
+  try{return await response.json();}
+  catch(error){
+    if(error instanceof SyntaxError)throw new Error("Local service returned invalid JSON");
+    throw error;
+  }
+}
+
+async function expectJson(response,status){
+  if(response.status!==status)await expectStatus(response,status);
+  return responseJson(response);
 }
 
 async function connectionCounts(db) {
@@ -149,9 +186,9 @@ async function stopSite(site,state,samples,label,db){
   assert.equal(runningConnections["stepmark-model-fit-worker"],1);
   site.processHandle.stdin.end("stop\n");
   const stopped=await site.done;
-  assert.equal(stopped.code,0,stopped.output);
+  assert.equal(stopped.code,0,"local service did not exit cleanly");
   await assertReaped(state);
-  const sample=resourceSample(label,state);
+  const sample=await resourceSample(label,state);
   const stoppedConnections=await connectionCounts(db);
   assert.deepEqual(stoppedConnections,{});
   const diagnostics=stopped.output.split(/\r?\n/u)
@@ -189,60 +226,87 @@ test("local production startup, login, AI research, feedback, revocation and des
   const account=child(["../../node_modules/tsx/dist/cli.mjs","--tsconfig","tsconfig.json",
     "scripts/create-local-account.ts",email],env,{cwd:web});
   account.processHandle.stdin.end(password+"\n");
-  const samples=[resourceSample("before",null)];
+  const samples=[await resourceSample("before",null)];
   let site;
+  let startup;
   let phase="create account";
+  const observeLogin=({request,socket})=>{
+    if(startup&&request.origin===origin&&request.path==="/login"){
+      startup.loginSockets.push({localPort:socket.localPort,
+        direct:socket.remoteAddress==="127.0.0.1"&&socket.remotePort===8080});
+    }
+  };
+  loginTransport.subscribe(observeLogin);
+  async function verifyStartup(label){
+    startup={timingsMs:{},loginSockets:[]};
+    async function measure(step,action){
+      const started=performance.now();
+      try{return await action();}
+      finally{startup.timingsMs[step]=Math.round(performance.now()-started);}
+    }
+    phase="start local Web and Worker";
+    startup.health=await measure("health",()=>waitUntilHealthy(site));
+    phase="observe Web and Worker ownership";
+    const state=await measure("processTree",()=>ownedTreeState(site.processHandle.pid));
+    const sample=await measure("resourceSample",()=>resourceSample(label,state));
+    samples.push(sample);
+    assertServiceGeneration(site,sample);
+    phase="GET login page";
+    await measure("login",async()=>{
+      const homepage=await fetch(origin+"/login");
+      await expectStatus(homepage,200);
+      const csp=homepage.headers.get("content-security-policy")??"";
+      assert.ok(csp.includes("frame-ancestors 'none'"));
+      assert.doesNotMatch(csp,/upgrade-insecure-requests/);
+    });
+    assert.ok(startup.loginSockets.length&&startup.loginSockets.every(socket=>socket.direct&&
+      socket.localPort!==startup.health.localPort),"sign-in must use a direct business connection separate from health");
+    const http=httpEvents(site);
+    assert.ok(http.some(event=>event.event==="settings"),"expected HTTP server settings from the listening process");
+    console.log("STEPMARK_LOCAL_HTTP_READY "+JSON.stringify({generation:label,...startup,http}));
+    return state;
+  }
   const stopOnAbort=()=>{
     if(site&&!site.processHandle.stdin.writableEnded)site.processHandle.stdin.end("stop\n");
   };
   t.signal.addEventListener("abort",stopOnAbort,{once:true});
   try{
     const created=await account.done;
-    assert.equal(created.code,0,created.output);
+    assert.equal(created.code,0,"isolated account creation failed");
     const study=await seedIntervention(db,email);
     site=child(["deploy/windows/start-site.mjs"],env);
-    phase="start local Web and Worker";
-    await waitUntilHealthy(site);
-    const firstState=ownedTreeState(site.processHandle.pid);
-    samples.push(resourceSample("running-1",firstState));
-    assertServiceGeneration(site,samples.at(-1));
-
-    phase="GET login page";
-    const homepage=await fetch(origin+"/login");
-    assert.equal(homepage.status,200);
-    assert.ok(homepage.headers.get("content-security-policy")?.includes("frame-ancestors 'none'"));
-    assert.doesNotMatch(homepage.headers.get("content-security-policy")??"",/upgrade-insecure-requests/);
+    const firstState=await verifyStartup("running-1");
     phase="GET forwarded-host rejection";
-    assert.equal((await fetch(origin+"/api/health",{headers:{"x-forwarded-host":"stepmark.xin"}})).status,421);
+    await expectStatus(await fetch(origin+"/api/health",{headers:{"x-forwarded-host":"stepmark.xin"}}),421);
     const body=JSON.stringify({email,password});
     const login=(requestOrigin)=>fetch(origin+"/api/v1/auth/login",{method:"POST",
       body,headers:{origin:requestOrigin,"Content-Type":"application/json"}});
     phase="POST cross-origin login rejection";
-    assert.equal((await login("https://stepmark.xin")).status,403);
+    await expectStatus(await login("https://stepmark.xin"),403);
     phase="POST local login";
     const authenticated=await login(origin);
-    assert.equal(authenticated.status,200);
+    await expectStatus(authenticated,200);
     const setCookie=authenticated.headers.get("set-cookie")??"";
-    assert.match(setCookie,/HttpOnly/i);
-    assert.doesNotMatch(setCookie,/; ?secure(?:;|$)/i);
+    assert.ok(/HttpOnly/i.test(setCookie),"local session cookie must be HttpOnly");
+    assert.ok(!/; ?secure(?:;|$)/i.test(setCookie),"local HTTP cookie must be usable on loopback");
     const cookie=setCookie.split(";")[0];
     const consentRead=origin+"/api/v1/quant/model-ai-consent";
     phase="GET cross-origin consent rejection";
-    assert.equal((await fetch(consentRead,{headers:{cookie,"sec-fetch-site":"cross-site"}})).status,403);
+    await expectStatus(await fetch(consentRead,{headers:{cookie,"sec-fetch-site":"cross-site"}}),403);
     phase="GET authenticated dashboard";
     const dashboard=await fetch(origin+"/dashboard",{headers:{cookie},redirect:"manual"});
-    assert.equal(dashboard.status,200);
     const dashboardHtml=await dashboard.text();
+    assert.equal(dashboard.status,200);
     assert.ok(/<a\b[^>]*\bhref="\/practice"[^>]*>.*?独立练习.*?<\/a>/u.test(dashboardHtml),"new accounts must have a direct practice link");
     assert.ok(!/可选练习、初测与复测|逻辑推理训练与复测/.test(dashboardHtml),"new accounts must not enter the old assessment flow from the dashboard");
     phase="GET independent practice";
     const practice=await fetch(origin+"/practice",{headers:{cookie},redirect:"manual"});
+    const practiceHtml=await practice.text();
     assert.equal(practice.status,200);
-    assert.ok((await practice.text()).includes("<h1>推理专项训练</h1>"),"independent practice must render without assessment history");
+    assert.ok(practiceHtml.includes("<h1>推理专项训练</h1>"),"independent practice must render without assessment history");
     phase="GET ability coaching snapshot";
     const coaching=await fetch(origin+"/api/v1/ability-coaching",{headers:{cookie}});
-    assert.equal(coaching.status,200);
-    assert.equal((await coaching.json()).canCoach,false);
+    assert.equal((await expectJson(coaching,200)).canCoach,false);
     phase="desktop authorization";
     const verifier=randomBytes(32).toString("base64url");
     const state=randomBytes(32).toString("base64url");
@@ -251,41 +315,37 @@ test("local production startup, login, AI research, feedback, revocation and des
     authUrl.search=new URLSearchParams({code_challenge:createHash("sha256").update(verifier).digest("base64url"),
       state,redirect_uri:redirectUri}).toString();
     const anonymous=await fetch(authUrl,{redirect:"manual"});
-    assert.equal(anonymous.status,302);
+    await expectStatus(anonymous,302);
     assert.equal(new URL(anonymous.headers.get("location")).origin,origin);
     const consent=await fetch(authUrl,{method:"POST",headers:{cookie,origin},redirect:"manual"});
-    assert.equal(consent.status,303);
+    await expectStatus(consent,303);
     const callback=new URL(consent.headers.get("location"));
     assert.equal(callback.origin+callback.pathname,redirectUri);
-    assert.equal(callback.searchParams.get("state"),state);
+    assert.ok(callback.searchParams.get("state")===state,"desktop authorization must preserve state");
     const exchange=await fetch(origin+"/api/v1/auth/desktop/exchange",{method:"POST",
       headers:{"Content-Type":"application/json"},body:JSON.stringify({
         code:callback.searchParams.get("code"),codeVerifier:verifier,redirectUri
       })});
-    assert.equal(exchange.status,200);
-    const {accessToken}=await exchange.json();
+    const {accessToken}=await expectJson(exchange,200);
     const me=await fetch(origin+"/api/v1/me",{headers:{authorization:"Bearer "+accessToken}});
-    assert.equal(me.status,200);
-    assert.equal((await me.json()).user.email,email);
+    assert.equal((await expectJson(me,200)).user.email,email);
     const desktopAssistant=(token)=>fetch(origin+"/api/v1/assistant",{headers:{authorization:"Bearer "+token}});
-    assert.equal((await desktopAssistant(accessToken)).status,403);
+    await expectStatus(await desktopAssistant(accessToken),403);
     authUrl.searchParams.set("scope","workspace-v1");
     const workspaceConsent=await fetch(authUrl,{method:"POST",headers:{cookie,origin},redirect:"manual",
       body:new URLSearchParams({approveScope:"workspace-v1"})});
-    assert.equal(workspaceConsent.status,303);
+    await expectStatus(workspaceConsent,303);
     const workspaceCallback=new URL(workspaceConsent.headers.get("location"));
     assert.equal(workspaceCallback.origin+workspaceCallback.pathname,redirectUri);
-    assert.equal(workspaceCallback.searchParams.get("state"),state);
+    assert.ok(workspaceCallback.searchParams.get("state")===state,"workspace authorization must preserve state");
     const workspaceExchange=await fetch(origin+"/api/v1/auth/desktop/exchange",{method:"POST",
       headers:{"Content-Type":"application/json"},body:JSON.stringify({
         code:workspaceCallback.searchParams.get("code"),codeVerifier:verifier,redirectUri
       })});
-    assert.equal(workspaceExchange.status,200);
-    const {accessToken:workspaceToken}=await workspaceExchange.json();
-    assert.match(workspaceToken,/^sm_desktop_v2\./);
+    const {accessToken:workspaceToken}=await expectJson(workspaceExchange,200);
+    assert.ok(typeof workspaceToken==="string"&&/^sm_desktop_v2\./.test(workspaceToken),"expected a workspace token");
     const workbench=await desktopAssistant(workspaceToken);
-    assert.equal(workbench.status,200);
-    assert.equal((await workbench.json()).userId,study.userId);
+    assert.equal((await expectJson(workbench,200)).userId,study.userId);
     phase="desktop practice proposal";
     const desktopPractice=async(body)=>await fetch(origin+"/api/v1/assistant",{method:"POST",
       headers:{authorization:"Bearer "+workspaceToken,"Content-Type":"application/json"},body:JSON.stringify(body),
@@ -294,24 +354,21 @@ test("local production startup, login, AI research, feedback, revocation and des
       message:"我想提高泵站故障排查的推理质量",requestId:randomUUID(),localDate:new Date().toISOString().slice(0,10),
       consentToAI:true,consentUserId:study.userId,practiceScope:"conversation-v1",personalGrowthContext:"summary-v1"
     });
-    assert.equal(syntheticPractice.status,200);
-    const {practiceProposal}=await syntheticPractice.json();
+    const {practiceProposal}=await expectJson(syntheticPractice,200);
     assert.equal(practiceProposal.action.op,"suggest");
     phase="desktop practice confirmation";
     const acceptPractice={confirmPractice:true,consentToAI:true,consentUserId:study.userId,requestId:practiceProposal.id,proof:practiceProposal.proof};
     const practiceResponse=await desktopPractice(acceptPractice);
-    assert.equal(practiceResponse.status,200);
-    const {practice:acceptedPractice}=await practiceResponse.json();
+    const {practice:acceptedPractice}=await expectJson(practiceResponse,200);
     assert.equal(acceptedPractice.status,"accepted");
     phase="desktop practice receipt recovery";
     const practiceReceipt=await fetch(origin+`/api/v1/assistant?requestId=${practiceProposal.id}`,{headers:{authorization:"Bearer "+workspaceToken}});
-    assert.equal(practiceReceipt.status,200);
-    assert.equal((await practiceReceipt.json()).receipt.practice.id,acceptedPractice.id);
+    assert.equal((await expectJson(practiceReceipt,200)).receipt.practice.id,acceptedPractice.id);
     const desktopLogout=await fetch(origin+"/api/v1/auth/desktop/logout",{method:"POST",
       headers:{authorization:"Bearer "+workspaceToken}});
-    assert.equal(desktopLogout.status,200);
-    assert.equal((await desktopAssistant(workspaceToken)).status,401);
-    assert.equal((await desktopPractice(acceptPractice)).status,401);
+    await expectStatus(desktopLogout,200);
+    await expectStatus(await desktopAssistant(workspaceToken),401);
+    await expectStatus(await desktopPractice(acceptPractice),401);
     console.log("STEPMARK_LOCAL_DESKTOP_WORKSPACE "+JSON.stringify({legacyDenied:true,explicitApproval:true,practiceReceipt:true,revoked:true}));
 
     phase="ordinary assistant";
@@ -319,13 +376,13 @@ test("local production startup, login, AI research, feedback, revocation and des
       const response=await fetch(origin+path,{method,headers:{cookie,origin,
         ...(body===undefined?{}:{"Content-Type":"application/json"})},
         ...(body===undefined?{}:{body:JSON.stringify(body)})});
-      return {status:response.status,body:await response.json()};
+      return {status:response.status,body:await responseJson(response)};
     };
     const ordinary=await api("/api/v1/assistant","POST",{
       message:"先普通讨论，不启动后台研究",requestId:randomUUID(),localDate:new Date().toISOString().slice(0,10),
       consentToAI:true,includeGoalContext:true,selectedGoalId:study.goalId,history:[]
     });
-    assert.equal(ordinary.status,200,JSON.stringify(ordinary.body));
+    assert.equal(ordinary.status,200,"ordinary assistant request failed");
     assert.equal(typeof ordinary.body.reply,"string");
     assert.equal(ordinary.body.decision?.outcomes?.some(row=>row.status==="queued")??false,false);
     assert.equal(await db.query('SELECT COUNT(*)::int AS count FROM "ModelFitJob" WHERE "userId"=$1 AND "jobType"=$2',[study.userId,"intervention_rule"])
@@ -339,7 +396,7 @@ test("local production startup, login, AI research, feedback, revocation and des
         interimDictationFixture:true,mobileHorizontalOverflow:false}));
     }else{
       const granted=await api("/api/v1/quant/model-ai-consent","PUT",{granted:true});
-      assert.equal(granted.status,200,JSON.stringify(granted.body));
+      assert.equal(granted.status,200,"consent grant failed");
       assert.equal(granted.body.granted,true);
       requestId=randomUUID();
       const accepted=await api("/api/v1/assistant","POST",{
@@ -347,7 +404,7 @@ test("local production startup, login, AI research, feedback, revocation and des
         localDate:new Date().toISOString().slice(0,10),consentToAI:true,consentToResearch:true,
         includeGoalContext:true,selectedGoalId:study.goalId,history:[]
       });
-      assert.equal(accepted.status,200,JSON.stringify(accepted.body));
+      assert.equal(accepted.status,200,"research request failed");
     }
     let receipt;
     for(let tries=0;tries<80;tries++){
@@ -359,9 +416,9 @@ test("local production startup, login, AI research, feedback, revocation and des
     assert.equal(receipt.body.decision.source,"api_llm");
     assert.notEqual(receipt.body.decision.decisionId,requestId);
     const completed=receipt.body.decision.outcomes.find(row=>row.capabilityRef?.includes("intervention-rule-v1"));
-    assert.ok(completed?.jobId&&completed.jobRevision,JSON.stringify(receipt.body.decision));
+    assert.ok(completed?.jobId&&completed.jobRevision,"research decision did not provide a job and revision");
     assert.equal(completed.status,"queued");
-    assert.equal(completed.jobStatus,"DONE",JSON.stringify(completed));
+    assert.equal(completed.jobStatus,"DONE");
     assert.equal(completed.resultSummary.decision.selectedCandidateId,"task_decomposition");
     assert.equal(completed.resultSummary.causalClaim,false);
     const serialized=JSON.stringify(completed);
@@ -375,13 +432,13 @@ test("local production startup, login, AI research, feedback, revocation and des
       expectedDecisionRevision:completed.jobRevision,kind:"progress",value:0.5,
       quote:"synthetic independent owner progress"
     });
-    assert.equal(feedback.status,200,JSON.stringify(feedback.body));
+    assert.equal(feedback.status,200,"research feedback failed");
     assert.ok(feedback.body.feedbackId);
     assert.equal(feedback.body.causalClaim,false);
     assert.equal(feedback.body.adoptionAllowed,false);
 
     const revoked=await api("/api/v1/quant/model-ai-consent","PUT",{granted:false});
-    assert.equal(revoked.status,200,JSON.stringify(revoked.body));
+    assert.equal(revoked.status,200,"research consent revocation failed");
     assert.equal(revoked.body.granted,false);
     const unavailable=await api(`/api/v1/assistant?requestId=${requestId}`);
     assert.equal(unavailable.body.decision.outcomes[0].resultSummary.status,"UNAVAILABLE");
@@ -394,11 +451,9 @@ test("local production startup, login, AI research, feedback, revocation and des
     await stopSite(site,firstState,samples,"stopped-1",db);
 
     site=child(["deploy/windows/start-site.mjs"],env);
-    await waitUntilHealthy(site);
-    const secondState=ownedTreeState(site.processHandle.pid);
-    samples.push(resourceSample("running-2",secondState));
-    assertServiceGeneration(site,samples.at(-1));
-    assert.equal((await login(origin)).status,200);
+    const secondState=await verifyStartup("running-2");
+    phase="verify session and revocation after restart";
+    await expectStatus(await login(origin),200);
     const persisted=await api(`/api/v1/assistant?requestId=${requestId}`);
     assert.equal(persisted.status,200);
     assert.equal(persisted.body.decision.outcomes[0].resultSummary.status,"UNAVAILABLE");
@@ -406,7 +461,7 @@ test("local production startup, login, AI research, feedback, revocation and des
     console.log("STEPMARK_LOCAL_RESTART "+JSON.stringify({session:"OK",revocationPersisted:true}));
     console.log("STEPMARK_LOCAL_RESOURCE_SAMPLE "+JSON.stringify(samples));
   }catch(error){
-    console.error("STEPMARK_LOCAL_FAILED_PHASE "+JSON.stringify({...smokeDiagnostics(site, phase, error),
+    console.error("STEPMARK_LOCAL_FAILED_PHASE "+JSON.stringify({...await smokeDiagnostics(site,phase,error,startup),
       controlledProvider:Boolean(site?.output().includes("STEPMARK_CONTROLLED_PROVIDER_FETCH")),
       controlledPracticeProvider:Boolean(site?.output().includes("STEPMARK_CONTROLLED_PROVIDER_PRACTICE"))}));
     if(phase==="desktop practice proposal"){
@@ -422,6 +477,7 @@ test("local production startup, login, AI research, feedback, revocation and des
     }
     throw error;
   }finally{
+    loginTransport.unsubscribe(observeLogin);
     t.signal.removeEventListener("abort",stopOnAbort);
     if(site?.processHandle.exitCode===null){
       stopOnAbort();

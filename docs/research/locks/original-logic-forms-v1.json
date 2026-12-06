@@ -1,8 +1,14 @@
 {
-  "schemaVersion": "original-logic-source-lock-v1",
-  "sourcePath": "apps/web/prisma/seed.ts",
-  "expectedGitBlobSha1": "bd498a75ae1cf4ef0c6b54a90d3437c5a0b23a28",
-  "rationale": "Dual locked source file SHA-256 and Git blob SHA-1 protect against accidental drift; published demo items require new version and compatibility review before any intentional revision.",
-  "introducedOn": "2026-11-17",
-  "expectedSourceSha256": "9300803e6d86d611675180bb5db2992ac439dcef9c99e3129fcb6dee974fab5f"
+  "schemaVersion": "original-logic-source-lock-v2",
+  "sourcePath": "apps/web/prisma/original-logic-bank-v1.json",
+  "expectedGitBlobSha1": "0996e84c712b095edd8cd546c5d3acf8b29bbd17",
+  "expectedSourceSha256": "468c39cb5d7aac446fdcd4c22dfe13ad58dcd79157b38ef112bf19546395245c",
+  "historicalSeed": {
+    "sourcePath": "apps/web/prisma/seed.ts",
+    "verifiedAtRevision": "d2d83771ce1237eacf4a0832798b16352cd1366e",
+    "expectedGitBlobSha1": "bd498a75ae1cf4ef0c6b54a90d3437c5a0b23a28",
+    "expectedSourceSha256": "9300803e6d86d611675180bb5db2992ac439dcef9c99e3129fcb6dee974fab5f",
+    "introducedOn": "2026-11-17"
+  },
+  "rationale": "Locks the unchanged published construct and task creation data. Intentional changes require a new bank version and compatibility review."
 }

@@ -1,3 +1,6 @@
+import { observeLoopbackServer } from "./loopback-health.mjs";
+
+observeLoopbackServer(8080);
 const originalFetch = globalThis.fetch;
 
 globalThis.fetch = async (input, init) => {

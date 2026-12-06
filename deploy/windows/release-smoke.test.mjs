@@ -39,6 +39,9 @@ test("relocated production release runs the real HTTP AI journey without source 
     for (const absent of [
       ".git", "apps/web/.env.local", "apps/web/test", "packages/core/native-research/target"
     ]) assert.equal(existsSync(join(output, absent)), false, absent);
+    const bank = "apps/web/prisma/original-logic-bank-v1.json";
+    assert.ok(readFileSync(join(output, bank)).equals(readFileSync(join(repositoryRoot, bank))),
+      "the relocated seed must use the frozen published bank");
     const npmCli = join(dirname(process.execPath), "node_modules/npm/bin/npm-cli.js");
     run("Staged production dependency installation", process.execPath, [
       npmCli, "ci", "--omit=dev", "--offline", "--ignore-scripts"
@@ -46,6 +49,15 @@ test("relocated production release runs the real HTTP AI journey without source 
       cwd: output, env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" }, timeout: 240_000
     });
     const relocatedEnvironment = { ...process.env, STEPMARK_LOCAL_SITE_ROOT: output };
+    const proxyNames = Object.keys(relocatedEnvironment).filter((name) =>
+      /^(?:HTTP_PROXY|HTTPS_PROXY|ALL_PROXY|NO_PROXY|NODE_USE_ENV_PROXY)$/iu.test(name));
+    console.log("STEPMARK_RELEASE_HTTP_PROXY " + JSON.stringify({
+      inherited: [...new Set(proxyNames.map((name) => name.toUpperCase()))].sort(),
+      nodeOptionsUseProxy: /(?:^|\s)--use-env-proxy(?:\s|$)/u.test(relocatedEnvironment.NODE_OPTIONS ?? "")
+    }));
+    for (const name of proxyNames) delete relocatedEnvironment[name];
+    relocatedEnvironment.NO_PROXY = "127.0.0.1,localhost";
+    relocatedEnvironment.NODE_USE_ENV_PROXY = "0";
     for (const name of [
       "NODE_TEST_CONTEXT",
       "RESEARCH_NATIVE_BINARY", "RESEARCH_NATIVE_SHA256", "HABIT_FIT_NATIVE_MANIFEST",
@@ -61,7 +73,7 @@ test("relocated production release runs the real HTTP AI journey without source 
     }
     for (const expected of [
       "STEPMARK_LOCAL_DESKTOP_WORKSPACE ", "STEPMARK_LOCAL_ASSISTANT ",
-      "STEPMARK_LOCAL_RESTART ", "STEPMARK_LOCAL_RESOURCE_SAMPLE "
+      "STEPMARK_LOCAL_RESTART ", "STEPMARK_LOCAL_RESOURCE_SAMPLE ", "STEPMARK_LOCAL_HTTP_READY "
     ]) assert.ok(
       markers.some((line) => line.startsWith(expected)),
       `missing ${expected.trim()}\n${journey.stdout.slice(-6000)}\n${journey.stderr.slice(-6000)}`

@@ -43,8 +43,20 @@ test("Prisma deployment and seed match the latest Setup database baseline", asyn
     const query = await readFile(resolve(setup, "database-schema.sql"), "utf8");
     const { rows: [[metadata]] } = await db.query({ text: query, rowMode: "array" });
     assert.equal(createHash("sha256").update(metadata).digest("hex"), expected.at(-1)[1].schemaSha256);
-    const { rows: [catalog] } = await db.query(`SELECT count(*)::int AS count FROM "Task" WHERE "constructCode"='reasoning.logic'`);
-    assert.equal(catalog.count, 16);
+    const bank = JSON.parse(await readFile(resolve(import.meta.dirname, "../prisma/original-logic-bank-v1.json"), "utf8"));
+    const { rows: [construct] } = await db.query(
+      'SELECT code, title, version, metadata FROM "Construct" WHERE code=$1', [bank.construct.code]
+    );
+    assert.deepEqual(construct, bank.construct);
+    // Prisma stores UTC values in TIMESTAMP(3). Compare them independently of the test client's timezone.
+    const { rows: catalog } = await db.query(
+      'SELECT id, "constructCode", version, "formCode", "skillCode", "formOrder", content, ' +
+        '"publishedAt" AT TIME ZONE \'UTC\' AS "publishedAt" ' +
+        'FROM "Task" WHERE "constructCode"=$1 ORDER BY id', [bank.construct.code]
+    );
+    assert.deepEqual(catalog, bank.tasks.map((task) => ({
+      formCode: null, skillCode: null, formOrder: null, ...task, publishedAt: new Date(task.publishedAt)
+    })).sort((left, right) => left.id.localeCompare(right.id)));
     await checkDatabase(source);
   } finally {
     await db.end();

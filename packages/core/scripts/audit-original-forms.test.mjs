@@ -8,7 +8,7 @@ import {
   gitBlobSha1
 } from "./audit-original-forms.mjs";
 const fixture = await readFile(
-  new URL("../../../apps/web/prisma/seed.ts", import.meta.url),
+  new URL("../../../apps/web/prisma/original-logic-bank-v1.json", import.meta.url),
   "utf8"
 );
 const lock = JSON.parse(
@@ -20,6 +20,11 @@ const lock = JSON.parse(
 const clone = (items) => structuredClone(items);
 test("existing original demo forms have complete and explicitly uncalibrated blueprint", () => {
   assert.ok(verifyFrozenSource(fixture, lock).sourceSha256.length === 64);
+  const bank = JSON.parse(fixture);
+  assert.equal(bank.construct.code, "reasoning.logic");
+  assert.equal(bank.construct.version, "0.1.0");
+  assert.equal(bank.tasks.filter((task) => task.version === "demo-1").length, 4);
+  assert.equal(bank.tasks.length, 16);
   const x = auditOriginalForms(parseOriginalForms(fixture));
   assert.equal(x.status, "structural_integrity_only_not_calibrated");
   assert.equal(x.forms.length, 2);
@@ -48,9 +53,13 @@ test("published source lock rejects accidental edits including silent answer cha
     /SHA256_DRIFT/
   );
   assert.throws(
-    () => parseOriginalForms(fixture.replace("const newForms=[", "const newForms=build(")),
+    () => parseOriginalForms(fixture.replace('"tasks": [', '"tasks": build([')),
     /STATIC_JSON/
   );
+  for (const changed of [fixture.replace("demo-1", "demo-2"), fixture.replace("2026-11-11T00:00:00Z", "2026-11-12T00:00:00Z")]) {
+    assert.notEqual(changed, fixture);
+    assert.throws(() => verifyFrozenSource(changed, lock), /LOCK_DRIFT/);
+  }
 });
 test("detect duplicate item IDs, prompts, answer keys, options and original skill drift", () => {
   const original = parseOriginalForms(fixture);
@@ -80,7 +89,7 @@ test("line endings do not change the frozen source identity", () => {
   const crlf = lf.replace(/\n/g, "\r\n");
   const fromLf = verifyFrozenSource(lf, lock);
   const fromCrlf = verifyFrozenSource(crlf, lock);
-  assert.equal(fromCrlf.seedGitBlobSha1, lock.expectedGitBlobSha1);
+  assert.equal(fromCrlf.bankGitBlobSha1, lock.expectedGitBlobSha1);
   assert.deepEqual(fromCrlf, fromLf, "one content pin must not depend on checkout line endings");
   assert.throws(() => verifyFrozenSource(lf.replace("备份校验", "备份检查"), lock), /LOCK_DRIFT/);
 });

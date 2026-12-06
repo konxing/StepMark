@@ -195,6 +195,8 @@ jobs:
         run: |
           $npmCli = Join-Path (Split-Path -Parent (Get-Command node.exe).Source) 'node_modules\npm\bin\npm-cli.js'
           node apps/web/scripts/with-isolated-postgres.mjs --migrate node $npmCli run build
+      - name: Verify disposable loopback health connections
+        run: node --test deploy/windows/loopback-health.test.mjs
       - name: Verify local production sign-in and desktop authorization
         run: node apps/web/scripts/with-isolated-postgres.mjs --migrate node --test --test-concurrency=1 deploy/windows/release-smoke.test.mjs
       - name: Multiuser integration tests

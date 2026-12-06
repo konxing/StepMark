@@ -1,6 +1,6 @@
 /**
  * Research-admission structural audit for StepMark's ORIGINAL demo forms.
- * Read seed source as plain JSON, never import seed.ts (which initializes DB).
+ * Read the published bank as plain JSON without running database initialization.
  * This proves fixture structure, NOT psychometric validity or question secrecy.
  */
 import { readFile } from "node:fs/promises";
@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
 export const LOCK_PATH = "docs/research/locks/original-logic-forms-v1.json";
+const BANK_PATH = "apps/web/prisma/original-logic-bank-v1.json";
 const forms = ["logic-a-v1", "logic-b-v1"];
 const skills = ["conditional", "evidence", "quantitative"];
 const keyPattern = /^[A-D]$/;
@@ -16,7 +17,7 @@ function sha256(buffer) {
   return createHash("sha256").update(buffer).digest("hex");
 }
 export function gitBlobSha1(value) {
-  if (typeof value !== "string") throw new TypeError("SEED_SOURCE_REQUIRED");
+  if (typeof value !== "string") throw new TypeError("BANK_SOURCE_REQUIRED");
   // Git stores LF; a Windows checkout must not look like a content change.
   const bytes = Buffer.from(value.replace(/\r\n/g, "\n"), "utf8");
   return createHash("sha1")
@@ -27,22 +28,18 @@ export function gitBlobSha1(value) {
 export function parseOriginalForms(source) {
   if (typeof source !== "string" || source.length > 300000 || source.length < 100)
     throw new Error("SOURCE_INVALID");
-  const start = "const newForms=";
-  const first = source.indexOf(start);
-  if (first < 0 || source.indexOf(start, first + start.length) >= 0)
-    throw new Error("FORM_LITERAL_NOT_UNIQUE");
-  const end = source.indexOf("];", first);
-  if (end < 0 || !source.slice(end + 2).match(/^\s*async function main\(/u))
-    throw new Error("FORM_LITERAL_END_UNEXPECTED");
-  const json = source.slice(first + start.length, end + 1);
-  let parsed;
+  let bank;
   try {
-    parsed = JSON.parse(json);
+    bank = JSON.parse(source);
   } catch {
-    throw new Error("FORM_LITERAL_MUST_REMAIN_STATIC_JSON");
+    throw new Error("BANK_MUST_REMAIN_STATIC_JSON");
   }
-  if (!Array.isArray(parsed)) throw new Error("FORM_LITERAL_NOT_ARRAY");
-  return parsed;
+  if (!Array.isArray(bank?.tasks)) throw new Error("BANK_TASKS_NOT_ARRAY");
+  return bank.tasks.filter((task) => task?.version === "logic-form-1").map((task) => ({
+    id: task.id, formCode: task.formCode, formOrder: task.formOrder, skillCode: task.skillCode,
+    prompt: task.content?.prompt, options: task.content?.options,
+    correctKey: task.content?.correctKey, explanation: task.content?.explanation
+  }));
 }
 export function auditOriginalForms(items) {
   if (!Array.isArray(items) || items.length !== 12)
@@ -127,13 +124,12 @@ export function auditOriginalForms(items) {
 }
 export function verifyFrozenSource(source, lock) {
   if (
-    !lock ||
-    lock.schemaVersion !== "original-logic-source-lock-v1" ||
-    lock.sourcePath !== "apps/web/prisma/seed.ts" ||
-    typeof lock.expectedGitBlobSha1 !== "string" ||
-    !/^[a-f0-9]{40}$/u.test(lock.expectedGitBlobSha1) ||
-    typeof lock.expectedSourceSha256 !== "string" ||
-    !/^[a-f0-9]{64}$/u.test(lock.expectedSourceSha256)
+    lock?.schemaVersion !== "original-logic-source-lock-v2" ||
+    lock.sourcePath !== BANK_PATH ||
+    !hasSourceDigests(lock) ||
+    lock.historicalSeed?.sourcePath !== "apps/web/prisma/seed.ts" ||
+    !hasSourceDigests(lock.historicalSeed) ||
+    !isHexDigest(lock.historicalSeed.verifiedAtRevision, /^[a-f0-9]{40}$/u)
   )
     throw new Error("BAD_LOCK_MANIFEST");
   const current = gitBlobSha1(source);
@@ -141,13 +137,18 @@ export function verifyFrozenSource(source, lock) {
   const sourceSha256 = sha256(Buffer.from(source.replace(/\r\n/g, "\n")));
   if (sourceSha256 !== lock.expectedSourceSha256)
     throw new Error("ORIGINAL_PUBLISHED_BANK_SHA256_DRIFT");
-  return { seedGitBlobSha1: current, sourceSha256 };
+  return { bankGitBlobSha1: current, sourceSha256 };
 }
+
+const isHexDigest = (value, pattern) => typeof value === "string" && pattern.test(value);
+const hasSourceDigests = (entry) =>
+  isHexDigest(entry.expectedGitBlobSha1, /^[a-f0-9]{40}$/u) &&
+  isHexDigest(entry.expectedSourceSha256, /^[a-f0-9]{64}$/u);
 async function main() {
   if (process.argv.length !== 3 || process.argv[2] !== "--verify")
     throw new Error("Usage: node .../audit-original-forms.mjs --verify");
   const [source, lockRaw] = await Promise.all([
-    readFile("apps/web/prisma/seed.ts", "utf8"),
+    readFile(BANK_PATH, "utf8"),
     readFile(LOCK_PATH, "utf8")
   ]);
   const lock = JSON.parse(lockRaw);

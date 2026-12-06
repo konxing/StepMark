@@ -6,8 +6,8 @@ import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {assertReaped,ownedPids,ownedTreeState,resourceSample} from "./test-fixtures/owned-process-observability.mjs";
 
-test("ownership snapshots exclude children of a previous holder of a reused PID", () => {
-  const state = ownedTreeState(80, () => [
+test("ownership snapshots exclude children of a previous holder of a reused PID", async () => {
+  const state = await ownedTreeState(80, () => [
     { ProcessId: 80, ParentProcessId: 10, Created: "200" },
     { ProcessId: 81, ParentProcessId: 80, Created: "100" },
     { ProcessId: 82, ParentProcessId: 81, Created: "300" },
@@ -124,20 +124,20 @@ test("SIGINT (Ctrl+C equivalent) cannot leave the owned tree behind",windowsOnly
 test("a manual restart has no survivors and creates one replacement service",windowsOnly,async()=>{
   const first=launch();
   let second=null;
-  const samples=[resourceSample("before",null)];
+  const samples=[await resourceSample("before",null)];
   try{
     const firstState=await ready(first);
-    samples.push(resourceSample("running-1",firstState));
+    samples.push(await resourceSample("running-1",firstState));
     assert.equal(samples.at(-1).processCount,ownedPids(firstState).length);
     await stoppedNormally(first,async()=>first.child.stdin.write("stop\n"));
-    samples.push(resourceSample("stopped-1",firstState));
+    samples.push(await resourceSample("stopped-1",firstState));
     assert.equal(samples.at(-1).processCount,0);
     second=launch();
     const state=await ready(second);
-    samples.push(resourceSample("running-2",state));
+    samples.push(await resourceSample("running-2",state));
     assert.equal(samples.at(-1).processCount,ownedPids(state).length);
     await stoppedNormally(second,async()=>second.child.stdin.write("stop\n"));
-    samples.push(resourceSample("stopped-2",state));
+    samples.push(await resourceSample("stopped-2",state));
     assert.equal(samples.at(-1).processCount,0);
     const events=JSON.parse(readFileSync(join(second.directory,"events.json"),"utf8"));
     assert.equal(events.filter(event=>event.type==="worker-started").length,1);

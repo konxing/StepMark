@@ -2,6 +2,8 @@
 
 本轮为现有两个 **DEMO / 未校准** 逻辑卷新增持续集成检查，不进行题目版权重新授权、心理计量标定或用户数据收集。
 
+2026-12-06 的锁格式 v2 将同一批发布数据放入 `apps/web/prisma/original-logic-bank-v1.json`，并保留最初锁定的种子文件摘要。下文记录 2026-11-17 的实现。[当前校验与迁移证据](../engineering/WINDOWS_WEB_VERIFICATION.md#原始公开题库)
+
 ## 运行机制
 
 - 研究脚本 `packages/core/scripts/audit-original-forms.mjs` **仅将** `apps/web/prisma/seed.ts` 中的 `const newForms=[...]` 当作静态 JSON 读取；绝不执行种子文件或连接数据库。

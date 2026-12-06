@@ -74,6 +74,7 @@ try {
     "apps/web/next.config.ts", "apps/web/scripts/run-model-fit-jobs.ts",
     "apps/web/scripts/create-local-account.ts", "apps/web/scripts/check-database.mjs",
     "apps/web/scripts/check-ai.ts", "apps/web/prisma.config.ts", "apps/web/prisma/seed.ts",
+    "apps/web/prisma/original-logic-bank-v1.json",
     "apps/web/scripts/runtime-resource-snapshot.mjs",
     "apps/web/scripts/production-preflight.mjs", "apps/web/prisma/schema.prisma",
     "packages/core/package.json", "packages/core/node/runtime-paths.mjs",

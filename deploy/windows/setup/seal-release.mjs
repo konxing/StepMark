@@ -54,6 +54,7 @@ for (const [name, from] of [["contracts", "packages/contracts"], ["core", "packa
 const required = [
   "apps/web/.next/BUILD_ID", "apps/web/.next/build-manifest.json", "apps/web/src/generated/prisma/client.ts",
   "apps/web/prisma.config.ts", "apps/web/prisma/schema.prisma", "apps/web/prisma/seed.ts",
+  "apps/web/prisma/original-logic-bank-v1.json",
   "apps/web/scripts/create-local-account.ts", "apps/web/scripts/check-ai.ts", "deploy/windows/setup/database-schema.json",
   "node_modules/prisma/build/index.js", "node_modules/@prisma/engines/schema-engine-windows.exe",
   "runtime/node/node.exe", "runtime/node/LICENSE", "StepMark-Server-Manager.exe"
