@@ -17,11 +17,9 @@ public partial class MainWindow
     private static readonly Preset[] Presets = [
         new("保留已有设置", ""), new("暂不配置 AI", "disabled"),
         new("DeepSeek", "deepseek", "deepseek-flash", "https://api.deepseek.com/chat/completions"),
-        new("通义千问 · 北京", "compatible", "qwen-plus", "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"),
-        new("通义千问 · 新加坡", "compatible", "qwen-plus", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions"),
+        new("通义千问", "compatible", "qwen-plus"),
         new("智谱 GLM", "compatible", "glm-5.3-flash", "https://open.bigmodel.cn/api/paas/v4/chat/completions"),
-        new("Kimi / Moonshot", "compatible", "kimi-k3", "https://api.moonshot.cn/v1/chat/completions"),
-        new("Kimi / Moonshot 国际", "compatible", "kimi-k3", "https://api.moonshot.ai/v1/chat/completions"),
+        new("Kimi", "compatible", "kimi-k3"),
         new("OpenAI", "openai", "gpt-4.1-mini", "https://api.openai.com/v1/chat/completions"),
         new("OpenRouter", "openrouter", "openai/gpt-4.1-mini", "https://openrouter.ai/api/v1/chat/completions"),
         new("自定义兼容服务", "compatible")
@@ -85,8 +83,6 @@ public partial class MainWindow
         {
             var preset = Presets[Math.Max(0, choice.SelectedIndex)];
             inputs.Visibility = choice.SelectedIndex >= 2 ? Visibility.Visible : Visibility.Collapsed;
-            endpoint.IsReadOnly = preset.Endpoint.Length > 0;
-            endpoint.ToolTip = endpoint.IsReadOnly ? "此服务商使用预设地址。如需填写其他地址，请选择「自定义兼容服务」。" : null;
             if (!changed) return;
             key.Clear();
             model.Text = preset.Model;
@@ -112,8 +108,9 @@ public partial class MainWindow
     {
         var habit = purpose == "habit";
         var draft = habit && !ShareAiChanges ? habitAi : assistantAi;
-        return draft.Choice <= 0 ? null : new(habit ? "习惯分析" : "工作台",
-            Presets[draft.Choice].Provider, draft.Key, draft.Model, draft.Endpoint);
+        if (draft.Choice <= 0) return null;
+        var preset = Presets[draft.Choice];
+        return new(habit ? "习惯分析" : "工作台", preset.Provider, draft.Key, draft.Model, draft.Endpoint, preset.Endpoint);
     }
 
     private void ReadAiForm()

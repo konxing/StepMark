@@ -257,13 +257,12 @@ function Assert-AiDeclineAndSwitch {
     Click-Control '测试工作台连接'
     $question = Wait-SetupDialog '确认测试 AI 连接'
     if (![SetupWindowCapture]::InvokeDialogButton([IntPtr]$question.Current.NativeWindowHandle, 7)) { throw 'Cannot refuse the paid request.' }
-    Set-Combo '工作台服务商' '通义千问 · 北京'
+    Set-Combo '工作台服务商' '通义千问'
     Click-Control '测试工作台连接'
     [void](Find-Control '请为工作台输入目标服务商的 API Key 和模型 ID。更换服务商时须重新输入 Key。（AI_FIELDS）')
     Capture '14-provider-switch-requires-new-key'
     if ($script:aiProxy.Pending()) { throw 'An AI request reached the fixture proxy despite declining consent.' }
-    Set-Combo '工作台服务商' '自定义兼容服务'
-    Set-Combo '习惯分析服务商' '自定义兼容服务'
+    Set-Combo '习惯分析服务商' 'Kimi'
     Set-Field '工作台完整 Chat Completions 地址' 'https://workbench.example.com/v1/chat/completions'
     Set-Field '习惯分析完整 Chat Completions 地址' 'https://habits.example.org/api/v1/chat/completions'
     $hostField = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, '允许的域名')

@@ -107,8 +107,11 @@ try
         Require(saved.Get("AI_HABIT_PROVIDER") == "disabled" && saved.Get("AI_HABIT_API_KEY") == "" && saved.Get("RATE_LIMIT_SECRET") == "keep-this", "Configuration merge must preserve unrelated assignments.");
         Require((await File.ReadAllTextAsync(file)).Contains("# old") && Directory.GetFiles(web, ".env.setup-backup-*").Length == 1,
             "Configuration must preserve comments and a backup.");
-        var assistantSettings = new AiSetupSettings("工作台", "compatible", "assistant-fixture-key", "assistant-model",
-            "https://Workbench.Example.com/v1/chat/completions");
+        const string openAiEndpoint = "https://api.openai.com/v1/chat/completions";
+        var namedSettings = new AiSetupSettings("工作台", "openai", "assistant-fixture-key", "assistant-model", openAiEndpoint, openAiEndpoint);
+        Require(namedSettings.Provider == "openai", "The built-in address must keep the named provider.");
+        var assistantSettings = new AiSetupSettings("工作台", "openai", "assistant-fixture-key", "assistant-model",
+            "https://Workbench.Example.com/v1/chat/completions", openAiEndpoint);
         var habitSettings = new AiSetupSettings("习惯分析", "compatible", "habit-fixture-key", "habit-model",
             "https://habits.example.org/compatible-mode/v1/chat/completions");
         var aiChanges = new Dictionary<string, string?>();
@@ -116,7 +119,8 @@ try
         habitSettings.WriteTo(aiChanges, "HABIT");
         await saved.SaveAsync(aiChanges, CancellationToken.None);
         var separateAi = new Configuration(scratch, false);
-        Require(separateAi.Get("AI_ASSISTANT_ENDPOINT") == assistantSettings.Endpoint &&
+        Require(separateAi.Get("AI_ASSISTANT_PROVIDER") == "compatible" &&
+            separateAi.Get("AI_ASSISTANT_ENDPOINT") == assistantSettings.Endpoint &&
             separateAi.Get("AI_ASSISTANT_ALLOWED_HOST") == "workbench.example.com" &&
             separateAi.Get("AI_ASSISTANT_API_KEY") == "assistant-fixture-key" &&
             separateAi.Get("AI_HABIT_ENDPOINT") == habitSettings.Endpoint &&

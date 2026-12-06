@@ -10,17 +10,24 @@ public sealed class AiSetupSettings
     public string Endpoint { get; } = "";
     public string AllowedHost { get; } = "";
 
-    public AiSetupSettings(string label, string provider, string key, string model, string endpoint)
+    public AiSetupSettings(string label, string provider, string key, string model, string endpoint, string presetEndpoint = "")
     {
-        Provider = provider;
-        if (provider == "disabled") return;
+        if (provider == "disabled")
+        {
+            Provider = provider;
+            return;
+        }
         if (key.Length is < 1 or > 4096 || key.Any(c => c is < '!' or > '~' or '$' or '\\') ||
             !Regex.IsMatch(model, "^[A-Za-z0-9._:/-]{1,100}$", RegexOptions.CultureInvariant))
             throw new SetupFailure("AI_FIELDS", $"请为{label}输入目标服务商的 API Key 和模型 ID。更换服务商时须重新输入 Key。");
 
         Key = key;
         Model = model;
-        if (provider == "compatible")
+        // Named gateway providers always use their built-in URL. Route a typed override through the same
+        // server-side validation as a compatible preset so saving and diagnostics both use that address.
+        var useExplicitEndpoint = provider == "compatible" || !endpoint.Equals(presetEndpoint, StringComparison.Ordinal);
+        Provider = useExplicitEndpoint ? "compatible" : provider;
+        if (useExplicitEndpoint)
         {
             AllowedHost = RequireCompatibleHost(label, endpoint);
             Endpoint = endpoint;

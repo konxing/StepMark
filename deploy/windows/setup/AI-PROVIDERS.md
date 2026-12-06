@@ -5,16 +5,15 @@
 | 选项 | 服务端类型与地址 | 模型建议与官方依据 |
 | --- | --- | --- |
 | DeepSeek | `deepseek`，`https://api.deepseek.com/chat/completions` | `deepseek-flash`。[Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/)、[JSON 模式](https://api-docs.deepseek.com/guides/json_mode/) |
-| 阿里云百炼北京 | `compatible`，`https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions` | `qwen-plus`，JSON 模式使用非思考参数。[地域和地址](https://help.aliyun.com/zh/model-studio/base-url)、[结构化输出](https://help.aliyun.com/zh/model-studio/qwen-structured-output) |
-| 阿里云百炼新加坡 | `compatible`，`https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions` | `qwen-plus`，使用对应地域的密钥。业务空间专属域名可在自定义选项输入。[新加坡接入](https://help.aliyun.com/zh/model-studio/singapore-regional-access-information)、[OpenAI 兼容接口参数](https://help.aliyun.com/en/model-studio/qwen-api-via-openai-chat-completions) |
+| 通义千问 | `compatible`，手动填写完整 HTTPS Chat Completions 地址 | `qwen-plus`，JSON 模式使用非思考参数。[地址](https://help.aliyun.com/zh/model-studio/base-url) · [结构化输出](https://help.aliyun.com/zh/model-studio/qwen-structured-output) |
 | 智谱 GLM | `compatible`，`https://open.bigmodel.cn/api/paas/v4/chat/completions` | `glm-5.3-flash`，文档列明 JSON Object 支持。[智谱对话补全](https://docs.bigmodel.cn/api-reference/%E6%A8%A1%E5%9E%8B-api/%E5%AF%B9%E8%AF%9D%E8%A1%A5%E5%85%A8)、[错误码](https://docs.bigmodel.cn/cn/api/api-code) |
-| Kimi / Moonshot | `compatible`，`https://api.moonshot.cn/v1/chat/completions` | `kimi-k3`，使用模型的低推理强度。K2.6 已限制新账号使用。[Chat Completions](https://platform.kimi.com/docs/api/chat)、[模型列表](https://platform.kimi.com/docs/models) |
+| Kimi | `compatible`，手动填写完整 HTTPS Chat Completions 地址 | `kimi-k3`，使用模型的低推理强度。[Chat Completions](https://platform.kimi.com/docs/api/chat) · [模型列表](https://platform.kimi.com/docs/models) |
 | OpenAI | `openai`，`https://api.openai.com/v1/chat/completions` | `gpt-4.1-mini`。[模型与结构化输出能力](https://developers.openai.com/api/docs/models/gpt-4.1-mini)、[Chat API](https://developers.openai.com/api/reference/resources/chat) |
 | OpenRouter | `openrouter`，`https://openrouter.ai/api/v1/chat/completions` | `openai/gpt-4.1-mini`，请求经过第三方模型路由并按其账户计费。[模型与鉴权示例](https://openrouter.ai/openai/gpt-4.1-mini)、[服务商路由](https://openrouter.ai/docs/guides/routing/provider-selection) |
 | 自定义 | `compatible`，输入完整 HTTPS Chat Completions 地址 | 选择支持 `response_format.type=json_object` 的模型，服务端以 Bearer 密钥认证。 |
 | 暂不配置 | `disabled` | 工作台和后台分别关闭。 |
 
-向导分别显示工作台和习惯分析。两处可以选择不同服务商，也可以各自选择「自定义兼容服务」并填写完整地址、模型和密钥。勾选「将工作台的修改同时应用到习惯分析」时，两处应用同一套新设置。已有习惯分析设置时，默认保留它。
+向导分别显示工作台和习惯分析。启用任一服务商后，都可直接填写或修改完整地址、模型和密钥。选择通义千问或 Kimi 时，地址栏留空供你填写。勾选「将工作台的修改同时应用到习惯分析」时，两处应用同一套新设置。已有习惯分析设置时，默认保留它。
 
 服务端配置分别使用 `AI_ASSISTANT_` 和 `AI_HABIT_` 前缀。向导从各自的 `ENDPOINT` 读取域名，自动写入对应的 `ALLOWED_HOST`，供服务端校验连接目标。工作台没有显式配置时，可以沿用完整的习惯分析配置。旧部署可以继续仅设置 `DEEPSEEK_API_KEY`，由 DeepSeek Flash 处理。显式关停时设置对应组的 `PROVIDER=disabled`。本机服务运行期间变更配置需要重启。
 
