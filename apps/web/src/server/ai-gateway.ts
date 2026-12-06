@@ -88,10 +88,11 @@ export function isAiProviderConfigured(purpose:AiPurpose):boolean{
 
 const envelopeSchema=z.object({
   choices:z.array(z.object({
-    message:z.object({content:z.string().max(8000)}).passthrough(),
+    message:z.unknown(),
     finish_reason:z.string().nullish()
   }).passthrough()).min(1)
 }).passthrough();
+const completionMessageSchema=z.object({content:z.string().max(8000).refine(content=>content.trim().length>0)});
 
 function usageFromProvider(value: unknown): AiCompletionDiagnostics["usage"] {
   if (!value || typeof value !== "object") return null;
@@ -122,13 +123,16 @@ function requestParameters(style:ReturnType<typeof providerStyle>,model:string,m
       /^kimi-k2\.[56](?:-|$)/u.test(model)?thinkingDisabled:{};
     return {max_completion_tokens:verify&&isK3?Math.max(maxTokens,256):maxTokens,...reasoning};
   }
+  if(style==="qwen"&&/^qwen4-max(?:-|$)/u.test(model)){
+    return {max_completion_tokens:verify?Math.max(maxTokens,256):maxTokens,temperature:0,enable_thinking:false};
+  }
   const defaultParameters={temperature:0,max_tokens:maxTokens};
   if(style==="deepseek"&&(disableThinking||
       ["deepseek-flash","deepseek-v4-flash","deepseek-v4-flash-vision-exp"].includes(model))){
     return {...defaultParameters,...thinkingDisabled};
   }
   if(style==="glm"&&/^glm-5\.[34](?:-|$)/u.test(model))return {...defaultParameters,...thinkingDisabled};
-  if(style==="qwen"&&/^(qwen4-max|qwen-(plus|flash|max|turbo)|qwen3\.[56]-(plus|flash|max))(?:-|$)/u.test(model)){
+  if(style==="qwen"&&/^(qwen-(plus|flash|max|turbo)|qwen3\.[56]-(plus|flash|max))(?:-|$)/u.test(model)){
     return {...defaultParameters,enable_thinking:false};
   }
   return defaultParameters;
@@ -244,10 +248,13 @@ export async function callAiJson(config:AiProviderConfig,args:{
     if(!envelope.success)throw new Error("AI_RESPONSE_INVALID");
     usage = usageFromProvider(envelope.data.usage);
     const choice=envelope.data.choices[0]!;
+    if(choice.finish_reason==="length")throw new Error("AI_RESPONSE_TRUNCATED");
     if((args.verifyCompletion||choice.finish_reason!=null)&&choice.finish_reason!=="stop"){
       throw new Error("AI_RESPONSE_INCOMPLETE");
     }
-    try{return JSON.parse(choice.message.content);}
+    const message=completionMessageSchema.safeParse(choice.message);
+    if(!message.success)throw new Error("AI_RESPONSE_CONTENT_INVALID");
+    try{return JSON.parse(message.data.content);}
     catch{throw new Error("AI_RESPONSE_INVALID_JSON");}
   } finally {
     clearTimeout(timeout);

@@ -242,7 +242,7 @@ public partial class MainWindow
                     return;
                 }
                 Feedback.Text = DescribeAiError(code);
-                Report("ai-" + purpose, code is not null && code.Length <= 80 && code.All(c => char.IsAsciiLetterUpper(c) || c == '_') ? code : "AI_FAILED", "Failed");
+                Report("ai-" + purpose, SafeAiDiagnosticCode(code), "Failed");
             }
             catch (JsonException)
             {
@@ -286,9 +286,13 @@ public partial class MainWindow
                 "admission" => "调用额度", _ => "配置"
             };
             lines.Add("失败阶段 · " + stage);
+            lines.Add("诊断代码 · " + SafeAiDiagnosticCode(Read(result, "code")));
         }
         return string.Join("\n", lines);
     }
+
+    private static string SafeAiDiagnosticCode(string? code) => code is { Length: > 0 and <= 80 } &&
+        code.All(c => char.IsAsciiLetterUpper(c) || c == '_') ? code : "AI_FAILED";
 
     private static string DescribeAiError(string? code) => code switch
     {
@@ -305,7 +309,13 @@ public partial class MainWindow
         "AI_ENDPOINT_NETWORK_BLOCKED" or "AI_NETWORK_BLOCKED" => "网关拒绝此网络地址，请核对地址和 DNS 设置。",
         "AI_DIAGNOSTIC_NEEDS_DATABASE" or "AI_DIAGNOSTIC_ADMISSION_FAILED" => "无法验证数据库或 AI 调用额度，请先完成部署。",
         "AI_MODEL_UNAVAILABLE" => "服务商拒绝当前模型或请求参数，请核对模型 ID 和接口要求。",
-        "AI_RESPONSE_INVALID" or "AI_RESPONSE_INVALID_JSON" or "AI_RESPONSE_INCOMPLETE" or "AI_RESPONSE_TOO_LARGE" => "回复未通过 StepMark 的结构化验证，请核对模型的 JSON 输出支持。",
+        "AI_RESPONSE_INVALID" => "服务商回复缺少标准的 Chat Completions 响应结构。",
+        "AI_RESPONSE_CONTENT_INVALID" => "服务商未返回符合接口约定的模型正文。",
+        "AI_RESPONSE_INVALID_JSON" => "服务商回复无法解析为有效的 JSON。",
+        "AI_RESPONSE_INCOMPLETE" => "服务商未报告模型正常结束，连接验证尚未完成。",
+        "AI_RESPONSE_TRUNCATED" => "服务商报告生成达到长度限制，回复被截断。",
+        "AI_RESPONSE_TOO_LARGE" => "服务商回复超过连接测试的大小上限。",
+        "AI_RESPONSE_UNEXPECTED_JSON" => "模型返回了有效 JSON，字段与连接测试要求不符。",
         "AI_DNS_FAILED" => "无法解析 AI 域名，请检查 DNS 和代理。",
         "AI_TLS_FAILED" => "HTTPS 证书验证失败，请检查系统时间和代理证书。",
         "AI_TIMEOUT" => "连接或模型回复超时，请检查网络后重试。",

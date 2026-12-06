@@ -7,14 +7,14 @@ export async function verifyAiConnection(config:AiProviderConfig,admission:AiAdm
   const reply=await callAiJson(config,{
     admission,
     messages:[
-      {role:"system",content:'Return only this JSON object: {"ok":true}.'},
-      {role:"user",content:"Connection test."}
+      {role:"system",content:'Return one JSON object with exactly one field named "ok", set to the boolean true. Do not include Markdown or other fields.'},
+      {role:"user",content:'Return this JSON object: {"ok":true}'}
     ],
     timeoutMs:20_000,maxTokens:96,maxResponseBytes:4096,disableThinking:true,verifyCompletion:true,
     ...(onHttpStatus?{onHttpStatus}:{})
   });
   if(reply===null||typeof reply!=="object"||Array.isArray(reply)||
     Object.keys(reply).length!==1||!("ok" in reply)||reply.ok!==true){
-    throw new Error("AI_RESPONSE_INVALID");
+    throw new Error("AI_RESPONSE_UNEXPECTED_JSON");
   }
 }

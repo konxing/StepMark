@@ -5,6 +5,7 @@ import {fileURLToPath} from "node:url";
 import {readFileSync} from "node:fs";
 import {AiHttpError,aiProviderOptedIn,callAiJson,resolveAiProvider,validateCompatibleEndpoint} from "../src/server/ai-gateway";
 import {normalizeAiEndpoint,requireAiEndpointPolicy} from "../src/server/ai-endpoint";
+import {safeAiErrorCode} from "../src/server/ai-network";
 import {inspectHabitNote,judgeHabitNote} from "../src/server/habit-ai";
 import {verifyAiConnection} from "../src/server/setup-ai-diagnostic";
 
@@ -119,6 +120,12 @@ test("bounded AI gateway parses JSON, denies redirects and oversized replies",as
       messages,timeoutMs:1000,maxTokens:50,maxResponseBytes:1000
     });
     assert.deepEqual(JSON.parse(String(calls[1]?.body)).thinking,{type:"disabled"});
+    await callAiJson({url:"https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",key:"fixture-qwen",model:"qwen4-max"},{
+      messages,timeoutMs:1000,maxTokens:50,maxResponseBytes:1000
+    });
+    const qwenBody=JSON.parse(String(calls[2]?.body));
+    assert.equal(qwenBody.max_completion_tokens,50);
+    assert.equal(qwenBody.max_tokens,undefined);
     globalThis.fetch=async()=>new Response("x".repeat(120),{status:200});
     await assert.rejects(()=>callAiJson(cfg,{messages,timeoutMs:1000,maxTokens:50,
       maxResponseBytes:100}),/AI_RESPONSE_TOO_LARGE/);
@@ -131,7 +138,7 @@ test("bounded AI gateway parses JSON, denies redirects and oversized replies",as
       maxResponseBytes:100}),/AI_RESPONSE_INVALID_JSON/);
     globalThis.fetch=async()=>Response.json({choices:[{...payload.choices[0],finish_reason:"length"}]});
     await assert.rejects(()=>callAiJson(cfg,{messages,timeoutMs:1000,maxTokens:50,
-      maxResponseBytes:1000}),/AI_RESPONSE_INCOMPLETE/);
+      maxResponseBytes:1000}),/AI_RESPONSE_TRUNCATED/);
     globalThis.fetch=async()=>new Response("",{status:302,headers:{location:"https://evil.test"}});
     await assert.rejects(()=>callAiJson(cfg,{messages,timeoutMs:1000,maxTokens:50,
       maxResponseBytes:100}),/AI_UPSTREAM_FAILED/);
@@ -198,8 +205,8 @@ test("diagnostic validates one synthetic, admitted request per selected provider
     ["deepseek","deepseek-flash","https://api.deepseek.com/chat/completions",{thinking:{type:"disabled"}}],
     ["compatible","qwen-plus","https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",{enable_thinking:false}],
     ["compatible","qwen-plus","https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",{enable_thinking:false}],
-    ["compatible","qwen4-max","https://maas.qianwenaiapi.com/compatible-mode/v1/chat/completions",{enable_thinking:false}],
-    ["compatible","qwen4-max","https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1/chat/completions",{enable_thinking:false}],
+    ["compatible","qwen4-max","https://maas.qianwenaiapi.com/compatible-mode/v1/chat/completions",{enable_thinking:false,max_completion_tokens:256}],
+    ["compatible","qwen4-max","https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1/chat/completions",{enable_thinking:false,max_completion_tokens:256}],
     ["compatible","glm-5.3-flash","https://open.bigmodel.cn/api/paas/v4/chat/completions",{thinking:{type:"disabled"}}],
     ["compatible","kimi-k3","https://api.moonshot.cn/v1/chat/completions",{reasoning_effort:"low",max_completion_tokens:256}],
     ["openai","gpt-4.1-mini","https://api.openai.com/v1/chat/completions",{max_completion_tokens:96}],
@@ -217,7 +224,7 @@ test("diagnostic validates one synthetic, admitted request per selected provider
       assert.equal(body.model,model);
       assert.deepEqual(body.response_format,{type:"json_object"});
       assert.deepEqual(body.messages.map((entry:{role:string})=>entry.role),["system","user"]);
-      assert.equal(body.messages[1].content,"Connection test.");
+      assert.equal(body.messages[1].content,'Return this JSON object: {"ok":true}');
       assert.deepEqual(Object.fromEntries(Object.keys(parameters).map(name=>[name,body[name]])),parameters);
       if(!Object.hasOwn(parameters,"thinking"))assert.equal(body.thinking,undefined);
       if(provider==="compatible"&&model==="kimi-k3")assert.equal(body.temperature,undefined);
@@ -238,16 +245,18 @@ test("diagnostic validates one synthetic, admitted request per selected provider
 
 test("HTTP success does not verify unfinished or invalid synthetic replies",async(t)=>{
   const config=resolveAiProvider("habit",env);
-  for(const [finish_reason,content,code] of [
-    [undefined,'{"ok":true}',"AI_RESPONSE_INCOMPLETE"],
-    ["length",'{"ok":true}',"AI_RESPONSE_INCOMPLETE"],
-    ["stop","malformed upstream content","AI_RESPONSE_INVALID_JSON"],
-    ["stop",'{"ok":true,"extra":"synthetic"}',"AI_RESPONSE_INVALID"]
+  for(const [reply,code] of [
+    [{choices:[]},"AI_RESPONSE_INVALID"],
+    [{choices:[{message:{content:'{"ok":true}'}}]},"AI_RESPONSE_INCOMPLETE"],
+    [{choices:[{finish_reason:"length",message:{content:null,reasoning_content:"synthetic private text"}}]},"AI_RESPONSE_TRUNCATED"],
+    [{choices:[{finish_reason:"stop",message:{content:null}}]},"AI_RESPONSE_CONTENT_INVALID"],
+    [{choices:[{finish_reason:"stop",message:{content:"malformed upstream content"}}]},"AI_RESPONSE_INVALID_JSON"],
+    [{choices:[{finish_reason:"stop",message:{content:'{"ok":true,"extra":"synthetic"}'}}]},"AI_RESPONSE_UNEXPECTED_JSON"]
   ] as const){
-    const completion=t.mock.method(globalThis,"fetch",async()=>
-      Response.json({choices:[{finish_reason,message:{content}}]}));
+    const completion=t.mock.method(globalThis,"fetch",async()=>Response.json(reply));
     try{
-      await assert.rejects(()=>verifyAiConnection(config,{markSent(){}}),new RegExp("^Error: "+code+"$"));
+      await assert.rejects(()=>verifyAiConnection(config,{markSent(){}}),
+        error=>error instanceof Error&&error.message===code&&safeAiErrorCode(error)===code);
       assert.equal(completion.mock.callCount(),1);
     }finally{completion.mock.restore();}
   }

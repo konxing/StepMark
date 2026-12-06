@@ -22,9 +22,12 @@ export const aiErrorMessages:Readonly<Record<string,string>>=Object.freeze({
   AI_ENDPOINT_NETWORK_BLOCKED:"AI 地址解析到了非公网地址，请核对允许域名和 DNS 配置。",
   AI_UPSTREAM_FAILED:"AI 服务暂时不可用，请稍后重试。",
   AI_RESPONSE_TOO_LARGE:"AI 回复超出长度限制，请缩短问题后重试。",
-  AI_RESPONSE_INVALID:"AI 响应未通过 StepMark 的结构化校验。请核对模型和接口对 JSON 输出的支持。",
+  AI_RESPONSE_INVALID:"AI 服务回复缺少标准的 Chat Completions 响应结构。",
+  AI_RESPONSE_CONTENT_INVALID:"AI 服务未返回符合接口约定的模型正文。",
   AI_RESPONSE_INVALID_JSON:"AI 回复未提供有效 JSON。请检查模型的结构化输出能力。",
   AI_RESPONSE_INCOMPLETE:"AI 没有完整返回结果，请缩短问题后重试。",
+  AI_RESPONSE_TRUNCATED:"AI 回复达到生成长度上限，结果已截断。",
+  AI_RESPONSE_UNEXPECTED_JSON:"模型返回了有效 JSON，字段与连接测试要求不符。",
   AI_CAPACITY_EXCEEDED:"StepMark 的 AI 请求较多，请等待当前请求完成后重试。",
   AI_DAILY_LIMIT:"今天的 StepMark AI 调用额度已用完。"
 });
