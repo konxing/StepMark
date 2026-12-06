@@ -252,17 +252,25 @@ function Assert-OccupiedPort {
     Write-Output 'PASS GUI port conflict kept the unrelated loopback listener intact.'
 }
 function Assert-AiDeclineAndSwitch {
-    Set-Combo 'AI 服务商' 'DeepSeek'
-    Set-Field 'API Key' 'synthetic_key_stepmark_decline_7001'
+    Set-Combo '工作台服务商' 'DeepSeek'
+    Set-Field '工作台 API Key' 'synthetic_key_stepmark_decline_7001'
     Click-Control '测试工作台连接'
     $question = Wait-SetupDialog '确认测试 AI 连接'
     if (![SetupWindowCapture]::InvokeDialogButton([IntPtr]$question.Current.NativeWindowHandle, 7)) { throw 'Cannot refuse the paid request.' }
-    Set-Combo 'AI 服务商' '通义千问 · 北京'
+    Set-Combo '工作台服务商' '通义千问 · 北京'
     Click-Control '测试工作台连接'
-    [void](Find-Control '请输入目标服务商的 API Key 和模型 ID。更换服务商时须重新输入 Key。（AI_FIELDS）')
+    [void](Find-Control '请为工作台输入目标服务商的 API Key 和模型 ID。更换服务商时须重新输入 Key。（AI_FIELDS）')
     Capture '14-provider-switch-requires-new-key'
     if ($script:aiProxy.Pending()) { throw 'An AI request reached the fixture proxy despite declining consent.' }
-    Set-Combo 'AI 服务商' '保留已有设置'
+    Set-Combo '工作台服务商' '自定义兼容服务'
+    Set-Combo '习惯分析服务商' '自定义兼容服务'
+    Set-Field '工作台完整 Chat Completions 地址' 'https://workbench.example.com/v1/chat/completions'
+    Set-Field '习惯分析完整 Chat Completions 地址' 'https://habits.example.org/api/v1/chat/completions'
+    $hostField = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, '允许的域名')
+    if ($script:window.FindFirst($scope, $hostField)) { throw 'The obsolete host input is still present.' }
+    Capture '14a-independent-ai-addresses'
+    Set-Combo '工作台服务商' '保留已有设置'
+    Set-Combo '习惯分析服务商' '保留已有设置'
     Write-Output 'PASS AI consent declined, no proxy connection, switched provider required a new key.'
 }
 function Assert-DesktopPreviewPrompt {
@@ -425,7 +433,7 @@ function Assert-WizardUpgrade {
     Write-Output 'PASS the existing-install management entry required the upgrade plan for the historical database.'
     Click-Control '继续'
     Click-Control '继续'
-    [void](Find-Control 'AI 服务商')
+    [void](Find-Control '工作台服务商')
     Click-Control '继续'
     [void](Find-Control '已有库升级前的备份' $script:window $releaseCheckAttempts)
     Set-Check '确认这个目标库及备份位置，并允许在校验备份后执行迁移。'
@@ -536,8 +544,8 @@ try {
     Set-Field '登录密码' $fixturePassword
     if ($Extended) { Assert-DatabaseFailures }
     Click-Control '继续'
-    [void](Find-Control 'AI 服务商')
-    Set-Combo 'AI 服务商' '暂不配置 AI'
+    [void](Find-Control '工作台服务商')
+    Set-Combo '工作台服务商' '暂不配置 AI'
     Capture '05-ai'
     Click-Control '继续'
     [void](Find-Control '确认安装计划' $script:window $releaseCheckAttempts)
@@ -586,7 +594,7 @@ try {
     [void](Find-Control '随包 Node.js 24.14.1 x64。已验证的发布包无需编译工具。' $script:window $releaseCheckAttempts)
     if ($Extended) {
         Click-Control '更改已有安装的 AI'
-        [void](Find-Control 'AI 服务商')
+        [void](Find-Control '工作台服务商')
         Assert-AiDeclineAndSwitch
         Click-Control '继续'
         [void](Find-Control '完成检查' $script:window $releaseCheckAttempts)

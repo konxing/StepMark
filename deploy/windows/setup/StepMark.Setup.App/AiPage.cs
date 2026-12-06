@@ -2,7 +2,6 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using StepMark.Setup.Core;
@@ -13,131 +12,122 @@ namespace StepMark.Setup.App;
 public partial class MainWindow
 {
     private sealed record Preset(string Name, string Provider, string Model = "", string Endpoint = "");
-    private sealed record AiDraft(int Choice, string Key = "", string Model = "", string Endpoint = "", string AllowedHost = "");
-    private sealed record AiFields(ComboBox Choice, PasswordBox Key, TextBox Model, TextBox Endpoint, TextBox Host);
+    private sealed record AiDraft(int Choice, string Key = "", string Model = "", string Endpoint = "");
+    private sealed record AiFields(ComboBox Choice, PasswordBox Key, TextBox Model, TextBox Endpoint);
     private static readonly Preset[] Presets = [
-        new("保留已有设置", ""), new("暂不配置 AI", "disabled"), new("DeepSeek", "deepseek", "deepseek-flash"),
+        new("保留已有设置", ""), new("暂不配置 AI", "disabled"),
+        new("DeepSeek", "deepseek", "deepseek-flash", "https://api.deepseek.com/chat/completions"),
         new("通义千问 · 北京", "compatible", "qwen-plus", "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"),
         new("通义千问 · 新加坡", "compatible", "qwen-plus", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions"),
         new("智谱 GLM", "compatible", "glm-5.3-flash", "https://open.bigmodel.cn/api/paas/v4/chat/completions"),
         new("Kimi / Moonshot", "compatible", "kimi-k3", "https://api.moonshot.cn/v1/chat/completions"),
         new("Kimi / Moonshot 国际", "compatible", "kimi-k3", "https://api.moonshot.ai/v1/chat/completions"),
-        new("OpenAI", "openai", "gpt-4.1-mini"), new("OpenRouter", "openrouter", "openai/gpt-4.1-mini"), new("自定义兼容服务", "compatible")
+        new("OpenAI", "openai", "gpt-4.1-mini", "https://api.openai.com/v1/chat/completions"),
+        new("OpenRouter", "openrouter", "openai/gpt-4.1-mini", "https://openrouter.ai/api/v1/chat/completions"),
+        new("自定义兼容服务", "compatible")
     ];
     private static readonly string[] AiSuffixes = ["PROVIDER", "API_KEY", "MODEL", "ENDPOINT", "ALLOWED_HOST"];
     private static string[] AiEnvironmentKeys => [.. new[] { "ASSISTANT", "HABIT" }.SelectMany(p => AiSuffixes.Select(s => $"AI_{p}_{s}")), "DEEPSEEK_API_KEY"];
     private AiDraft assistantAi = new(0), habitAi = new(0);
-    private bool separateAi;
+    private bool? shareAiChanges;
+    private bool ShareAiChanges => shareAiChanges ??
+        !AiSuffixes.Any(suffix => !string.IsNullOrWhiteSpace(config!.Get($"AI_HABIT_{suffix}")));
     private AiFields assistantFields = null!, habitFields = null!;
-    private Expander separate = null!;
     private TextBlock aiResult = null!;
 
-    private void ResetAi() { assistantAi = new(0); habitAi = new(0); separateAi = false; }
+    private void ResetAi() { assistantAi = new(0); habitAi = new(0); shareAiChanges = null; }
 
     private void AiPage()
     {
-        SetPageTitle("AI 服务", "可以保留配置、选择服务商或暂时关闭 AI。连接测试由你发起，并可能产生一次实际费用。");
-        var card = Card(PageBody);
+        SetPageTitle("AI 服务", "工作台和习惯分析可以分别设置服务商、模型和连接地址。连接测试可能产生一次实际费用。");
         var current = config!;
-        card.Children.Add(Paragraph("已保存的工作台设置  ·  " + ReadAiStatus(current, "assistant")));
-        card.Children.Add(Paragraph("已保存的习惯分析设置  ·  " + ReadAiStatus(current, "habit")));
-        assistantFields = ProviderFields(card, "AI 服务商", assistantAi);
-        card.Children.Add(Paragraph("默认将新设置用于工作台和后台习惯分析。OpenRouter 通过第三方路由，费用依具体模型。"));
+        var workbench = Card(PageBody);
+        workbench.Children.Add(Paragraph("工作台 AI", strong: true));
+        workbench.Children.Add(Paragraph("已保存  ·  " + ReadAiStatus(current, "assistant")));
+        assistantFields = ProviderFields(workbench, "工作台", assistantAi);
 
-        separate = new Expander { Header = "高级 · 为后台习惯分析单独设置服务商", IsExpanded = separateAi, Margin = new(0, 4, 0, 12) };
-        var advanced = new StackPanel { Margin = new(0, 12, 0, 0) };
-        separate.Content = advanced;
-        habitFields = ProviderFields(advanced, "习惯分析服务商", habitAi);
-        card.Children.Add(separate);
+        var habits = Card(PageBody);
+        habits.Children.Add(Paragraph("习惯分析 AI", strong: true));
+        habits.Children.Add(Paragraph("已保存  ·  " + ReadAiStatus(current, "habit")));
+        var share = Checkbox(habits, "将工作台的修改同时应用到习惯分析", ShareAiChanges);
+        var habitPanel = new StackPanel { Visibility = ShareAiChanges ? Visibility.Collapsed : Visibility.Visible };
+        habitFields = ProviderFields(habitPanel, "习惯分析", habitAi);
+        habits.Children.Add(habitPanel);
+        share.Checked += (_, _) => UpdateSharing(true);
+        share.Unchecked += (_, _) => UpdateSharing(false);
+
+        var card = Card(PageBody);
         var proxy = current.Get("HTTPS_PROXY").Length > 0 || Environment.GetEnvironmentVariable("HTTPS_PROXY") is { Length: > 0 };
         card.Children.Add(Paragraph(proxy ? "代理 · 检测到 HTTPS 代理配置，连接测试会报告实际线路。" : "代理 · 浏览器系统代理或直连由 Node 网关判断。"));
         aiResult = Paragraph("可以完成部署后再测试。每次测试只发送一条合成消息。");
         card.Children.Add(aiResult);
         ActionRow(card, ("测试工作台连接", () => TestAiClickAsync("assistant", useForm: true)),
             ("测试习惯分析连接", () => TestAiClickAsync("habit", useForm: true)));
+
+        void UpdateSharing(bool shareChanges)
+        {
+            shareAiChanges = shareChanges;
+            habitPanel.Visibility = shareChanges ? Visibility.Collapsed : Visibility.Visible;
+            dirty = true;
+        }
     }
 
-    private AiFields ProviderFields(Panel parent, string label, AiDraft draft)
+    private AiFields ProviderFields(Panel parent, string purpose, AiDraft draft)
     {
-        var choice = Label(parent, label, new ComboBox { ItemsSource = Presets.Select(x => x.Name), SelectedIndex = draft.Choice });
+        var choice = Label(parent, purpose + "服务商", new ComboBox { ItemsSource = Presets.Select(x => x.Name), SelectedIndex = draft.Choice });
         var inputs = new StackPanel();
         parent.Children.Add(inputs);
-        var key = Secret(inputs, "API Key", draft.Key);
-        var model = Field(inputs, "模型 ID", draft.Model);
-        var advanced = new Expander { Header = "高级 · HTTPS 端点与域名", Margin = new(0, 4, 0, 12) };
-        var endpoints = new StackPanel { Margin = new(0, 12, 0, 0) };
-        advanced.Content = endpoints;
-        inputs.Children.Add(advanced);
-        var endpoint = Field(endpoints, "完整 Chat Completions 地址", draft.Endpoint);
-        var host = Field(endpoints, "允许的域名", draft.AllowedHost);
+        var key = Secret(inputs, purpose + " API Key", draft.Key);
+        var model = Field(inputs, purpose + "模型 ID", draft.Model);
+        var endpoint = Field(inputs, purpose + "完整 Chat Completions 地址", draft.Endpoint);
+        endpoint.MaxLength = 512;
         void Update(bool changed)
         {
             var preset = Presets[Math.Max(0, choice.SelectedIndex)];
             inputs.Visibility = choice.SelectedIndex >= 2 ? Visibility.Visible : Visibility.Collapsed;
-            advanced.Visibility = preset.Provider == "compatible" ? Visibility.Visible : Visibility.Collapsed;
-            endpoint.IsReadOnly = host.IsReadOnly = preset.Endpoint.Length > 0;
+            endpoint.IsReadOnly = preset.Endpoint.Length > 0;
+            endpoint.ToolTip = endpoint.IsReadOnly ? "此服务商使用预设地址。如需填写其他地址，请选择「自定义兼容服务」。" : null;
             if (!changed) return;
             key.Clear();
             model.Text = preset.Model;
             endpoint.Text = preset.Endpoint;
-            host.Text = Uri.TryCreate(preset.Endpoint, UriKind.Absolute, out var uri) ? uri.Host : "";
-            advanced.IsExpanded = preset.Provider == "compatible" && preset.Endpoint.Length == 0;
             dirty = true;
         }
         choice.SelectionChanged += (_, _) => Update(true);
-        foreach (var field in new[] { model, endpoint, host }) field.TextChanged += (_, _) => dirty = true;
+        model.TextChanged += (_, _) => dirty = true;
+        endpoint.TextChanged += (_, _) => dirty = true;
         Update(false);
-        return new(choice, key, model, endpoint, host);
+        return new(choice, key, model, endpoint);
     }
 
     private void CaptureAiDraft()
     {
         static AiDraft Read(AiFields fields) => new(fields.Choice.SelectedIndex, fields.Key.Password, fields.Model.Text.Trim(),
-            fields.Endpoint.Text.Trim(), fields.Host.Text.Trim());
+            fields.Endpoint.Text.Trim());
         assistantAi = Read(assistantFields);
         habitAi = Read(habitFields);
-        separateAi = separate.IsExpanded;
     }
 
-    private static void RequireAiFields(AiDraft draft)
+    private AiSetupSettings? SelectedAiSettings(string purpose)
     {
-        if (draft.Choice < 2) return;
-        if (draft.Key.Length is < 1 or > 4096 || draft.Key.Any(c => c is < '!' or > '~' or '$' or '\\') ||
-            !Regex.IsMatch(draft.Model, "^[A-Za-z0-9._:/-]{1,100}$", RegexOptions.CultureInvariant))
-            throw new SetupFailure("AI_FIELDS", "请输入目标服务商的 API Key 和模型 ID。更换服务商时须重新输入 Key。");
-        if (Presets[draft.Choice].Provider == "compatible" &&
-            (!Uri.TryCreate(draft.Endpoint, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.Port != 443 ||
-                uri.HostNameType != UriHostNameType.Dns || uri.IsLoopback || !uri.Host.Contains('.') || uri.Host.EndsWith(".local") ||
-                uri.Host.EndsWith(".internal") || uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0 ||
-                !uri.AbsolutePath.EndsWith("/chat/completions", StringComparison.Ordinal) || !uri.Host.Equals(draft.AllowedHost, StringComparison.OrdinalIgnoreCase)))
-            throw new SetupFailure("AI_ENDPOINT", "请输入 HTTPS 完整 Chat Completions 地址，允许域名须与地址完全匹配。");
+        var habit = purpose == "habit";
+        var draft = habit && !ShareAiChanges ? habitAi : assistantAi;
+        return draft.Choice <= 0 ? null : new(habit ? "习惯分析" : "工作台",
+            Presets[draft.Choice].Provider, draft.Key, draft.Model, draft.Endpoint);
     }
 
     private void ReadAiForm()
     {
         CaptureAiDraft();
-        RequireAiFields(assistantAi);
-        if (separateAi) RequireAiFields(habitAi);
         config!.RequireNoOverrides(AiEnvironmentKeys, AiChanges());
     }
 
     private Dictionary<string, string?> AiChanges()
     {
         var updates = new Dictionary<string, string?>();
-        Add("ASSISTANT", assistantAi);
-        Add("HABIT", separateAi ? habitAi : assistantAi);
+        SelectedAiSettings("assistant")?.WriteTo(updates, "ASSISTANT");
+        SelectedAiSettings("habit")?.WriteTo(updates, "HABIT");
         return updates;
-        void Add(string purpose, AiDraft draft)
-        {
-            if (draft.Choice <= 0) return;
-            var provider = Presets[draft.Choice].Provider;
-            var prefix = $"AI_{purpose}_";
-            updates[prefix + "PROVIDER"] = provider;
-            updates[prefix + "API_KEY"] = provider == "disabled" ? "" : draft.Key;
-            updates[prefix + "MODEL"] = provider == "disabled" ? "" : draft.Model;
-            updates[prefix + "ENDPOINT"] = provider == "compatible" ? draft.Endpoint : "";
-            updates[prefix + "ALLOWED_HOST"] = provider == "compatible" ? draft.AllowedHost.ToLowerInvariant() : "";
-        }
     }
 
     private string ReadAiStatus(Configuration current, string purpose)
@@ -170,15 +160,13 @@ public partial class MainWindow
     {
         return BusyAsync(async ct =>
         {
-            AiDraft? draft = null;
-            if (useForm)
-            {
-                ReadAiForm();
-                draft = purpose == "habit" && separateAi ? habitAi : assistantAi;
-            }
+            if (useForm) CaptureAiDraft();
+            var settings = useForm ? SelectedAiSettings(purpose) : null;
+            var stagedChanges = new Dictionary<string, string?>();
+            settings?.WriteTo(stagedChanges, purpose.ToUpperInvariant());
             var current = installation!.Config;
-            current.RequireNoOverrides(AiEnvironmentKeys.Concat(["DATABASE_URL", "DIRECT_URL", "NODE_OPTIONS", "NODE_PATH"]));
-            if (draft?.Choice == 1 || (draft is null or { Choice: 0 }) && ReadAiStatus(current, purpose) is "未配置" or "已关闭")
+            current.RequireNoOverrides(AiEnvironmentKeys.Concat(["DATABASE_URL", "DIRECT_URL", "NODE_OPTIONS", "NODE_PATH"]), stagedChanges);
+            if (settings?.Provider == "disabled" || settings is null && ReadAiStatus(current, purpose) is "未配置" or "已关闭")
             {
                 Feedback.Text = "该用途的 AI 服务尚未启用。";
                 return;
@@ -193,11 +181,11 @@ public partial class MainWindow
                     MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
 
             using var installerLock = state!.Acquire();
-            object? staged = draft is { Choice: >= 2 } ? new
+            object? staged = settings is null ? null : new
             {
-                provider = Presets[draft.Choice].Provider, key = draft.Key, model = draft.Model,
-                endpoint = draft.Endpoint, allowedHost = draft.AllowedHost
-            } : null;
+                provider = settings.Provider, key = settings.Key, model = settings.Model,
+                endpoint = settings.Endpoint, allowedHost = settings.AllowedHost
+            };
             var result = await ProcessRunner.RunAsync(build!.Node!, ["--import", "tsx", "apps/web/scripts/check-ai.ts", "--test", "--stdin"],
                 installation.Root, ct, JsonSerializer.Serialize(new { purpose, config = staged }), timeout: TimeSpan.FromSeconds(40));
             try
@@ -208,7 +196,7 @@ public partial class MainWindow
                 var status = data.GetProperty("status").GetString();
                 if (result.ExitCode == 0 && status == "verified")
                 {
-                    var fingerprint = AiFingerprint(current, purpose, draft is { Choice: >= 2 } ? AiChanges() : null);
+                    var fingerprint = AiFingerprint(current, purpose, stagedChanges);
                     if (fingerprint is not null) await state.RecordAsync("ai-" + purpose, StepState.Verified, "AI_VERIFIED", fingerprint);
                     ShowSuccess("连接成功，服务商已返回合格的结构化 JSON。");
                     Report("ai-" + purpose, "AI_VERIFIED", "Verified");

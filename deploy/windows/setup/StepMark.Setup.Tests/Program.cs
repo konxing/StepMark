@@ -107,6 +107,37 @@ try
         Require(saved.Get("AI_HABIT_PROVIDER") == "disabled" && saved.Get("AI_HABIT_API_KEY") == "" && saved.Get("RATE_LIMIT_SECRET") == "keep-this", "Configuration merge must preserve unrelated assignments.");
         Require((await File.ReadAllTextAsync(file)).Contains("# old") && Directory.GetFiles(web, ".env.setup-backup-*").Length == 1,
             "Configuration must preserve comments and a backup.");
+        var assistantSettings = new AiSetupSettings("工作台", "compatible", "assistant-fixture-key", "assistant-model",
+            "https://Workbench.Example.com/v1/chat/completions");
+        var habitSettings = new AiSetupSettings("习惯分析", "compatible", "habit-fixture-key", "habit-model",
+            "https://habits.example.org/compatible-mode/v1/chat/completions");
+        var aiChanges = new Dictionary<string, string?>();
+        assistantSettings.WriteTo(aiChanges, "ASSISTANT");
+        habitSettings.WriteTo(aiChanges, "HABIT");
+        await saved.SaveAsync(aiChanges, CancellationToken.None);
+        var separateAi = new Configuration(scratch, false);
+        Require(separateAi.Get("AI_ASSISTANT_ENDPOINT") == assistantSettings.Endpoint &&
+            separateAi.Get("AI_ASSISTANT_ALLOWED_HOST") == "workbench.example.com" &&
+            separateAi.Get("AI_ASSISTANT_API_KEY") == "assistant-fixture-key" &&
+            separateAi.Get("AI_HABIT_ENDPOINT") == habitSettings.Endpoint &&
+            separateAi.Get("AI_HABIT_ALLOWED_HOST") == "habits.example.org" &&
+            separateAi.Get("AI_HABIT_API_KEY") == "habit-fixture-key", "Each AI purpose must save its own endpoint, host and key.");
+        aiChanges.Clear();
+        new AiSetupSettings("工作台", "disabled", "", "", "").WriteTo(aiChanges, "ASSISTANT");
+        await separateAi.SaveAsync(aiChanges, CancellationToken.None);
+        var habitUnchanged = new Configuration(scratch, false);
+        Require(habitUnchanged.Get("AI_ASSISTANT_ALLOWED_HOST") == "" && habitUnchanged.Get("AI_HABIT_ENDPOINT") == habitSettings.Endpoint &&
+            habitUnchanged.Get("AI_HABIT_ALLOWED_HOST") == habitSettings.AllowedHost, "Changing the workbench must preserve the saved habit endpoint.");
+        foreach (var unsafeEndpoint in new[] { "http://habits.example.org/v1/chat/completions", "https://127.0.0.1/v1/chat/completions",
+            "https://service.internal/v1/chat/completions", "https://habits.example.org/v1/chat/completions?key=fixture",
+            "https://habits.example.org/v1/not-a-completion" })
+        {
+            var rejected = false;
+            try { _ = new AiSetupSettings("习惯分析", "compatible", "habit-fixture-key", "habit-model", unsafeEndpoint); }
+            catch (SetupFailure error) when (error.Code == "AI_ENDPOINT") { rejected = true; }
+            Require(rejected, "Deriving the host must still reject disallowed endpoints.");
+        }
+        Console.WriteLine("PASS separate AI endpoints, derived hosts, preserved habit settings and endpoint validation.");
         var result = await ProcessRunner.RunAsync(Environment.ProcessPath!, ["--echo-owned-process"], scratch, CancellationToken.None, input: "消息", timeout: TimeSpan.FromSeconds(20));
         Require(result.ExitCode == 7 && result.Stdout == "消息", "Owned child pipes must carry UTF-8 and preserve status.");
         await BuildCpuLimitSmoke.RunAsync(scratch);

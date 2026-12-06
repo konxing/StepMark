@@ -11,10 +11,12 @@
 | Kimi / Moonshot | `compatible`，`https://api.moonshot.cn/v1/chat/completions` | `kimi-k3`，使用模型的低推理强度。K2.6 已限制新账号使用。[Chat Completions](https://platform.kimi.com/docs/api/chat)、[模型列表](https://platform.kimi.com/docs/models) |
 | OpenAI | `openai`，`https://api.openai.com/v1/chat/completions` | `gpt-4.1-mini`。[模型与结构化输出能力](https://developers.openai.com/api/docs/models/gpt-4.1-mini)、[Chat API](https://developers.openai.com/api/reference/resources/chat) |
 | OpenRouter | `openrouter`，`https://openrouter.ai/api/v1/chat/completions` | `openai/gpt-4.1-mini`，请求经过第三方模型路由并按其账户计费。[模型与鉴权示例](https://openrouter.ai/openai/gpt-4.1-mini)、[服务商路由](https://openrouter.ai/docs/guides/routing/provider-selection) |
-| 自定义 | `compatible`，输入完整 HTTPS Chat Completions 地址和同名允许域 | 选择支持 `response_format.type=json_object` 的模型，服务端以 Bearer 密钥认证。 |
+| 自定义 | `compatible`，输入完整 HTTPS Chat Completions 地址 | 选择支持 `response_format.type=json_object` 的模型，服务端以 Bearer 密钥认证。 |
 | 暂不配置 | `disabled` | 工作台和后台分别关闭。 |
 
-所有配置组分别使用 `AI_ASSISTANT_` 和 `AI_HABIT_` 前缀，使用 `PROVIDER`、`API_KEY`、`MODEL`、`ENDPOINT`、`ALLOWED_HOST`。工作台没有显式配置时，可以沿用完整的习惯分析配置。旧部署可以继续仅设置 `DEEPSEEK_API_KEY`，由 DeepSeek Flash 处理。显式关停时设置对应组的 `PROVIDER=disabled`。本机服务运行期间变更配置需要重启。
+向导分别显示工作台和习惯分析。两处可以选择不同服务商，也可以各自选择「自定义兼容服务」并填写完整地址、模型和密钥。勾选「将工作台的修改同时应用到习惯分析」时，两处应用同一套新设置。已有习惯分析设置时，默认保留它。
+
+服务端配置分别使用 `AI_ASSISTANT_` 和 `AI_HABIT_` 前缀。向导从各自的 `ENDPOINT` 读取域名，自动写入对应的 `ALLOWED_HOST`，供服务端校验连接目标。工作台没有显式配置时，可以沿用完整的习惯分析配置。旧部署可以继续仅设置 `DEEPSEEK_API_KEY`，由 DeepSeek Flash 处理。显式关停时设置对应组的 `PROVIDER=disabled`。本机服务运行期间变更配置需要重启。
 
 已知官方地址继续遵循 Windows 系统代理和 `HTTPS_PROXY` 设置。自定义服务要求可信服务器管理员确认域名并使用直连。存在代理时，将精确域名加入 `NO_PROXY` 可为该服务配置直连。自定义服务会以通过检查的公网 DNS 记录建立连接，并验证原主机名的证书。所有服务均禁止 HTTP 重定向。
 
