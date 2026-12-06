@@ -83,9 +83,13 @@ function releasePath(root, value) {
   return path;
 }
 
+function sealedRelease(paths) {
+  return Boolean(paths.layout && existsSync(join(paths.root, "stepmark-setup.json")));
+}
+
 /** @param {ReturnType<typeof resolveRuntimePaths>} paths @param {NodeJS.ProcessEnv} [env] */
 export function resolveHabitFitManifest(paths, env = process.env) {
-  if (env.HABIT_FIT_NATIVE_MANIFEST) {
+  if (env.HABIT_FIT_NATIVE_MANIFEST && !sealedRelease(paths)) {
     return resolveOperatorPath(paths.root, env.HABIT_FIT_NATIVE_MANIFEST);
   }
   if (paths.layout) return releasePath(paths.root, paths.layout.habitFitManifest);
@@ -110,8 +114,8 @@ export function resolveManifestSibling(manifestPath, binary) {
 
 /** @param {ReturnType<typeof resolveRuntimePaths>} paths @param {NodeJS.ProcessEnv} [env] */
 export function resolveWindowsResourceHost(paths, env = process.env) {
-  const override = env.STEPMARK_NATIVE_RESOURCE_HOST;
-  const overrideHash = env.STEPMARK_NATIVE_RESOURCE_HOST_SHA256;
+  const override = sealedRelease(paths) ? undefined : env.STEPMARK_NATIVE_RESOURCE_HOST;
+  const overrideHash = sealedRelease(paths) ? undefined : env.STEPMARK_NATIVE_RESOURCE_HOST_SHA256;
   const released = paths.layout?.windowsResourceHost;
   if (released !== undefined && (
     !released || typeof released.binarySha256 !== "string" || !sha256.test(released.binarySha256)
@@ -138,8 +142,8 @@ export function resolveWindowsResourceHost(paths, env = process.env) {
 /** @param {ReturnType<typeof resolveRuntimePaths>} paths @param {NodeJS.ProcessEnv} [env] */
 export function resolveResearchEngine(paths, env = process.env) {
   const released = paths.layout?.research;
-  const override = env.RESEARCH_NATIVE_BINARY;
-  const overrideHash = env.RESEARCH_NATIVE_SHA256;
+  const override = sealedRelease(paths) ? undefined : env.RESEARCH_NATIVE_BINARY;
+  const overrideHash = sealedRelease(paths) ? undefined : env.RESEARCH_NATIVE_SHA256;
   if (released !== undefined && (
     !released || released.protocolVersion !== 1 || released.schemaVersion !== 2 ||
     typeof released.engineVersion !== "string" ||

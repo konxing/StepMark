@@ -16,12 +16,17 @@ using System.Windows.Forms;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] arguments)
     {
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        using (var manager = new ServerManager()) Application.Run(manager);
+        var handoff = SetupHandoff.Parse(arguments);
+        if (handoff == null) {
+            MessageBox.Show("启动参数无效。请从 StepMark 安装向导打开管理器。", "StepMark 服务器管理");
+            return;
+        }
+        using (var manager = new ServerManager(handoff)) Application.Run(manager);
     }
 }
 
@@ -50,19 +55,25 @@ internal sealed class ServerManager : Form
     private readonly Button stop = ActionButton("停止");
     private readonly Button restart = ActionButton("重启");
     private readonly Button probe = ActionButton("检查公网");
-    private readonly Button testAi = ActionButton("测试 DeepSeek");
+    private readonly Button testAi = ActionButton("测试 AI 连接");
     private readonly Timer timer = new Timer { Interval = 4000 };
     private readonly HttpClient localClient = HealthClient(false);
     private readonly HttpClient publicClient = HealthClient(true);
     private readonly OwnedServiceProcess site = new OwnedServiceProcess();
+    private readonly SetupHandoff handoff;
+    private System.Threading.Mutex rootLock;
+    private FileStream setupLock;
     private bool busy;
     private bool workerFailed;
+    private bool workerReady;
+    private string startError = "launcher-failed";
     private bool localCheck;
     private bool portOccupied;
     private bool aiCheck;
 
-    public ServerManager()
+    public ServerManager(SetupHandoff handoff)
     {
+        this.handoff = handoff;
         Text = "StepMark 服务器管理";
         Font = new Font("Microsoft YaHei UI", 10);
         BackColor = Color.FromArgb(247, 249, 247);
@@ -108,7 +119,7 @@ internal sealed class ServerManager : Form
         layout.SetColumnSpan(output, 2);
         Controls.Add(layout);
 
-        root.Text = FindInitialRoot();
+        root.Text = handoff.Root ?? FindInitialRoot();
         workerStatus.Text = "后台 Worker\n未启动";
         publicStatus.Text = "公网 HTTPS\n待检查";
         choose.Click += delegate { ChooseRoot(); };
@@ -128,7 +139,11 @@ internal sealed class ServerManager : Form
             catch { Log("无法打开默认浏览器。"); }
         };
         timer.Tick += async delegate { await RefreshLocal(); };
-        Shown += async delegate { timer.Start(); await RefreshLocal(); };
+        Shown += async delegate {
+            timer.Start();
+            if (handoff.Start) await RunAction(StartFromSetup);
+            else await RefreshLocal();
+        };
         FormClosing += delegate(object sender, FormClosingEventArgs args) {
             if (args.CloseReason == CloseReason.UserClosing && (busy || aiCheck || OwnsSite())) {
                 args.Cancel = true;
@@ -194,11 +209,13 @@ internal sealed class ServerManager : Form
 
     private static string FindInitialRoot()
     {
+        var baseDirectory = AppDomain.CurrentDomain.BaseDirectory;
+        if (File.Exists(Path.Combine(baseDirectory, "stepmark-setup.json")) && IsProject(baseDirectory)) return baseDirectory;
         try {
             var saved = File.Exists(SettingsFile) ? File.ReadAllText(SettingsFile).Trim() : "";
             if (IsProject(saved)) return saved;
         } catch (IOException) { } catch (UnauthorizedAccessException) { }
-        var here = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
+        var here = new DirectoryInfo(baseDirectory);
         while (here != null) {
             if (IsProject(here.FullName)) return here.FullName;
             here = here.Parent;
@@ -208,7 +225,7 @@ internal sealed class ServerManager : Form
 
     private void ChooseRoot()
     {
-        using (var dialog = new FolderBrowserDialog { Description = "选择 StepMark 源码根目录", SelectedPath = root.Text }) {
+        using (var dialog = new FolderBrowserDialog { Description = "选择 StepMark 安装或源码目录", SelectedPath = root.Text }) {
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             if (!IsProject(dialog.SelectedPath)) {
                 Log("请选择包含 apps\\web 和 deploy\\windows 的 StepMark 项目根目录。");
@@ -229,7 +246,7 @@ internal sealed class ServerManager : Form
     private void UpdateControls()
     {
         bool owned = OwnsSite();
-        choose.Enabled = !busy && !aiCheck && !owned;
+        choose.Enabled = !busy && !aiCheck && !owned && handoff.Root == null;
         testAi.Enabled = !busy && !aiCheck && IsProject(root.Text);
         start.Enabled = !busy && !owned && !portOccupied && IsProject(root.Text);
         stop.Enabled = restart.Enabled = !busy && owned;
@@ -243,6 +260,8 @@ internal sealed class ServerManager : Form
         try {
             int exitCode;
             if (site.TryTakeExitCode(out exitCode)) {
+                ReleaseRootLock();
+                workerReady = false;
                 Log("网站 launcher 已退出，代码 " + exitCode + "；其 Job 中的 Worker 已回收。");
                 workerStatus.Text = workerFailed ? "后台 Worker\n已退出 · 服务已停止" : "后台 Worker\n已停止";
             }
@@ -250,7 +269,7 @@ internal sealed class ServerManager : Form
                 .Any(endpoint => endpoint.Port == 8080);
             var message = portOccupied ? await CheckHealth(localClient, LocalHealth) : "端口未监听";
             if (IsDisposed) return;
-            if (portOccupied && !OwnsSite()) message += " · 由其它进程管理";
+            if (portOccupied && !SetupHandoff.OwnsLoopbackListener(site.ProcessId, 8080)) message += " · 由其它进程管理";
             localStatus.Text = "本机回源 · 8080\n" + message;
             UpdateControls();
         } catch (NetworkInformationException) { localStatus.Text = "本机回源 · 8080\n端口状态暂不可读"; }
@@ -279,6 +298,61 @@ internal sealed class ServerManager : Form
         return null;
     }
 
+    private string ResolveNode()
+    {
+        string portable = Path.Combine(root.Text, "runtime", "node", "node.exe");
+        if (!File.Exists(Path.Combine(root.Text, "stepmark-setup.json"))) return handoff.Node ?? FindNode();
+        if (!File.Exists(portable)) return null;
+        const string nodeHash = "58e74bf02fc5bbacc41dcb8bef089961cd5bddd37830b87784e4fc624d145d1f";
+        try {
+            using (var stream = File.OpenRead(portable))
+            using (var digest = System.Security.Cryptography.SHA256.Create()) {
+                string actual = BitConverter.ToString(digest.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+                if (actual == nodeHash) return portable;
+            }
+        } catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return null;
+    }
+
+    private void ReleaseRootLock()
+    {
+        if (setupLock != null) {
+            setupLock.Dispose();
+            setupLock = null;
+        }
+        if (rootLock == null) return;
+        rootLock.ReleaseMutex();
+        rootLock.Dispose();
+        rootLock = null;
+    }
+
+    private async Task StartFromSetup()
+    {
+        try {
+            if (!await StartSite()) {
+                handoff.Complete("failed", startError);
+                return;
+            }
+            var watch = Stopwatch.StartNew();
+            while (OwnsSite() && watch.Elapsed < TimeSpan.FromSeconds(75)) {
+                if (workerReady && SetupHandoff.OwnsLoopbackListener(site.ProcessId, 8080) &&
+                    await CheckHealth(localClient, LocalHealth) == "StepMark 正常" && workerReady &&
+                    SetupHandoff.OwnsLoopbackListener(site.ProcessId, 8080)) {
+                    handoff.Complete("ready", "web-worker-ready");
+                    Log("安装向导已将运行中的网站和 Worker 交接给管理器。");
+                    return;
+                }
+                await Task.Delay(350);
+            }
+            handoff.Complete("failed", OwnsSite() ? "readiness-timeout" : "launcher-exited");
+        } catch {
+            handoff.Complete("failed", "launcher-error");
+            Log("服务启动失败。请检查 Node.js、项目目录和日志。");
+        }
+        if (OwnsSite()) await StopSite();
+    }
+
     private bool ConfigureAdjacentResourceHost(ProcessStartInfo startInfo)
     {
         string binary = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ResourceHostBinary);
@@ -302,34 +376,77 @@ internal sealed class ServerManager : Form
         }
     }
 
-    private Task StartSite()
+    private Task<bool> StartSite()
     {
         if (OwnsSite()) return Task.FromResult(false);
+        if (!IsProject(root.Text)) {
+            startError = "invalid-project";
+            Log("安装目录缺少 StepMark 服务入口。");
+            return Task.FromResult(false);
+        }
         if (IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(address => address.Port == 8080)) {
+            startError = "port-in-use";
             Log("8080 已被其它进程占用。管理器只启停自己启动的网站。");
             return Task.FromResult(false);
         }
         if (!File.Exists(Path.Combine(root.Text, ProductionBuild))) {
+            startError = "web-build-missing";
             Log("找不到生产构建。请在项目根目录先完成 npm ci、生成 Prisma 客户端和 npm run build。");
             return Task.FromResult(false);
         }
-        string node = FindNode();
-        if (node == null) { Log("PATH 里没有 Node.js，请安装 Node.js 22 或更新版本。"); return Task.FromResult(false); }
-        var startInfo = new ProcessStartInfo(node, Launcher) {
+        string node = ResolveNode();
+        if (node == null) { startError = "node-missing"; Log("找不到 Node.js，请运行安装向导修复环境。"); return Task.FromResult(false); }
+        var startInfo = new ProcessStartInfo(node, Launcher + (handoff.Public ? " --public" : "")) {
             WorkingDirectory = root.Text, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
-        if (!ConfigureAdjacentResourceHost(startInfo)) return Task.FromResult(false);
+        if (!ConfigureAdjacentResourceHost(startInfo)) { startError = "resource-host-invalid"; return Task.FromResult(false); }
         DataReceivedEventHandler outputHandler = delegate(object sender, DataReceivedEventArgs args) { QueueLog(args.Data); };
         workerFailed = false;
+        workerReady = false;
         workerStatus.Text = "后台 Worker\n正在启动";
+        if (rootLock == null) {
+            var candidate = SetupHandoff.CreateRootLock(root.Text);
+            bool acquired;
+            try { acquired = candidate.WaitOne(0); }
+            catch (System.Threading.AbandonedMutexException) { acquired = true; }
+            if (!acquired) {
+                candidate.Dispose();
+                startError = "already-managed";
+                workerStatus.Text = "后台 Worker\n由其它管理器管理";
+                Log("另一管理器已在启动或运行此安装目录的服务。");
+                return Task.FromResult(false);
+            }
+            rootLock = candidate;
+            try {
+                bool released = File.Exists(Path.Combine(root.Text, "stepmark-runtime.json"));
+                string directory = released ? Path.Combine(root.Text, "config") : root.Text;
+                if (released) Directory.CreateDirectory(directory);
+                setupLock = new FileStream(Path.Combine(directory, ".stepmark-setup.lock"),
+                    FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            } catch (IOException) {
+                ReleaseRootLock();
+                startError = "setup-lock-busy";
+                workerStatus.Text = "后台 Worker\n安装向导正在修改或锁定目录";
+                Log("安装目录已被占用。请完成安装或修复后重试。");
+                return Task.FromResult(false);
+            } catch (UnauthorizedAccessException) {
+                ReleaseRootLock();
+                startError = "setup-lock-access";
+                workerStatus.Text = "后台 Worker\n安装目录不可写";
+                Log("无法锁定安装目录。请检查目录权限。");
+                return Task.FromResult(false);
+            }
+        }
         try {
             if (!site.Start(startInfo, outputHandler, outputHandler)) {
+                startError = "already-managed";
                 Log("网站与 Worker 已由本管理器运行，忽略重复启动。");
                 return Task.FromResult(false);
             }
         } catch {
+            ReleaseRootLock();
             workerStatus.Text = "后台 Worker\n未启动";
             throw;
         }
@@ -340,38 +457,41 @@ internal sealed class ServerManager : Form
     private async Task CheckAi()
     {
         if (aiCheck) return;
-        string node = FindNode();
+        string node = ResolveNode();
         if (node == null) { Log("PATH 中没有 Node.js，请安装 Node.js 24.14 或更新版本。"); return; }
         const string script = @"apps\web\scripts\check-ai.ts";
-        if (!File.Exists(Path.Combine(root.Text, script))) { Log("项目缺少 DeepSeek 测试脚本，请更新项目代码。"); return; }
+        if (!File.Exists(Path.Combine(root.Text, script))) { Log("项目缺少 AI 诊断脚本，请更新 StepMark。"); return; }
+        if (MessageBox.Show(this, "将向已配置的 AI 地址发送一次简短的测试请求，服务商可能收费。测试只使用合成内容。继续测试吗？",
+            "测试 AI 连接", MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2)
+            != DialogResult.OK) return;
         aiCheck = true;
         UpdateControls();
         try {
             using (var child = new Process {
-                StartInfo = new ProcessStartInfo(node, "--import tsx " + script) {
+                StartInfo = new ProcessStartInfo(node, "--import tsx " + script + " --test --plain") {
                     WorkingDirectory = root.Text, UseShellExecute = false, CreateNoWindow = true,
                     RedirectStandardOutput = true, RedirectStandardError = true,
                     StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
                 }
             }) {
-                Log("正在用网页后台的密钥向 DeepSeek 发送最小测试请求。");
+                Log("正在检查 AI 配置和连接。");
                 if (!child.Start()) throw new InvalidOperationException();
                 Task<string> stdout = child.StandardOutput.ReadToEndAsync();
                 Task<string> stderr = child.StandardError.ReadToEndAsync();
-                if (!await Task.Run(() => child.WaitForExit(30000))) {
+                if (!await Task.Run(() => child.WaitForExit(35000))) {
                     if (!child.HasExited) child.Kill();
                     await Task.Run(() => child.WaitForExit(3000));
-                    Log("DeepSeek 测试超时，请检查网络和代理。");
+                    Log("AI 测试超时，请检查网络、代理和数据库连接。");
                     return;
                 }
                 // The script emits only fixed diagnostics, never keys or model content.
                 foreach (string line in ((await stdout) + "\n" + (await stderr)).Split('\n')) {
                     string clean = line.Trim();
-                    if (clean.StartsWith("DeepSeek ") || clean.StartsWith("诊断代码：")) Log(clean);
+                    if (clean.StartsWith("AI ", StringComparison.Ordinal) || clean.StartsWith("诊断代码：", StringComparison.Ordinal)) Log(clean);
                 }
-                if (child.ExitCode != 0) Log("DeepSeek 测试未通过，网站服务状态不受影响。");
+                if (child.ExitCode != 0) Log("AI 测试未通过。");
             }
-        } catch { Log("无法执行 DeepSeek 测试，请检查 Node.js、项目依赖和目录权限。"); }
+        } catch { Log("无法执行 AI 测试，请检查 Node.js、项目依赖和目录权限。"); }
         finally { aiCheck = false; if (!IsDisposed) UpdateControls(); }
     }
 
@@ -380,6 +500,8 @@ internal sealed class ServerManager : Form
         if (!OwnsSite()) {
             int ignored;
             site.TryTakeExitCode(out ignored);
+            workerReady = false;
+            ReleaseRootLock();
             return true;
         }
         Log("正在停止管理器启动的网站与 Worker。");
@@ -387,6 +509,8 @@ internal sealed class ServerManager : Form
             Log("launcher 仍在退出，请稍后重试；不要启动第二个服务实例。");
             return false;
         }
+        workerReady = false;
+        ReleaseRootLock();
         workerStatus.Text = workerFailed ? "后台 Worker\n已退出 · 服务已停止" : "后台 Worker\n已停止";
         Log("网站与 Worker 已停止，所属进程树已交由 Job Object 回收。");
         return true;
@@ -410,13 +534,18 @@ internal sealed class ServerManager : Form
         if (parts.Length != 3 || !Int32.TryParse(parts[2], out value)) return true;
         if (parts[1] == "running" && value > 0) {
             workerFailed = false;
-            workerStatus.Text = "后台 Worker\n正在运行 · PID " + value;
-            Log("后台 Worker 正在运行，PID " + value + "。");
+            if (!workerReady) workerStatus.Text = "后台 Worker\n正在进行就绪检查";
+        } else if (parts[1] == "ready" && value > 0) {
+            workerReady = true;
+            workerStatus.Text = "后台 Worker\n已就绪 · PID " + value;
+            Log("后台 Worker 已就绪。");
         } else if (parts[1] == "exited") {
+            workerReady = false;
             workerFailed = true;
             workerStatus.Text = "后台 Worker\n已退出 · 正在停止服务";
             Log("后台 Worker 异常退出，代码 " + value + "；服务不会自动无限重启。");
         } else if (parts[1] == "stopped") {
+            workerReady = false;
             workerStatus.Text = workerFailed ? "后台 Worker\n已退出 · 服务已停止" : "后台 Worker\n已停止";
             if (!workerFailed) Log("后台 Worker 已停止。");
         }
@@ -438,6 +567,7 @@ internal sealed class ServerManager : Form
             localClient.Dispose();
             publicClient.Dispose();
             site.Dispose();
+            ReleaseRootLock();
         }
         base.Dispose(disposing);
     }

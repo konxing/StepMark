@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="StepMark.Setup.App/StepMark.Setup.App.csproj" />
+  <Project Path="StepMark.Setup.Core/StepMark.Setup.Core.csproj" />
+  <Project Path="StepMark.Setup.Infrastructure/StepMark.Setup.Infrastructure.csproj" />
+  <Project Path="StepMark.Setup.Tests/StepMark.Setup.Tests.csproj" />
+</Solution>

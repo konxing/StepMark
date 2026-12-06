@@ -12,9 +12,10 @@ New-Item -ItemType Directory -Path $directory -Force | Out-Null
 $exe = Join-Path $directory 'StepMark-Server-Manager.exe'
 $source = Join-Path $PSScriptRoot 'ServerManager.cs'
 $ownerSource = Join-Path $PSScriptRoot 'OwnedServiceProcess.cs'
+$handoffSource = Join-Path $PSScriptRoot 'SetupHandoff.cs'
 $options = @('/nologo','/target:winexe','/platform:anycpu','/optimize+','/codepage:65001','/utf8output',
     "/out:$exe",'/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Net.Http.dll','/r:System.Web.Extensions.dll')
-& $compiler @options $source $ownerSource
+& $compiler @options $source $ownerSource $handoffSource
 if ($LASTEXITCODE -ne 0) { throw '服务器管理器编译失败。' }
 $hostExe = Join-Path $directory 'StepMark-Native-Resource-Host.exe'
 $hostSource = Join-Path $PSScriptRoot 'NativeResourceHost.cs'

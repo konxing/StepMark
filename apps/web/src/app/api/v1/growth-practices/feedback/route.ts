@@ -31,7 +31,7 @@ function growthAiConfig(){
     if(selected.url!=="https://api.deepseek.com/chat/completions")return selected;
     return resolveAiProvider("assistant",{
       AI_ASSISTANT_PROVIDER:"deepseek",
-      AI_ASSISTANT_API_KEY:process.env.DEEPSEEK_API_KEY?.trim()||selected.key,
+      AI_ASSISTANT_API_KEY:selected.key,
       AI_ASSISTANT_MODEL:"deepseek-flash"
     });
   }catch{throw new ApiError(503,"GROWTH_FEEDBACK_NOT_CONFIGURED");}

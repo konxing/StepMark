@@ -376,26 +376,28 @@ const newForms=[
   }
 ];
 async function main(){
-  await db.construct.upsert({where:{code:"reasoning.logic"},update:{},create:{
-    code:"reasoning.logic",title:"逻辑推理",version:"0.1.0",
-    metadata:{status:"experimental",norms:false,description:"原创演示题，未校准"} as object
-  }});
-  for(const t of tasks){
-    await db.task.upsert({where:{id:t.id},update:{},create:{
-      id:t.id,constructCode:"reasoning.logic",version:"demo-1",
-      content:{kind:"single_choice_v1",prompt:t.prompt,options:t.options,correctKey:t.correctKey,explanation:t.explanation},
-      publishedAt:new Date("2026-11-10T00:00:00Z")
+  await db.$transaction(async tx=>{
+    await tx.construct.upsert({where:{code:"reasoning.logic"},update:{},create:{
+      code:"reasoning.logic",title:"逻辑推理",version:"0.1.0",
+      metadata:{status:"experimental",norms:false,description:"原创演示题，未校准"} as object
     }});
-  }
-  for(const t of newForms){
-    await db.task.upsert({where:{id:t.id},update:{},create:{
-      id:t.id,constructCode:"reasoning.logic",version:"logic-form-1",
-      formCode:t.formCode,skillCode:t.skillCode,formOrder:t.formOrder,
-      content:{kind:"single_choice_v1",prompt:t.prompt,options:t.options,
-        correctKey:t.correctKey,explanation:t.explanation},
-      publishedAt:new Date("2026-11-11T00:00:00Z")
-    }});
-  }
+    for(const t of tasks){
+      await tx.task.upsert({where:{id:t.id},update:{},create:{
+        id:t.id,constructCode:"reasoning.logic",version:"demo-1",
+        content:{kind:"single_choice_v1",prompt:t.prompt,options:t.options,correctKey:t.correctKey,explanation:t.explanation},
+        publishedAt:new Date("2026-11-10T00:00:00Z")
+      }});
+    }
+    for(const t of newForms){
+      await tx.task.upsert({where:{id:t.id},update:{},create:{
+        id:t.id,constructCode:"reasoning.logic",version:"logic-form-1",
+        formCode:t.formCode,skillCode:t.skillCode,formOrder:t.formOrder,
+        content:{kind:"single_choice_v1",prompt:t.prompt,options:t.options,
+          correctKey:t.correctKey,explanation:t.explanation},
+        publishedAt:new Date("2026-11-11T00:00:00Z")
+      }});
+    }
+  },{timeout:20_000});
   process.stdout.write("Seeded demo tasks and two independent uncalibrated reasoning forms.\n");
 }
 main().finally(()=>db.$disconnect()).catch(err=>{process.stderr.write("Seed failed\n");process.exitCode=1;});

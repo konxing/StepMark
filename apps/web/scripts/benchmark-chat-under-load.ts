@@ -81,7 +81,7 @@ export function assertIsolatedChatBenchmarkDatabase(env: {
 
 const ENGINE_VERSION = "stepmark-habit-fit-c17-v1";
 const FIXED_PROVIDER_DELAY_MS = 25;
-const SYNTHETIC_PROVIDER_URL = "https://provider.synthetic.invalid/v1/chat/completions";
+const SYNTHETIC_PROVIDER_URL = "https://api.openai.com/v1/chat/completions";
 const SYNTHETIC_MODEL = "fixed-synthetic-chat-v1";
 const SYNTHETIC_MESSAGE = "请给我一个可以自行验证的学习建议";
 const SYNTHETIC_REPLY = "这是固定延迟合成响应；请用一个小实验验证建议是否有效。";
@@ -680,11 +680,9 @@ function parseCli(args: string[]): { options: BenchmarkOptions; output: string }
 
 function configureSyntheticProviderEnvironment() {
   const values: Record<string, string> = {
-    AI_ASSISTANT_PROVIDER: "compatible",
+    AI_ASSISTANT_PROVIDER: "openai",
     AI_ASSISTANT_API_KEY: "synthetic-benchmark-only-not-a-credential",
     AI_ASSISTANT_MODEL: SYNTHETIC_MODEL,
-    AI_ASSISTANT_ENDPOINT: SYNTHETIC_PROVIDER_URL,
-    AI_ASSISTANT_ALLOWED_HOST: "provider.synthetic.invalid",
     STEPMARK_USE_SYSTEM_PROXY: "0"
   };
   const previous = Object.fromEntries(

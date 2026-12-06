@@ -3,6 +3,8 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   transpilePackages: ["@stepmark/core", "@stepmark/contracts"],
+  // A Setup payload verifies production assets against a signed-package manifest.
+  ...(process.env.STEPMARK_SETUP_BUILD === "1" ? { experimental: { isrFlushToDisk: false } } : {}),
   // Do NOT add permissive CORS here. Credentialed cross-origin APIs are forbidden by default.
   async headers() {
     return [{

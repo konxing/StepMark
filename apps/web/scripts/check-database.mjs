@@ -2,6 +2,53 @@ import pg from "pg";
 import {fileURLToPath} from "node:url";
 import {resolve} from "node:path";
 
+// Keep this pair in sync with DatabaseSetup.cs. Connection loss releases the
+// advisory lock, so the owning launcher must stop both of its writers.
+export async function holdWindowsServiceDatabaseLock(connectionString = process.env.DATABASE_URL) {
+  const client = new pg.Client({connectionString,application_name:"stepmark-windows-service",
+    connectionTimeoutMillis:4000,query_timeout:4000,keepAlive:true});
+  let lost = false;
+  let closed = false;
+  let heartbeat;
+  let stop;
+  const lose = () => {
+    if (closed || lost) return;
+    lost = true;
+    stop?.();
+  };
+  // A broken idle client emits an error even when there is no pending query.
+  client.on("error", lose);
+  client.on("end", lose);
+  try {
+    await client.connect();
+    const {rows:[lease]} = await client.query(
+      "SELECT pg_try_advisory_lock_shared(1398033744, 1397052501) AS acquired, pg_backend_pid() AS pid");
+    if (!lease.acquired) throw new Error("WINDOWS_DB_MIGRATING");
+    heartbeat = setInterval(() => {
+      if (lost || closed) return;
+      void client.query("SELECT pg_backend_pid() AS pid").then(
+        ({rows:[identity]}) => { if (identity.pid !== lease.pid) lose(); }, lose);
+    }, 10000);
+    heartbeat.unref();
+  } catch (error) {
+    closed = true;
+    await client.end().catch(()=>{});
+    throw error;
+  }
+  return {
+    get lost() { return lost; },
+    onLost(callback) {
+      stop = callback;
+      if (lost) stop();
+    },
+    async release() {
+      closed = true;
+      clearInterval(heartbeat);
+      await client.end().catch(()=>{});
+    }
+  };
+}
+
 /** A private, one-shot production DB readiness probe, never a public API. */
 export async function checkDatabase(connectionString=process.env.DATABASE_URL){
   if(!connectionString)throw new Error("DATABASE_URL is missing");

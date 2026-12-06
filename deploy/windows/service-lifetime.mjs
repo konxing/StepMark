@@ -44,8 +44,9 @@ function safeWorkerText(value){
 }
 
 class BoundedWorkerDiagnostics {
-  constructor(onLine){
+  constructor(onLine,redact){
     this.onLine=onLine;
+    this.redact=redact;
     this.decoder=new StringDecoder("utf8");
     this.pending="";
     this.retained="";
@@ -79,7 +80,7 @@ class BoundedWorkerDiagnostics {
   }
 
   record(line){
-    const safe=safeWorkerText(line.replace(/\r$/u,""));
+    const safe=safeWorkerText(this.redact(line.replace(/\r$/u,"")));
     if(!safe)return;
     this.retained=(this.retained+safe+"\n").slice(-MAX_WORKER_DIAGNOSTICS);
     this.onLine("[worker] "+safe);
@@ -88,6 +89,22 @@ class BoundedWorkerDiagnostics {
   snapshot(){
     return this.retained.trim();
   }
+}
+
+function redactWorkerSecrets(){
+  const secrets=new Set();
+  for(const [name,value] of Object.entries(process.env)){
+    if(!value||!/(?:KEY|TOKEN|SECRET|PASSWORD|DATABASE_URL|DIRECT_URL|EMAIL)$/iu.test(name))continue;
+    for(const candidate of [value,encodeURIComponent(value)])if(candidate.length>=3)secrets.add(candidate);
+    if(/^(?:DATABASE_URL|DIRECT_URL)$/iu.test(name)){
+      try{
+        const {password}=new URL(value);
+        for(const candidate of [password,decodeURIComponent(password)])if(candidate.length>=3)secrets.add(candidate);
+      }catch{}
+    }
+  }
+  const ordered=[...secrets].sort((a,b)=>b.length-a.length);
+  return line=>ordered.reduce((clean,secret)=>clean.replaceAll(secret,"[已隐去]"),line);
 }
 
 function hostEnvironment(){
@@ -208,7 +225,18 @@ export async function runOwnedService(options){
       worker=options.startWorker();
       if(!worker||!Number.isSafeInteger(worker.pid)||worker.pid<=0||!worker.stdin)throw new Error("WORKER_START_FAILED");
       onEvent({type:"worker-started",pid:worker.pid});
-      const diagnostics=new BoundedWorkerDiagnostics(log);
+      let workerReportedReady=false;
+      const redact=redactWorkerSecrets();
+      const diagnostics=new BoundedWorkerDiagnostics(line=>{
+        if(line==="[worker] STEPMARK_WORKER_READY 1"){
+          if(options.awaitWorkerReady&&!workerReportedReady&&!workerClosed&&!stopping){
+            workerReportedReady=true;
+            onWorkerState("ready",worker.pid);
+          }
+          return;
+        }
+        log(line);
+      },redact);
       worker.stdout?.on("data",chunk=>diagnostics.push(chunk));
       worker.stderr?.on("data",chunk=>diagnostics.push(chunk));
       worker.stdin.on("error",()=>{});

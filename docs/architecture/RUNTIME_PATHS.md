@@ -21,6 +21,8 @@ C17 与 Rust 显式覆盖可以指向受信仓库外路径。源码 Rust 默认�
 
 发布运行时 manifest 要同时固定 C17、Rust 和新协议的 Windows 宿主。资源宿主如有更新，需要重新运行 `deploy/windows/build-manager.ps1`，并原子更换发布副本的宿主及对应 pin。
 
+含 `stepmark-setup.json` 的完整安装包由同包向导核对负载文件。Web 与 Worker 在这个布局固定使用 `stepmark-runtime.json` 随包资源，忽略来自进程环境和旧配置的原生路径覆盖。原生命令仍可在源码布局或旧维护副本显式配置受信资源。
+
 ## 安装清单与可信身份
 
 安装方需在模块祖先目录放置清单，并使普通应用调用方和 Provider 无法写入清单、配置或二进制。清单路径须为安装树内相对路径。`deploy/windows/build-release.mjs --output=<全新目录>` 从当前生产构建组装该布局，核验 C17、Rust 和 NativeResourceHost 的实际 SHA-256，且不复制 `.git`、环境文件、测试、原生构建目录或开发缓存。Next 构建中的包链接只会实体化指向本工作区 `node_modules` 的目标；其他符号链接会中止组装。操作员另在副本的 `config/.env` 提供数据库和密钥，再执行锁文件对应的生产依赖安装。下表给出 runtime 实际消费的字段。

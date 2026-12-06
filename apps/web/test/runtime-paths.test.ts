@@ -92,10 +92,11 @@ test("released layout overrides source markers and rejects invalid resource path
       binary: "resources/研究.exe", binarySha256: sha, engineVersion: "0.2.0",
       protocolVersion: 1, schemaVersion: 2
     };
+    const windowsResourceHost = { binary: "resources/Windows 宿主.exe", binarySha256: sha };
     for (const name of ["package.json", "apps/web/package.json", "packages/core/package.json"]) {
       writeJson(join(root, name), {});
     }
-    writeJson(marker, { version: 1, habitFitManifest, research });
+    writeJson(marker, { version: 1, habitFitManifest, research, windowsResourceHost });
     const anchor = pathToFileURL(join(root, "built/server/worker.mjs"));
     const paths = resolveRuntimePaths(anchor);
     assert.equal(paths.installRoot, root);
@@ -104,6 +105,16 @@ test("released layout overrides source markers and rejects invalid resource path
     assert.equal(resolveHabitFitManifest(paths, { HABIT_FIT_NATIVE_MANIFEST: "另选/manifest.json" }), join(root, "另选/manifest.json"));
     assert.deepEqual(resolveResearchEngine(paths, {}), {
       binaryPath: join(root, research.binary), expectedSha256: sha, expectedEngineVersion: "0.2.0"
+    });
+    writeJson(join(root, "stepmark-setup.json"), { version: 1 });
+    const external = {
+      HABIT_FIT_NATIVE_MANIFEST: "another.json", RESEARCH_NATIVE_BINARY: "another.exe", RESEARCH_NATIVE_SHA256: "2".repeat(64),
+      STEPMARK_NATIVE_RESOURCE_HOST: "another-host.exe", STEPMARK_NATIVE_RESOURCE_HOST_SHA256: "2".repeat(64)
+    };
+    assert.equal(resolveHabitFitManifest(paths, external), join(root, habitFitManifest));
+    assert.deepEqual(resolveResearchEngine(paths, external), resolveResearchEngine(paths, {}));
+    assert.deepEqual(runtimePaths.resolveWindowsResourceHost(paths, external), {
+      binaryPath: join(root, windowsResourceHost.binary), expectedSha256: sha
     });
     assert.throws(() => resolveManifestSibling(join(root, habitFitManifest), "../different.exe"), unavailable);
     assert.equal(resolveManifestSibling(join(root, habitFitManifest), "F:/old path/previous.exe"), join(root, "resources/previous.exe"));

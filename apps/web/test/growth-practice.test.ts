@@ -94,7 +94,7 @@ test("growth AI drafts plans and reviews without storing drafts or sharing unrel
     const reviewInput={question,nextAction,successCriteria,evidence:"两道题使用了同一个定义。"};
     const planDraft={title,dimension,nextAction,successCriteria};
     const reviewDraft={reflection:"这次观察支持先识别共同定义。",nextQuestion:"新题能否沿用同一定义？"};
-    const expectedCalls=[{input:{question},draft:planDraft,key:"test-only"},{input:reviewInput,draft:reviewDraft,key:"fallback-only"},
+    const expectedCalls=[{input:{question},draft:planDraft,key:"fallback-only"},{input:reviewInput,draft:reviewDraft,key:"fallback-only"},
       {input:{question},draft:{...planDraft,completed:true},key:"fallback-only"}];
     globalThis.fetch=async(url,init)=>{
       const expected=expectedCalls[calls++]!;

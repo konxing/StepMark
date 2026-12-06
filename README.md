@@ -1,5 +1,13 @@
 # StepMark / 个人能力与习惯成长平台
 
+## Windows 10/11 x64 安装
+
+1. 在 [Windows Desktop 构建](https://github.com/konxing/StepMark/actions/workflows/desktop-windows.yml) 选择与目标版本对应的运行，下载 `StepMark-Windows-Full-x64-unsigned-preview` 并解压整个压缩包。
+2. 双击包内的 `StepMark-Setup.exe`。选择数据库、按需设置 AI，核对安装预览后执行。
+3. 在完成页启动服务。服务器管理器接管 Web 和后台 Worker，随后可打开 [本机网页](http://127.0.0.1:8080)。
+
+CI 下载项属于未签名测试预览。GitHub 的 **Code → Download ZIP** 下载源码，源码用户从同版本构建单独下载 `StepMark-Windows-Setup-x64-unsigned-preview`。下载方法、数据库要求和进阶部署见 [Windows 本机部署](deploy/windows/README.md)。
+
 ## V3.7.1 工作台与语音输入
 
 Web、Windows 和微信小程序采用统一的浅绿配色、线性图标与按钮状态。AI 工作台的语音入口会在识别过程中更新输入框，停止后可核对或编辑草稿。Web 依赖浏览器的语音识别服务，Windows 使用系统中文听写，微信需要启用同声传译插件。

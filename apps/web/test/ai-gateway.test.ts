@@ -1,7 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {callAiJson,resolveAiProvider,validateCompatibleEndpoint} from "../src/server/ai-gateway";
+import {spawnSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
+import {aiProviderOptedIn,callAiJson,resolveAiProvider,validateCompatibleEndpoint} from "../src/server/ai-gateway";
 import {inspectHabitNote,judgeHabitNote} from "../src/server/habit-ai";
+import {verifyAiConnection} from "../src/server/setup-ai-diagnostic";
 
 const env={
   AI_HABIT_PROVIDER:"openai",
@@ -32,6 +35,11 @@ test("a DeepSeek key defaults to Flash without crossing explicit provider creden
     AI_ASSISTANT_PROVIDER:"openrouter",AI_ASSISTANT_MODEL:"example"}),/AI_PROVIDER_NOT_CONFIGURED/);
   assert.throws(()=>resolveAiProvider("assistant",{...env,AI_ASSISTANT_PROVIDER:"__proto__",
     AI_ASSISTANT_API_KEY:"fixture-only",AI_ASSISTANT_MODEL:"example"}),/AI_PROVIDER_NOT_CONFIGURED/);
+  const disabled={...env,...deepseek,AI_ASSISTANT_PROVIDER:"disabled",AI_HABIT_PROVIDER:"disabled"};
+  for(const purpose of ["assistant","habit"] as const){
+    assert.equal(aiProviderOptedIn(purpose,disabled),false);
+    assert.throws(()=>resolveAiProvider(purpose,disabled),/^Error: AI_PROVIDER_NOT_CONFIGURED$/);
+  }
 });
 test("custom OpenAI-compatible endpoint is server-allowlisted, HTTPS and public",()=>{
   const good="https://llm.example.com/v1/chat/completions";
@@ -148,4 +156,114 @@ test("AI failures distinguish credentials, balance, model, throttling and networ
     globalThis.fetch=async()=>{throw new TypeError("fetch failed",{cause:Object.assign(new Error("hidden details"),{code:"EACCES"})});};
     await assert.rejects(()=>callAiJson(cfg,args),/^Error: AI_NETWORK_BLOCKED$/);
   }finally{globalThis.fetch=original;}
+});
+
+test("diagnostic validates one synthetic, admitted request per selected provider",async(t)=>{
+  const presets=[
+    ["deepseek","deepseek-flash","https://api.deepseek.com/chat/completions",{thinking:{type:"disabled"}}],
+    ["compatible","qwen-plus","https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",{enable_thinking:false}],
+    ["compatible","qwen-plus","https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",{enable_thinking:false}],
+    ["compatible","glm-5.3-flash","https://open.bigmodel.cn/api/paas/v4/chat/completions",{thinking:{type:"disabled"}}],
+    ["compatible","kimi-k3","https://api.moonshot.cn/v1/chat/completions",{reasoning_effort:"low",max_completion_tokens:256}],
+    ["openai","gpt-4.1-mini","https://api.openai.com/v1/chat/completions",{max_completion_tokens:96}],
+    ["openrouter","openai/gpt-4.1-mini","https://openrouter.ai/api/v1/chat/completions",
+      {provider:{require_parameters:true,allow_fallbacks:false}}]
+  ] as const;
+  for(const [provider,model,url,parameters] of presets){
+    let admitted=0;
+    const key="chosen-fixture-"+model;
+    const completion=t.mock.method(globalThis,"fetch",async(_url,init)=>{
+      assert.equal(String(_url),url);
+      assert.equal(new Headers(init?.headers).get("Authorization"),"Bearer "+key);
+      assert.equal(init?.redirect,"error");
+      const body=JSON.parse(String(init?.body));
+      assert.equal(body.model,model);
+      assert.deepEqual(body.response_format,{type:"json_object"});
+      assert.deepEqual(body.messages.map((entry:{role:string})=>entry.role),["system","user"]);
+      assert.equal(body.messages[1].content,"Connection test.");
+      assert.deepEqual(Object.fromEntries(Object.keys(parameters).map(name=>[name,body[name]])),parameters);
+      if(!Object.hasOwn(parameters,"thinking"))assert.equal(body.thinking,undefined);
+      if(provider==="compatible"&&model==="kimi-k3")assert.equal(body.temperature,undefined);
+      return Response.json({choices:[{finish_reason:"stop",message:{content:'{"ok":true}'}}]});
+    });
+    try{
+      const config=resolveAiProvider("assistant",{
+        DEEPSEEK_API_KEY:"prior-legacy-key",AI_HABIT_API_KEY:"separate-habit-key",
+        AI_ASSISTANT_PROVIDER:provider,AI_ASSISTANT_MODEL:model,AI_ASSISTANT_API_KEY:key,
+        AI_ASSISTANT_ENDPOINT:url,AI_ASSISTANT_ALLOWED_HOST:new URL(url).hostname
+      });
+      await verifyAiConnection(config,{markSent(timeout){assert.equal(timeout,20_000);admitted++;}});
+      assert.equal(admitted,1);
+      assert.equal(completion.mock.callCount(),1);
+    }finally{completion.mock.restore();}
+  }
+});
+
+test("HTTP success does not verify unfinished or invalid synthetic replies",async(t)=>{
+  const config=resolveAiProvider("habit",env);
+  for(const [finish_reason,content,code] of [
+    [undefined,'{"ok":true}',"AI_RESPONSE_INCOMPLETE"],
+    ["length",'{"ok":true}',"AI_RESPONSE_INCOMPLETE"],
+    ["stop","malformed upstream content","AI_RESPONSE_INVALID_JSON"],
+    ["stop",'{"ok":true,"extra":"synthetic"}',"AI_RESPONSE_INVALID"]
+  ] as const){
+    const completion=t.mock.method(globalThis,"fetch",async()=>
+      Response.json({choices:[{finish_reason,message:{content}}]}));
+    try{
+      await assert.rejects(()=>verifyAiConnection(config,{markSent(){}}),new RegExp("^Error: "+code+"$"));
+      assert.equal(completion.mock.callCount(),1);
+    }finally{completion.mock.restore();}
+  }
+});
+
+test("provider-specific quota responses map to a fixed diagnostic",async(t)=>{
+  for(const [provider,url,status,code] of [
+    ["openai","https://api.openai.com/v1/chat/completions",429,"insufficient_quota"],
+    ["compatible","https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",403,"Arrearage"],
+    ["compatible","https://open.bigmodel.cn/api/paas/v4/chat/completions",429,"1113"]
+  ] as const){
+    const config=resolveAiProvider("habit",{
+      AI_HABIT_PROVIDER:provider,AI_HABIT_API_KEY:"only-for-tests",AI_HABIT_MODEL:"fixture",
+      AI_HABIT_ENDPOINT:url,AI_HABIT_ALLOWED_HOST:new URL(url).hostname
+    });
+    const completion=t.mock.method(globalThis,"fetch",async()=>
+      Response.json({error:{code,message:"Private upstream content"}},{status}));
+    try{
+      await assert.rejects(()=>verifyAiConnection(config,{markSent(){}}),/^Error: AI_INSUFFICIENT_BALANCE$/);
+    }finally{completion.mock.restore();}
+  }
+});
+
+test("diagnostic CLI confines the staged key to stdin and redacts results",()=>{
+  const stagedKey="synthetic-fixture-key-not-a-credential";
+  const source="globalThis.fetch=()=>{ throw new Error('UNEXPECTED_NETWORK'); };";
+  const script=fileURLToPath(new URL("../scripts/check-ai.ts",import.meta.url));
+  const run=(flags:string[],config:object|null)=>{
+    const processEnvironment={
+      ...process.env,DATABASE_URL:"",DIRECT_URL:"",
+      AI_ASSISTANT_PROVIDER:"disabled",
+      HTTPS_PROXY:"",https_proxy:"",STEPMARK_USE_SYSTEM_PROXY:"0"
+    };
+    const child=spawnSync(process.execPath,["--import","tsx",
+      "--import","data:text/javascript,"+encodeURIComponent(source),script,...flags,"--stdin"],{
+      input:JSON.stringify({purpose:"assistant",config}),encoding:"utf8",env:processEnvironment,timeout:12_000
+    });
+    assert.equal(child.error,undefined);
+    assert.equal(child.stderr,"");
+    assert.equal(child.stdout.includes(stagedKey),false);
+    return {exit:child.status,reply:JSON.parse(child.stdout)};
+  };
+  const config={provider:"openai",model:"gpt-4.1-mini",key:stagedKey};
+  assert.deepEqual(run(["--status"],config),{exit:0,reply:{version:1,
+    status:"configured_unverified",code:"AI_CONFIGURED_UNVERIFIED",network:"direct",elapsedMs:null}});
+  assert.deepEqual(run(["--status"],{provider:"disabled"}),{exit:0,reply:{version:1,
+    status:"not_configured",code:"AI_NOT_CONFIGURED",network:null,elapsedMs:null}});
+  assert.deepEqual(run(["--status"],null),{exit:0,reply:{version:1,
+    status:"not_configured",code:"AI_NOT_CONFIGURED",network:null,elapsedMs:null}});
+  const absentDatabase=run(["--test"],config);
+  assert.equal(absentDatabase.exit,1);
+  assert.equal(absentDatabase.reply.code,"AI_DIAGNOSTIC_NEEDS_DATABASE");
+  const invalid=run(["--status"],{...config,provider:"compatible",endpoint:"https://localhost/v1/chat/completions",allowedHost:"localhost"});
+  assert.equal(invalid.exit,1);
+  assert.equal(invalid.reply.code,"AI_PROVIDER_NOT_CONFIGURED");
 });

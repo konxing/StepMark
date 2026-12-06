@@ -6,7 +6,7 @@ import {fileURLToPath} from "node:url";
 import nextEnvironment from "@next/env";
 import {config as loadEnvironment} from "dotenv";
 import {resolveRuntimePaths} from "../../packages/core/node/runtime-paths.mjs";
-import {checkDatabase} from "../../apps/web/scripts/check-database.mjs";
+import {checkDatabase,holdWindowsServiceDatabaseLock} from "../../apps/web/scripts/check-database.mjs";
 import {validateProductionEnv} from "../../apps/web/scripts/production-preflight.mjs";
 import {runtimeResourceSnapshot} from "../../apps/web/scripts/runtime-resource-snapshot.mjs";
 import {runOwnedService} from "./service-lifetime.mjs";
@@ -33,28 +33,46 @@ async function run(){
       error(){console.error("读取网站环境配置失败。");}
     });
   }
+  if(paths.layout&&existsSync(resolve(paths.root,"stepmark-setup.json")))process.env.STEPMARK_SETUP_BUILD="1";
+  delete process.env.NODE_OPTIONS;
+  delete process.env.NODE_PATH;
   const localOnly=!process.argv.includes("--public");
+  if(localOnly&&(process.env.STEPMARK_INGRESS_MODE==="windows-loopback"||process.env.APP_ORIGIN==="https://stepmark.xin")){
+    throw new Error("现有配置使用公网回源模式，需要明确选择公网回源后启动。");
+  }
   process.env.STEPMARK_INGRESS_MODE=localOnly?"windows-local":"windows-loopback";
   process.env.APP_ORIGIN=localOnly?localOrigin:"https://stepmark.xin";
   // The local launcher does not infer which process rewrote a client IP header.
   delete process.env.TRUSTED_CLIENT_IP_HEADER;
   validateProductionEnv(process.env,{windowsLoopback:true});
-  try{await checkDatabase();}
-  catch{throw new Error("数据库未就绪，请检查连接、版本迁移和运行账户权限。");}
+  let databaseLease;
+  try{
+    databaseLease=await holdWindowsServiceDatabaseLock();
+    await checkDatabase();
+  }catch(error){
+    await databaseLease?.release();
+    if(error?.message==="WINDOWS_DB_MIGRATING")
+      throw new Error("数据库未就绪，目标库正在维护。请等待安装向导完成后再启动。");
+    throw new Error("数据库未就绪，请检查连接、版本迁移和运行账户权限。");
+  }
   console.log("配置与数据库检查通过。");
 
   return runOwnedService({
+    awaitWorkerReady:true,
     startWorker(){
+      if(databaseLease.lost)throw new Error("数据库未就绪，与数据库的保护连接已中断。");
       return spawn(process.execPath,[
         "--import","tsx",
         "scripts/run-model-fit-jobs.ts",
-        "--loop"
+        "--loop","--report-ready"
       ],{
         cwd:webDirectory,env:process.env,shell:false,windowsHide:true,
         stdio:["pipe","pipe","pipe"]
       });
     },
     async startWeb({fail}){
+      if(databaseLease.lost)throw new Error("数据库未就绪，与数据库的保护连接已中断。");
+      databaseLease.onLost(fail);
       const {default:next}=await import("next");
       const app=next({dir:webDirectory,dev:false,hostname:host,port});
       const closeWeb=async()=>{
@@ -128,14 +146,14 @@ async function run(){
       }
     },
     log:line=>console.log(line)
-  });
+  }).finally(()=>databaseLease.release());
 }
 
 void run().then(
   code=>process.exit(code),
   error=>{
     const message=error instanceof Error?error.message:"启动失败";
-    const safe=/^(?:缺少网页|数据库未就绪|无法监听)/u.test(message)||
+    const safe=/^(?:缺少网页|数据库未就绪|无法监听|现有配置使用公网回源模式)/u.test(message)||
       /^[A-Z_ /]+(?:sslmode)? is missing or unsafe for production$/u.test(message)||
       ["RESOURCE_HOST_UNAVAILABLE","WORKER_START_FAILED","WEB_START_FAILED"].includes(message);
     if(message==="RESOURCE_HOST_UNAVAILABLE"){

@@ -1,66 +1,50 @@
 # Windows 本机部署
 
-同一台 Windows 电脑运行网页后台和个人客户端。服务器管理器启动本站后，在浏览器打开 [本机网页](http://127.0.0.1:8080)。DeepSeek 回复沿原 HTTPS 请求返回到本机客户端或网页后台。
+同一台 Windows 10/11 x64 电脑可以运行网页后台、后台 Worker 和个人客户端。默认访问 [本机网页](http://127.0.0.1:8080)。
 
-## 第一次准备
+## 安装与日常使用
 
-1. 在 StepMark 仓库根目录安装 Node.js 24.14 或更新版本、项目依赖和本机 PostgreSQL。为 StepMark 准备独立的数据库，已有 StepMark 数据库可继续使用。
-2. 把数据库连接填写在 `apps/web/.env.local` 的 `DATABASE_URL`。可以沿用现有 `RATE_LIMIT_SECRET`。新库可运行下面的命令生成一个并放进同一文件。网页 AI 使用该文件的 `DEEPSEEK_API_KEY`。
+1. 从 [Windows Desktop 构建](https://github.com/konxing/StepMark/actions/workflows/desktop-windows.yml) 选择目标提交对应的成功运行，在 Artifacts 下载 `StepMark-Windows-Full-x64-unsigned-preview`。解压整个包到可写目录，打开里面的 `StepMark-Setup.exe`。
+2. 在向导中选用 PostgreSQL 16 或更新版本。已有 StepMark 可选原数据库，首次部署可在选定的实例创建独立的库和运行角色。缺少 PostgreSQL 时，按界面指引准备实例后返回重查。AI 可以稍后配置。
+3. 核对安装计划后再执行。已有库升级须先停止使用该库的服务并确认备份位置。首次本机安装按页面提示创建账号，已有账号继续登录。
+4. 点「启动服务」，由管理器接管网站和 Worker。两者就绪后打开本机网页。日常用管理器启动、停止或重启。需要 Windows 客户端时，从同次构建另下载 `StepMark-Windows-Local-unsigned-preview`，按客户端提示连接本机服务器。
 
-   ```powershell
-   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
-   ```
+完整包内含预编译 Web、原生引擎、Windows x64 Node.js、生产依赖和同一锁文件下的 Prisma 迁移工具。运行向导无需预装 .NET SDK、Node.js、Rust 或 GCC。桌面客户端使用系统的 WebView2。
 
-3. 在仓库根目录完成数据库迁移、题库初始化和生产构建。先备份已有数据库。下列命令显式读取 `.env.local`。
+CI 测试预览未签名。从已确认的仓库工作流下载，并核对目标提交和包内的 `SHA256SUMS.txt`。正式分发使用可信 Authenticode 签名以及与签名向导匹配的负载清单。发布工作流保留 `StepMark-Windows-Server-Manager` 独立管理器下载项。
 
-   ```powershell
-   npm.cmd ci
-   npm.cmd run db:generate
-   Push-Location apps/web
-   node --env-file=.env.local ../../node_modules/prisma/build/index.js migrate deploy
-   node --env-file=.env.local ../../node_modules/tsx/dist/cli.mjs --tsconfig tsconfig.json prisma/seed.ts
-   Pop-Location
-   npm.cmd run build --workspace @stepmark/web -- --webpack
-   ```
+## 源码 ZIP 与手工诊断
 
-4. 直接使用数据库中已验证的账户。首次部署并且还没有账户时，可从服务器本机建立账号。密码通过隐蔽输入提示读入。
+GitHub 的 **Code → Download ZIP** 提供源码。另从对应提交的 Windows 工作流下载 `StepMark-Windows-Setup-x64-unsigned-preview`。打开向导选择含 `package-lock.json` 的源码根目录。环境页可选择同批完整包，源码和包文件匹配时使用整包。需要从源码构建时，按向导提示准备 Node/npm、Windows GCC 和 Cargo 等编译工具。
 
-   ```powershell
-   .\deploy\windows\create-local-account.ps1 -Email owner@local.test
-   ```
+维护人员可执行 `StepMark-Setup.exe --doctor <安装目录>` 获取只读诊断。在源码目录使用 `apps/web/.env.local`，在完整包使用 `config/.env`。更改配置后在管理器重启服务。已有公网回源配置需明确选择公网模式，仍使用现有 HTTPS 入口与 Tunnel。`127.0.0.1:8080/api/health` 检查的是本机 Web。
 
-## 可移植发布副本
+### 构建与封装
 
-在已经装好开发依赖、完成数据库迁移并拥有受信 C17/Rust 产物的源码机上，先构建网站和进程宿主，再组装到一个**尚不存在**的目录。组装失败不会覆盖已有目录，也不会复制 `.git`、`.env.local`、测试或 Rust/C 构建目录。
+构建机使用 .NET SDK `10.0.404`、Node.js `24.14.1` x64、Rust `1.100.1`、面向 `x86_64-w64-mingw32` 的 GCC 和可创建临时 PostgreSQL 的环境。以下命令在仓库根目录执行。
 
 ```powershell
-npm.cmd run build
-.\deploy\windows\build-manager.ps1
+npm.cmd ci --include=dev --ignore-scripts
+npm.cmd run db:generate
+node packages/core/scripts/build-habit-fit-c.mjs
+cargo +1.100.1 build --locked --release --manifest-path packages/core/native-research/Cargo.toml
 $env:RESEARCH_NATIVE_SHA256 = (Get-FileHash -Algorithm SHA256 .\packages\core\native-research\target\release\stepmark-research-engine.exe).Hash.ToLowerInvariant()
-node .\deploy\windows\build-release.mjs --output="E:\StepMark 发布副本"
+$npmCli = Join-Path (Split-Path -Parent (Get-Command node.exe).Source) 'node_modules\npm\bin\npm-cli.js'
+$env:STEPMARK_SETUP_BUILD = '1'
+node apps/web/scripts/with-isolated-postgres.mjs --migrate node $npmCli run build --workspace @stepmark/web -- --webpack
+.\deploy\windows\setup\build-setup.ps1 -OutputDirectory dist/windows-setup -NpmOffline
 ```
 
-在副本中安装锁文件固定的生产依赖，并仅由操作员创建 `config/.env`。数据库必须已经是兼容的 StepMark 架构；副本不包含开发迁移/seed 工具，不要对生产库执行测试或 seed。
+输出目录须尚不存在。`setup/` 提供独立向导，`full/` 提供完整包。`stepmark-setup.json` 枚举完整负载并带源内容指纹，完整包向导内嵌该清单的 SHA-256。`stepmark-runtime.json` 固定 C17、Rust 和 Windows 资源宿主的路径和哈希。可传 `-WindowsNodeArchive` 复用官方固定版本压缩包，仍检查固定 SHA-256 和 Node.exe 的 OpenJS Foundation 签名。正式签名传入 `-SigningCertificateThumbprint` 与 `-SignTool`，使用构建机已安装的代码签名证书。
 
-本版本新增 `20261203120000_ability_context_evidence`，为历史 `WorkEvidence` 增加可空的情境字段。由操作员在备份和审核后，从同版本源码运行既有迁移入口。服务器副本需要 Windows 上的 Node.js 与已迁移的 PostgreSQL，桌面客户端依赖 Windows WebView2。发布组件已预编译，终端用户无需安装 Rust、GCC 或 Python。
+如需附带桌面客户端，可传 `-ClientInstaller` 指向同源版本的受信 Windows 本机客户端产物。安装器旁需有 `stepmark-client.json`，记录客户端版本、`http://127.0.0.1:8080`、源码提交、安装器和客户端 exe 的 SHA-256。Windows Desktop 工作流从本次运行成功生成的桌面产物取这两个文件。本地 Git 构建会核对提交，源码 ZIP 的打包者应选用对应源码版本的产物。向导会在运行随包安装器前重验摘要并征求确认。已安装客户端也通过同批 exe 摘要识别。
 
-```powershell
-Set-Location -LiteralPath "E:\StepMark 发布副本"
-npm.cmd ci --omit=dev --ignore-scripts
-notepad .\config\.env
-```
+### 管理器
 
-最小配置为 `DATABASE_URL=postgresql://...` 和 32 字节 base64url 的 `RATE_LIMIT_SECRET=...`。网页 AI 可继续使用 `DEEPSEEK_API_KEY`，或配置完整的一组 `AI_ASSISTANT_PROVIDER`、`AI_ASSISTANT_API_KEY`、`AI_ASSISTANT_MODEL`；兼容端点还需既有的 `AI_ASSISTANT_ENDPOINT` 与 `AI_ASSISTANT_ALLOWED_HOST`。不要把该文件复制回源码目录或提交。
-
-副本可移动到含空格/中文的路径。运行 `node deploy/windows/start-site.mjs`，输入 `stop` 并回车即同时停止 Web 和 Worker；再次执行同一命令完成重启。首次没有账户时仍可使用副本中的 `deploy/windows/create-local-account.ps1`，它读取同一 `config/.env`。`stepmark-runtime.json` 固定副本内 C17、Rust 和 NativeResourceHost 的相对路径与 SHA-256；文件被替换或 hash 不符时启动/任务会失败，而不是回退到未知引擎。
-
-## 日常使用
-
-- 在 [Windows Desktop 构建](https://github.com/konxing/StepMark/actions/workflows/desktop-windows.yml) 下载 `StepMark-Windows-Server-Manager` 的全部文件，并把 `StepMark-Server-Manager.exe`、`StepMark-Native-Resource-Host.exe` 及其 `.sha256` pin 保存在同一目录。打开管理器后选 StepMark 仓库根目录，再点「启动」和「打开本机网页」。启动、停止和重启始终同时作用于网站与后台 Worker，不需要另开 PowerShell。目录会保存在当前 Windows 用户的应用数据目录中。
-- 「网站进程」和「后台 Worker」分别反映统一服务的 launcher 与 Worker 状态；「本机回源」检查 `127.0.0.1:8080/api/health`，「检查公网」可以单独探测公网域名。Worker 异常会记录有界诊断并停止整个服务，不会静默离线或无限自动重启；确认配置后点「重启」创建新一代服务。切换既有部署时，先用原管理工具停止占用 8080 的服务。
-- 「测试 DeepSeek」使用网页后台配置向官方接口发送一条最小请求，检查实际回复；本机数据库或网站尚未启动时也能测试。日志区区分密钥、余额、DNS、代理、网络权限和超时故障。命令行可运行 `npm.cmd run check:ai --workspace @stepmark/web`。
-- 从同一运行下载 `StepMark-Windows-Local-unsigned-preview`。个人客户端的「连接设置 → 测试连接」检查本机到 DeepSeek。网页 AI 的 API Key 与桌面端凭据分别配置。
-- 从普通 Windows PowerShell 在仓库目录执行 `npm.cmd run evaluate:measurement --workspace @stepmark/web -- --live --repeats 2`，可以复跑真实模型对照。脚本发送 49 条合成用例，每条测试两次。运行完成后可在项目缓存查看报告。参见[评测方法](../../docs/validation/ai-comparison-protocol-v2.md)和[实测结果](../../docs/validation/live-deepseek-comparison-2026-11-26.md)。
+- 单独使用管理器下载项时，将管理器、`StepMark-Native-Resource-Host.exe` 与对应 `.sha256` 一起保存，再选择 StepMark 目录。
+- 「本机回源」检查 `127.0.0.1:8080/api/health`。Worker 异常会停止同一代服务，排除故障后点「重启」。已由其他进程占用 8080 时，先使用原管理工具正常停止服务。
+- 「测试 AI 连接」使用网页后台保存的助手配置，经明确确认后发送一个合成结构化请求，可能计费，并使用已初始化数据库中的共享使用额度。网站可以处于停止状态。命令行默认查询状态，主动请求可用 `npm.cmd run check:ai --workspace @stepmark/web -- --test --plain`。
+- 模型对照单独复跑。命令 `npm.cmd run evaluate:measurement --workspace @stepmark/web -- --live --repeats 2` 会发送 49 条合成用例，每条两次。[评测方法](../../docs/validation/ai-comparison-protocol-v2.md) · [实测结果](../../docs/validation/live-deepseek-comparison-2026-11-26.md)
 
 ## 后台模型 Worker 与进程回收
 
@@ -104,7 +88,7 @@ node .\apps\web\scripts\with-isolated-postgres.mjs --migrate node --test --test-
 
 本机模式监听 `127.0.0.1:8080`，只接收该地址的直接请求。公网部署使用现有的 HTTPS 入口和对应配置，参见 [公网部署](../README.md)。
 
-## DeepSeek 网络配置
+## AI 网络配置
 
 网页后台在 Windows 上自动读取当前用户已启用的系统代理，并在 Node.js 24.14+ 中启用请求代理。已有 `HTTPS_PROXY`（或 `https_proxy`）优先，本机地址始终绕过代理。更改代理设置后重启网站服务。此功能只读取系统设置，不修改 Windows 配置；使用 PAC 自动代理脚本时，请在 `apps/web/.env.local` 显式填写 `HTTPS_PROXY`。
 

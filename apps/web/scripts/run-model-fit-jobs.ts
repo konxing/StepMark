@@ -128,6 +128,9 @@ async function main() {
     .find((value) => value.startsWith("--ability-user="))
     ?.slice("--ability-user=".length);
   try {
+    if (loop && !stopping && process.argv.includes("--report-ready")) {
+      process.stdout.write("STEPMARK_WORKER_READY 1\n");
+    }
     let abilityQueued = false;
     if (!stopping && ability && abilityUser) {
       abilityQueued = await enqueueAbilityResearchCheck(db, {

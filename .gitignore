@@ -27,3 +27,4 @@ apps/desktop/src-tauri/gen/schemas/
 
 # ECS production runtime secrets must never be committed.
 deploy/production.env
+.stepmark-setup.lock

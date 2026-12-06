@@ -3,7 +3,7 @@ import { initialConstructs } from "@stepmark/core";
 const features = [
   {
     title: "Windows 工作台",
-    description: "把正在做的事交给 DeepSeek 分析，拿到能改、能用、能验证的成果。"
+    description: "用已配置的 AI 分析正在做的事，整理可以修改、使用和验证的成果。"
   },
   {
     title: "培养习惯",

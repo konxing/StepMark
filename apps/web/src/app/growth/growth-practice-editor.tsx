@@ -367,7 +367,7 @@ export default function PracticeEditor({
                   </button>
                 )}
               </div>
-              <p>点击后，本次问题将发送给 DeepSeek。</p>
+              <p>点击后，本次问题将发送给服务器配置的 AI 服务商。</p>
             </div>
           )}
           {!practice && plan.dimension === "prediction" && canSave && <fieldset className={styles.fields} disabled={busy !== null}>

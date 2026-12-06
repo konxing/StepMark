@@ -73,6 +73,7 @@ try {
     "apps/web/package.json", "apps/web/tsconfig.json", "apps/web/next-env.d.ts",
     "apps/web/next.config.ts", "apps/web/scripts/run-model-fit-jobs.ts",
     "apps/web/scripts/create-local-account.ts", "apps/web/scripts/check-database.mjs",
+    "apps/web/scripts/check-ai.ts", "apps/web/prisma.config.ts", "apps/web/prisma/seed.ts",
     "apps/web/scripts/runtime-resource-snapshot.mjs",
     "apps/web/scripts/production-preflight.mjs", "apps/web/prisma/schema.prisma",
     "packages/core/package.json", "packages/core/node/runtime-paths.mjs",
@@ -82,12 +83,13 @@ try {
   copyTree("apps/web/public");
   copyTree("apps/web/prisma/migrations");
   copyTree("apps/web/.next", (path) =>
-    path === "cache" || path.startsWith("cache/") || path === "dev" || path.startsWith("dev/"));
+    /^(?:cache|dev|diagnostics|types)(?:\/|$)/u.test(path) || path === "trace" || path === "trace-build");
   copyTree("packages/core/src", (path) => /(?:^|\/)fixtures(?:\/|$)|\.test\.[^/]+$/u.test(path));
   copyTree("packages/contracts/src");
   for (const path of [
     "deploy/windows/start-site.mjs", "deploy/windows/service-lifetime.mjs",
-    "deploy/windows/create-local-account.ps1"
+    "deploy/windows/create-local-account.ps1",
+    "deploy/windows/setup/database-schema.sql", "deploy/windows/setup/database-schema.json"
   ]) copyFile(path);
   copyFile(habitReleaseBinary, habitBinary);
   copyFile(researchReleaseBinary, research.binaryPath);

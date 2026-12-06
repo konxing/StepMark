@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {proxyEnvironment,safeAiErrorCode,windowsHttpsProxy} from "../src/server/ai-network";
+import {customAiNetworkMode,publicAiAddress,proxyEnvironment,safeAiErrorCode,windowsHttpsProxy} from "../src/server/ai-network";
 import {aiErrorMessage} from "../src/lib/ai-errors";
 
 test("Windows shared and per-protocol proxies select the HTTPS server",()=>{
@@ -40,4 +40,19 @@ test("network diagnostics expose fixed categories and discard private details",(
   assert.equal(safeAiErrorCode(new Error("AI_INSUFFICIENT_BALANCE")),"AI_INSUFFICIENT_BALANCE");
   assert.equal(safeAiErrorCode(new Error("unknown private error")),undefined);
   assert.equal(aiErrorMessage("__proto__"),undefined);
+});
+
+test("custom AI dials only globally routed DNS answers",()=>{
+  for(const address of ["127.0.0.1","10.0.0.1","100.100.100.200","169.254.169.254",
+    "192.0.2.1","224.0.0.1","255.255.255.255","::1","::ffff:127.0.0.1","fc00::1",
+    "fe80::1","2001:db8::1","2002:c000:0201::","not-an-address"]){
+    assert.equal(publicAiAddress(address),false,address);
+  }
+  assert.equal(publicAiAddress("8.8.8.8"),true);
+  assert.equal(publicAiAddress("2606:4700:4700::1111"),true);
+  assert.equal(customAiNetworkMode("llm.example.com","direct",{}),"direct");
+  assert.equal(customAiNetworkMode("llm.example.com","windows_proxy",{NO_PROXY:"llm.example.com:443"}),"direct");
+  for(const NO_PROXY of [undefined,"example.com","other.llm.example.com","*"]){
+    assert.throws(()=>customAiNetworkMode("llm.example.com","environment_proxy",{NO_PROXY}),/AI_CUSTOM_PROXY_UNSUPPORTED/);
+  }
 });
