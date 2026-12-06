@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory = $true)][string]$OutputDirectory,
-    [string]$ProductVersion = '3.7.1',
+    [string]$ProductVersion = '3.7.2',
     [string]$WindowsNodeArchive,
     [string]$ClientInstaller,
     [string]$SigningCertificateThumbprint,

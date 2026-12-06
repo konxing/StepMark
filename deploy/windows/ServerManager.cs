@@ -484,8 +484,9 @@ internal sealed class ServerManager : Form
                     Log("AI 测试超时，请检查网络、代理和数据库连接。");
                     return;
                 }
-                // The script emits only fixed diagnostics, never keys or model content.
-                foreach (string line in ((await stdout) + "\n" + (await stderr)).Split('\n')) {
+                await stderr;
+                // Only stdout is the diagnostic protocol.
+                foreach (string line in (await stdout).Split('\n')) {
                     string clean = line.Trim();
                     if (clean.StartsWith("AI ", StringComparison.Ordinal) || clean.StartsWith("诊断代码：", StringComparison.Ordinal)) Log(clean);
                 }

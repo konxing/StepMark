@@ -25,12 +25,16 @@ public sealed class AiSetupSettings
         Model = model;
         // Named gateway providers always use their built-in URL. Route a typed override through the same
         // server-side validation as a compatible preset so saving and diagnostics both use that address.
-        var useExplicitEndpoint = provider == "compatible" || !endpoint.Equals(presetEndpoint, StringComparison.Ordinal);
+        var target = AiEndpoint.Normalize(endpoint) ??
+            throw new SetupFailure("AI_ENDPOINT", $"请检查{label} API 地址。可填写 HTTPS 基础地址（例如 https://api.example.com/v1）或完整接口地址。");
+        if (target.IsRestrictedPlan)
+            throw new SetupFailure("AI_ENDPOINT_PLAN_RESTRICTED", "此套餐地址限服务商许可的交互式工具使用。StepMark 通过应用后端调用，请填写按量付费或明确允许应用后端的地址和配套密钥。");
+        var useExplicitEndpoint = provider == "compatible" || target.Url != presetEndpoint;
         Provider = useExplicitEndpoint ? "compatible" : provider;
         if (useExplicitEndpoint)
         {
-            AllowedHost = RequireCompatibleHost(label, endpoint);
-            Endpoint = endpoint;
+            AllowedHost = target.Host;
+            Endpoint = target.Url;
         }
     }
 
@@ -44,23 +48,4 @@ public sealed class AiSetupSettings
         changes[prefix + "ALLOWED_HOST"] = AllowedHost;
     }
 
-    private static string RequireCompatibleHost(string label, string endpoint)
-    {
-        if (endpoint.Length > 512 || !endpoint.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
-            endpoint.Any(c => c is <= ' ' or '\u007f' or '\\') ||
-            !Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
-            uri.Port != 443 || uri.HostNameType != UriHostNameType.Dns || uri.IsLoopback ||
-            uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0 ||
-            uri.AbsolutePath.Length > 198 ||
-            !Regex.IsMatch(uri.AbsolutePath, "^/(?:[A-Za-z0-9_-]+/)*chat/completions$", RegexOptions.CultureInvariant))
-            throw new SetupFailure("AI_ENDPOINT", $"请输入{label}的完整 HTTPS Chat Completions 地址。");
-
-        var host = uri.IdnHost.ToLowerInvariant();
-        if (host.Length > 253 || !Regex.IsMatch(host, "^([a-z0-9-]+\\.)+[a-z0-9-]+$", RegexOptions.CultureInvariant) ||
-            host.EndsWith(".localhost", StringComparison.Ordinal) || host.EndsWith(".local", StringComparison.Ordinal) ||
-            host.EndsWith(".internal", StringComparison.Ordinal) || host.EndsWith(".test", StringComparison.Ordinal))
-            throw new SetupFailure("AI_ENDPOINT", $"请输入{label}的完整 HTTPS Chat Completions 地址。");
-
-        return host;
-    }
 }

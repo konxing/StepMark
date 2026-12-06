@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {customAiNetworkMode,publicAiAddress,proxyEnvironment,safeAiErrorCode,windowsHttpsProxy} from "../src/server/ai-network";
+import {customAiNetworkMode,providerAiNetworkMode,publicAiAddress,proxyEnvironment,safeAiErrorCode,windowsHttpsProxy} from "../src/server/ai-network";
 import {aiErrorMessage} from "../src/lib/ai-errors";
 
 test("Windows shared and per-protocol proxies select the HTTPS server",()=>{
@@ -40,6 +40,16 @@ test("network diagnostics expose fixed categories and discard private details",(
   assert.equal(safeAiErrorCode(new Error("AI_INSUFFICIENT_BALANCE")),"AI_INSUFFICIENT_BALANCE");
   assert.equal(safeAiErrorCode(new Error("unknown private error")),undefined);
   assert.equal(aiErrorMessage("__proto__"),undefined);
+});
+
+test("the reported route respects the HTTPS provider's proxy bypass rules",()=>{
+  const host="maas.qianwenaiapi.com";
+  assert.equal(proxyEnvironment({HTTPS_PROXY:"http://proxy.example.com",NO_PROXY:"*"}).proxy?.NO_PROXY,"*");
+  for(const NO_PROXY of ["*",host+":443",".qianwenaiapi.com","*.qianwenaiapi.com"]){
+    assert.equal(providerAiNetworkMode(host,"windows_proxy",{NO_PROXY}),"direct");
+  }
+  assert.equal(providerAiNetworkMode(host,"environment_proxy",{NO_PROXY:host+":80"}),"environment_proxy");
+  assert.equal(providerAiNetworkMode(host,"windows_proxy",{NO_PROXY:"other."+host}),"windows_proxy");
 });
 
 test("custom AI dials only globally routed DNS answers",()=>{

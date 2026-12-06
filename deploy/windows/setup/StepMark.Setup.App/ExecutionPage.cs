@@ -307,6 +307,8 @@ public partial class MainWindow
         var ai = Card(PageBody);
         ai.Children.Add(Paragraph("AI 工作台  ·  " + ReadAiStatus(config, "assistant")));
         ai.Children.Add(Paragraph("习惯分析  ·  " + ReadAiStatus(config, "habit")));
+        aiResult = Paragraph("");
+        ai.Children.Add(aiResult);
         ActionRow(ai, ("测试工作台连接", () => TestAiClickAsync("assistant", useForm: false)),
             ("测试习惯分析连接", () => TestAiClickAsync("habit", useForm: false)));
         Logs();

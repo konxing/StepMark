@@ -1,6 +1,7 @@
-import {isIP} from "node:net";
 import {z} from "zod";
-import {configureAiNetwork,customAiNetworkMode,requestCustomAi,safeAiErrorCode} from "./ai-network";
+import {aiProviderCatalog} from "@stepmark/contracts";
+import {namedAiEndpoints,normalizeAiEndpoint,requireAiEndpointPolicy} from "./ai-endpoint";
+import {configureAiNetwork,customAiNetworkMode,providerAiNetworkMode,requestCustomAi,safeAiErrorCode} from "./ai-network";
 import type {AiCompletionDiagnostics} from "./ai-completion-contract";
 
 /**
@@ -11,54 +12,37 @@ import type {AiCompletionDiagnostics} from "./ai-completion-contract";
 export type AiPurpose="assistant"|"habit";
 export type AiProviderConfig={key:string;model:string;url:string};
 export type AiAdmission = { markSent(timeoutMs: number): void };
+export type AiDiagnosticTarget = {provider:string;endpoint:string|null;model:string|null};
 type Environment=Record<string,string|undefined>;
-const endpoints:Record<string,string>={
-  openai:"https://api.openai.com/v1/chat/completions",
-  openrouter:"https://openrouter.ai/api/v1/chat/completions",
-  deepseek:"https://api.deepseek.com/chat/completions"
-};
 const modelPattern=/^[a-zA-Z0-9._:/-]{1,100}$/;
-const completionPath=/^\/(?:[a-zA-Z0-9_-]+\/)*chat\/completions$/;
 const providerFields=["PROVIDER","API_KEY","MODEL","ENDPOINT","ALLOWED_HOST"] as const;
-const dashScopeHosts=new Set([
-  "dashscope.aliyuncs.com","dashscope-intl.aliyuncs.com","dashscope-us.aliyuncs.com","cn-hongkong.dashscope.aliyuncs.com"
-]);
 
 function providerStyle(url:URL){
-  for(const name of ["openai","openrouter","deepseek"] as const){
-    if(url.href===endpoints[name])return name;
+  for(const [name,endpoint] of namedAiEndpoints){
+    if(url.href===endpoint)return name;
   }
   const {hostname,pathname}=url;
-  if(pathname==="/compatible-mode/v1/chat/completions"&&(dashScopeHosts.has(hostname)||
-      /^[a-z0-9-]+\.(cn-beijing|ap-southeast-1|us-east-1|cn-hongkong)\.maas\.aliyuncs\.com$/u.test(hostname)))return "qwen";
-  if(pathname==="/api/paas/v4/chat/completions"&&["open.bigmodel.cn","api.z.ai"].includes(hostname))return "glm";
-  if(pathname==="/v1/chat/completions"&&["api.moonshot.cn","api.moonshot.ai"].includes(hostname))return "kimi";
-  return "custom";
+  if(pathname==="/compatible-mode/v1/chat/completions"&&
+     /^[a-z0-9-]+\.(cn-beijing|ap-southeast-1|us-east-1|cn-hongkong)\.maas\.aliyuncs\.com$/u.test(hostname))return "qwen";
+  return aiProviderCatalog.officialRoutes.find(route =>
+    route.hosts.includes(hostname) && pathname === route.basePath + "/chat/completions")?.style ?? "custom";
+}
+
+async function networkFor(url:URL,style:string){
+  const mode=await configureAiNetwork();
+  return style==="custom"?customAiNetworkMode(url.hostname,mode):providerAiNetworkMode(url.hostname,mode);
 }
 
 export async function aiNetworkMode(config:AiProviderConfig){
-  const url=new URL(config.url);
-  const mode=await configureAiNetwork();
-  return providerStyle(url)==="custom"?customAiNetworkMode(url.hostname,mode):mode;
+  const url=normalizeAiEndpoint(config.url);
+  requireAiEndpointPolicy(url,url.hostname);
+  return networkFor(url,providerStyle(url));
 }
 
 /** Custom OpenAI-compatible endpoints are an explicit server-admin opt-in. */
 export function validateCompatibleEndpoint(raw:string,allowedHost:string):string{
-  if(raw.length>512||!/^https:\/\//iu.test(raw)||/[\u0000-\u0020\u007f\\]/u.test(raw)){
-    throw new Error("AI_PROVIDER_NOT_CONFIGURED");
-  }
-  let url:URL;
-  try{url=new URL(raw);}catch{throw new Error("AI_PROVIDER_NOT_CONFIGURED");}
-  const host=url.hostname.toLowerCase();
-  if(url.protocol!=="https:"||url.port||url.username||url.password||
-     url.search||url.hash||!host.includes(".")||isIP(host)!==0||
-     host==="localhost"||host.endsWith(".localhost")||
-     host.endsWith(".local")||host.endsWith(".internal")||
-     host.endsWith(".test")||!/^([a-z0-9-]+\.)+[a-z0-9-]+$/.test(host)||
-     host!==allowedHost.trim().toLowerCase()||
-     url.pathname.length>198||!completionPath.test(url.pathname)){
-    throw new Error("AI_PROVIDER_NOT_CONFIGURED");
-  }
+  const url=normalizeAiEndpoint(raw);
+  requireAiEndpointPolicy(url,allowedHost);
   return url.href;
 }
 
@@ -73,7 +57,8 @@ export function aiProviderOptedIn(purpose:AiPurpose,env:Environment):boolean{
     (providerFields.some(field=>Boolean(env[prefix+field]?.trim()))||Boolean(env.DEEPSEEK_API_KEY?.trim()));
 }
 
-export function resolveAiProvider(purpose:AiPurpose,env:Environment=process.env):AiProviderConfig{
+export function resolveAiProvider(purpose:AiPurpose,env:Environment=process.env,
+    onTarget?:(target:AiDiagnosticTarget)=>void):AiProviderConfig{
   // Resolve a complete configuration together. Inheriting individual fields
   // could send a habit provider's key to a different assistant provider.
   const prefix=selectedGroup(purpose,env);
@@ -83,15 +68,17 @@ export function resolveAiProvider(purpose:AiPurpose,env:Environment=process.env)
   const model=env[prefix+"MODEL"]?.trim()||(provider==="deepseek"?"deepseek-flash":undefined);
   if(!key||!model||!modelPattern.test(model)||key.length>4096||/[\u0000-\u0020\u007f-\uffff]/u.test(key))
     throw new Error("AI_PROVIDER_NOT_CONFIGURED");
-  let url=provider&&Object.hasOwn(endpoints,provider)?endpoints[provider]:undefined;
-  if(provider==="compatible"){
-    const endpoint=env[prefix+"ENDPOINT"];
-    const host=env[prefix+"ALLOWED_HOST"];
-    if(!endpoint||!host)throw new Error("AI_PROVIDER_NOT_CONFIGURED");
-    url=validateCompatibleEndpoint(endpoint,host);
+  const endpoint=provider==="compatible"?env[prefix+"ENDPOINT"]:namedAiEndpoints.get(provider??"");
+  if(!endpoint)throw new Error("AI_PROVIDER_NOT_CONFIGURED");
+  const url=normalizeAiEndpoint(endpoint);
+  if(onTarget){
+    const safeField=(value:string)=>value.toLowerCase().includes(key.toLowerCase())||
+      /(?:^|[/:.])sk-[a-z0-9._-]{10,}/iu.test(value)?null:value;
+    const style=providerStyle(url);
+    onTarget({provider:style==="custom"?"compatible":style,endpoint:safeField(url.href),model:safeField(model)});
   }
-  if(!url)throw new Error("AI_PROVIDER_NOT_CONFIGURED");
-  return {key,model,url};
+  requireAiEndpointPolicy(url,provider==="compatible"?env[prefix+"ALLOWED_HOST"]??"":url.hostname);
+  return {key,model,url:url.href};
 }
 
 export function isAiProviderConfigured(purpose:AiPurpose):boolean{
@@ -141,7 +128,7 @@ function requestParameters(style:ReturnType<typeof providerStyle>,model:string,m
     return {...defaultParameters,...thinkingDisabled};
   }
   if(style==="glm"&&/^glm-5\.[34](?:-|$)/u.test(model))return {...defaultParameters,...thinkingDisabled};
-  if(style==="qwen"&&/^(qwen-(plus|flash|max|turbo)|qwen3\.[56]-(plus|flash|max))(?:-|$)/u.test(model)){
+  if(style==="qwen"&&/^(qwen4-max|qwen-(plus|flash|max|turbo)|qwen3\.[56]-(plus|flash|max))(?:-|$)/u.test(model)){
     return {...defaultParameters,enable_thinking:false};
   }
   return defaultParameters;
@@ -172,21 +159,38 @@ async function readResponseText(response:Response,maxBytes:number):Promise<strin
   }
 }
 
-async function aiResponseError(response:Response,style:ReturnType<typeof providerStyle>):Promise<string>{
-  if(["openai","qwen","glm"].includes(style)&&[400,403,429].includes(response.status)&&
-      response.headers.get("content-type")?.toLowerCase().includes("application/json")){
+const reportableProviderCodes=new Set([
+  "InvalidApiKey","invalid_api_key","AccessDenied.Unpurchased","model_not_found","ModelNotFound",
+  "Arrearage","AllocationQuota.FreeTierOnly","insufficient_quota","RateLimitExceeded","rate_limit_exceeded",
+  "Throttling.RateQuota","InvalidParameter","invalid_request_error","1113"
+]);
+
+export class AiHttpError extends Error {
+  constructor(code:string,public readonly status:number,public readonly providerCode:string|null){
+    super(code);
+  }
+}
+
+async function aiResponseError(response:Response,style:ReturnType<typeof providerStyle>):Promise<AiHttpError>{
+  const status=response.status;
+  let providerCode:string|null=null;
+  if(response.headers.get("content-type")?.toLowerCase().includes("application/json")){
     try{
       const detail=JSON.parse(await readResponseText(response,2048));
-      const code=detail?.error?.code??detail?.code;
-      if((style==="openai"&&code==="insufficient_quota")||
-         (style==="qwen"&&["Arrearage","AllocationQuota.FreeTierOnly"].includes(code))||
-         (style==="glm"&&(code==="1113"||code===1113)))return "AI_INSUFFICIENT_BALANCE";
+      const rawCode=detail?.error?.code??detail?.code;
+      const code=typeof rawCode==="string"||typeof rawCode==="number"?String(rawCode):"";
+      if(reportableProviderCodes.has(code))providerCode=code;
     }catch{/* Use the status category and discard the private body. */}
   }else await response.body?.cancel().catch(()=>{});
-  return response.status===401||response.status===403?"AI_AUTHENTICATION_FAILED":
-    response.status===402?"AI_INSUFFICIENT_BALANCE":response.status===407?"AI_PROXY_AUTHENTICATION_FAILED":
-    response.status===429?"AI_RATE_LIMITED":
-    [400,404,422].includes(response.status)?"AI_MODEL_UNAVAILABLE":"AI_UPSTREAM_FAILED";
+  const quota=(style==="openai"&&providerCode==="insufficient_quota")||
+    (style==="qwen"&&(providerCode==="Arrearage"||providerCode==="AllocationQuota.FreeTierOnly"||providerCode==="insufficient_quota"))||
+    (style==="glm"&&providerCode==="1113");
+  const code=status===402||quota?"AI_INSUFFICIENT_BALANCE":
+    status===401?"AI_AUTHENTICATION_FAILED":status===403?"AI_PROVIDER_ACCESS_DENIED":
+    status===407?"AI_PROXY_AUTHENTICATION_FAILED":status===429?"AI_RATE_LIMITED":
+    status===404&&providerCode!=="model_not_found"&&providerCode!=="ModelNotFound"?"AI_ENDPOINT_OR_MODEL_UNAVAILABLE":
+    [400,404,422].includes(status)?"AI_MODEL_UNAVAILABLE":"AI_UPSTREAM_FAILED";
+  return new AiHttpError(code,status,providerCode);
 }
 
 /**
@@ -202,6 +206,7 @@ export async function callAiJson(config:AiProviderConfig,args:{
   admission?:AiAdmission | undefined;
   beforeSend?: (() => Promise<void>) | undefined;
   onCompletion?:(diagnostics:AiCompletionDiagnostics)=>void;
+  onHttpStatus?:(status:number)=>void;
 }):Promise<unknown>{
   const started = performance.now();
   const controller = new AbortController();
@@ -213,10 +218,10 @@ export async function callAiJson(config:AiProviderConfig,args:{
   let calls: 0 | 1 = 0;
   let usage: AiCompletionDiagnostics["usage"] = null;
   try {
-    const url=new URL(config.url);
-    validateCompatibleEndpoint(url.href,url.hostname);
+    const url=normalizeAiEndpoint(config.url);
+    requireAiEndpointPolicy(url,url.hostname);
     const style=providerStyle(url);
-    await aiNetworkMode(config);
+    await networkFor(url,style);
     if (controller.signal.aborted) throw new Error("AI_TIMEOUT");
     await args.beforeSend?.();
     if (controller.signal.aborted) throw new Error("AI_TIMEOUT");
@@ -230,7 +235,8 @@ export async function callAiJson(config:AiProviderConfig,args:{
       method:"POST",cache:"no-store",redirect:"error",signal:controller.signal,
       headers,body
     })).catch((error:unknown)=>{throw new Error(safeAiErrorCode(error)??"AI_CONNECTION_FAILED");});
-    if(!response.ok)throw new Error(await aiResponseError(response,style));
+    args.onHttpStatus?.(response.status);
+    if(!response.ok)throw await aiResponseError(response,style);
     const output=await readResponseText(response,args.maxResponseBytes);
     let raw:unknown;
     try{raw=JSON.parse(output);}catch{throw new Error("AI_RESPONSE_INVALID_JSON");}
@@ -247,9 +253,9 @@ export async function callAiJson(config:AiProviderConfig,args:{
     clearTimeout(timeout);
     args.signal?.removeEventListener("abort", abort);
     if (args.onCompletion) {
-      const provider = config.url === endpoints.openai ? "openai" :
-        config.url === endpoints.openrouter ? "openrouter" :
-        config.url === endpoints.deepseek ? "deepseek" : "compatible";
+      const provider = config.url === namedAiEndpoints.get("openai") ? "openai" :
+        config.url === namedAiEndpoints.get("openrouter") ? "openrouter" :
+        config.url === namedAiEndpoints.get("deepseek") ? "deepseek" : "compatible";
       args.onCompletion({ provider, calls, usage, elapsedMs: Math.round(performance.now() - started) });
     }
   }

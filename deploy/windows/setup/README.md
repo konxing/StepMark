@@ -2,9 +2,9 @@
 
 ## 快速开始
 
-1. 从对应版本的 [Windows Desktop 构建](https://github.com/konxing/StepMark/actions/workflows/desktop-windows.yml) 下载 `StepMark-Windows-Full-x64-unsigned-preview`。将完整包解压到新文件夹，保留全部文件，双击 `StepMark-Setup.exe`。预览包请核对可信构建提供的 `SHA256SUMS.txt`。
+1. 下载对应版本的 `StepMark-Windows-Full-x64-unsigned-preview`。将完整包解压到新文件夹，保留全部文件，双击 `StepMark-Setup.exe`。预览包请核对 `SHA256SUMS.txt`。[GitHub 发布](https://github.com/konxing/StepMark/releases) · [Windows Desktop 构建](https://github.com/konxing/StepMark/actions/workflows/desktop-windows.yml)
 2. 继续环境检查。完整包随附 Node.js、项目依赖和编译产物。如果本机没有可用 PostgreSQL，按页面指引下载 EDB 安装包并核对文件。安装好后回到向导点「重新检查」，选择已有数据库或创建专用本机数据库。首次本机登录需要邮箱和 12–128 位密码。
-3. 可分别设置工作台和习惯分析的服务商、模型、密钥和完整 Chat Completions 地址。选好服务商后，可直接编辑地址，向导会从自定义地址自动识别域名。连接测试会在你确认后发送一次合成请求，可能产生费用。
+3. 可分别设置工作台和习惯分析的服务商、模型、密钥和 API 地址。地址栏支持服务商提供的 HTTPS 基础地址和完整 Chat Completions 地址，向导会显示实际请求地址并从中识别域名。连接测试会在你确认后发送一次合成请求，可能产生费用。
 4. 核对计划并执行。完成后点击「启动服务」，待管理器确认网页和后台 Worker 均已就绪，再打开网页或客户端。本机网页地址为 `http://127.0.0.1:8080`。
 
 完整包若附带可核对的本机客户端，「打开客户端」会启动与本批摘要一致的已安装版本，或询问是否打开同批安装器。可继续使用「打开本机网页」。已经按公网设置启动的用户可从原公网入口使用客户端。

@@ -38,8 +38,8 @@ export function proxyEnvironment(env:Environment,windowsServer?:string):{
   if(!server)return {mode:"direct"};
   const address=explicit?.trim()?proxyUrl(server):windowsHttpsProxy(server);
   if(!address)return {mode:"direct"};
-  const noProxy=[env.no_proxy??env.NO_PROXY,"localhost","127.0.0.1","::1"]
-    .filter(Boolean).join(",");
+  const bypass=env.no_proxy??env.NO_PROXY;
+  const noProxy=bypass?.trim()==="*"?"*":[bypass,"localhost","127.0.0.1","::1"].filter(Boolean).join(",");
   const httpProxy=env.http_proxy??env.HTTP_PROXY;
   return {mode:explicit?.trim()?"environment_proxy":"windows_proxy",
     proxy:{HTTPS_PROXY:address,NO_PROXY:noProxy,...(httpProxy?.trim()?{HTTP_PROXY:proxyUrl(httpProxy)}:{})}};
@@ -106,6 +106,20 @@ export function customAiNetworkMode(host:string,mode:AiNetworkMode,env:Environme
     [host,host+":443"].includes(value.toLowerCase()));
   if(mode!=="direct"&&!bypass)throw new Error("AI_CUSTOM_PROXY_UNSUPPORTED");
   return "direct";
+}
+
+/** Match Node fetch's NO_PROXY host and default HTTPS port rules for registered provider routes. */
+export function providerAiNetworkMode(host:string,mode:AiNetworkMode,env:Environment=process.env):AiNetworkMode{
+  if(mode==="direct")return mode;
+  const bypass=(env.no_proxy??env.NO_PROXY??"").trim().toLowerCase();
+  if(bypass==="*")return "direct";
+  const direct=bypass.split(/[,\s]+/u).some(entry=>{
+    const [,name,port]=/^(.+?)(?::(\d+))?$/u.exec(entry)??[];
+    if(!name||(port&&Number(port)!==443))return false;
+    const suffix=name.replace(/^\*?\./u,"");
+    return host===suffix||host.endsWith("."+suffix);
+  });
+  return direct?"direct":mode;
 }
 
 /** Bind the actual TLS dial to checked DNS answers while preserving hostname verification. */

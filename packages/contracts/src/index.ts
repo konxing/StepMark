@@ -1,4 +1,5 @@
 import { z } from "zod";
+export { default as aiProviderCatalog } from "./ai-provider-catalog.json" with { type: "json" };
 
 export const apiVersion = "v1" as const;
 export const evidenceKindSchema = z.enum(["objective", "rubric", "self_report", "ai_assisted"]);

@@ -1,0 +1,48 @@
+{
+  "valid": [
+    ["https://api.example.com/v1", "https://api.example.com/v1/chat/completions"],
+    [" https://api.example.com/v1/ ", "https://api.example.com/v1/chat/completions"],
+    ["https://api.example.com/v1/chat/completions/", "https://api.example.com/v1/chat/completions"],
+    ["https://api.example.com/chat/completions", "https://api.example.com/chat/completions"],
+    ["https://api.example.com/proxy/team_1/openai/v1", "https://api.example.com/proxy/team_1/openai/v1/chat/completions"],
+    ["https://open.bigmodel.cn/api/paas/v4/", "https://open.bigmodel.cn/api/paas/v4/chat/completions"],
+    ["https://API.EXAMPLE.COM:443/v1", "https://api.example.com/v1/chat/completions"],
+    ["https://api.deepseek.com", "https://api.deepseek.com/chat/completions"],
+    ["https://openrouter.ai/api/v1", "https://openrouter.ai/api/v1/chat/completions"],
+    ["https://api.moonshot.cn/v1/", "https://api.moonshot.cn/v1/chat/completions"],
+    ["https://maas.qianwenaiapi.com/compatible-mode/v1", "https://maas.qianwenaiapi.com/compatible-mode/v1/chat/completions"],
+    ["https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1", "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1/chat/completions"],
+    ["https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1/chat/completions", "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1/chat/completions"]
+  ],
+  "invalid": [
+    "http://api.example.com/v1",
+    "https://api.example.com",
+    "https://api.example.com/gateway",
+    "https://api.example.com/apps/anthropic",
+    "https://api.example.com/anthropic/v1",
+    "https://127.0.0.1/v1",
+    "https://127.0.0.2/v1",
+    "https://192.168.1.10/v1",
+    "https://169.254.169.254/v1",
+    "https://[::ffff:127.0.0.1]/v1",
+    "https://[::1]/v1",
+    "https://metadata.internal/v1",
+    "https://api.example.com:444/v1",
+    "https://api.example.com@other.example.com/v1",
+    "https://api.example.com/v1?x=1",
+    "https://api.example.com/v1#foo",
+    "https://api.example.com/tenant/../v1",
+    "https://api.example.com/%2e%2e/v1",
+    "https://api.example.com/v1%2fchat/completions",
+    "https://api.example.com/tenant\\v1",
+    "https://api.example.com//v1",
+    "https://api.example.com/v1/chat/completions/chat/completions",
+    "https://api.example.com/v1/chat/completions/v2",
+    "https://api.example.com/v1/models"
+  ],
+  "restricted": [
+    "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
+    "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions",
+    "https://coding.dashscope.aliyuncs.com/v1"
+  ]
+}

@@ -13,7 +13,7 @@
     <ApplicationIcon>../../../../apps/desktop/src-tauri/icons/icon.ico</ApplicationIcon>
     <UseWPF>true</UseWPF>
     <UseAppHost>true</UseAppHost>
-    <StepMarkProductVersion Condition="'$(StepMarkProductVersion)' == ''">3.7.1</StepMarkProductVersion>
+    <StepMarkProductVersion Condition="'$(StepMarkProductVersion)' == ''">3.7.2</StepMarkProductVersion>
     <Version>$(StepMarkProductVersion)</Version>
   </PropertyGroup>
   <ItemGroup>

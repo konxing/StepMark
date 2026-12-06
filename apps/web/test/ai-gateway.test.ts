@@ -2,7 +2,9 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
-import {aiProviderOptedIn,callAiJson,resolveAiProvider,validateCompatibleEndpoint} from "../src/server/ai-gateway";
+import {readFileSync} from "node:fs";
+import {AiHttpError,aiProviderOptedIn,callAiJson,resolveAiProvider,validateCompatibleEndpoint} from "../src/server/ai-gateway";
+import {normalizeAiEndpoint,requireAiEndpointPolicy} from "../src/server/ai-endpoint";
 import {inspectHabitNote,judgeHabitNote} from "../src/server/habit-ai";
 import {verifyAiConnection} from "../src/server/setup-ai-diagnostic";
 
@@ -41,6 +43,29 @@ test("a DeepSeek key defaults to Flash without crossing explicit provider creden
     assert.throws(()=>resolveAiProvider(purpose,disabled),/^Error: AI_PROVIDER_NOT_CONFIGURED$/);
   }
 });
+test("the shared endpoint fixtures normalize safely in Web and Windows",async t=>{
+  const cases=JSON.parse(readFileSync(new URL("../../../packages/contracts/test-fixtures/ai-endpoints.json",import.meta.url),"utf8")) as {
+    valid:[string,string][];invalid:string[];restricted:string[]
+  };
+  for(const [input,expected] of cases.valid){
+    assert.equal(normalizeAiEndpoint(input).href,expected,input);
+    assert.equal(normalizeAiEndpoint(expected).href,expected);
+  }
+  for(const input of cases.invalid)assert.throws(()=>normalizeAiEndpoint(input),/AI_ENDPOINT_INVALID/,input);
+  assert.doesNotThrow(()=>normalizeAiEndpoint("https://api.example.com/"+"a".repeat(177)+"/v1"));
+  assert.throws(()=>normalizeAiEndpoint("https://api.example.com/"+"a".repeat(178)+"/v1"),/AI_ENDPOINT_INVALID/);
+  assert.throws(()=>normalizeAiEndpoint("https://api.example.com/v1"+" ".repeat(513)+"x"),/AI_ENDPOINT_INVALID/);
+  const outbound=t.mock.method(globalThis,"fetch",async()=>{throw new Error("Restricted address must never be called");});
+  for(const input of cases.restricted){
+    const url=normalizeAiEndpoint(input);
+    assert.throws(()=>requireAiEndpointPolicy(url,url.hostname),/AI_ENDPOINT_PLAN_RESTRICTED/);
+    await assert.rejects(()=>verifyAiConnection({url:input,key:"synthetic-fixture-key",model:"qwen4-max"},{
+      markSent(){assert.fail("Restricted addresses must not consume a request.");}
+    }),/AI_ENDPOINT_PLAN_RESTRICTED/);
+  }
+  assert.equal(outbound.mock.callCount(),0);
+});
+
 test("custom OpenAI-compatible endpoint is server-allowlisted, HTTPS and public",()=>{
   const good="https://llm.example.com/v1/chat/completions";
   assert.equal(validateCompatibleEndpoint(good,"llm.example.com"),good);
@@ -68,6 +93,7 @@ test("custom OpenAI-compatible endpoint is server-allowlisted, HTTPS and public"
   }
   assert.throws(()=>resolveAiProvider("habit",{...env,AI_HABIT_PROVIDER:"compatible",
     AI_HABIT_ENDPOINT:good}),"allowlist must be explicitly configured");
+  assert.throws(()=>validateCompatibleEndpoint(good,"different.example.com"),/AI_ENDPOINT_HOST_MISMATCH/);
 });
 test("bounded AI gateway parses JSON, denies redirects and oversized replies",async()=>{
   const original=globalThis.fetch;
@@ -148,13 +174,20 @@ test("AI failures distinguish credentials, balance, model, throttling and networ
   const args={messages:[{role:"user" as const,content:"Test"}],timeoutMs:1000,maxTokens:32,maxResponseBytes:1000};
   try{
     for(const [status,code] of [
-      [401,"AI_AUTHENTICATION_FAILED"],[402,"AI_INSUFFICIENT_BALANCE"],
-      [429,"AI_RATE_LIMITED"],[422,"AI_MODEL_UNAVAILABLE"],[503,"AI_UPSTREAM_FAILED"]] as const){
-      globalThis.fetch=async()=>new Response("private upstream error",{status});
-      await assert.rejects(()=>callAiJson(cfg,args),new RegExp("^Error: "+code+"$"));
+      [401,"AI_AUTHENTICATION_FAILED"],[402,"AI_INSUFFICIENT_BALANCE"],[403,"AI_PROVIDER_ACCESS_DENIED"],
+      [404,"AI_ENDPOINT_OR_MODEL_UNAVAILABLE"],[429,"AI_RATE_LIMITED"],[422,"AI_MODEL_UNAVAILABLE"],[503,"AI_UPSTREAM_FAILED"]] as const){
+      const privateValue="synthetic-do-not-report";
+      globalThis.fetch=async()=>Response.json({error:{code:privateValue,message:privateValue}},{status});
+      await assert.rejects(()=>callAiJson(cfg,args),error=>error instanceof AiHttpError &&
+        error.message===code&&error.status===status&&error.providerCode===null&&!String(error).includes(privateValue));
     }
+    globalThis.fetch=async()=>Response.json({error:{code:"model_not_found",message:"Private upstream content"}},{status:404});
+    await assert.rejects(()=>callAiJson(cfg,args),error=>error instanceof AiHttpError &&
+      error.message==="AI_MODEL_UNAVAILABLE"&&error.providerCode==="model_not_found");
     globalThis.fetch=async()=>{throw new TypeError("fetch failed",{cause:Object.assign(new Error("hidden details"),{code:"EACCES"})});};
     await assert.rejects(()=>callAiJson(cfg,args),/^Error: AI_NETWORK_BLOCKED$/);
+    globalThis.fetch=async()=>{throw new DOMException("synthetic timeout","TimeoutError");};
+    await assert.rejects(()=>callAiJson(cfg,args),/^Error: AI_TIMEOUT$/);
   }finally{globalThis.fetch=original;}
 });
 
@@ -163,6 +196,7 @@ test("diagnostic validates one synthetic, admitted request per selected provider
     ["deepseek","deepseek-flash","https://api.deepseek.com/chat/completions",{thinking:{type:"disabled"}}],
     ["compatible","qwen-plus","https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",{enable_thinking:false}],
     ["compatible","qwen-plus","https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",{enable_thinking:false}],
+    ["compatible","qwen4-max","https://maas.qianwenaiapi.com/compatible-mode/v1/chat/completions",{enable_thinking:false}],
     ["compatible","glm-5.3-flash","https://open.bigmodel.cn/api/paas/v4/chat/completions",{thinking:{type:"disabled"}}],
     ["compatible","kimi-k3","https://api.moonshot.cn/v1/chat/completions",{reasoning_effort:"low",max_completion_tokens:256}],
     ["openai","gpt-4.1-mini","https://api.openai.com/v1/chat/completions",{max_completion_tokens:96}],
@@ -238,11 +272,11 @@ test("diagnostic CLI confines the staged key to stdin and redacts results",()=>{
   const stagedKey="synthetic-fixture-key-not-a-credential";
   const source="globalThis.fetch=()=>{ throw new Error('UNEXPECTED_NETWORK'); };";
   const script=fileURLToPath(new URL("../scripts/check-ai.ts",import.meta.url));
-  const run=(flags:string[],config:object|null)=>{
+  const run=(flags:string[],config:object|null,extraEnv:Record<string,string>={})=>{
     const processEnvironment={
       ...process.env,DATABASE_URL:"",DIRECT_URL:"",
       AI_ASSISTANT_PROVIDER:"disabled",
-      HTTPS_PROXY:"",https_proxy:"",STEPMARK_USE_SYSTEM_PROXY:"0"
+      HTTPS_PROXY:"",https_proxy:"",NO_PROXY:"",no_proxy:"",STEPMARK_USE_SYSTEM_PROXY:"0",...extraEnv
     };
     const child=spawnSync(process.execPath,["--import","tsx",
       "--import","data:text/javascript,"+encodeURIComponent(source),script,...flags,"--stdin"],{
@@ -254,16 +288,31 @@ test("diagnostic CLI confines the staged key to stdin and redacts results",()=>{
     return {exit:child.status,reply:JSON.parse(child.stdout)};
   };
   const config={provider:"openai",model:"gpt-4.1-mini",key:stagedKey};
-  assert.deepEqual(run(["--status"],config),{exit:0,reply:{version:1,
-    status:"configured_unverified",code:"AI_CONFIGURED_UNVERIFIED",network:"direct",elapsedMs:null}});
-  assert.deepEqual(run(["--status"],{provider:"disabled"}),{exit:0,reply:{version:1,
-    status:"not_configured",code:"AI_NOT_CONFIGURED",network:null,elapsedMs:null}});
-  assert.deepEqual(run(["--status"],null),{exit:0,reply:{version:1,
-    status:"not_configured",code:"AI_NOT_CONFIGURED",network:null,elapsedMs:null}});
+  const idle={version:2,status:"not_configured",code:"AI_NOT_CONFIGURED",stage:"configuration",
+    target:null,network:null,httpStatus:null,providerCode:null,authenticated:false,elapsedMs:null};
+  assert.deepEqual(run(["--status"],config),{exit:0,reply:{...idle,status:"configured_unverified",
+    code:"AI_CONFIGURED_UNVERIFIED",stage:"ready",network:"direct",
+    target:{provider:"openai",model:config.model,endpoint:"https://api.openai.com/v1/chat/completions"}}});
+  assert.deepEqual(run(["--status"],{provider:"disabled"}),{exit:0,reply:idle});
+  assert.deepEqual(run(["--status"],null),{exit:0,reply:idle});
   const absentDatabase=run(["--test"],config);
   assert.equal(absentDatabase.exit,1);
   assert.equal(absentDatabase.reply.code,"AI_DIAGNOSTIC_NEEDS_DATABASE");
   const invalid=run(["--status"],{...config,provider:"compatible",endpoint:"https://localhost/v1/chat/completions",allowedHost:"localhost"});
   assert.equal(invalid.exit,1);
-  assert.equal(invalid.reply.code,"AI_PROVIDER_NOT_CONFIGURED");
+  assert.equal(invalid.reply.code,"AI_ENDPOINT_INVALID");
+  assert.equal(invalid.reply.stage,"endpoint");
+  const blocked=run(["--test"],{...config,provider:"compatible",
+    endpoint:"https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1"});
+  assert.equal(blocked.exit,1);
+  assert.equal(blocked.reply.code,"AI_ENDPOINT_PLAN_RESTRICTED");
+  assert.equal(blocked.reply.stage,"policy");
+  assert.equal(blocked.reply.httpStatus,null);
+  assert.equal(blocked.reply.target.endpoint,"https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1/chat/completions");
+  const paid=run(["--status"],{...config,provider:"compatible",model:"qwen4-max",
+    endpoint:"https://maas.qianwenaiapi.com/compatible-mode/v1"},
+    {HTTPS_PROXY:"http://127.0.0.1:9",https_proxy:"http://127.0.0.1:9",NODE_USE_ENV_PROXY:"1"});
+  assert.equal(paid.exit,0);
+  assert.equal(paid.reply.network,"environment_proxy");
+  assert.equal(paid.reply.target.endpoint,"https://maas.qianwenaiapi.com/compatible-mode/v1/chat/completions");
 });

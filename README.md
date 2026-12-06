@@ -8,6 +8,10 @@
 
 CI 下载项属于未签名测试预览。GitHub 的 **Code → Download ZIP** 下载源码，源码用户从同版本构建单独下载 `StepMark-Windows-Setup-x64-unsigned-preview`。下载方法、数据库要求和进阶部署见 [Windows 本机部署](deploy/windows/README.md)。
 
+## V3.7.2 AI 服务设置与连接诊断
+
+Windows 向导可粘贴服务商提供的 HTTPS 基础地址或完整 Chat Completions 地址，并预览实际请求地址。工作台和习惯分析可共用或分别配置。连接测试显示代理、鉴权、模型及结构化输出的检查结果。已有安装可以通过新版向导导入原配置并继续使用原数据库。[Windows 预览包](https://github.com/konxing/StepMark/releases/tag/v3.7.2) · [AI 服务配置](deploy/windows/setup/AI-PROVIDERS.md)
+
 ## V3.7.1 工作台与语音输入
 
 Web、Windows 和微信小程序采用统一的浅绿配色、线性图标与按钮状态。AI 工作台的语音入口会在识别过程中更新输入框，停止后可核对或编辑草稿。Web 依赖浏览器的语音识别服务，Windows 使用系统中文听写，微信需要启用同声传译插件。

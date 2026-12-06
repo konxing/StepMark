@@ -2,5 +2,6 @@
   <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../StepMark.Setup.Infrastructure/StepMark.Setup.Infrastructure.csproj" />
+    <EmbeddedResource Include="../../../../packages/contracts/test-fixtures/ai-endpoints.json" LogicalName="StepMark.AiEndpointCases" />
   </ItemGroup>
 </Project>

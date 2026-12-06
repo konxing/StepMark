@@ -1,6 +1,7 @@
 using StepMark.Setup.Core;
 using StepMark.Setup.Infrastructure;
 using StepMark.Setup.Tests;
+using System.Text.Json;
 
 if (args is [ProcessRunner.BrokerArgument]) return ProcessRunner.RunBroker();
 if (args is [BuildCpuLimitSmoke.ChildArgument]) return BuildCpuLimitSmoke.ReportChild();
@@ -11,7 +12,9 @@ if (args is ["--echo-owned-process"])
 }
 if (args is ["--wait-owned-process", var marker])
 {
-    await File.WriteAllTextAsync(marker, Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    var pending = marker + ".tmp";
+    await File.WriteAllTextAsync(pending, Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    File.Move(pending, marker);
     await Task.Delay(Timeout.InfiniteTimeSpan);
     return 0;
 }
@@ -47,8 +50,8 @@ if (args is ["--source-download-integration"])
 }
 if (args is ["--match-release-integration", var sourcePath, var releasePath, var manifestPin])
 {
-    var source = Installation.Open(sourcePath, "3.7.1");
-    var release = Installation.Open(releasePath, "3.7.1");
+    var source = Installation.Open(sourcePath, "3.7.2");
+    var release = Installation.Open(releasePath, "3.7.2");
     var match = await MatchingRelease.VerifyAsync(source, release, manifestPin, CancellationToken.None);
     Console.WriteLine($"Source/release match: {match.Code}");
     return match.IsReady ? 0 : 1;
@@ -92,6 +95,30 @@ try
     await File.WriteAllTextAsync(Path.Combine(state.DirectoryPath, "state.json"), "truncated {");
     Require(new InstallState(scratch, "test", scratch).Get("npm") is null, "A corrupted journal must be rebuildable from probes.");
     Require(!Installation.RelativePath("a/../secret") && !Installation.RelativePath("a/file:stream") && Installation.RelativePath("目录/with space.txt"), "Release path guards must reject traversal and streams.");
+    using (var definitions = typeof(Collector).Assembly.GetManifestResourceStream("StepMark.AiEndpointCases"))
+    using (var cases = JsonDocument.Parse(definitions!))
+    {
+        foreach (var pair in cases.RootElement.GetProperty("valid").EnumerateArray())
+        {
+            var result = AiEndpoint.Normalize(pair[0].GetString()!);
+            Require(result?.Url == pair[1].GetString() && result == AiEndpoint.Normalize(result!.Url),
+                "The shared endpoint fixture must normalize idempotently.");
+        }
+        foreach (var endpoint in cases.RootElement.GetProperty("invalid").EnumerateArray())
+            Require(AiEndpoint.Normalize(endpoint.GetString()!) is null, "An unsafe or ambiguous URL must fail in the setup form.");
+        foreach (var endpoint in cases.RootElement.GetProperty("restricted").EnumerateArray())
+        {
+            Require(AiEndpoint.Normalize(endpoint.GetString()!) is { IsRestrictedPlan: true }, "A paid plan URL must be classified before connecting.");
+            var refused = false;
+            try { _ = new AiSetupSettings("工作台", "compatible", "synthetic-key", "qwen4-max", endpoint.GetString()!); }
+            catch (SetupFailure error) when (error.Code == "AI_ENDPOINT_PLAN_RESTRICTED") { refused = true; }
+            Require(refused, "An interactive-only plan must not be saved for the application backend.");
+        }
+        Require(AiEndpoint.Normalize("https://api.example.com/" + new string('a', 177) + "/v1") is not null &&
+            AiEndpoint.Normalize("https://api.example.com/" + new string('a', 178) + "/v1") is null,
+            "Normalize within the endpoint's path length boundary.");
+        Console.WriteLine("PASS shared AI endpoint normalization, security and plan policy.");
+    }
 
     if (OperatingSystem.IsWindows())
     {

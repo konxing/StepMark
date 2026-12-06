@@ -263,8 +263,10 @@ function Assert-AiDeclineAndSwitch {
     Capture '14-provider-switch-requires-new-key'
     if ($script:aiProxy.Pending()) { throw 'An AI request reached the fixture proxy despite declining consent.' }
     Set-Combo '习惯分析服务商' 'Kimi'
-    Set-Field '工作台完整 Chat Completions 地址' 'https://workbench.example.com/v1/chat/completions'
-    Set-Field '习惯分析完整 Chat Completions 地址' 'https://habits.example.org/api/v1/chat/completions'
+    Set-Field '工作台 API 地址' 'https://workbench.example.com/v1'
+    Set-Field '习惯分析 API 地址' 'https://habits.example.org/api/v1/chat/completions/'
+    [void](Find-Control '实际请求地址  ·  https://workbench.example.com/v1/chat/completions')
+    [void](Find-Control '实际请求地址  ·  https://habits.example.org/api/v1/chat/completions')
     $hostField = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, '允许的域名')
     if ($script:window.FindFirst($scope, $hostField)) { throw 'The obsolete host input is still present.' }
     Capture '14a-independent-ai-addresses'
