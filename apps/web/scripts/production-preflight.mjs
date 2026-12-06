@@ -1,9 +1,9 @@
 import {isIP} from "node:net";
 import {fileURLToPath} from "node:url";
 import {resolve} from "node:path";
-import {z} from "zod";
 
-const administratorEmail = z.email().max(254);
+// Deployment runs this preflight before installing npm dependencies.
+const administratorEmail = /^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/;
 
 /**
  * Fail closed before starting the production Node server. This checks only
@@ -78,7 +78,7 @@ export function validateProductionEnv(env=process.env,{windowsLoopback=false}={}
   if(wxId && (!nonPlaceholder(wxId)||!nonPlaceholder(wxSecret)))
     invalid("WECHAT_APP_ID / WECHAT_APP_SECRET");
   const administrator=env.STEPMARK_ADMIN_EMAIL?.trim();
-  if(administrator&&!administratorEmail.safeParse(administrator).success)invalid("STEPMARK_ADMIN_EMAIL");
+  if(administrator&&(administrator.length>254||!administratorEmail.test(administrator)))invalid("STEPMARK_ADMIN_EMAIL");
   if(!administrator && !resend && !wxId && !windowsLocal)invalid("AUTH_PROVIDER");
   return {emailConfigured:Boolean(resend),wechatConfigured:Boolean(wxId)};
 }
