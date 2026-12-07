@@ -1,7 +1,58 @@
 import { useCallback, useEffect, useState } from "react";
 import type { AbilityEvidenceState } from "@stepmark/core";
-import type { MeasurementEvidence } from "./measurement-evidence-panel";
 
+type ResearchAbility = {
+  abilityCode: string;
+  title: string;
+  independentTaskCount: number;
+  evidenceCount: number;
+  scale: {
+    scaleVersion: string;
+    calibrationStatus: string;
+    interval95: [number, number] | null;
+  };
+  researchEstimate: { theta: number | null; calibrationStatus: string };
+};
+type ResearchProjection = {
+  status: "pending" | "insufficient" | "ready" | "failed";
+  lastError?: string;
+  output?: { abilities: ResearchAbility[] };
+};
+type VolatilityResearchProjection = {
+  abilityCode: string;
+  status: "pending" | "insufficient" | "ready" | "failed";
+  reasonCodes?: string[];
+  lastError?: string;
+  output?: {
+    lockedParameters?: { q?: number };
+    distinctDays?: number;
+    improvement?: [number, number] | null;
+  };
+};
+type ContextResearch = {
+  abilityCode: string;
+  research: {
+    jobId: string | null;
+    status: string;
+    reasonCodes: string[];
+    longTerm: { theta: number; calibrationVersion: string; scaleVersion: string; modified: false } | null;
+    context: { effectiveModel: "context" | "baseline"; causalClaim: false } | null;
+    forecast: { targetFromMs: number } | null;
+    score: { status: string; metrics: { targetsScored?: number } | null } | null;
+  };
+};
+export type MeasurementEvidence = {
+  evidenceGrade: "E0";
+  evidenceGradeLabel: string;
+  verifiedCompletedItems: number;
+  observations: { status: string; itemsCorrect: number | null; totalItems: number }[];
+  ability: { status: "not_estimated"; theta: null; populationPercentile: null };
+  change: { status: "insufficient_evidence"; message: string };
+  abilityModelVersion?: string;
+  research?: ResearchProjection;
+  volatilityResearch?: VolatilityResearchProjection[];
+  contextResearch?: ContextResearch[];
+};
 type Mode = "summary" | "complete";
 export type AbilityReadStatus = "loading" | "ready" | "failed";
 type Snapshot = {
