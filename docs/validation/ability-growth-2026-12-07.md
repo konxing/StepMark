@@ -8,7 +8,11 @@
 - 旧版补充结果后漏评的材料，只有在审计能确认结果补充、原材料仍在、旧评价失效且当前版本缺少评价时才补排。队列按用户、来源和材料版本去重。
 - 既有习惯训练响应断言和证据事务模拟已更新。类型检查、Web 构建及 74 项本地检查通过，其中含隔离 PostgreSQL 中的 1 项既有习惯训练用例。Windows 安装清单核对了全部 35 个迁移前缀。
 
-上一提交 `ad8922b` 的 Windows 登录及桌面授权、Windows Desktop 和部署镜像检查均通过。Windows 多用户集成为 489 项通过、2 项失败、0 项跳过，失败对应本轮已在本地验证的两个既有用例。本轮检查范围为本地定向验证。[上一提交的 Windows CI](https://github.com/konxing/StepMark/actions/runs/47797092239/job/146553469076)
+`1b9c351` 的常规验证、Windows 登录及桌面授权和多用户集成均通过。多用户集成共 493 项通过、0 项失败、0 项跳过。`ad8922b` 上失败的习惯训练和证据事务用例在此次运行中均已通过。[常规验证](https://github.com/konxing/StepMark/actions/runs/47821866750/job/146638135804) · [Windows 验证](https://github.com/konxing/StepMark/actions/runs/47821866750/job/146638136378)
+
+同一提交的 Windows 桌面编译、服务器管理和安装包验证均通过，部署镜像检查也已通过。[Windows Desktop](https://github.com/konxing/StepMark/actions/runs/47821866464) · [部署镜像](https://github.com/konxing/StepMark/actions/runs/47821866355)
+
+上一轮额外执行了一项隔离 PostgreSQL 的既有用例，超出了该阶段的本地验证范围。本次收尾仅核对既有 CI 的结果和日志。真实存量库迁移效果、实际 AI 评价和微信真机体验仍待对应环境验证。
 
 ## 复审修复
 
