@@ -160,7 +160,8 @@ async function main() {
       intervalMs: 15 * 60 * 1000,
       run: async () => {
         const page = await enqueueHabitDriftChecks(db, {
-          limit: 10, after: driftAfter, runtime: habitFitRuntime, signal: workerAbort.signal
+          limit: 10, after: driftAfter, runtime: habitFitRuntime, signal: workerAbort.signal,
+          onHabitError: loop ? () => { process.stderr.write("Habit drift check failed; will retry next sweep.\n"); } : undefined
         });
         driftAfter = page.next;
         return page.queued;

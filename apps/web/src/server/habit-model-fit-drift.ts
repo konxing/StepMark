@@ -78,7 +78,7 @@ async function evaluateHabitPredictionDrift(
 export async function enqueueHabitDriftChecks(
   db: Pick<PrismaClient, "personalModelParameter" | "habitReflection" | "habit"> & ModelFitQueueWriteDb,
   options: { limit?: number; after?: DriftCursor | undefined; evaluateDrift?: DriftEvaluator;
-    runtime?: HabitFitRuntime | undefined; signal?: AbortSignal } = {}
+    runtime?: HabitFitRuntime | undefined; signal?: AbortSignal; onHabitError?: (() => void) | undefined } = {}
 ) {
   const limit = options.limit ?? 50;
   const after = options.after;
@@ -105,23 +105,28 @@ export async function enqueueHabitDriftChecks(
   const page = habits.slice(0, limit);
   for (const { userId, scopeId, _min } of page) {
     options.signal?.throwIfAborted();
-    const since = _min.fittedThrough ?? new Date(0);
-    const newer = await db.habitReflection.findFirst({
-      where: { habitId: scopeId, habit: { userId, archivedAt: null },
-        initiationLevel: { not: null }, createdAt: { gt: since } },
-      select: { id: true }
-    });
-    if (!newer) continue;
-    const drift = await evaluate({ userId, habitId: scopeId });
-    options.signal?.throwIfAborted();
-    if (!drift.drifted) continue;
-    const enqueued = await enqueueHabitFitCheck(db, {
-      userId,
-      habitId: scopeId,
-      source: "error_drift",
-      scope: since.toISOString().slice(0, 10)
-    });
-    if (enqueued && enqueued.status !== "SKIPPED") queued++;
+    try {
+      const since = _min.fittedThrough ?? new Date(0);
+      const newer = await db.habitReflection.findFirst({
+        where: { habitId: scopeId, habit: { userId, archivedAt: null },
+          initiationLevel: { not: null }, createdAt: { gt: since } },
+        select: { id: true }
+      });
+      if (!newer) continue;
+      const drift = await evaluate({ userId, habitId: scopeId });
+      options.signal?.throwIfAborted();
+      if (!drift.drifted) continue;
+      const enqueued = await enqueueHabitFitCheck(db, {
+        userId,
+        habitId: scopeId,
+        source: "error_drift",
+        scope: since.toISOString().slice(0, 10)
+      });
+      if (enqueued && enqueued.status !== "SKIPPED") queued++;
+    } catch (error) {
+      if (!options.onHabitError || options.signal?.aborted) throw error;
+      options.onHabitError();
+    }
   }
   const last = page.at(-1);
   const next = last && habits.length > limit ? { scopeId: last.scopeId, userId: last.userId } : undefined;

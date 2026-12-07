@@ -563,9 +563,11 @@ test("different request sources on the same UTC day merge into one pending job",
 test("periodic drift checks reach later habits and only queue newer evidence with drift", async () => {
   const store = jobStore();
   const db: any = store.db;
-  const laterHabitId = "00000000-0000-4000-8000-000000000003";
+  const failedHabitId = "00000000-0000-4000-8000-000000000003";
+  const laterHabitId = "00000000-0000-4000-8000-000000000004";
   const habits = [
     { userId, scopeId: habitId, _min: { fittedThrough: new Date(10 * DAY) } },
+    { userId, scopeId: failedHabitId, _min: { fittedThrough: null } },
     { userId, scopeId: laterHabitId, _min: { fittedThrough: null } }
   ];
   db.personalModelParameter = {
@@ -576,11 +578,15 @@ test("periodic drift checks reach later habits and only queue newer evidence wit
     }
   };
   db.habitReflection = {
-    findFirst: async ({ where }: any) => (where.habitId === laterHabitId ? { id: "r1" } : null)
+    findFirst: async ({ where }: any) => {
+      if (where.habitId === failedHabitId) throw new Error("Cannot read this habit");
+      return where.habitId === laterHabitId ? { id: "r1" } : null;
+    }
   };
   const seen: string[] = [];
   const { periodicMaintenance } = await import("../scripts/model-fit-worker-maintenance.mjs");
   let time = 0;
+  let errors = 0;
   let after: Awaited<ReturnType<typeof enqueueHabitDriftChecks>>["next"];
   const whenDue = periodicMaintenance({
     now: () => time,
@@ -588,7 +594,7 @@ test("periodic drift checks reach later habits and only queue newer evidence wit
     onError: (error: unknown) => { throw error; },
     run: async () => {
       const page = await enqueueHabitDriftChecks(db, {
-        limit: 1, after,
+        limit: 2, after, onHabitError: () => { errors++; },
         evaluateDrift: async ({ habitId: id }) => {
           seen.push(id);
           return { drifted: true, scoredDays: 9, incumbentLoss: 1.2, naiveLoss: 1.1 };
@@ -599,7 +605,8 @@ test("periodic drift checks reach later habits and only queue newer evidence wit
     }
   });
   assert.equal(await whenDue(), 0);
-  assert.equal(after?.scopeId, habitId);
+  assert.equal(after?.scopeId, failedHabitId);
+  assert.equal(errors, 1);
   time = 99;
   assert.equal(await whenDue(), undefined);
   time = 100;
