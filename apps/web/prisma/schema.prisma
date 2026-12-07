@@ -388,6 +388,7 @@ model HabitEvent {
   source         String                 @db.VarChar(30)
   outcomeState   OpportunityState?
   contextTag     String?                @db.VarChar(80)
+  context        Json?
   createdAt      DateTime               @default(now())
   revision       Int                    @default(0)
   habit          Habit                  @relation(fields: [habitId], references: [id], onDelete: Cascade)
@@ -466,6 +467,8 @@ model HabitAssociation {
   constructCode String    @db.VarChar(100)
   hypothesis    String    @db.VarChar(500)
   evidenceLevel String    @db.VarChar(40)
+  context       Json?
+  revision      Int      @default(0)
   updatedAt     DateTime  @updatedAt
   habit         Habit     @relation(fields: [habitId], references: [id], onDelete: Cascade)
   construct     Construct @relation(fields: [constructCode], references: [code])
@@ -560,6 +563,7 @@ model QuantStateSnapshot {
   modelVersion    ModelVersion @relation(fields: [modelVersionId], references: [id])
 
   @@index([userId, subjectType, subjectId, calculatedAt])
+  @@index([userId, subjectType, modelVersionId, subjectId, calculatedAt(sort: Desc), id(sort: Desc)], map: "QuantStateSnapshot_owner_model_latest_idx")
 }
 
 model ModelValidationRun {

@@ -12,6 +12,9 @@ export type AbilityAnchor = {
   behavior: string;
 };
 
+export type AbilityEvidenceReviewStatus =
+  "provisional" | "user_confirmed" | "system_verified" | "rejected" | "ai_reviewed" | "human_reviewed";
+
 export const abilityAnchors: Record<
   CoreAbilityCode,
   {
@@ -78,7 +81,7 @@ export type AbilityEvidenceInput = {
     difficulty: "easy" | "moderate" | "hard" | "unknown";
     assistance: "independent" | "ai_assisted" | "tool_assisted" | "delegated" | "unknown";
     independentContribution: boolean;
-    reviewStatus: "provisional" | "user_confirmed" | "system_verified" | "rejected";
+    reviewStatus: AbilityEvidenceReviewStatus;
     confidence: number;
   }[];
   nowMs: number;

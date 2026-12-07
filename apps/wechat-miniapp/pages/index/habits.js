@@ -171,6 +171,7 @@ const habitHandlers = {
         eligible,
         completed
       });
+      void this.noteAbilityEvidenceChange();
       await Promise.all([this.refreshEvents(id), this.loadHabits(), this.refreshProgress(id)]);
       this.setData({
         auditEventId: "",

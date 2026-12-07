@@ -9,7 +9,9 @@ import {
   readHabitOpportunityCounts,
   recentHabitSelfRatings
 } from "./habit-service";
-import { logicTrainingConstruct, readLogicTrainingCounts } from "./habit-training-evidence";
+import {
+  logicTrainingConstruct, readHabitAbilityLinks, readLogicTrainingCounts, replaceHabitAbilityLinks
+} from "./habit-training-evidence";
 import { ApiError } from "./security";
 
 const constructCode = logicTrainingConstruct;
@@ -36,10 +38,10 @@ function summarize(form: LogicForm): CoachingForm {
   };
 }
 
-export async function requireCoachingBaseline(userId: string, focus: LogicSkill) {
+export async function readCoachingBaseline(userId: string, focus: LogicSkill) {
   const overview = await getLogicFormOverview(userId);
   const baseline = overview.forms[0]!;
-  if (!verified(baseline)) throw new ApiError(409, "VERIFIED_BASELINE_REQUIRED");
+  if (!verified(baseline)) return { focus, correct: null, total: null };
   const skill = baseline.dimensions.find((row) => row.code === focus)!;
   return { focus, correct: skill.correct!, total: skill.total };
 }
@@ -90,9 +92,9 @@ export async function getCoachingOverview(userId: string): Promise<CoachingOverv
   const [baseline, retest] = overview.forms;
   const before = summarize(baseline!);
   const after = summarize(retest!);
-  const canCoach = verified(baseline!);
+  const hasVerifiedBaseline = verified(baseline!);
   // Each signed form has the same number of items per skill. Ties use the form's order.
-  const recommendedFocus = canCoach
+  const recommendedFocus = hasVerifiedBaseline
     ? [...before.skills].sort((a, b) => a.correct! - b.correct!)[0]!.code
     : null;
   const validRetest = before.completedAt && retest!.startedAt && verified(retest!) &&
@@ -101,7 +103,7 @@ export async function getCoachingOverview(userId: string): Promise<CoachingOverv
   return {
     aiConfigured: isAiProviderConfigured("assistant"),
     legacyHistory: overview.forms.some((form) => form.attempted > 0) || linkedHabits.length > 0,
-    canCoach,
+    canCoach: true,
     baseline: before,
     retest: after,
     recommendedFocus,
@@ -114,13 +116,16 @@ export async function saveCoachingHabit(
   userId: string,
   { focus, title, action, cue }: { focus: LogicSkill; title: string; action: string; cue: string }
 ) {
-  await requireCoachingBaseline(userId, focus);
+  const previousBaseline = await readCoachingBaseline(userId, focus);
+  const subdimension = focus === "evidence" ? "hypothesis_testing" : "logical_reasoning";
+  const reason = {
+    conditional: "在实际材料中核对条件、结论和反例。",
+    evidence: "在实际任务中比较解释并找能区分它们的证据。",
+    quantitative: "按实际任务的分母和约束核对数量结论。"
+  }[focus];
   return getDb().$transaction(async (tx) => {
     // Serialize double-clicks and retries for this owner. Preserve the association's first timestamp.
     await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId}::uuid FOR NO KEY UPDATE`;
-    const construct = await tx.construct.findUnique({ where: { code: constructCode }, select: { code: true } });
-    if (!construct) throw new ApiError(409, "TRAINING_TARGET_UNAVAILABLE");
-
     const cueValue = cue || null;
     const existing = await tx.habit.findFirst({
       where: { userId, archivedAt: null, title, action, cue: cueValue },
@@ -133,10 +138,20 @@ export async function saveCoachingHabit(
       data: { userId, title, action, cue: cueValue },
       select: { id: true, title: true }
     });
-    await tx.habitAssociation.createMany({
-      data: [{ habitId: habit.id, constructCode, hypothesis: `Logic training focus: ${focus}`, evidenceLevel: "user_selected" }],
-      skipDuplicates: true
-    });
+    const links = existing ? await readHabitAbilityLinks(tx, userId, habit.id) : [];
+    if (links.length < 2 && !links.some((link) => link.abilityCode === "thinking" && link.subdimension === subdimension)) {
+      await replaceHabitAbilityLinks(tx, userId, habit.id, [
+        ...links, { abilityCode: "thinking", subdimension, referenceScope: "problem_solving", reason }
+      ]);
+    }
+    const construct = previousBaseline.correct !== null
+      ? await tx.construct.findUnique({ where: { code: constructCode }, select: { code: true } }) : null;
+    if (construct) {
+      await tx.habitAssociation.createMany({
+        data: [{ habitId: habit.id, constructCode, hypothesis: `Logic training focus: ${focus}`, evidenceLevel: "user_selected" }],
+        skipDuplicates: true
+      });
+    }
     return habit;
   });
 }

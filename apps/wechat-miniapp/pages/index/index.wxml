@@ -47,27 +47,40 @@
         <button class="text-button" bindtap="openAbilityDetail">能力详情</button>
         <button class="text-button" bindtap="toggleHomeAbilitySettings" aria-expanded="{{homeAbilitySettingsOpen}}">显示设置</button>
       </view>
-      <view wx:if="{{homeAbilitySettingsOpen}}" class="ability-visibility">
-        <text>显示能力概览</text>
-        <switch checked="{{homeAbilityVisible !== false}}" disabled="{{!homeAbilityReady}}"
-          color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}" aria-label="显示能力概览" bindchange="changeHomeAbilityVisibility"/>
+      <view wx:if="{{homeAbilitySettingsOpen}}">
+        <view class="ability-visibility">
+          <text>显示能力概览</text>
+          <switch checked="{{homeAbilityVisible !== false}}" disabled="{{!homeAbilityReady}}"
+            color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}" aria-label="显示能力概览" bindchange="changeHomeAbilityVisibility"/>
+        </view>
+        <view wx:if="{{homeAbilityVisible && homeAbilityOptions.length}}" class="ability-selection">
+          <text class="meta">首页能力（选 1–4 项）</text>
+          <checkbox-group bindchange="changeHomeAbilitySelection">
+            <label wx:for="{{homeAbilityOptions}}" wx:key="abilityCode">
+              <checkbox value="{{item.abilityCode}}" checked="{{item.checked}}" disabled="{{item.disabled}}" />
+              <text>{{item.title}}</text>
+            </label>
+          </checkbox-group>
+        </view>
       </view>
       <view wx:if="{{homeAbilityVisible === true || (homeAbilityVisible === null && homeAbilityError)}}" class="ability-overview">
         <view class="ability-overview-heading">
           <view>
             <view class="field-title">能力概览</view>
-            <text class="meta">近期可比表现 · 0–4 级</text>
+            <text class="meta">日常表现估计 · 0–100</text>
           </view>
           <view class="ability-overview-actions">
             <button class="text-button" bindtap="openAbilityDetail">查看详情</button>
             <button class="text-button" bindtap="hideHomeAbilities" disabled="{{!homeAbilityReady}}">隐藏</button>
           </view>
         </view>
+        <text wx:if="{{homeAbilityRows && !homeAbilityHasScores}}" class="meta">正在了解你的能力。可比的日常作品、任务结果和复盘会逐步形成估计。</text>
         <view class="ability-overview-grid">
           <view wx:for="{{homeAbilityRows || homeAbilityPlaceholders}}" wx:key="abilityCode" class="ability-overview-item">
             <text class="ability-overview-title">{{item.title}}</text>
-            <text class="ability-overview-level">{{item.levelText}}</text>
-            <text class="meta">{{item.statusText}}</text>
+            <text wx:if="{{item.trackLabel}}" class="ability-track-label">{{item.trackLabel}}</text>
+            <text class="ability-overview-score {{item.scored ? '' : 'ability-unrated'}}">{{homeAbilityRows ? item.scoreText : '—'}}</text>
+            <text wx:if="{{homeAbilityRows}}" class="meta">{{item.statusText}}</text>
           </view>
         </view>
         <view wx:if="{{homeAbilityBusy && !homeAbilityRows}}" class="meta ability-message" aria-live="polite">正在读取能力概览…</view>
@@ -228,6 +241,7 @@
         </view>
         <view wx:for="{{workEvidenceItems}}" wx:key="id" class="reflection-item">
           <text class="meta">{{item.label}} · 报告于 {{item.reportDay}}</text>
+          <text wx:if="{{item.assessment}}" class="meta">AI 表现评价 · {{item.assessment.active ? '来源有效' : '已失效'}} · {{item.assessment.rubricVersion}}</text>
           <view><text selectable="true">{{item.actionQuote}}</text></view>
           <view wx:if="{{item.outcomeQuote}}">{{item.outcomeQuote}}</view>
           <text wx:if="{{item.outcomeNeedsReview}}" class="meta">这条旧记录的结果关联待核对。沿用这句行动原话，接着描述实际结果，可更新统计。</text>
@@ -376,6 +390,18 @@
         最近 45 天没有新的有效感受评分。显示的是历史证据支持的进度，不代表当前状态；缺少记录不扣分。
       </view>
       <view wx:if="{{progress.reviewDue}}" class="review-note">该复查了：现在开始这个习惯仍然自然吗？</view>
+      <view wx:if="{{habitAbilityPractice.links.length || habitAbilityPractice.recent.length}}">
+        <view wx:if="{{habitAbilityPractice.links.length}}" class="section-title">这个习惯练习什么</view>
+        <view wx:for="{{habitAbilityPractice.links}}" wx:key="key" class="reflection-item">
+          <text>{{item.title}}</text><text class="meta">{{item.reason}}</text>
+        </view>
+        <view wx:if="{{habitAbilityPractice.recent.length}}" class="section-title">最近实际练习</view>
+        <view wx:for="{{habitAbilityPractice.recent}}" wx:key="id" class="reflection-item">
+          <text>{{item.occurredOn}} · {{item.action}}</text>
+          <text wx:if="{{item.feedback}}" class="meta">反馈 {{item.feedback}}</text>
+        </view>
+        <text wx:if="{{habitAbilityPractice.recent.length}}" class="meta">能力估计需要有足够的自然表现作为依据。</text>
+      </view>
       <block wx:if="{{showAdvanced}}">
         <view class="small-note">实验性成长指标 {{progress.progress}}%。按执行次数和本人明确感受计算，供查看历史趋势。</view>
         <view class="section-title">最近记录 · 更正</view>

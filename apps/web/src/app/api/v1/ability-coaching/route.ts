@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { logicSkills } from "@/lib/ability-coaching";
-import { getCoachingOverview, requireCoachingBaseline, saveCoachingHabit } from "@/server/ability-coaching";
+import { getCoachingOverview, readCoachingBaseline, saveCoachingHabit } from "@/server/ability-coaching";
 import { suggestCoachingHabit } from "@/server/ability-coaching-draft";
 import { withAiAdmission } from "@/server/ai-admission";
 import { getDb } from "@/server/db";
@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
     if (kind === "WEB") requireSameOrigin(request);
     const { focus, consentToAI } = await boundedJson(request, suggestInput, 512);
     await enforceRateLimit("ability-coaching-draft", userId, 12, 60 * 60 * 1000);
-    const evidence = await requireCoachingBaseline(userId, focus);
+    const evidence = await readCoachingBaseline(userId, focus);
     return NextResponse.json(await suggestCoachingHabit(evidence, consentToAI,
       (run) => withAiAdmission(getDb(), "foreground", request.signal, run)), { headers });
   } catch (error) {

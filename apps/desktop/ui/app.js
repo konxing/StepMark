@@ -477,6 +477,9 @@ function presentGrowthReceipt(turn, result) {
   if (result.growthEvidence?.status === "needs_confirmation") {
     turn.append(textElement("p", "部分信息待确认。可以补充发生日期或说明是哪一次行动。", "receipt receipt-review"));
   }
+  if (result.growthEvidence?.reviewUnavailable) {
+    turn.append(textElement("p", "材料已保存，能力评价暂未完成。", "receipt receipt-review"));
+  }
   if (!researchConsent) return;
   const generation = accountGeneration;
   for (const entry of result.growthEvidence?.entries ?? []) {
@@ -622,7 +625,7 @@ async function sendQuestion(event) {
     }
     result ??= await invoke("work_on_problem", { request: pending.request });
     if (generation !== accountGeneration) return;
-    if (result.workEvidenceAdded > 0) abilitySummary.invalidate();
+    if (result.workEvidenceAdded > 0 || result.habitChanged) abilitySummary.invalidate();
     if (pending.request.consentToResearch && !researchConsent) {
       result = { ...result, analysis: "这条请求已处理。研究授权已变化。", decision: null, nextStep: "" };
     }

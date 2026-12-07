@@ -1,4 +1,4 @@
-import { QUANT_MODELS } from "./quant-models";
+import { ABILITY_GROWTH_MODEL, QUANT_MODELS } from "./quant-models";
 import {
   DELIVERED_RESEARCH_MODELS,
   PENDING_RESEARCH_MODELS,
@@ -8,7 +8,7 @@ import {
 /** The one habit fitter the bounded worker may execute. */
 export const HABIT_FITTER_CODE = "habit-state-space-v1";
 
-export type ModelEngineRole = "baseline" | "evidence" | "fitter" | "research";
+export type ModelEngineRole = "baseline" | "evidence" | "fitter" | "state_update" | "research";
 export type ModelEngine = {
   code: string;
   version: string;
@@ -26,6 +26,11 @@ export type ModelEngine = {
 };
 
 const ROLES: Record<string, Pick<ModelEngine, "role" | "executable" | "prediction">> = {
+  [ABILITY_GROWTH_MODEL.code]: {
+    role: "state_update",
+    executable: true,
+    prediction: "none"
+  },
   "habit-evidence-baseline-v1": {
     role: "baseline",
     executable: false,
@@ -74,7 +79,7 @@ export const MODEL_ENGINES: readonly ModelEngine[] = [
         prediction: "none" as const
       }),
       engine: delivered || model.code === "ability-dynamic-irt-v1" ? "rust" :
-        model.kind === "habit" ? "typescript" : "none",
+        model.kind === "habit" || role?.role === "state_update" ? "typescript" : "none",
       adoptionAllowed: false,
       researchModes
     };

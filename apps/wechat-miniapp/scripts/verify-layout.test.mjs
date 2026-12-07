@@ -138,10 +138,26 @@ test("home and detail share ability values while visibility and reads follow the
     setStorageSync: (key, value) => storage.set(key, value)
   };
   globalThis.getApp = () => ({ globalData: { apiBase } });
+  const ability = (abilityCode, extra = {}) => ({
+    abilityCode, title: abilityCode, scale: "0_100", overallScore: null, displayedTrack: null,
+    evidenceStatus: "insufficient", stale: false, updating: false,
+    coverage: { observed: 0, required: 5, labels: [], missingLabels: [] },
+    independentTaskCount: 0, observedDayCount: 0, lastPerformanceAt: null,
+    delta: { comparable: false, value: null, window: "7d" },
+    model: { code: "ability-growth-index-v1", version: "1", validationLevel: "engineering_prior", calibrated: false },
+    scope: null, tracks: [], evidence: [], relatedHabits: [], note: "", ...extra
+  });
   const summary = { abilities: [
-    { abilityCode: "thinking", level: 0, stale: false, trend: "unknown" },
-    { abilityCode: "expression", level: 2.5, stale: true, trend: "improving" },
-    { abilityCode: "observation", level: null }
+    ability("thinking", { overallScore: 0, evidenceStatus: "forming" }),
+    ability("expression", {
+      evidenceStatus: "forming", stale: true, lastChangeReason: "source_correction", pendingPractice: 0.037,
+      coverage: { observed: 1, required: 5, labels: ["准确性"], missingLabels: ["简洁性"] },
+      displayedTrack: { label: "准确性", score: 72.438, pendingPractice: 0.037 },
+      evidence: [{ id: "evidence", label: "准确性", observedOn: "2026-12-01", rubric: "natural", level: 3 }]
+    }),
+    ability("observation", { level: 4 }),
+    ability("prediction"),
+    ability("creativity")
   ] };
   const calls = [];
   let release;
@@ -155,15 +171,21 @@ test("home and detail share ability values while visibility and reads follow the
       calls.push(path);
       const id = storage.get("stepmark_mobile_access");
       if (path === "/api/v1/me") return { user: { id } };
-      assert.equal(path, "/api/v1/measurement-evidence?view=summary");
+      assert.match(path, /^\/api\/v1\/measurement-evidence(?:\?view=summary)?$/u);
       if (deferSummary) return new Promise((resolve) => { release = resolve; });
       return summary;
     }
   });
   const view = makePage(page);
   await view.readHomeAbilities();
-  const display = view.data.homeAbilityRows.map(({ levelText, statusText }) => [levelText, statusText]);
-  assert.deepEqual(display.slice(0, 3), [["0", "待观察"], ["2.5", "历史表现"], ["—", "待积累"]]);
+  const display = view.data.homeAbilityRows.map(({ scoreText, statusText, trackLabel }) => [scoreText, statusText, trackLabel]);
+  assert.deepEqual(display.slice(0, 3), [
+    ["0.0 / 100", "初步估计", ""],
+    ["72.4 / 100", "需要近期材料 · 已覆盖 1/5 项", "准确性"],
+    ["未评估", "证据不足", ""]
+  ]);
+  view.changeHomeAbilitySelection({ detail: { value: ["creativity", "thinking"] } });
+  assert.deepEqual(view.data.homeAbilityRows.map((row) => row.abilityCode), ["thinking", "creativity"]);
   view.hideHomeAbilities();
   assert.equal(storage.get(`stepmark:home-ability-visible:v1:${apiBase}:account-a`), false);
   await view.noteAbilityEvidenceChange();
@@ -176,13 +198,18 @@ test("home and detail share ability values while visibility and reads follow the
   let definition;
   runInNewContext(readFileSync(detailEntry, "utf8"), {
     require: createRequire(detailEntry),
+    clearTimeout, setTimeout,
     Page(value) { definition = value; }
   });
   assert.ok(app.pages.includes("pages/abilities/index"));
   structuralTags(readFileSync(resolve(root, "pages/abilities/index.wxml"), "utf8"));
   const detail = makePage(definition);
   await detail.onShow();
-  assert.deepEqual(detail.data.rows, view.data.homeAbilityRows);
+  assert.deepEqual(detail.data.rows.slice(0, 3).map(({ scoreText, statusText, trackLabel }) => [scoreText, statusText, trackLabel]), display.slice(0, 3));
+  assert.equal(detail.data.rows[1].detailScoreText, "72.44 / 100");
+  assert.equal(detail.data.rows[1].pendingPractice, "0.04");
+  assert.equal(detail.data.rows[1].lastChange, "源材料更正后重新估计");
+  assert.equal(detail.data.rows[1].evidence[0].level, 3);
   detail.onHide();
   assert.equal(detail.data.rows, null);
 
@@ -193,9 +220,10 @@ test("home and detail share ability values while visibility and reads follow the
   storage.set("stepmark_mobile_access", "account-b");
   await view.readHomeAbilities();
   assert.equal(view.data.homeAbilityVisible, true);
-  release({ abilities: [{ abilityCode: "thinking", level: 4 }] });
+  release({ abilities: [ability("thinking", { overallScore: 100 })] });
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(view.data.homeAbilityRows[0].levelText, "0");
+  assert.equal(view.data.homeAbilityRows[0].scoreText, "0.0 / 100");
+  assert.equal(view.data.homeAbilityRows.length, 4, "home ability selection is isolated by account");
 });
 
 test("WeChat shows the evolving speech draft, without sending or updating a switched account", (t) => {

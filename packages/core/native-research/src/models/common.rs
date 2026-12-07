@@ -138,9 +138,14 @@ pub fn parse_evidence(value: &Value, context: &str) -> Result<EvidenceRow, Strin
     if let Some(status) = &review_status {
         if !matches!(
             status.as_str(),
-            "provisional" | "user_confirmed" | "system_verified" | "rejected"
+            "provisional" | "user_confirmed" | "system_verified" | "human_reviewed" | "ai_reviewed" | "rejected"
         ) {
             return Err(format!("{context}.reviewStatus is not supported"));
+        }
+        if status == "ai_reviewed" && source != "ai_interpretation" {
+            return Err(format!(
+                "{context}.ai_reviewed requires an ai_interpretation source"
+            ));
         }
     }
     let confidence = optional_f64(map, "confidence", context)?;

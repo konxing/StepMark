@@ -201,7 +201,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
         Object.assign(result, await args.decide(tx, result));
       }
       requireLiveRequest();
-      const wroteEvidence = Boolean(result.workEvidenceAdded);
+      const wroteEvidence = Boolean(result.workEvidenceAdded || result.growthEvidence?.reviewRecorded);
       if ((command.intent !== "check_progress" && command.intent !== "chat" && command.intent !== "clarify") ||
           wroteEvidence || hasGoalAction || args.decide) {
         const receipt =

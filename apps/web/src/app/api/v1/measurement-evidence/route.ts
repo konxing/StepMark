@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { abilityBehaviorEvidenceVersion } from "@stepmark/core";
+import { abilityGrowthModelCode } from "@stepmark/core";
 import { getLogicFormOverview } from "@/server/assessment-forms";
 import { getDb } from "@/server/db";
-import { readAbilityEvidenceStates } from "@/server/ability-evidence";
+import { readAbilityGrowthSummaries } from "@/server/ability-growth-summary";
+import { ABILITY_GROWTH_VERSION } from "@/server/ability-growth-enqueue";
 import { errorResponse, principalFromRequest } from "@/server/security";
 import {
   readMeasurementResearchProjection,
@@ -12,8 +13,8 @@ import { readAbilityContextProjection } from "@/server/research/ability-context-
 import { ABILITY_CODES } from "@/server/research/research-capabilities";
 export const runtime = "nodejs";
 const evidenceModel = {
-  abilityModelVersion: "ability-behavior-evidence-v1",
-  abilityModelRevision: abilityBehaviorEvidenceVersion
+  abilityModelVersion: abilityGrowthModelCode,
+  abilityModelRevision: ABILITY_GROWTH_VERSION
 };
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 
@@ -24,12 +25,14 @@ export async function GET(request: NextRequest) {
     const nowMs = Date.now();
     const db = getDb();
     if (request.nextUrl.searchParams.get("view") === "summary") {
-      const abilities = await readAbilityEvidenceStates(db, principal.userId, nowMs);
+      const abilities = await readAbilityGrowthSummaries(db, principal.userId, new Date(nowMs));
       return NextResponse.json({ ...evidenceModel, abilities }, { headers });
     }
     const [overview, abilities, research, volatilityResearch, contextResearch] = await Promise.all([
       getLogicFormOverview(principal.userId),
-      readAbilityEvidenceStates(db, principal.userId, nowMs),
+      readAbilityGrowthSummaries(db, principal.userId, new Date(nowMs), {
+        details: true, comparisonKey: request.nextUrl.searchParams.get("comparisonKey")
+      }),
       readMeasurementResearchProjection(db, { userId: principal.userId, asOfMs: nowMs }),
       readVolatilityResearchProjections(db, { userId: principal.userId, asOfMs: nowMs }),
       Promise.all(ABILITY_CODES.map(async (abilityCode) => ({

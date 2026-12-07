@@ -1,7 +1,25 @@
-import { el, status } from "./dom.js";
+import { el, status, textElement } from "./dom.js";
 
-const abilities = ["thinking", "expression", "observation", "prediction"];
-const trends = { improving: "改善", stable: "维持", declining: "下降", unknown: "待观察" };
+const defaults = [
+  { abilityCode: "thinking", title: "思维与问题解决" },
+  { abilityCode: "expression", title: "语言表达" },
+  { abilityCode: "observation", title: "观察与信息辨别" },
+  { abilityCode: "prediction", title: "判断与预测" }
+];
+const statuses = { insufficient: "证据不足", forming: "初步估计", established: "已有多次表现支持" };
+
+export function describeAbilityScore(item) {
+  const track = item?.scale === "0_100" && item.overallScore == null ? item.displayedTrack : null;
+  const score = item?.scale === "0_100" ? item.overallScore ?? track?.score ?? null : null;
+  const state = item?.stale ? "需要近期材料" : statuses[item?.evidenceStatus] ?? "证据不足";
+  return {
+    score,
+    scoreText: score === null ? "未评估" : `${score.toFixed(1)} / 100`,
+    trackLabel: track?.label ?? "",
+    statusText: [item?.updating && "正在更新证据", state,
+      track && `已覆盖 ${item.coverage.observed}/${item.coverage.required} 项`].filter(Boolean).join(" · ")
+  };
+}
 
 export function initializeAbilitySummary(invoke, { stopDictation, recheckSession }) {
   let userId = null;
@@ -13,10 +31,13 @@ export function initializeAbilitySummary(invoke, { stopDictation, recheckSession
   let loading = false;
   let failed = false;
   let saving = false;
+  let selection = defaults.map((item) => item.abilityCode);
+  let followUp = null;
   const settings = el("display-settings");
   const visibility = el("home-ability-visible");
+  const options = el("home-ability-options");
 
-  function render() {
+  function render(restoreFocus) {
     el("home-ability-summary").hidden = !visible;
     el("open-ability-workspace").hidden = visible;
     visibility.checked = visible;
@@ -28,12 +49,51 @@ export function initializeAbilitySummary(invoke, { stopDictation, recheckSession
       : failed ? (entries ? "更新未成功，显示上次读取的结果。" : "暂时无法读取能力概览。")
       : loading ? (entries ? "正在更新…" : "正在读取…") : "";
     status("ability-summary-status", message, failed);
-    for (const code of abilities) {
-      const item = entries?.find((row) => row.abilityCode === code);
-      const level = item?.level ?? null;
-      el(`ability-level-${code}`).textContent = level === null ? "—" : String(level);
-      el(`ability-state-${code}`).textContent = !entries ? "" : level === null ? "待积累"
-        : item.stale ? "历史表现" : (trends[item.trend] ?? trends.unknown);
+    const catalog = entries?.filter((item) => item.scale === "0_100") ?? [];
+    const available = catalog.length ? catalog : defaults;
+    const selected = selection.map((code) => available.find((item) => item.abilityCode === code)).filter(Boolean);
+    const rows = selected.length ? selected : defaults;
+    el("ability-summary-intro").hidden = !entries || catalog.some((item) => describeAbilityScore(item).score !== null);
+    el("ability-summary-grid").setAttribute("aria-busy", String(loading));
+    el("ability-summary-grid").replaceChildren(...rows.map((item) => {
+      const view = describeAbilityScore(item);
+      const card = document.createElement("div");
+      const body = document.createElement("dd");
+      if (view.trackLabel) body.append(textElement("span", view.trackLabel, "ability-track-label"));
+      body.append(textElement("strong", entries ? view.scoreText : "—", view.score === null ? "ability-unrated" : ""));
+      if (entries) body.append(textElement("span", view.statusText));
+      card.append(textElement("dt", item.title), body);
+      return card;
+    }));
+    el("home-ability-selection").hidden = !visible || !catalog.length;
+    const focused = restoreFocus ?? document.activeElement?.dataset?.abilityCode;
+    options.replaceChildren(...catalog.map((item) => {
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.dataset.abilityCode = item.abilityCode;
+      checkbox.checked = rows.some((row) => row.abilityCode === item.abilityCode);
+      checkbox.disabled = visibility.disabled || (checkbox.checked ? rows.length === 1 : rows.length === 4);
+      checkbox.addEventListener("change", () => {
+        const selectedCodes = rows.map((row) => row.abilityCode);
+        const codes = checkbox.checked ? [...selectedCodes, item.abilityCode]
+          : selectedCodes.filter((code) => code !== item.abilityCode);
+        void setSelection(codes, item.abilityCode);
+      });
+      const label = document.createElement("label");
+      label.append(checkbox, textElement("span", item.title));
+      return label;
+    }));
+    if (focused) {
+      const replacement = [...options.querySelectorAll("input")].find((input) => input.dataset.abilityCode === focused);
+      if (replacement && !replacement.disabled) replacement.focus();
+      else if (!saving) (options.querySelector("input:not(:disabled)") ?? settings.querySelector("summary"))?.focus();
+    }
+  }
+
+  function scheduleFollowUp() {
+    clearTimeout(followUp);
+    if (visible && !failed && !document.hidden && !el("view-workspace").hidden && entries?.some((item) => item.updating)) {
+      followUp = setTimeout(invalidate, 5000);
     }
   }
 
@@ -56,6 +116,7 @@ export function initializeAbilitySummary(invoke, { stopDictation, recheckSession
         loading = false;
         render();
         if (dirty) void refresh();
+        else scheduleFollowUp();
       }
     }
   }
@@ -67,9 +128,12 @@ export function initializeAbilitySummary(invoke, { stopDictation, recheckSession
     userId = nextUser;
     workspace = detail?.workspace === true;
     visible = detail?.homeAbilityVisible !== false;
+    selection = Array.isArray(detail?.homeAbilitySelection) && detail.homeAbilitySelection.length
+      ? detail.homeAbilitySelection : defaults.map((item) => item.abilityCode);
     entries = null;
     loading = failed = saving = false;
     dirty = true;
+    clearTimeout(followUp);
     settings.open = false;
     status("home-ability-preference-status", "");
     render();
@@ -97,8 +161,33 @@ export function initializeAbilitySummary(invoke, { stopDictation, recheckSession
       if (request === generation) {
         saving = false;
         render();
-        if (visible && !loading && (entries === null || failed)) dirty = true;
+        if (visible) dirty = true;
         void refresh();
+        scheduleFollowUp();
+      }
+    }
+  }
+
+  async function setSelection(codes, focusCode) {
+    if (!userId || saving || !codes.length || codes.length > 4) return;
+    const request = generation;
+    const previous = selection;
+    saving = true;
+    selection = codes;
+    status("home-ability-preference-status", "");
+    render();
+    try {
+      await invoke("set_home_ability_selection", { codes, userId });
+    } catch {
+      if (request !== generation) return;
+      await recheckSession();
+      if (request !== generation) return;
+      selection = previous;
+      status("home-ability-preference-status", "无法保存首页能力，请重试。", true);
+    } finally {
+      if (request === generation) {
+        saving = false;
+        render(focusCode);
       }
     }
   }
@@ -110,6 +199,7 @@ export function initializeAbilitySummary(invoke, { stopDictation, recheckSession
 
   document.addEventListener?.("account-ready", (event) => setAccount(event.detail));
   document.addEventListener?.("account-signed-out", () => setAccount(null));
+  document.addEventListener?.("visibilitychange", () => { if (!document.hidden) invalidate(); });
   visibility.addEventListener("change", () => void setVisibility(visibility.checked));
   el("hide-ability-summary").addEventListener("click", () => {
     void setVisibility(false);
@@ -134,6 +224,6 @@ export function initializeAbilitySummary(invoke, { stopDictation, recheckSession
   render();
   return {
     invalidate,
-    showWorkspace: () => { if (!loading && entries === null) dirty = true; void refresh(); }
+    showWorkspace: () => { invalidate(); scheduleFollowUp(); }
   };
 }

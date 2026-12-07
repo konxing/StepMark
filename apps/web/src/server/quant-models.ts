@@ -1,6 +1,8 @@
-import { abilityBehaviorEvidenceVersion } from "@stepmark/core";
+import { abilityBehaviorEvidenceVersion, abilityCodes, abilityGrowthCatalogVersion, abilityGrowthModelCode,
+  abilityGrowthParameters, abilityGrowthPolicyVersion, abilityGrowthRubricVersion } from "@stepmark/core";
 import type { Prisma } from "@/generated/prisma/client";
 import { DELIVERED_RESEARCH_MODELS } from "./research/research-job-definitions";
+import { ABILITY_GROWTH_VERSION } from "./ability-growth-enqueue";
 
 export type QuantModelDefinition = {
   code: string;
@@ -10,7 +12,18 @@ export type QuantModelDefinition = {
   config: Prisma.InputJsonValue;
 };
 
+export const ABILITY_GROWTH_MODEL: QuantModelDefinition = {
+  code: abilityGrowthModelCode,
+  version: ABILITY_GROWTH_VERSION,
+  kind: "ability",
+  status: "ACTIVE",
+  config: { abilities: [...abilityCodes], catalogVersion: abilityGrowthCatalogVersion,
+    rubricVersion: abilityGrowthRubricVersion, policyVersion: abilityGrowthPolicyVersion,
+    validationLevel: "engineering_prior", calibrated: false, parameters: { ...abilityGrowthParameters } }
+};
+
 export const QUANT_MODELS: readonly QuantModelDefinition[] = [
+  ABILITY_GROWTH_MODEL,
   {
     code: "habit-evidence-baseline-v1",
     version: "1",

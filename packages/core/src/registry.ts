@@ -1,3 +1,5 @@
+import { abilityGrowthConstructs } from "./ability-catalog.ts";
+
 /**
  * Versioned construct registry. Codes are stable external IDs; do not rename
  * without migration. New constructs enter through registry configuration.
@@ -18,5 +20,5 @@ export const initialConstructs: readonly Construct[] = [
   { code: "prediction.calibration", version: "0.1.0", title: "预测与校准", description: "对已解决事件使用事前锁定的概率及基准；尚无常模", evidenceKinds: ["objective"], readyForPopulationNorms: false }
 ];
 export function getConstruct(code: string): Construct | undefined {
-  return initialConstructs.find(c => c.code === code);
+  return initialConstructs.find(c => c.code === code) ?? abilityGrowthConstructs.find(c => c.code === code);
 }

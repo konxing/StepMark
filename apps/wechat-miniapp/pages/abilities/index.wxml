@@ -1,7 +1,7 @@
 <view class="ability-detail-page">
   <view class="ability-detail-title">能力详情</view>
-  <text class="meta">近期可比表现 · 0–4 级</text>
-  <text class="meta">等级来自有日期的可比任务表现。整体能力尚未独立校准。</text>
+  <text class="meta">能力评分是在所覆盖任务、量规和辅助条件下，依据自然表现与有限练习预测得到的 0–100 表现估计。</text>
+  <text class="meta">当前为未校准的工程估计，尚未完成适用于本产品和所列能力的准确性验证。小数用于保留微小变化的累计。</text>
   <view wx:if="{{needsConnection}}" class="ability-detail-message" aria-live="polite">
     <text class="meta">请返回首页连接当前账户。</text>
     <button bindtap="returnHome">返回首页</button>
@@ -15,10 +15,55 @@
     <view wx:for="{{rows}}" wx:key="abilityCode" class="ability-detail-item">
       <view class="ability-detail-row">
         <text class="ability-detail-name">{{item.title}}</text>
-        <text class="ability-detail-level">{{item.levelText}}</text>
+        <text wx:if="{{!item.trackLabel}}" class="ability-detail-score {{item.scored ? '' : 'ability-detail-unrated'}}">{{item.detailScoreText}}</text>
       </view>
-      <text class="meta">{{item.statusText}}{{item.evidenceCount == null ? '' : ' · ' + item.independentTaskCount + ' 个独立任务 · ' + item.evidenceCount + ' 条可比证据'}}</text>
-      <text wx:if="{{item.comparisonText}}" class="meta">{{item.comparisonText}}</text>
+      <view wx:if="{{item.trackLabel}}" class="ability-detail-partial">
+        <text>{{item.trackLabel}}</text>
+        <text class="ability-detail-score">{{item.detailScoreText}}</text>
+        <text class="meta">综合分尚在形成</text>
+      </view>
+      <text class="meta">{{item.statusText}}{{item.trackLabel ? '' : ' · ' + item.coverageText}}</text>
+      <text wx:if="{{item.comparison}}" class="meta">范围 {{item.comparison}}</text>
+      <text wx:if="{{item.lastPerformanceAt}}" class="meta">最近表现 {{item.lastPerformanceAt}}</text>
+      <button class="ability-detail-toggle" bindtap="toggleAbility" data-code="{{item.abilityCode}}"
+        aria-expanded="{{expanded === item.abilityCode}}">{{expanded === item.abilityCode ? '收起依据' : '查看依据'}}</button>
+      <view wx:if="{{expanded === item.abilityCode}}">
+        <text wx:if="{{item.covered}}" class="meta">已覆盖 {{item.covered}}</text>
+        <text wx:if="{{item.uncovered}}" class="meta">待覆盖 {{item.uncovered}}</text>
+        <text class="meta">{{item.counts}}</text>
+        <text wx:if="{{item.pendingPractice}}" class="meta">待表现验证的习惯贡献 {{item.pendingPractice}} 分</text>
+        <text wx:if="{{item.lastChange}}" class="meta">最近变化 {{item.lastChange}}</text>
+        <text wx:if="{{item.delta}}" class="meta">近 7 天 {{item.delta}} 分</text>
+        <view wx:if="{{item.tracks.length}}" class="ability-detail-group">
+          <text class="ability-detail-name">各项表现和范围</text>
+          <view wx:for="{{item.tracks}}" wx:for-item="track" wx:key="comparisonKey" class="ability-detail-entry">
+            <text>{{track.label}} · {{track.scoreText}}</text>
+            <text class="meta">{{track.comparison}}</text>
+            <text class="meta">表现基线 {{track.performanceBase}} · 待验证练习贡献 {{track.pendingPractice}}</text>
+            <button class="ability-detail-toggle" bindtap="inspectComparison" data-key="{{track.comparisonKey}}">查看此范围</button>
+          </view>
+          <button wx:if="{{item.lastChange === '切换了可比范围'}}" class="ability-detail-toggle" bindtap="inspectComparison">返回主要范围</button>
+        </view>
+        <view wx:if="{{item.evidence.length}}" class="ability-detail-group">
+          <text class="ability-detail-name">表现依据与原始量规</text>
+          <view wx:for="{{item.evidence}}" wx:for-item="evidence" wx:key="id" class="ability-detail-entry">
+            <text>{{evidence.label}} · {{evidence.observedOn}}</text>
+            <text class="meta">{{evidence.rubric}} · 原始量规 {{evidence.level}} / 4</text>
+            <text wx:if="{{evidence.scopeLabel}}" class="meta">{{evidence.scopeLabel}}</text>
+            <text wx:if="{{evidence.excerpt}}" class="meta">{{evidence.excerpt}}</text>
+          </view>
+        </view>
+        <view wx:if="{{item.habits.length}}" class="ability-detail-group">
+          <text class="ability-detail-name">相关习惯</text>
+          <view wx:for="{{item.habits}}" wx:for-item="habit" wx:key="id" class="ability-detail-entry">
+            <text>{{habit.title}}</text>
+            <text class="meta">{{habit.reason}}</text>
+            <text wx:if="{{habit.lastPracticeOn}}" class="meta">最近实践 {{habit.lastPracticeOn}}</text>
+          </view>
+        </view>
+        <text class="meta">模型版本 {{item.modelVersion}}{{item.rubricVersion ? ' · 量规 ' + item.rubricVersion : ''}}</text>
+        <text wx:if="{{item.validation}}" class="meta">本人后续表现核验 · {{item.validation}}</text>
+      </view>
     </view>
   </view>
 </view>

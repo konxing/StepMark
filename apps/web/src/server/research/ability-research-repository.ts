@@ -1,4 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
+import { abilityGrowthRubricVersion } from "@stepmark/core";
+import { readDerivedAssessmentContext } from "../ability-assessment";
 import { REPORTED_WORK_RUBRICS } from "../work-evidence";
 import type { EvidenceDto } from "@stepmark/core/ai-native";
 import { canonicalJsonText, sha256Text } from "../evidence-trace";
@@ -49,7 +51,8 @@ const evidenceSelection = {
   independentContribution: true,
   taskDifficulty: true,
   reviewStatus: true,
-  confidence: true
+  confidence: true,
+  context: true
 } as const;
 
 const taskSelection = {
@@ -85,6 +88,8 @@ export function parseTaskCalibration(
 function evidenceSource(reviewStatus: string): EvidenceDto["source"] {
   if (reviewStatus === "system_verified") return "task_verified";
   if (reviewStatus === "user_confirmed") return "task_user_confirmed";
+  if (reviewStatus === "ai_reviewed") return "ai_interpretation";
+  if (reviewStatus === "human_reviewed") return "observer_rating";
   return "self_report";
 }
 
@@ -113,7 +118,7 @@ function toEvidenceDto(
     assistance: row.assistanceLevel,
     independentContribution: row.independentContribution,
     reviewStatus: row.reviewStatus,
-    localDate: row.reportDay
+    localDate: row.observedOn!.toISOString().slice(0, 10)
   };
   if (row.confidence !== null) dto.confidence = row.confidence;
   return dto;
@@ -152,7 +157,25 @@ export async function readAbilityEvidenceSnapshot(
     where: { ...eligible, assistanceLevel: { in: ["ai_assisted", "delegated"] } },
     orderBy, take: 1000 - primary.length, select: evidenceSelection
   }) : [];
-  const byId = new Map([...primary, ...auxiliary].map((row) => [row.id, row]));
+  const remaining = 1000 - primary.length - auxiliary.length;
+  const aiReviewed = remaining > 0 ? await db.workEvidence.findMany({
+    where: { ...eligible, rubric: abilityGrowthRubricVersion, reviewStatus: "ai_reviewed", independentContribution: true,
+      assistanceLevel: { in: ["independent", "tool_assisted", "ai_assisted"] } },
+    orderBy, take: remaining, select: evidenceSelection
+  }) : [];
+  const derivations = aiReviewed.flatMap((row) => {
+    const context = readDerivedAssessmentContext(row.context);
+    return context?.rubricVersion === row.rubric ? [{ row, refs: context.sourceRefs }] : [];
+  });
+  const sourceIds = [...new Set(derivations.flatMap(({ refs }) => refs.map(({ evidenceId }) => evidenceId)))];
+  const sources = sourceIds.length ? await db.workEvidence.findMany({
+    where: { id: { in: sourceIds }, userId: input.userId, reviewStatus: { not: "rejected" }, createdAt: { lte: asOf } },
+    select: { id: true, revision: true }
+  }) : [];
+  const revisionById = new Map(sources.map(({ id, revision }) => [id, revision]));
+  const activeDerivations = derivations.filter(({ refs }) =>
+    refs.every(({ evidenceId, revision }) => revision === revisionById.get(evidenceId)));
+  const byId = new Map([...primary, ...auxiliary, ...activeDerivations.map(({ row }) => row)].map((row) => [row.id, row]));
   const rows = [...byId.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
   const taskIds = [
     ...new Set(

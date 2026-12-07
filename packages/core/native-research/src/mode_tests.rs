@@ -61,6 +61,9 @@ fn ability_evidence(
 
 #[test]
 fn measurement_keeps_assisted_answers_out_of_independent_performance() {
+    let mut ai_review =
+        ability_evidence("e2", "expression", 2, 4, "independent", "ai_reviewed", true);
+    ai_review["source"] = json!("ai_interpretation");
     let abilities = json!([
         {
             "abilityCode": "thinking",
@@ -74,7 +77,10 @@ fn measurement_keeps_assisted_answers_out_of_independent_performance() {
         {
             "abilityCode": "expression",
             "seriesKey": "ability.expression",
-            "evidence": [ability_evidence("e1", "expression", 1, 2, "independent", "system_verified", true)]
+            "evidence": [
+                ability_evidence("e1", "expression", 1, 2, "independent", "system_verified", true),
+                ai_review
+            ]
         },
         {"abilityCode": "observation", "seriesKey": "ability.observation", "evidence": []},
         {"abilityCode": "prediction", "seriesKey": "ability.prediction", "evidence": []}
@@ -94,6 +100,7 @@ fn measurement_keeps_assisted_answers_out_of_independent_performance() {
     let reasons = thinking["reasons"].as_array().unwrap();
     assert!(reasons.iter().any(|value| value == "ONLY_ASSISTED_EVIDENCE"));
     assert_eq!(outcome.output["abilities"][1]["level"], 2.0);
+    assert_eq!(outcome.output["abilities"][1]["evidenceCount"], 1);
     let observation = &outcome.output["abilities"][2];
     assert_eq!(observation["level"], Value::Null);
     assert_eq!(observation["theta"], Value::Null);

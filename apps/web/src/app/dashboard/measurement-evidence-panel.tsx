@@ -1,13 +1,18 @@
 "use client";
-import type { AbilityEvidenceState } from "@stepmark/core";
-import { abilityTrendLabel, formatAbilityLevel } from "./ability-summary";
-import type { AbilityReadStatus, MeasurementEvidence } from "./use-ability-evidence";
+import { abilityStatusLabel, formatAbilityScore } from "./ability-summary";
+import type { AbilityReadStatus, AbilityScoreSummary, MeasurementEvidence } from "./use-ability-evidence";
 
-const statusLabels: Record<string, string> = {
-  insufficient_evidence: "证据不足",
-  limited_evidence: "有限证据",
-  behavior_evidence: "行为证据",
-  observed_decline: "已观察到下降"
+const changeLabels: Record<NonNullable<AbilityScoreSummary["lastChangeReason"]>, string> = {
+  new_performance: "补充了新的表现依据",
+  practice_prediction: "记录了与能力范围相关的练习",
+  source_correction: "源材料更正后重新估计",
+  model_revision: "模型版本更新后重新估计",
+  scope_change: "切换了可比范围"
+};
+const assistanceLabels: Record<string, string> = {
+  independent: "独立完成",
+  tool_assisted: "工具辅助，本人贡献有明确依据",
+  ai_assisted: "AI 辅助，本人贡献有明确依据"
 };
 const abilityLabels: Record<string, string> = {
   thinking: "思考",
@@ -15,16 +20,117 @@ const abilityLabels: Record<string, string> = {
   observation: "观察",
   prediction: "预测"
 };
+
+function AbilityDetails({ item, onViewHabit, comparisonKey, onCompare }: {
+  item: AbilityScoreSummary;
+  onViewHabit: (id: string) => void;
+  comparisonKey: string | null;
+  onCompare: (key: string | null) => void;
+}) {
+  const track = item.overallScore === null ? item.displayedTrack : null;
+  const pendingPractice = item.overallScore === null ? track?.pendingPractice : item.pendingPractice;
+
+  return (
+    <article className="ability-evidence-card">
+      <h3>{item.title}</h3>
+      <p><strong>{track && `${track.label} `}{formatAbilityScore(item.overallScore ?? track?.score ?? null, 2)}</strong></p>
+      <small>{abilityStatusLabel(item)} · 已覆盖 {item.coverage.observed}/{item.coverage.required} 项</small>
+      {track && <small>综合分尚在形成</small>}
+      {item.scope && <small>范围 {item.scope.label}</small>}
+      {item.coverage.labels.length > 0 && <small>已覆盖 {item.coverage.labels.join("、")}</small>}
+      {item.coverage.missingLabels.length > 0 && <small>待覆盖 {item.coverage.missingLabels.join("、")}</small>}
+      <small>{item.independentTaskCount} 个独立任务 · {item.observedDayCount} 个表现日</small>
+      {item.lastPerformanceAt && <small>最近表现 {item.lastPerformanceAt.slice(0, 10)}</small>}
+      {pendingPractice != null && <small>待表现验证的习惯贡献 {pendingPractice.toFixed(2)} 分</small>}
+      {item.lastChangeReason && <small>最近变化 {changeLabels[item.lastChangeReason]}</small>}
+      {item.delta.comparable && item.delta.value !== null && (
+        <small>近 7 天 {item.delta.value > 0 ? "+" : ""}{item.delta.value.toFixed(2)} 分</small>
+      )}
+      {item.tracks.length > 0 && (
+        <details className="ability-card-detail">
+          <summary>查看各项表现和范围</summary>
+          <label className="ability-comparison-select">
+            查看范围
+            <select value={item.tracks.some((track) => track.comparisonKey === comparisonKey) ? comparisonKey ?? "" : ""}
+              onChange={(event) => onCompare(event.target.value || null)}>
+              <option value="">主要范围</option>
+              {item.tracks.map((entry) => (
+                <option key={entry.comparisonKey} value={entry.comparisonKey}>{entry.label} · {entry.scope.label} · {entry.scope.rubricVersion}</option>
+              ))}
+            </select>
+          </label>
+          <ul>
+            {item.tracks.map((entry) => (
+              <li key={entry.comparisonKey}>
+                {entry.label} · {formatAbilityScore(entry.score, 2)}
+                <small>{entry.scope.label} · {entry.scope.rubricVersion}</small>
+                <small>表现基线 {entry.performanceBase.toFixed(2)} · 待验证练习贡献 {entry.pendingPractice.toFixed(2)}</small>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {item.evidence.length > 0 && (
+        <details className="ability-card-detail">
+          <summary>表现依据与原始量规</summary>
+          <ul>
+            {item.evidence.map((entry) => (
+              <li key={entry.id}>
+                {entry.label} · {entry.observedOn.slice(0, 10)}
+                <small>{entry.rubric} · 原始量规 {entry.level} / 4{entry.assistance && assistanceLabels[entry.assistance] ? ` · ${assistanceLabels[entry.assistance]}` : ""}</small>
+                {entry.comparisonKey && <small>{item.tracks.find((track) => track.comparisonKey === entry.comparisonKey)?.scope.label}</small>}
+                {entry.excerpt && <p>{entry.excerpt}</p>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {item.relatedHabits.length > 0 && (
+        <details className="ability-card-detail">
+          <summary>相关习惯</summary>
+          <ul>
+            {item.relatedHabits.map((habit) => (
+              <li key={habit.id}>
+                <button type="button" className="text-button" onClick={() => onViewHabit(habit.id)}>{habit.title}</button>
+                <small>{habit.reason}{habit.lastPracticeOn && ` · 最近实践 ${habit.lastPracticeOn.slice(0, 10)}`}</small>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <small>模型版本 {item.model.version}{item.scope && ` · 量规 ${item.scope.rubricVersion}`}</small>
+      {item.validation && (
+        <details className="ability-card-detail">
+          <summary>本人后续表现核验</summary>
+          <p>{item.validation.targetCount} 个表现日 · {item.validation.practicePairs} 组可比较的练习和后续表现</p>
+          <p>{item.validation.decision === "insufficient" ? "材料仍在积累。"
+            : item.validation.decision === "candidate" ? "发现预测误差更低的候选参数，待核对。"
+            : "现有材料未显示加入练习预测后有明确改善。"}</p>
+          {item.validation.noPracticeMae !== null && item.validation.practiceMae !== null && (
+            <small>后续表现平均绝对误差（分） · 仅表现 {item.validation.noPracticeMae.toFixed(2)} · 加入练习 {item.validation.practiceMae.toFixed(2)}</small>
+          )}
+        </details>
+      )}
+    </article>
+  );
+}
+
 /** A compact, user-scoped evidence summary. No answer keys or item content. */
-export default function MeasurementEvidencePanel({ data, abilities, status, onRetry }: {
+export default function MeasurementEvidencePanel({ data, abilities, status, onRetry, onViewHabit, comparisonKey, onCompare }: {
   data: MeasurementEvidence | null;
-  abilities: AbilityEvidenceState[] | null;
+  abilities: AbilityScoreSummary[] | null;
   status: AbilityReadStatus;
   onRetry: () => void;
+  onViewHabit: (id: string) => void;
+  comparisonKey: string | null;
+  onCompare: (key: string | null) => void;
 }) {
+  const available = abilities?.filter((item) => item.scale === "0_100") ?? [];
   return (
     <section className="dashboard-panel" aria-label="个人能力测量证据">
       <h2>能力测量与证据</h2>
+      <p>能力评分是在所覆盖任务、量规和辅助条件下，依据自然表现与有限练习预测得到的 0–100 表现估计。</p>
+      <p className="progress-caveat">当前为未校准的工程估计，尚未完成适用于本产品和所列能力的准确性验证。小数用于保留微小变化的累计。</p>
       {status === "loading" && (
         <p role="status">{data ? "正在更新测量证据…" : "正在获取可核验的测量证据…"}</p>
       )}
@@ -34,61 +140,20 @@ export default function MeasurementEvidencePanel({ data, abilities, status, onRe
           <button type="button" className="text-button" onClick={onRetry}>重试</button>
         </p>
       )}
+      {available.length > 0 && (
+        <div className="ability-evidence-grid">
+          {available.map((item) => <AbilityDetails key={item.abilityCode} item={item} onViewHabit={onViewHabit}
+            comparisonKey={comparisonKey} onCompare={onCompare} />)}
+        </div>
+      )}
       {data ? (
         <>
-          <p>
-            <strong>
-              {data.evidenceGrade} · {data.evidenceGradeLabel}
-            </strong>
-          </p>
-          <p>
-            可核验的已完成客观题：{data.verifiedCompletedItems} 道。
-            目前没有经过独立校准的能力分数或人口百分位。
-          </p>
-          <p>
-            真实能力变化：<strong>证据不足，暂不能判断</strong>。
-          </p>
-          <p className="progress-caveat">{data.change.message}</p>
-          {abilities && (
-            <div className="ability-evidence-grid">
-              {abilities.map((item) => (
-                <article key={item.abilityCode} className="ability-evidence-card">
-                  <h3>{item.title}</h3>
-                  <p>
-                    <strong>
-                      最近可比表现中位数 {formatAbilityLevel(item.level)}
-                    </strong>
-                  </p>
-                  <p>
-                    {statusLabels[item.status] ?? item.status} ·{" "}
-                    {abilityTrendLabel(item)}
-                  </p>
-                  <small>
-                    {item.independentTaskCount} 个独立任务 · {item.evidenceCount} 条可比证据
-                  </small>
-                  {item.comparison && (
-                    <small>
-                      {item.comparison.subdimension} ·
-                      {{ easy: "较易", moderate: "中等", hard: "较难" }[
-                        item.comparison.difficulty
-                      ] ?? item.comparison.difficulty}
-                      难度 ·
-                      {item.comparison.assistance === "independent"
-                        ? "独立完成"
-                        : "本人贡献已确认的工具辅助任务"}
-                    </small>
-                  )}
-                  {(item.provisionalCount > 0 || item.assistedCount > 0) && (
-                    <small>
-                      另有 {item.provisionalCount} 条暂定证据、{item.assistedCount} 条
-                      AI/委托贡献，未混入独立等级。
-                    </small>
-                  )}
-                  {item.stale && <small>历史证据已过时，不等于当前能力下降。</small>}
-                </article>
-              ))}
-            </div>
-          )}
+          <details className="ability-research-detail">
+            <summary>历史答题证据</summary>
+            <p>{data.evidenceGrade} · {data.evidenceGradeLabel} · {data.verifiedCompletedItems} 道可核验的客观题</p>
+            <p className="progress-caveat">{data.change.message}</p>
+            <p><a href="/assess">查看历史答题证据与解释</a></p>
+          </details>
           {data.research && (
             <details className="ability-research-detail">
               <summary>研究估计</summary>
@@ -185,9 +250,6 @@ export default function MeasurementEvidencePanel({ data, abilities, status, onRe
               )}
             </details>
           )}
-          <p>
-            <a href="/assess">查看历史答题证据与解释</a>
-          </p>
         </>
       ) : null}
     </section>

@@ -30,6 +30,7 @@ const metadataSchema = z.strictObject({
   format: z.literal("assistant-growth-v1"),
   timing: savedTiming.optional(),
   context: savedContext.optional(),
+  materials: z.array(excerpt).max(6).optional(),
   practice: z.strictObject({ id: z.uuid(), source: z.literal("self_report"),
     assistance: z.enum(["unknown", "independent_claimed", "ai_assisted", "tool_assisted", "delegated"]) }).optional()
 });

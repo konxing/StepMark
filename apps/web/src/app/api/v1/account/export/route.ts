@@ -7,6 +7,8 @@ import { projectDeferredAssessment } from "@/server/deferred-assessment";
 import { growthPracticeSelect } from "@/server/growth-practice";
 import { workEvidenceSelect } from "@/server/work-evidence";
 import { readGrowthMetadata } from "@/server/work-evidence-context";
+import { readDerivedAssessmentContext } from "@/server/ability-assessment";
+import { abilityLinksFromAssociations, readHabitPracticeContext } from "@/server/habit-training-evidence";
 
 export const runtime = "nodejs";
 /** Small owner-scoped pages prevent large JSON responses and avoid exposing secrets. */
@@ -44,8 +46,8 @@ export async function GET(request: NextRequest) {
     const paging = { skip: offset, take: 101, orderBy: { id: "asc" as const } };
     let data: unknown[];
     switch (kind.data) {
-      case "habits":
-        data = await db.habit.findMany({
+      case "habits": {
+        const rows = await db.habit.findMany({
           where: { userId: principal.userId },
           ...paging,
           select: {
@@ -55,12 +57,18 @@ export async function GET(request: NextRequest) {
             action: true,
             createdAt: true,
             archivedAt: true,
-            associations: { select: { constructCode: true, evidenceLevel: true, updatedAt: true } }
+            associations: { select: { constructCode: true, evidenceLevel: true, updatedAt: true, revision: true, context: true } }
           }
         });
+        data = rows.map(({ associations, ...habit }) => ({
+          ...habit,
+          associations: associations.map(({ context: _context, ...association }) => association),
+          abilityLinks: abilityLinksFromAssociations(associations)
+        }));
         break;
-      case "events":
-        data = await db.habitEvent.findMany({
+      }
+      case "events": {
+        const rows = await db.habitEvent.findMany({
           where: { habit: { userId: principal.userId } },
           ...paging,
           select: {
@@ -73,10 +81,16 @@ export async function GET(request: NextRequest) {
             contextTag: true,
             occurredAt: true,
             createdAt: true,
-            revision: true
+            revision: true,
+            context: true
           }
         });
+        data = rows.map(({ context, ...event }) => {
+          const practice = readHabitPracticeContext(context);
+          return practice ? { ...event, abilityPractice: practice } : event;
+        });
         break;
+      }
       case "corrections":
         data = await db.habitEventCorrection.findMany({
           where: { event: { habit: { userId: principal.userId } } },
@@ -131,7 +145,8 @@ export async function GET(request: NextRequest) {
         });
         data = rows.map(({ context, ...item }) => {
           const metadata = readGrowthMetadata(context);
-          return metadata ? { ...item, growthMetadata: metadata } : item;
+          const assessment = readDerivedAssessmentContext(context);
+          return { ...item, ...(metadata ? { growthMetadata: metadata } : {}), ...(assessment ? { abilityAssessment: assessment } : {}) };
         });
         break;
       }

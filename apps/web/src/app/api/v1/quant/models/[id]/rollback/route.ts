@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { abilityGrowthModelCode } from "@stepmark/core";
 import { z } from "zod";
 import { getDb } from "@/server/db";
 import {
@@ -11,6 +12,7 @@ import {
   verifyPassword
 } from "@/server/security";
 import { invalidateSubjectSnapshots } from "@/server/quant-snapshots";
+import { enqueueAbilityGrowthUpdates } from "@/server/ability-growth-enqueue";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ id: string }> };
@@ -47,7 +49,8 @@ export async function POST(request: NextRequest, context: Context) {
     if (!candidate) throw new ApiError(404, "NOT_FOUND");
     const baselineCode =
       candidate.kind === "habit" ? "habit-evidence-baseline-v1" : "ability-behavior-evidence-v1";
-    const baseline = await db.modelVersion.findFirst({
+    const growth = candidate.code === abilityGrowthModelCode && body.subjectType === "ability";
+    const baseline = growth ? candidate : await db.modelVersion.findFirst({
       where: { code: baselineCode, status: "ACTIVE" },
       orderBy: { createdAt: "desc" },
       select: { id: true }
@@ -79,12 +82,11 @@ export async function POST(request: NextRequest, context: Context) {
           rollbackModelVersionId: baseline.id
         }
       });
-      await invalidateSubjectSnapshots({
-        db: tx,
-        userId: principal.userId,
-        subjectType: body.subjectType,
-        subjectId: body.subjectId
-      });
+      if (growth) {
+        await enqueueAbilityGrowthUpdates(tx, { userId: principal.userId, abilityCodes: [body.subjectId], source: "model_revision" });
+      } else {
+        await invalidateSubjectSnapshots({ db: tx, userId: principal.userId, subjectType: body.subjectType, subjectId: body.subjectId });
+      }
       return result.count;
     });
     return NextResponse.json(

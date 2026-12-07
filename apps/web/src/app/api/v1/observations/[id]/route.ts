@@ -5,6 +5,7 @@ import { getDb } from "@/server/db";
 import { refreshHabitShadowSnapshot } from "@/server/quant-snapshots";
 import { invalidateHabitPredictionEvidence } from "@/server/prediction-record-service";
 import { enqueueHabitEvidenceResearch } from "@/server/model-fit/enqueue";
+import { readHabitPracticeContext, refreshHabitAbilityPractice } from "@/server/habit-training-evidence";
 import {
   ApiError,
   boundedJson,
@@ -113,6 +114,7 @@ export async function PUT(request: NextRequest, ctx: Context) {
         contextTag: true,
         occurredAt: true,
         revision: true,
+        context: true,
         reflection: { select: { id: true } }
       }
     });
@@ -129,8 +131,9 @@ export async function PUT(request: NextRequest, ctx: Context) {
       previousState === updatedState &&
       previous.contextTag === updatedContext
     ) {
+      const { context: _context, ...event } = previous;
       return NextResponse.json(
-        { event: previous, unchanged: true },
+        { event, unchanged: true },
         { headers: { "Cache-Control": "no-store" } }
       );
     }
@@ -186,6 +189,9 @@ export async function PUT(request: NextRequest, ctx: Context) {
         habitId: previous.habitId,
         source: "correction"
       });
+      if (readHabitPracticeContext(previous.context)) {
+        await refreshHabitAbilityPractice(tx, principal.userId, previous.habitId);
+      }
       return tx.habitEvent.findUniqueOrThrow({
         where: { id },
         select: {

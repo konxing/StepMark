@@ -19,6 +19,8 @@ type EvidenceItem = {
   independentContribution: boolean;
   reviewStatus: string;
   revision: number;
+  assessment?: { rubricVersion: string; active: boolean; contribution: string; assistanceEvidence: string;
+    sourceRefs: { evidenceId: string; revision: number }[]; support: { excerpt: string; criterion: string }[] };
   proposedTiming?: { day: string; state: "inferred" | "grounded"; precision: string };
   contextCandidate?: { status: "pending" | "confirmed"; values: Record<string, number | null> };
 };
@@ -288,6 +290,25 @@ export default function WorkEvidencePanel({ revision, researchConsent, userId, o
     }
   }
 
+  async function rejectAssessment(item: EvidenceItem) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const response = await fetch(`${endpoint}?id=${encodeURIComponent(item.id)}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expectedRevision: item.revision, reviewStatus: "rejected" })
+      });
+      if (!response.ok) throw new Error("ASSESSMENT_REJECT_FAILED");
+      window.dispatchEvent(new Event("stepmark-work-evidence-changed"));
+      await load();
+      setNotice("这条评价已撤回，能力估计将根据现有证据更新。");
+    } catch {
+      setNotice("撤回结果未确认，请刷新后重试。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <details id="work-evidence" open={opened} onToggle={(event) => setOpened(event.currentTarget.open)}>
       <summary>能力成长证据 · 来自日常对话</summary>
@@ -329,17 +350,28 @@ export default function WorkEvidencePanel({ revision, researchConsent, userId, o
               {item.outcomeNeedsReview && (
                 <p>这条旧记录的结果关联待核对。沿用这句行动原话，接着描述实际结果，可更新统计。</p>
               )}
-              {onUse && <button type="button" className="text-button" disabled={busy}
-                onClick={() => onUse({ id: item.id, revision: item.revision })}>在对话中补充</button>}
-              <EvidenceReviewForm key={item.revision} item={item} busy={busy} onSaved={load} />
-              <button
-                type="button"
-                className="text-button"
-                disabled={busy}
-                onClick={() => void remove(item.id)}
-              >
-                删除这条证据
-              </button>
+              {item.assessment ? (
+                <details>
+                  <summary>AI 表现评价 · {item.assessment.active ? "来源有效" : "已失效"}</summary>
+                  <p>{item.subdimension} · 原始量规 {item.behaviorLevel ?? "未评估"} / 4 · {item.assessment.rubricVersion}</p>
+                  <p>本人贡献依据 {item.assessment.contribution}</p>
+                  <p>辅助条件依据 {item.assessment.assistanceEvidence}</p>
+                  <ul>
+                    {item.assessment.support.map(({ excerpt, criterion }, index) => <li key={index}>{excerpt} · {criterion}</li>)}
+                  </ul>
+                  <small>关联 {item.assessment.sourceRefs.length} 条原始材料。可在对应的行动记录中补充或更正。</small>
+                  {item.assessment.active && (
+                    <button type="button" className="text-button" disabled={busy} onClick={() => void rejectAssessment(item)}>撤回这条评价</button>
+                  )}
+                </details>
+              ) : (
+                <>
+                  {onUse && <button type="button" className="text-button" disabled={busy}
+                    onClick={() => onUse({ id: item.id, revision: item.revision })}>在对话中补充</button>}
+                  <EvidenceReviewForm key={item.revision} item={item} busy={busy} onSaved={load} />
+                  <button type="button" className="text-button" disabled={busy} onClick={() => void remove(item.id)}>删除这条证据</button>
+                </>
+              )}
             </article>
           ))}
           {data.nextOffset !== null && (

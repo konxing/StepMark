@@ -1,0 +1,121 @@
+import { abilityCatalog, abilityCodes, abilityGrowthCatalogVersion, abilityGrowthModelCode, abilityGrowthParameters,
+  summarizeAbilityGrowth, type AbilityGrowthScope, type AbilityGrowthState } from "@stepmark/core";
+import type { AbilityScoreSummary } from "@/app/dashboard/use-ability-evidence";
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { z } from "zod";
+import { ABILITY_GROWTH_DEFERRED, ABILITY_GROWTH_JOB, ABILITY_GROWTH_VERSION } from "./ability-growth-enqueue";
+import { dateKey, growthLocalDate } from "./ability-growth-date";
+import { readGrowthSnapshot } from "./ability-growth-snapshot";
+import { abilityLinksFromAssociations, readAbilityPracticeSources } from "./habit-training-evidence";
+
+const modelWhere = { code: abilityGrowthModelCode, version: ABILITY_GROWTH_VERSION };
+const assistanceLabels: Record<string, string> = { independent: "独立完成", tool_assisted: "工具辅助", ai_assisted: "AI 协作" };
+const difficultyLabels: Record<string, string> = { easy: "基础任务", moderate: "常规任务", hard: "高要求任务" };
+const mae = z.object({ mae: z.number() });
+const validationMetrics = z.object({ mode: z.literal("within_user"), inputRevisionHash: z.string(), comparisonKey: z.string().nullable(), targetCount: z.number(),
+  practicePairs: z.number(), supported: z.boolean(),
+  holdout: z.object({ legacyMedian: mae, noPractice: mae, engineeringPrior: mae }).nullable() });
+
+function sameScope(a: AbilityGrowthScope, b: AbilityGrowthScope) {
+  return a.rubricVersion === b.rubricVersion && a.difficulty === b.difficulty &&
+    a.assistance === b.assistance && a.referenceScope === b.referenceScope;
+}
+
+function scopeDetails(code: AbilityScoreSummary["abilityCode"], scope: AbilityGrowthScope) {
+  const task = abilityCatalog[code].referenceScopes.find(({ code: key }) => scope.referenceScope === key)?.label ?? "历史任务范围";
+  return { rubricVersion: scope.rubricVersion, difficulty: scope.difficulty, assistance: scope.assistance,
+    referenceScope: scope.referenceScope, label: [task, difficultyLabels[scope.difficulty], assistanceLabels[scope.assistance]].filter(Boolean).join(" · ") };
+}
+
+export async function readAbilityGrowthSummaries(db: PrismaClient, userId: string, asOf: Date, options: {
+  details?: boolean;
+  comparisonKey?: string | null;
+} = {}): Promise<AbilityScoreSummary[]> {
+  return db.$transaction(async (tx) => {
+    const model = await tx.modelVersion.findUnique({ where: { code_version: modelWhere }, select: { id: true } });
+    const [rows, jobs] = await Promise.all([
+      model ? tx.$queryRaw<{ subjectId: string; state: Prisma.JsonValue }[]>`
+        SELECT DISTINCT ON ("subjectId") "subjectId", "state" FROM "QuantStateSnapshot"
+        WHERE "userId" = ${userId}::uuid AND "subjectType" = 'ability' AND "modelVersionId" = ${model.id}::uuid
+        ORDER BY "subjectId", "calculatedAt" DESC, "id" DESC
+      ` : [],
+      tx.modelFitJob.findMany({ where: { userId, subjectType: "ability", jobType: ABILITY_GROWTH_JOB,
+        modelCode: abilityGrowthModelCode, subjectId: { in: [...abilityCodes] },
+        dedupeKey: { startsWith: `ability-growth:${ABILITY_GROWTH_VERSION}:` } },
+        select: { subjectId: true, status: true, requestedRevision: true, lastError: true, requestSource: true } })
+    ]);
+    const byCode = new Map(rows.map(({ subjectId, state }) => [subjectId, readGrowthSnapshot(state)]));
+    const jobsByCode = new Map(jobs.map((job) => [job.subjectId, job]));
+    const recentIds = options.details ? rows.flatMap(({ subjectId }) => {
+      const job = jobsByCode.get(subjectId);
+      return job && job.status !== "DONE" ? [] : byCode.get(subjectId)?.recentEvidence.map(({ id }) => id) ?? [];
+    }) : [];
+    const [evidence, habits, practices, runs] = await Promise.all([
+      recentIds.length ? tx.workEvidence.findMany({ where: { userId, id: { in: recentIds }, reviewStatus: { not: "rejected" } },
+        select: { id: true, revision: true, observedOn: true, subdimension: true, assistanceLevel: true,
+          actionQuote: true, rubric: true, behaviorLevel: true } }) : [],
+      options.details ? tx.habit.findMany({ where: { userId, archivedAt: null,
+        associations: { some: { constructCode: { in: abilityCodes.map((code) => abilityCatalog[code].constructCode) } } } },
+        select: { id: true, title: true, associations: { select: { constructCode: true, revision: true, updatedAt: true, context: true } } },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }] }) : [],
+      options.details ? readAbilityPracticeSources(tx, userId) : [],
+      options.details && model ? tx.$queryRaw<{ subjectId: string; metrics: Prisma.JsonValue }[]>`
+        SELECT DISTINCT ON ("subjectId") "subjectId", "metrics" FROM "ModelValidationRun"
+        WHERE "userId" = ${userId}::uuid AND "subjectType" = 'ability' AND "candidateModelVersionId" = ${model.id}::uuid
+        ORDER BY "subjectId", "createdAt" DESC, "id" DESC
+      ` : []
+    ]);
+    const evidenceById = new Map(evidence.map((item) => [item.id, item]));
+    const validationByCode = new Map(runs.map(({ subjectId, metrics }) => [subjectId, validationMetrics.safeParse(metrics)]));
+    return abilityCodes.map((abilityCode): AbilityScoreSummary => {
+      const { subdimensions } = abilityCatalog[abilityCode];
+      const snapshot = byCode.get(abilityCode);
+      const day = growthLocalDate(asOf, snapshot?.clock);
+      const state: AbilityGrowthState = snapshot?.growth ?? { formatVersion: 1, abilityCode, modelVersion: ABILITY_GROWTH_VERSION,
+        catalogVersion: abilityGrowthCatalogVersion, parameters: abilityGrowthParameters, evidenceThrough: null,
+        tracks: [], pendingPractice: 0, displayScope: null, displaySubdimension: null };
+      const selected = options.comparisonKey ? state.tracks.find(({ key }) => key === options.comparisonKey) : undefined;
+      const summary = summarizeAbilityGrowth(state, day, selected);
+      const tracks = state.tracks.flatMap((track) => track.performanceBase === null ? [] : [{
+        subdimension: track.subdimension, label: subdimensions.find(({ code }) => code === track.subdimension)?.label ?? track.subdimension,
+        score: track.performanceBase + track.pendingPractice, performanceBase: track.performanceBase, pendingPractice: track.pendingPractice,
+        comparisonKey: track.key, scope: scopeDetails(abilityCode, track)
+      }]);
+      const scope = summary.displayScope ? scopeDetails(abilityCode, summary.displayScope) : null;
+      const job = jobsByCode.get(abilityCode);
+      const updating = job !== undefined && (job.status === "PENDING" || job.status === "CLAIMED" ||
+        (job.status === "SKIPPED" && job.lastError === ABILITY_GROWTH_DEFERRED));
+      const visibleEvidence = snapshot?.recentEvidence.flatMap(({ id, key, revision }) => {
+        const row = evidenceById.get(id);
+        if (!row?.observedOn || row.revision !== revision || row.behaviorLevel === null) return [];
+        const label = subdimensions.find(({ code, label: name }) => row.subdimension === code || row.subdimension === name)?.label;
+        return [{ id, comparisonKey: key, label: label ?? row.subdimension ?? summary.title, observedOn: dateKey(row.observedOn),
+          rubric: row.rubric, level: row.behaviorLevel, excerpt: row.actionQuote, assistance: row.assistanceLevel }];
+      }) ?? [];
+      const relatedHabits = habits.flatMap((habit) => {
+        const links = abilityLinksFromAssociations(habit.associations).filter((link) => link.abilityCode === abilityCode);
+        if (!links.length) return [];
+        const latest = practices.find((practice) => practice.habitId === habit.id && practice.targets.some((target) => target.abilityCode === abilityCode));
+        return [{ id: habit.id, title: habit.title, reason: links.map((link) => link.reason).join("；"), lastPracticeOn: latest?.localDate ?? null }];
+      });
+      const comparison = validationByCode.get(abilityCode)?.data;
+      const metrics = comparison?.inputRevisionHash === snapshot?.inputRevisionHash &&
+        comparison?.comparisonKey === summary.displayedTrack?.comparisonKey ? comparison : undefined;
+      const validation = { mode: "within_user", targetCount: metrics?.targetCount ?? 0, practicePairs: metrics?.practicePairs ?? 0,
+        decision: !metrics?.holdout ? "insufficient" : metrics.supported ? "candidate" : "no_improvement",
+        legacyMae: metrics?.holdout?.legacyMedian.mae ?? null, noPracticeMae: metrics?.holdout?.noPractice.mae ?? null,
+        practiceMae: metrics?.holdout?.engineeringPrior.mae ?? null } as const;
+      const { displayScope: _scope, lastChange, ...publicSummary } = summary;
+      return { ...publicSummary, scope, tracks: options.details ? tracks : [], updating,
+        model: { code: abilityGrowthModelCode, version: ABILITY_GROWTH_VERSION, validationLevel: "engineering_prior", calibrated: false },
+        displayedTrack: summary.displayedTrack ? { ...summary.displayedTrack, assistance: scope?.assistance ?? "unknown" } : null,
+        pendingPractice: summary.displayedTrack ? summary.pendingPractice : null,
+        delta: selected && state.displayScope && !sameScope(selected, state.displayScope)
+          ? { value: null, window: "7d", comparable: false } : summary.delta,
+        lastChangeReason: selected && state.displayScope && !sameScope(selected, state.displayScope) ? "scope_change" :
+          snapshot?.reason === "source_correction" || snapshot?.reason === "model_revision" ? snapshot.reason : lastChange?.reason ?? null,
+        note: job?.status === "FAILED" ? `${summary.note} 最新更新暂未完成。` : summary.note,
+        evidence: visibleEvidence, relatedHabits, ...(options.details ? { validation } : {}) };
+    });
+  }, { isolationLevel: "RepeatableRead" });
+}

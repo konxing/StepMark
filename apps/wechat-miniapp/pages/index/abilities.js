@@ -1,5 +1,5 @@
 const { clearSession, matchesSessionScope, readSessionScope } = require("./session");
-const { abilitySummaryPath, displayAbilities } = require("../../lib/ability-display");
+const { abilitySummaryPath, defaultAbilityCodes, displayAbilities } = require("../../lib/ability-display");
 
 const initialHomeAbilities = {
   homeAbilityVisible: null,
@@ -7,15 +7,20 @@ const initialHomeAbilities = {
   homeAbilitySettingsOpen: false,
   homeAbilityBusy: false,
   homeAbilityError: false,
-  homeAbilityRows: null
+  homeAbilityRows: null,
+  homeAbilityOptions: [],
+  homeAbilityHasScores: false
 };
 
 const homeAbilityHandlers = {
   clearHomeAbilities() {
+    clearTimeout(this.homeAbilityFollowUp);
     this.homeAbilitySession = null;
-    this.setData(initialHomeAbilities);
+    this.setData({ ...initialHomeAbilities, habitAbilityPractice: null });
   },
   stopHomeAbilityRead() {
+    clearTimeout(this.homeAbilityFollowUp);
+    if (this.homeAbilitySession) this.homeAbilitySession.dirty = true;
     if (!this.homeAbilitySession?.pending) return;
     this.homeAbilitySession.pending = null;
     this.setData({ homeAbilityBusy: false });
@@ -46,13 +51,29 @@ const homeAbilityHandlers = {
         session.key = `stepmark:home-ability-visible:v1:${scope.apiBase}:${user.id}`;
         let visible = true;
         try { visible = wx.getStorageSync(session.key) !== false; } catch { /* Use the default. */ }
+        session.selectionKey = `stepmark:home-ability-selection:v1:${scope.apiBase}:${user.id}`;
+        let selected = defaultAbilityCodes;
+        try {
+          const stored = wx.getStorageSync(session.selectionKey);
+          if (Array.isArray(stored) && stored.length && stored.length <= 4) selected = stored;
+        } catch { /* Use the defaults. */ }
+        session.selected = selected;
         this.setData({ homeAbilityReady: true, homeAbilityVisible: visible });
         if (!visible) return;
       }
       const { abilities } = await this.api(abilitySummaryPath, "GET");
       if (!current()) return;
-      this.setData({ homeAbilityRows: displayAbilities(abilities) });
+      session.abilities = abilities;
+      this.renderHomeAbilityChoices();
       session.dirty = false;
+      if (abilities.some((item) => item.updating)) {
+        this.homeAbilityFollowUp = setTimeout(() => {
+          if (this.homeAbilitySession === session) {
+            session.dirty = true;
+            void this.readHomeAbilities();
+          }
+        }, 5000);
+      }
     } catch (error) {
       if (!current()) return;
       if (error.code === "UNAUTHENTICATED") {
@@ -69,6 +90,29 @@ const homeAbilityHandlers = {
         }
       }
     }
+  },
+  renderHomeAbilityChoices() {
+    const session = this.homeAbilitySession;
+    const catalog = session.abilities.filter((item) => item.scale === "0_100");
+    const available = session.selected.filter((code) => catalog.some((item) => item.abilityCode === code));
+    const selected = available.length ? available : defaultAbilityCodes;
+    this.setData({
+      homeAbilityRows: displayAbilities(session.abilities, selected),
+      homeAbilityHasScores: catalog.some((item) => item.overallScore != null || item.displayedTrack != null),
+      homeAbilityOptions: catalog.map(({ abilityCode, title }) => {
+        const checked = selected.includes(abilityCode);
+        return { abilityCode, title, checked, disabled: checked ? selected.length === 1 : selected.length >= 4 };
+      })
+    });
+  },
+  changeHomeAbilitySelection(event) {
+    const session = this.homeAbilitySession;
+    const selected = event.detail.value;
+    if (!session?.selectionKey || !matchesSessionScope(session.scope) || !selected.length || selected.length > 4) return;
+    const retained = session.selected.filter((code) => selected.includes(code));
+    session.selected = [...retained, ...selected.filter((code) => !retained.includes(code))];
+    try { wx.setStorageSync(session.selectionKey, session.selected); } catch { /* Keep the page selection. */ }
+    this.renderHomeAbilityChoices();
   },
   toggleHomeAbilitySettings() {
     this.setData({ homeAbilitySettingsOpen: !this.data.homeAbilitySettingsOpen });

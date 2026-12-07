@@ -341,21 +341,26 @@ async fn get_me() -> Result<Value, String> {
     Ok(attach_desktop_preferences(me, &token))
 }
 
-fn home_ability_preference(user_id: &str) -> Result<keyring::Entry, String> {
+fn home_ability_preference(user_id: &str, name: &str) -> Result<keyring::Entry, String> {
     if !valid_uuid(user_id) {
         return Err("账号标识无效".to_owned());
     }
     let origin = api_origin()?;
-    keyring::Entry::new(DESKTOP_PREFERENCES, &format!("{origin}/home-ability-visible/{user_id}"))
+    keyring::Entry::new(DESKTOP_PREFERENCES, &format!("{origin}/{name}/{user_id}"))
         .map_err(|_| "无法访问本机显示设置".to_owned())
 }
 
 fn attach_desktop_preferences(mut me: Value, token: &str) -> Value {
     let hidden = me["user"]["id"].as_str()
-        .and_then(|user_id| home_ability_preference(user_id).ok())
+        .and_then(|user_id| home_ability_preference(user_id, "home-ability-visible").ok())
         .and_then(|entry| entry.get_password().ok())
         .as_deref() == Some("0");
     me["homeAbilityVisible"] = json!(!hidden);
+    let selection = me["user"]["id"].as_str()
+        .and_then(|user_id| home_ability_preference(user_id, "home-ability-selection").ok())
+        .and_then(|entry| entry.get_password().ok())
+        .and_then(|encoded| serde_json::from_str::<Vec<String>>(&encoded).ok());
+    me["homeAbilitySelection"] = json!(selection);
     me["desktopWorkspace"] = json!(workspace_token(token));
     me
 }
@@ -376,8 +381,7 @@ async fn get_ability_summary() -> Result<Value, String> {
     Ok(summary)
 }
 
-#[tauri::command]
-async fn set_home_ability_visibility(visible: bool, user_id: String) -> Result<(), String> {
+async fn save_home_ability_preference(user_id: String, name: &str, value: &str) -> Result<(), String> {
     let token = saved_token()?.ok_or_else(|| "请先连接账号".to_owned())?;
     let me = api_get("/api/v1/me", &token).await?;
     let _guard = CREDENTIAL_MUTATION.lock().map_err(|_| "Windows 凭据存储不可用".to_owned())?;
@@ -386,8 +390,25 @@ async fn set_home_ability_visibility(visible: bool, user_id: String) -> Result<(
     {
         return Err("账号已变化，请重新设置".to_owned());
     }
-    home_ability_preference(&user_id)?.set_password(if visible { "1" } else { "0" })
+    home_ability_preference(&user_id, name)?.set_password(value)
         .map_err(|_| "无法保存本机显示设置".to_owned())
+}
+
+#[tauri::command]
+async fn set_home_ability_visibility(visible: bool, user_id: String) -> Result<(), String> {
+    save_home_ability_preference(user_id, "home-ability-visible", if visible { "1" } else { "0" }).await
+}
+
+#[tauri::command]
+async fn set_home_ability_selection(codes: Vec<String>, user_id: String) -> Result<(), String> {
+    if codes.is_empty() || codes.len() > 4 || codes.iter().enumerate().any(|(index, code)| {
+        code.is_empty() || code.len() > 40 || !code.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+            || codes[..index].contains(code)
+    }) {
+        return Err("请选择 1–4 项不同的能力".to_owned());
+    }
+    let value = json!(codes).to_string();
+    save_home_ability_preference(user_id, "home-ability-selection", &value).await
 }
 
 #[tauri::command]
@@ -583,6 +604,7 @@ pub fn run() {
             get_me,
             get_ability_summary,
             set_home_ability_visibility,
+            set_home_ability_selection,
             get_habits,
             get_habit_progress,
             get_habit_training,

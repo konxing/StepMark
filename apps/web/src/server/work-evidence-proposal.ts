@@ -12,18 +12,19 @@ const timing = z.strictObject({
   source: z.enum(["stated", "inferred"])
 });
 const reference = { evidenceId: z.uuid(), expectedRevision: z.int().min(0) };
+const materialQuotes = z.array(excerpt.min(6)).max(3).optional();
 const proposal = z.discriminatedUnion("op", [
   z.strictObject({
     op: z.literal("create"), domain, actionQuote: excerpt.min(8), actionStart: z.int().min(0).optional(),
-    outcomeQuote: outcome.optional(), timing: timing.optional(), context: contextProposalSchema.optional()
+    outcomeQuote: outcome.optional(), timing: timing.optional(), context: contextProposalSchema.optional(), materialQuotes
   }),
   z.strictObject({
     op: z.literal("enrich"), ...reference, anchorQuote: excerpt, outcomeQuote: excerpt.optional(),
-    timing: timing.optional(), context: contextProposalSchema.optional()
+    timing: timing.optional(), context: contextProposalSchema.optional(), materialQuotes
   }),
   z.strictObject({
     op: z.literal("correct"), ...reference, anchorQuote: excerpt, actionQuote: excerpt.min(8).optional(),
-    outcomeQuote: outcome.optional(), timing: timing.optional(), context: contextProposalSchema.optional()
+    outcomeQuote: outcome.optional(), timing: timing.optional(), context: contextProposalSchema.optional(), materialQuotes
   }),
   // A duplicate only acknowledges a grounded reference. Extra provider fields cannot write evidence.
   z.object({ op: z.literal("duplicate"), ...reference, anchorQuote: excerpt }),
@@ -55,6 +56,7 @@ type ProposedFields = {
   outcomeQuote?: string | null;
   timing?: GrowthTiming;
   context?: ContextProposal;
+  materialQuotes?: string[];
 };
 export type GroundedGrowthChange =
   | (ProposedFields & { op: "create"; domain: WorkDomain; actionQuote: string; slot: number })
@@ -139,6 +141,11 @@ export function groundGrowthPlan(
     if (action) usedActions.add(action.start);
     const fields: ProposedFields = {};
     if (actionQuote) fields.actionQuote = actionQuote;
+    if (item.materialQuotes) {
+      const material = [...new Set(item.materialQuotes)].filter((quote) =>
+        quote !== actionQuote && quote !== item.outcomeQuote && message.includes(quote) && canGroundWorkEvidence(quote));
+      if (material.length) fields.materialQuotes = material;
+    }
     if (item.outcomeQuote === null && item.op === "correct") fields.outcomeQuote = null;
     if (item.outcomeQuote) {
       const supported = groundedWorkSource(message, item.outcomeQuote, "result");

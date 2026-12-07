@@ -61,6 +61,7 @@ Page({
     cue: "",
     selectedHabitId: "",
     progress: null,
+    habitAbilityPractice: null,
     reflectionEventId: "",
     recentEvents: [],
     correcting: false,

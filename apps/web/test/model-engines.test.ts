@@ -26,6 +26,8 @@ test("baselines are comparison-only and research execution remains non-adoptable
   assert.equal(modelEngineByCode("ability-dynamic-irt-v1")?.role, "research");
   assert.equal(modelEngineByCode("ability-dynamic-irt-v1")?.executable, true);
   assert.equal(modelEngineByCode("ability-dynamic-irt-v1")?.prediction, "none");
+  assert.equal(modelEngineByCode("ability-growth-index-v1")?.role, "state_update");
+  assert.equal(modelEngineByCode("ability-growth-index-v1")?.engine, "typescript");
 });
 
 test("unknown codes resolve to null instead of guessing", () => {

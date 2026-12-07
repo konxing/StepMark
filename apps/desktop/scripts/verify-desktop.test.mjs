@@ -39,9 +39,24 @@ test("native commands do not expose a session token to the webview", () => {
   assert.match(rust, /fn sign_out\(/);
   assert.match(rust, /async fn get_ability_summary\(\)/);
   assert.match(rust, /"\/api\/v1\/measurement-evidence\?view=summary"/);
-  assert.match(rust, /\{origin\}\/home-ability-visible\/\{user_id\}/);
+  assert.match(rust, /\{origin\}\/\{name\}\/\{user_id\}/);
+  assert.match(rust, /save_home_ability_preference\(user_id, "home-ability-visible"/);
+  assert.match(rust, /save_home_ability_preference\(user_id, "home-ability-selection"/);
   assert.match(rust, /\{\}\/dashboard#assessment-records/);
   assert.doesNotMatch(rust, /tauri_plugin_shell|tauri_plugin_http|window\.eval/);
+});
+
+test("home treats zero as scored and identifies the displayed dimension of partial coverage", async () => {
+  const { describeAbilityScore } = await import(new URL("ui/ability-summary.js", root));
+  assert.equal(describeAbilityScore({ level: 4 }).scoreText, "未评估");
+  assert.equal(describeAbilityScore({ scale: "0_100", overallScore: 0 }).scoreText, "0.0 / 100");
+  const display = describeAbilityScore({
+    scale: "0_100", overallScore: null, stale: true, updating: true,
+    displayedTrack: { label: "准确性", score: 72.438 }, coverage: { observed: 1, required: 5 }
+  });
+  assert.equal(display.scoreText, "72.4 / 100");
+  assert.equal(display.trackLabel, "准确性");
+  assert.equal(display.statusText, "正在更新证据 · 需要近期材料 · 已覆盖 1/5 项");
 });
 
 test("research formatter shows native no_action without treating unavailable recommendations as advice", () => {

@@ -32,11 +32,10 @@ async function requestCoaching<T>(init?: RequestInit): Promise<T> {
     const body = (await response.json().catch(() => null)) as { error?: { code?: string } } | null;
     const code = body?.error?.code;
     if (response.status === 429) throw new Error("操作有点频繁，请稍后再试。");
-    if (code === "VERIFIED_BASELINE_REQUIRED") throw new Error("缺少可核验的历史测验记录。你仍可直接练习。");
     if (code === "HABIT_QUOTA_EXCEEDED")
       throw new Error("活跃习惯数量已达上限，暂时无法新增训练习惯。");
     if (code === "TRAINING_TARGET_UNAVAILABLE") throw new Error("逻辑推理训练关联暂不可用。");
-    throw new Error(aiErrorMessage(code) ?? "操作未完成，请检查测评状态后重试。");
+    throw new Error(aiErrorMessage(code) ?? "操作未完成，请稍后重试。");
   }
   return response.json() as Promise<T>;
 }
@@ -128,7 +127,7 @@ export default function CapabilityCoachPanel({
         body: JSON.stringify({ ...habit, focus: suggestion.plan.draft.focus }),
       });
       setSuggestion(null);
-      setNotice({ message: `「${created.title}」已关联逻辑推理初测与复测。` });
+      setNotice({ message: `「${created.title}」已保存，可在习惯详情查看能力关联。` });
       setReload((value) => value + 1);
       try {
         await onHabitCreated(created.id);
@@ -143,20 +142,18 @@ export default function CapabilityCoachPanel({
     }
   }
 
-  if (overview && !overview.legacyHistory) return null;
-
   return (
     <section
       id="capability-coach"
       className={`dashboard-panel ${styles.panel}`}
       aria-labelledby="capability-coach-title"
     >
-      <h2 id="capability-coach-title">历史测验关联</h2>
+      <h2 id="capability-coach-title">推理练习计划</h2>
       <p className={styles.intro}>
-        按已有作答查看旧训练关联和原始表现。
+        选一个方向，在日常学习或工作里记录实际练习。
       </p>
-      {overview && <RetestEvidence overview={overview} />}
-      {!overview && !loadError && <p role="status">正在读取初测、训练和复测记录…</p>}
+      {overview?.legacyHistory && <RetestEvidence overview={overview} />}
+      {!overview && !loadError && <p role="status">正在读取练习配置…</p>}
       {loadError && (
         <p role="status" className={styles.error}>
           训练记录暂时无法读取。
@@ -188,9 +185,9 @@ export default function CapabilityCoachPanel({
           </label>
           {overview.aiConfigured && (
             <p id="coaching-ai-data" className={styles.sourceNote}>
-              点击生成后，配置的 AI 服务商会收到所选方向及该方向的初测正确题数和总题数
+              配置的 AI 服务商会收到所选方向
               {focusEvidence?.correct != null
-                ? `（${focusEvidence.correct} / ${focusEvidence.total} 道）`
+                ? `及该方向的历史初测正确题数和总题数（${focusEvidence.correct} / ${focusEvidence.total} 道）`
                 : ""}
               。
             </p>
@@ -217,9 +214,7 @@ export default function CapabilityCoachPanel({
             </button>
           </div>
         </>
-      ) : (
-        overview && <p>历史记录暂不足以生成基于作答的训练方案。可直接练习。</p>
-      )}
+      ) : null}
       {notice && (
         <p role="status" className={notice.error ? styles.error : styles.status}>
           {notice.message}
@@ -235,12 +230,11 @@ export default function CapabilityCoachPanel({
           onSave={(habit) => void save(habit)}
         />
       )}
-      {overview && (
+      {overview?.legacyHistory && (
         <LinkedTrainingHabits habits={overview.linkedHabits} onViewHabit={onViewHabit} />
       )}
       <div className={styles.actions}>
-        <a href="/assess">查看历史测验</a>
-        <a href="/practice">练习独立题库</a>
+        {overview?.legacyHistory && <a href="/assess">查看历史测验</a>}
         {overview?.canCoach && <a href="#habit-records">在已有习惯的成长进度中关联训练</a>}
       </div>
     </section>

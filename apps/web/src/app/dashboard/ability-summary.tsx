@@ -1,36 +1,42 @@
-import { abilityAnchors, coreAbilityCodes, type AbilityEvidenceState } from "@stepmark/core";
-import type { AbilityReadStatus } from "./use-ability-evidence";
+import type { AbilityCode, AbilityReadStatus, AbilityScoreSummary } from "./use-ability-evidence";
 
-const trendLabels: Record<AbilityEvidenceState["trend"], string> = {
-  improving: "改善",
-  stable: "维持",
-  declining: "下降",
-  unknown: "待观察"
-};
+export const defaultHomeAbilities = [
+  ["thinking", "思维与问题解决"],
+  ["expression", "语言表达"],
+  ["observation", "观察与信息辨别"],
+  ["prediction", "判断与预测"]
+] as const;
 
-export function formatAbilityLevel(level: number | null) {
-  return level === null ? "—" : String(level);
+export function formatAbilityScore(score: number | null, digits = 1) {
+  return score === null ? "未评估" : `${score.toFixed(digits)} / 100`;
 }
 
-export function abilityTrendLabel(ability: AbilityEvidenceState) {
-  if (ability.level === null) return "待积累";
-  return ability.stale ? "历史表现" : trendLabels[ability.trend];
+export function abilityStatusLabel(ability: AbilityScoreSummary) {
+  const state = ability.stale ? "需要近期材料" : {
+    insufficient: "证据不足",
+    forming: "初步估计",
+    established: "已有多次表现支持"
+  }[ability.evidenceStatus] ?? "证据不足";
+  return ability.updating ? `正在更新证据 · ${state}` : state;
 }
 
 export default function AbilitySummary({
-  abilities, status, onHide, onRetry
+  abilities, selectedCodes, status, onHide, onRetry
 }: {
-  abilities: AbilityEvidenceState[] | null;
+  abilities: AbilityScoreSummary[] | null;
+  selectedCodes: AbilityCode[];
   status: AbilityReadStatus;
   onHide: () => void;
   onRetry: () => void;
 }) {
+  const hasScores = abilities?.some((item) => item.scale === "0_100" &&
+    (item.overallScore != null || item.displayedTrack != null));
   return (
     <section className="home-abilities" aria-labelledby="home-abilities-heading">
       <header className="home-abilities-header">
         <div>
           <h2 id="home-abilities-heading">能力概览</h2>
-          <p>近期可比表现 · 0–4 级</p>
+          <p>日常表现估计 · 0–100</p>
         </div>
         <div className="home-abilities-actions">
           <a href="/dashboard#assessment-records" onClick={(event) => {
@@ -45,15 +51,24 @@ export default function AbilitySummary({
           </button>
         </div>
       </header>
+      {abilities && !hasScores && (
+        <p className="home-abilities-status">正在了解你的能力。可比的日常作品、任务结果和复盘会逐步形成估计。</p>
+      )}
       <dl className="home-abilities-grid" aria-busy={status === "loading"}>
-        {coreAbilityCodes.map((code) => {
+        {selectedCodes.map((code) => {
           const item = abilities?.find((entry) => entry.abilityCode === code);
+          const scaled = item?.scale === "0_100" ? item : null;
+          const track = scaled?.overallScore == null ? scaled?.displayedTrack : null;
+          const score = scaled?.overallScore ?? track?.score ?? null;
           return (
             <div key={code}>
-              <dt>{abilityAnchors[code].title}</dt>
+              <dt>{item?.title ?? defaultHomeAbilities.find(([key]) => key === code)?.[1] ?? "能力"}</dt>
               <dd>
-                <strong>{formatAbilityLevel(item?.level ?? null)}</strong>
-                {item && <small>{abilityTrendLabel(item)}</small>}
+                {track && <small className="home-ability-track">{track.label}</small>}
+                <strong className={score === null ? "ability-unrated" : undefined}>
+                  {abilities ? formatAbilityScore(score) : "—"}
+                </strong>
+                {scaled && <small>{abilityStatusLabel(scaled)}{track && ` · 已覆盖 ${scaled.coverage.observed}/${scaled.coverage.required} 项`}</small>}
               </dd>
             </div>
           );

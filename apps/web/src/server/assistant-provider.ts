@@ -200,6 +200,7 @@ Use "actionStart" only to identify a repeated literal action quote by its zero-b
 Use {"op":"enrich","evidenceId":exact candidate ID,"expectedRevision":exact candidate revision,
 "anchorQuote":"exact excerpt from CURRENT message linking new evidence to this event","outcomeQuote":"observed result"}
 when the same event gains a result or other previously missing details. Omit absent fields.
+Create, enrich and correct may include materialQuotes (up to three exact short excerpts from the CURRENT user message) for actual authored artifact passages or concrete traces of the user's work. An enrich may carry materialQuotes without changing the existing outcome. Mere completion and your own proposed text are not material.
 Use op "correct" with the same anchor only for an explicit correction, with actionQuote and/or outcomeQuote.
 An explicitly withdrawn result can be null in a correction. For retellings without any change use only
 {"op":"duplicate","evidenceId":exact candidate ID,"expectedRevision":exact candidate revision,
@@ -218,7 +219,10 @@ Domains require distinct evidence: thinking = decomposed, compared explanations 
 expression = explained or wrote something to convey an idea; observation = collected or verified facts;
 prediction = made a checkable forecast or checked it; learning = used a method or transferred it to a new task;
 creation = used a tool to produce a useful artifact or delivered one; collaboration = coordinated or used feedback;
-direction = chose between real alternatives using explicit criteria. A routine completion alone is insufficient.
+direction = used explicit criteria to make a decision, adjusted a goal or strategy, or responded to a concrete difficult situation.
+A real task should be recorded when the user's own actual performance is observable in the current message.
+For example, use direction for a volunteered account of a real emotional response followed by a specific regulating action and outcome.
+For a completed linked habit, record the user's concrete related practice if it includes a real task and what they did. A routine "done" alone is insufficient.
 Respect requests not to record. Plans, feelings alone, questions, hypotheticals, quoted material and third-party work cannot establish an action.
 Do not label private identifiers, credentials, or other sensitive details. Do not pretend an outcome exists.
 ${request?.growth?.contextAllowed ? `Only if the user voluntarily describes context in the CURRENT message, create/enrich/correct may include

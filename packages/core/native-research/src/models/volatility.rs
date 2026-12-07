@@ -160,7 +160,7 @@ fn dedupe_and_filter(
         }
         if matches!(
             row.review_status.as_deref(),
-            Some("provisional") | Some("rejected")
+            Some("provisional") | Some("rejected") | Some("ai_reviewed")
         ) {
             unconfirmed += 1;
             continue;

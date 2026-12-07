@@ -21,6 +21,7 @@ import {
 import { isAiProviderConfigured } from "../src/server/ai-gateway";
 import { withAiAdmission } from "../src/server/ai-admission";
 import { enqueuePendingHabitAnnotations } from "../src/server/habit-reflection-jobs";
+import { admitDeferredAbilityGrowth } from "../src/server/ability-growth-enqueue";
 import { proposeAiResearchPlan } from "../src/server/research/research-ai-planner";
 import { resolveHabitPredictions } from "../src/server/prediction-record-service";
 import { readPinnedResearchAdapter } from "../src/server/native/research-runtime";
@@ -148,6 +149,8 @@ async function main() {
     }
     while (!stopping) {
       const settled = await resolveHabitPredictions(db, { limit: 200 });
+      if (stopping) break;
+      await admitDeferredAbilityGrowth(db, config.maxQueueDepth);
       if (stopping) break;
       const annotationsQueued = await enqueuePendingHabitAnnotations(db, config.maxQueueDepth, workerAbort.signal);
       if (stopping) break;

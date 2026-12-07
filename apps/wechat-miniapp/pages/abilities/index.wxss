@@ -41,15 +41,21 @@
   margin-bottom: 4px;
 }
 .ability-detail-name,
-.ability-detail-level {
+.ability-detail-score {
   font-weight: 600;
 }
-.ability-detail-level {
+.ability-detail-score {
   font-size: 24px;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
-.ability-detail-message button {
+.ability-detail-unrated { color: var(--text-secondary); font-size: 15px; font-weight: 500; }
+.ability-detail-partial { display: flex; gap: 4px 8px; align-items: baseline; flex-wrap: wrap; margin-bottom: 4px; }
+.ability-detail-partial .meta { width: 100%; }
+.ability-detail-group { margin-block: 10px; }
+.ability-detail-entry { margin-top: 6px; overflow-wrap: anywhere; }
+.ability-detail-message button,
+.ability-detail-toggle {
   width: fit-content;
   min-height: 44px;
   margin: 0;
@@ -60,10 +66,12 @@
   font-size: 14px;
   line-height: 1.55;
 }
-.ability-detail-message button::after {
+.ability-detail-message button::after,
+.ability-detail-toggle::after {
   border: 0;
 }
-.ability-detail-message button:focus {
+.ability-detail-message button:focus,
+.ability-detail-toggle:focus {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }

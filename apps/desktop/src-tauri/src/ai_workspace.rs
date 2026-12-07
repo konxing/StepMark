@@ -24,6 +24,8 @@ pub(crate) struct WorkResult {
     #[serde(default)]
     work_evidence_added: Option<u32>,
     #[serde(default)]
+    habit_changed: bool,
+    #[serde(default)]
     growth_evidence: Option<Value>,
     #[serde(default)]
     practice_proposal: Option<Value>,
@@ -378,6 +380,7 @@ fn work_result(value: &Value, request_id: String) -> Result<WorkResult, Workspac
         request_id,
         decision: value.get("decision").filter(|value| value.is_object()).cloned(),
         work_evidence_added: value["workEvidenceAdded"].as_u64().and_then(|count| u32::try_from(count).ok()),
+        habit_changed: value["change"].is_object() || value["progress"].is_object(),
         growth_evidence: value.get("growthEvidence").filter(|value| value.is_object()).cloned(),
         practice_proposal: value.get("practiceProposal").filter(|value| value.is_object()).cloned(),
         practice: value.get("practice").filter(|value| value.is_object()).cloned(),
@@ -407,6 +410,7 @@ mod tests {
             request_id: "b82f9701-35a0-4162-9aa2-8929c4fe36a1".to_owned(),
             decision: None,
             work_evidence_added: None,
+            habit_changed: false,
             growth_evidence: None,
             practice_proposal: None,
             practice: None,

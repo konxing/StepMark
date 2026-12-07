@@ -199,7 +199,8 @@ const checkLaggedTarget = (value: unknown, path: string): void => {
   }
   optBoolField(obj, "independentContribution", path);
   const review = optStrField(obj, "reviewStatus", path);
-  if (review !== null && !["provisional", "user_confirmed", "system_verified", "rejected"].includes(review)) {
+  if (review !== null &&
+      !["provisional", "user_confirmed", "system_verified", "human_reviewed", "ai_reviewed", "rejected"].includes(review)) {
     throw new Issue("INVALID_PAYLOAD", `${path}.reviewStatus is not supported`);
   }
   const targetScale = optStrField(obj, "targetScale", path);

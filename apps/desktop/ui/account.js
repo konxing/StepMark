@@ -21,7 +21,10 @@ function habitDetails(invoke, habitId) {
     loading = true;
     body.replaceChildren(textElement("p", "正在读取养成进度…"));
     try {
-      const score = await invoke("get_habit_progress", { habitId });
+      const [score, training] = await Promise.all([
+        invoke("get_habit_progress", { habitId }),
+        invoke("get_habit_training", { habitId }).catch(() => null)
+      ]);
       const legacyProgress = Number.isFinite(score.progress)
         ? `历史综合进度 ${score.progress.toFixed(1)} / 100 · ${habitStages[score.stage] ?? "待更新"}`
         : "等待执行记录和本人自评";
@@ -59,6 +62,22 @@ function habitDetails(invoke, habitId) {
             `聊天启动感受 ${level}/4 · ${days} 个执行日 · ${stale ? "历史证据" : "AI 暂定观察"}（非正式自评）`
           )
         );
+      }
+      if (training?.abilityLinks?.length) {
+        detailsRows.push(textElement("h4", "这个习惯练习什么"));
+        for (const link of training.abilityLinks) {
+          const target = training.abilityTargets?.find((item) => item.abilityCode === link.abilityCode);
+          const subdimension = target?.subdimensions.find((item) => item.code === link.subdimension);
+          detailsRows.push(textElement("p", `${target?.title ?? link.abilityCode} · ${subdimension?.label ?? link.subdimension} · ${link.reason}`));
+        }
+      }
+      if (training?.recentPractices?.length) {
+        detailsRows.push(textElement("h4", "最近实际练习"));
+        for (const practice of training.recentPractices) {
+          detailsRows.push(textElement("p", `${practice.occurredOn.slice(0, 10)} · ${practice.action}`));
+          if (practice.feedback) detailsRows.push(textElement("p", `反馈 ${practice.feedback}`));
+        }
+        detailsRows.push(textElement("p", "能力估计需要有足够的自然表现作为依据。"));
       }
       body.replaceChildren(...detailsRows);
       loaded = true;
@@ -111,7 +130,8 @@ export function initializeAccountPanel(invoke) {
     if (typeof document.dispatchEvent === "function")
       document.dispatchEvent(new CustomEvent(connected ? "account-ready" : "account-signed-out", {
         detail: { userId, sessionChanged, workspace: result?.desktopWorkspace === true,
-          homeAbilityVisible: result?.homeAbilityVisible !== false }
+          homeAbilityVisible: result?.homeAbilityVisible !== false,
+          homeAbilitySelection: result?.homeAbilitySelection }
       }));
   }
 

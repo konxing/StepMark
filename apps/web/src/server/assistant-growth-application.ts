@@ -58,6 +58,7 @@ export async function prepareAssistantGrowth(
   const report = { reportDay: body.localDate, timeZone: body.timeZone, timezoneOffsetMinutes: body.timezoneOffsetMinutes };
   return {
     groundable,
+    candidates,
     prompt: groundable && shareHistory ? { report, candidates, contextAllowed: contextGrantAt !== undefined } : undefined,
     ground(proposal: { growthEvidence: unknown; comB: unknown }) {
       const proposed = groundGrowthPlan(proposal.growthEvidence, body.message, report, candidates, contextGrantAt !== undefined);

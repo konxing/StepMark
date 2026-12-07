@@ -86,9 +86,12 @@ export const checkEvidence = (value: unknown, path: string): void => {
   const review = optStrField(obj, "reviewStatus", path);
   if (
     review !== null &&
-    !["provisional", "user_confirmed", "system_verified", "rejected"].includes(review)
+    !["provisional", "user_confirmed", "system_verified", "human_reviewed", "ai_reviewed", "rejected"].includes(review)
   ) {
     throw new Issue("INVALID_PAYLOAD", `${path}.reviewStatus is not supported`);
+  }
+  if (review === "ai_reviewed" && source !== "ai_interpretation") {
+    throw new Issue("INVALID_PAYLOAD", `${path}.ai_reviewed requires an ai_interpretation source`);
   }
   const confidence = optNumField(obj, "confidence", path);
   if (confidence !== null && (confidence < 0 || confidence > 1)) {

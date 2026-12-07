@@ -42,6 +42,10 @@
                 <summary class="quiet">显示设置</summary>
                 <div class="display-settings-body">
                   <label for="home-ability-visible"><input id="home-ability-visible" type="checkbox" checked disabled />显示能力概览</label>
+                  <fieldset id="home-ability-selection" hidden>
+                    <legend>首页能力（选 1–4 项）</legend>
+                    <div id="home-ability-options"></div>
+                  </fieldset>
                   <p id="home-ability-preference-status" class="status-line" role="status"></p>
                 </div>
               </details>
@@ -54,18 +58,14 @@
               <section id="home-ability-summary" class="ability-summary" aria-labelledby="ability-summary-title">
                 <div class="ability-summary-body reading-width">
                   <header class="panel-heading">
-                    <div><h2 id="ability-summary-title">能力概览</h2><p class="subtle">近期可比表现 · 0–4 级</p></div>
+                    <div><h2 id="ability-summary-title">能力概览</h2><p class="subtle">日常表现估计 · 0–100</p></div>
                     <div class="actions">
                       <button id="ability-summary-details" type="button" class="text-button">查看详情（网页）</button>
                       <button id="hide-ability-summary" type="button" class="text-button" disabled>隐藏</button>
                     </div>
                   </header>
-                  <dl class="ability-summary-grid">
-                    <div><dt>思维</dt><dd><strong id="ability-level-thinking">—</strong><span id="ability-state-thinking">待读取</span></dd></div>
-                    <div><dt>语言表达</dt><dd><strong id="ability-level-expression">—</strong><span id="ability-state-expression">待读取</span></dd></div>
-                    <div><dt>观察</dt><dd><strong id="ability-level-observation">—</strong><span id="ability-state-observation">待读取</span></dd></div>
-                    <div><dt>预测</dt><dd><strong id="ability-level-prediction">—</strong><span id="ability-state-prediction">待读取</span></dd></div>
-                  </dl>
+                  <p id="ability-summary-intro" class="subtle" hidden>正在了解你的能力。可比的日常作品、任务结果和复盘会逐步形成估计。</p>
+                  <dl id="ability-summary-grid" class="ability-summary-grid"></dl>
                   <div class="actions ability-summary-feedback">
                     <p id="ability-summary-status" class="status-line" role="status"></p>
                     <button id="retry-ability-summary" type="button" class="text-button" hidden>重试</button>

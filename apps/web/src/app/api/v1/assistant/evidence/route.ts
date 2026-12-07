@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { assistanceLevelSchema, timePrecisionSchema } from "@stepmark/contracts";
-import { coreAbilityCodes } from "@stepmark/core";
+import { abilityCodes } from "@stepmark/core";
 import type { Prisma } from "@/generated/prisma/client";
 import { getDb } from "@/server/db";
 import {
@@ -14,9 +14,10 @@ import {
 } from "@/server/security";
 import { validateClientLocalDate } from "@/server/assistant-command";
 import { isReportedWorkRubric, WORK_EVIDENCE_RUBRIC, workDomains, workEvidenceSelect } from "@/server/work-evidence";
-import { lockGrowthEvidenceOwner, refreshIndependentAbilityEvidence, reviseWorkEvidence } from "@/server/work-evidence-store";
+import { lockGrowthEvidenceOwner, refreshDerivedAbilitySources, refreshIndependentAbilityEvidence, reviseWorkEvidence } from "@/server/work-evidence-store";
 import { confirmGrowthContext, projectGrowthMetadata, readGrowthMetadata } from "@/server/work-evidence-context";
 import { readPersonalModelAiConsent } from "@/server/personal-model-ai-consent";
+import { readDerivedAssessmentContext } from "@/server/ability-assessment";
 
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "private, no-store" };
@@ -25,7 +26,7 @@ const correctionSchema = z
   .object({
     expectedRevision: z.number().int().min(0),
     outcomeQuote: z.string().trim().min(6).max(180).nullable().optional(),
-    abilityCode: z.enum(coreAbilityCodes).nullable().optional(),
+    abilityCode: z.enum(abilityCodes).nullable().optional(),
     taskId: z.string().trim().min(1).max(100).nullable().optional(),
     observedOn: z.iso.date().nullable().optional(),
     subdimension: z.string().trim().min(1).max(80).nullable().optional(),
@@ -84,6 +85,7 @@ export async function GET(request: NextRequest) {
           )::int AS "outcomeDays"
         FROM "WorkEvidence" AS recent
         WHERE recent."userId" = ${userId}::uuid
+          AND recent."rubric" IN ('reported-action-v1', ${WORK_EVIDENCE_RUBRIC})
           AND recent."reviewStatus" <> 'rejected'
           AND recent."reportDay" BETWEEN ${firstDay} AND ${localDate}
           AND NOT EXISTS (
@@ -109,10 +111,19 @@ export async function GET(request: NextRequest) {
       };
     });
     const grantAt = consent.granted ? consent.grantedAt?.getTime() : undefined;
-    const page = items.slice(0, pageSize).map(({ context, ...item }) => ({
+    const pageItems = items.slice(0, pageSize).map(({ context, ...item }) => ({
+      ...item, ...projectGrowthMetadata(context, grantAt), assessment: readDerivedAssessmentContext(context)
+    }));
+    const sourceIds = [...new Set(pageItems.flatMap(({ assessment }) => assessment?.sourceRefs.map(({ evidenceId }) => evidenceId) ?? []))];
+    const sources = sourceIds.length ? await db.workEvidence.findMany({
+      where: { userId, id: { in: sourceIds }, reviewStatus: { not: "rejected" } }, select: { id: true, revision: true }
+    }) : [];
+    const current = new Map(sources.map(({ id, revision }) => [id, revision]));
+    const page = pageItems.map(({ assessment, ...item }) => ({
       ...item,
-      ...projectGrowthMetadata(context, grantAt),
-      outcomeNeedsReview: !!item.outcomeQuote && item.rubric !== WORK_EVIDENCE_RUBRIC
+      ...(assessment ? { assessment: { ...assessment, active: item.reviewStatus === "ai_reviewed" &&
+        assessment.sourceRefs.every(({ evidenceId, revision }) => current.get(evidenceId) === revision) } } : {}),
+      outcomeNeedsReview: !!item.outcomeQuote && item.rubric !== WORK_EVIDENCE_RUBRIC && !assessment
     }));
     return NextResponse.json(
       {
@@ -265,12 +276,13 @@ export async function DELETE(request: NextRequest) {
       await lockGrowthEvidenceOwner(tx, principal.userId);
       const existing = await tx.workEvidence.findFirst({
         where: { id: id.data, userId: principal.userId },
-        select: { abilityCode: true, domain: true, rubric: true }
+        select: { abilityCode: true, domain: true, rubric: true, revision: true }
       });
       const result = await tx.workEvidence.deleteMany({
         where: { id: id.data, userId: principal.userId }
       });
       if (!result.count) throw new ApiError(404, "NOT_FOUND");
+      if (existing) await refreshDerivedAbilitySources(tx, principal.userId, id.data, existing.revision);
       if (existing && !isReportedWorkRubric(existing.rubric)) {
         await refreshIndependentAbilityEvidence(tx, principal.userId, [existing.abilityCode ?? existing.domain]);
       }

@@ -1,14 +1,22 @@
 import {NextRequest, NextResponse} from "next/server";
 import {z} from "zod";
+import {abilityCatalog, abilityCodes} from "@stepmark/core";
 import {getLogicFormOverview,hasOwnedLegacyAttempt,RETEST_WAIT_DAYS} from "@/server/assessment-forms";
 import {getDb} from "@/server/db";
 import {findOwnHabit} from "@/server/habit-service";
-import {logicTrainingConstruct,readLogicTrainingCounts} from "@/server/habit-training-evidence";
+import {
+  habitAbilityLinksSchema, logicTrainingConstruct, readAbilityPracticeSources, readHabitAbilityLinks,
+  readLogicTrainingCounts, replaceHabitAbilityLinks
+} from "@/server/habit-training-evidence";
+import {lockGrowthEvidenceOwner} from "@/server/work-evidence-store";
 import {ApiError, boundedJson, enforceRateLimit, errorResponse, principalFromRequest, requireSameOrigin} from "@/server/security";
 
 export const runtime="nodejs";
 const constructCode=logicTrainingConstruct;
-const targetInput=z.object({target:z.literal(constructCode).nullable()}).strict();
+const targetInput=z.union([
+  z.strictObject({target:z.literal(constructCode).nullable()}),
+  z.strictObject({abilityLinks:habitAbilityLinksSchema})
+]);
 const headers={"Cache-Control":"private, no-store"};
 type Context={params:Promise<{id:string}>};
 
@@ -18,12 +26,22 @@ export async function GET(request:NextRequest,context:Context){
     const {id}=await context.params;
     if(!z.uuid().safeParse(id).success||!await findOwnHabit(userId,id))throw new ApiError(404,"NOT_FOUND");
     const db=getDb();
-    const target=await db.habitAssociation.findUnique({
-      where:{habitId_constructCode:{habitId:id,constructCode}},
-      select:{updatedAt:true}
-    });
+    const [target, abilityLinks, practices] = await Promise.all([
+      db.habitAssociation.findUnique({where:{habitId_constructCode:{habitId:id,constructCode}},select:{updatedAt:true}}),
+      readHabitAbilityLinks(db,userId,id),
+      readAbilityPracticeSources(db,userId,id)
+    ]);
+    const ability = {
+      abilityLinks,
+      recentPractices: practices.slice(0,8).map(({id,localDate,episodeKey,quality,action,feedback}) =>
+        ({id,occurredOn:localDate,episodeKey,quality,action,feedback})),
+      abilityTargets: abilityCodes.map((abilityCode) => {
+        const {title,referenceScopes,subdimensions} = abilityCatalog[abilityCode];
+        return {abilityCode,title,referenceScopes,subdimensions:subdimensions.map(({code,label})=>({code,label}))};
+      })
+    };
     if(!target)return NextResponse.json({
-      target:null,...(await hasOwnedLegacyAttempt(db,userId)?{legacyHistory:true}:{})
+      ...ability,target:null,...(await hasOwnedLegacyAttempt(db,userId)?{legacyHistory:true}:{})
     },{headers});
 
     const now=new Date();
@@ -40,7 +58,7 @@ export async function GET(request:NextRequest,context:Context){
       completedAt:form.completedAt,availableAt:form.availableAt
     });
     return NextResponse.json({
-      target:constructCode,linkedAt:target.updatedAt,
+      ...ability,target:constructCode,linkedAt:target.updatedAt,
       baseline:baseline?summarize(baseline):null,retest:retest?summarize(retest):null,
       recordedTrainingBetweenTests:observations,
       rawDifferencePoints:comparison?.rawDifferencePoints??null
@@ -54,10 +72,18 @@ export async function PUT(request:NextRequest,context:Context){
     if(principal.kind==="WEB")requireSameOrigin(request);
     const {id}=await context.params;
     if(!z.uuid().safeParse(id).success||!await findOwnHabit(principal.userId,id))throw new ApiError(404,"NOT_FOUND");
-    const {target}=await boundedJson(request,targetInput,256);
+    const input=await boundedJson(request,targetInput,2048);
     await enforceRateLimit("habit-training-link",principal.userId,40,60*60*1000);
 
     const db=getDb();
+    if ("abilityLinks" in input) {
+      const abilityLinks = await db.$transaction(async (tx) => {
+        await lockGrowthEvidenceOwner(tx,principal.userId);
+        return replaceHabitAbilityLinks(tx,principal.userId,id,input.abilityLinks);
+      });
+      return NextResponse.json({abilityLinks},{headers});
+    }
+    const {target}=input;
     if(target===null){
       await db.habitAssociation.deleteMany({where:{habitId:id,constructCode}});
     }else{

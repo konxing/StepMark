@@ -1,0 +1,225 @@
+import {
+  abilityCatalog, abilityGrowthAssistance, abilityGrowthDifficulties, abilityGrowthRubricVersion,
+  getAbilitySubdimension, type AbilityCode, type AbilityGrowthAssistance, type AbilityGrowthDifficulty
+} from "./ability-catalog.ts";
+import type { AbilityAnchor, AbilityEvidenceReviewStatus } from "./ability-evidence.ts";
+
+export type AbilityGrowthScope = {
+  rubricVersion: string;
+  difficulty: AbilityGrowthDifficulty;
+  assistance: AbilityGrowthAssistance;
+  referenceScope: string;
+};
+export type AbilityGrowthTrackKey = AbilityGrowthScope & { subdimension: string };
+export type AbilityGrowthEvidenceTier = "inspectable_artifact" | "traceable_process" | "objective_outcome";
+export type AbilityGrowthSupport = { sourceRef: string; excerpt: string; criterion: string };
+export type AbilityGrowthForecastRecord = {
+  episodeKey: string;
+  issuedAt: string;
+  resolvedAt: string;
+  probability: number;
+};
+export type AbilityGrowthObservation = AbilityGrowthTrackKey & {
+  id: string;
+  episodeKey: string;
+  taskId: string;
+  localDate: string;
+  level: AbilityAnchor["level"] | null;
+  evidenceTier: AbilityGrowthEvidenceTier;
+  reviewStatus: AbilityEvidenceReviewStatus;
+  independentContribution: boolean;
+  taskContext: string;
+  revision?: number;
+  supports?: readonly AbilityGrowthSupport[];
+  forecastRecords?: readonly AbilityGrowthForecastRecord[];
+};
+
+export const abilityGrowthPracticeQuality = {
+  none: 0,
+  concrete: 0.25,
+  feedback: 0.5,
+  reviewed_revision: 1
+} as const;
+export type AbilityGrowthPractice = {
+  episodeKey: string;
+  localDate: string;
+  habitId: string;
+  dose: number;
+  quality: keyof typeof abilityGrowthPracticeQuality;
+  targets: readonly (AbilityGrowthTrackKey & { abilityCode: AbilityCode; weight: number })[];
+};
+export type AbilityGrowthDailyObservation = {
+  key: string;
+  localDate: string;
+  comparison: AbilityGrowthTrackKey;
+  value: number;
+  rows: AbilityGrowthObservation[];
+};
+
+const dayMs = 86_400_000;
+export function abilityGrowthDateIndex(date: string): number {
+  const time = Date.parse(`${date}T00:00:00.000Z`);
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(time) &&
+    new Date(time).toISOString().startsWith(`${date}T`)
+    ? time / dayMs : NaN;
+}
+
+export function compareGrowthText(left: string, right: string): number {
+  return left === right ? 0 : left < right ? -1 : 1;
+}
+
+export function abilityGrowthScopeKey(scope: AbilityGrowthScope): string {
+  return JSON.stringify([scope.rubricVersion, scope.difficulty, scope.assistance, scope.referenceScope]);
+}
+
+export function abilityGrowthComparisonKey(key: AbilityGrowthTrackKey): string {
+  return JSON.stringify([key.subdimension, key.rubricVersion, key.difficulty, key.assistance, key.referenceScope]);
+}
+
+export function growthMedian(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  return (sorted[(sorted.length - 1) >> 1]! + sorted[sorted.length >> 1]!) / 2;
+}
+
+function trackComparison(abilityCode: AbilityCode, row: AbilityGrowthTrackKey): AbilityGrowthTrackKey | undefined {
+  const dimension = getAbilitySubdimension(abilityCode, row.subdimension);
+  if (!dimension || !row.rubricVersion || row.rubricVersion.startsWith("reported-action") ||
+    !abilityGrowthAssistance.includes(row.assistance) || !abilityGrowthDifficulties.includes(row.difficulty)) return;
+  const referenceScope = abilityCatalog[abilityCode].referenceScopes.some(({ code }) => code === row.referenceScope);
+  if (!referenceScope && (row.referenceScope !== "legacy" || row.rubricVersion === abilityGrowthRubricVersion)) return;
+  return {
+    subdimension: dimension.code, rubricVersion: row.rubricVersion,
+    difficulty: row.difficulty, assistance: row.assistance, referenceScope: row.referenceScope
+  };
+}
+
+function qualifiesForecast(
+  records: readonly AbilityGrowthForecastRecord[], localDate: string,
+  requirement: NonNullable<NonNullable<ReturnType<typeof getAbilitySubdimension>>["forecastRequirement"]>
+): boolean {
+  const bands = [0, 0, 0];
+  const episodes = new Set<string>();
+  const through = (abilityGrowthDateIndex(localDate) + 1) * dayMs;
+  for (const row of records) {
+    const issuedAt = Date.parse(row.issuedAt);
+    const resolvedAt = Date.parse(row.resolvedAt);
+    if (!row.episodeKey || episodes.has(row.episodeKey) || !Number.isFinite(issuedAt) ||
+      !Number.isFinite(resolvedAt) || issuedAt >= resolvedAt || resolvedAt >= through ||
+      !Number.isFinite(row.probability) || row.probability < 0 || row.probability > 1) continue;
+    episodes.add(row.episodeKey);
+    const band = Math.min(2, Math.floor(row.probability * 3));
+    bands[band] = bands[band]! + 1;
+  }
+  return episodes.size >= requirement.minimumOutcomes &&
+    bands.every((count) => count >= (requirement.minimumPerProbabilityBand ?? 0));
+}
+
+function evaluationPriority(row: AbilityGrowthObservation): number {
+  if (row.reviewStatus === "system_verified" && row.evidenceTier === "objective_outcome") return 3;
+  if (row.reviewStatus === "system_verified" || row.reviewStatus === "human_reviewed") return 2;
+  if (row.reviewStatus === "ai_reviewed") return 1;
+  return row.reviewStatus === "user_confirmed" && row.rubricVersion !== abilityGrowthRubricVersion ? 1 : 0;
+}
+
+function compareObservations(left: AbilityGrowthObservation, right: AbilityGrowthObservation): number {
+  return evaluationPriority(right) - evaluationPriority(left) ||
+    (right.revision ?? 0) - (left.revision ?? 0) || compareGrowthText(left.localDate, right.localDate) ||
+    compareGrowthText(left.id, right.id);
+}
+
+export function groupAbilityGrowthObservations(
+  abilityCode: AbilityCode, observations: readonly AbilityGrowthObservation[], throughDate: string
+): AbilityGrowthDailyObservation[] {
+  const groups = new Map<string, { comparison: AbilityGrowthTrackKey; rows: AbilityGrowthObservation[] }>();
+  for (const row of observations) {
+    if (!row.id || !row.episodeKey || !row.taskId || !row.independentContribution || !evaluationPriority(row) ||
+      row.level === null || !Number.isInteger(row.level) || row.level < 0 || row.level > 4 ||
+      !Number.isFinite(abilityGrowthDateIndex(row.localDate)) || row.localDate > throughDate) continue;
+    const comparison = trackComparison(abilityCode, row);
+    if (!comparison) continue;
+    const requirement = getAbilitySubdimension(abilityCode, row.subdimension)?.forecastRequirement;
+    if (requirement && (row.reviewStatus !== "system_verified" || row.evidenceTier !== "objective_outcome" ||
+      !qualifiesForecast(row.forecastRecords ?? [], row.localDate, requirement))) continue;
+    const key = abilityGrowthComparisonKey(comparison);
+    const group = groups.get(key) ?? { comparison, rows: [] };
+    group.rows.push(row);
+    groups.set(key, group);
+  }
+  const result: AbilityGrowthDailyObservation[] = [];
+  for (const [key, { comparison, rows }] of groups) {
+    const daily = new Map<string, AbilityGrowthObservation[]>();
+    const taskIds = new Set<string>();
+    const episodeKeys = new Set<string>();
+    for (const row of rows.sort(compareObservations)) {
+      const episodes = row.forecastRecords?.map(({ episodeKey }) => episodeKey) ?? [];
+      if (taskIds.has(row.taskId) || episodeKeys.has(row.episodeKey) || episodes.some((episode) => episodeKeys.has(episode)))
+        continue;
+      const dateRows = daily.get(row.localDate) ?? [];
+      dateRows.push(row);
+      daily.set(row.localDate, dateRows);
+      taskIds.add(row.taskId);
+      episodeKeys.add(row.episodeKey);
+      for (const episode of episodes) episodeKeys.add(episode);
+    }
+    for (const [localDate, rows] of daily) {
+      result.push({ key, localDate, comparison, value: growthMedian(rows.map((row) => 25 * row.level!)), rows });
+    }
+  }
+  return result.sort((a, b) => compareGrowthText(a.localDate, b.localDate) || compareGrowthText(a.key, b.key));
+}
+
+export type AbilityGrowthPracticeDose = {
+  key: string;
+  episodeKey: string;
+  localDate: string;
+  habitId: string;
+  dose: number;
+};
+
+export function groupAbilityGrowthPractices(
+  abilityCode: AbilityCode, practices: readonly AbilityGrowthPractice[], throughDate: string
+): AbilityGrowthPracticeDose[] {
+  type Target = { key: string; abilityCode: AbilityCode; habitId: string; weight: number; effective: number };
+  const episodes = new Map<string, { date: string; targets: Map<string, Target> }>();
+  for (const row of practices) {
+    const quality = abilityGrowthPracticeQuality[row.quality];
+    if (!row.episodeKey || !row.habitId || !Number.isFinite(abilityGrowthDateIndex(row.localDate)) ||
+      row.localDate > throughDate || !Number.isFinite(row.dose) || row.dose <= 0 || !(quality > 0)) continue;
+    const episode = episodes.get(row.episodeKey) ?? { date: row.localDate, targets: new Map<string, Target>() };
+    // A repeat on a different reporting date cannot establish a second practice session.
+    if (row.localDate > episode.date) continue;
+    if (row.localDate < episode.date) {
+      episode.date = row.localDate;
+      episode.targets.clear();
+    }
+    for (const target of row.targets) {
+      const comparison = trackComparison(target.abilityCode, target);
+      if (!comparison || !Number.isFinite(target.weight) || target.weight <= 0) continue;
+      const key = abilityGrowthComparisonKey(comparison);
+      const targetId = `${target.abilityCode}:${key}`;
+      const existing = episode.targets.get(targetId);
+      const weight = Math.min(1, target.weight);
+      const effective = weight * Math.min(1, row.dose) * quality;
+      if (!existing || effective > existing.effective ||
+        (effective === existing.effective && compareGrowthText(row.habitId, existing.habitId) < 0)) {
+        episode.targets.set(targetId, { key, abilityCode: target.abilityCode, habitId: row.habitId, weight, effective });
+      }
+    }
+    episodes.set(row.episodeKey, episode);
+  }
+  const result: AbilityGrowthPracticeDose[] = [];
+  for (const [episodeKey, episode] of episodes) {
+    const entries = [...episode.targets.entries()].sort(([a], [b]) => compareGrowthText(a, b));
+    const weightTotal = entries.reduce((sum, [, target]) => sum + target.weight, 0);
+    for (const [, target] of entries) {
+      if (target.abilityCode === abilityCode) {
+        result.push({
+          key: target.key, episodeKey, habitId: target.habitId, localDate: episode.date,
+          dose: target.effective / Math.max(1, weightTotal)
+        });
+      }
+    }
+  }
+  return result.sort((a, b) => compareGrowthText(a.localDate, b.localDate) || compareGrowthText(a.key, b.key) ||
+    compareGrowthText(a.episodeKey, b.episodeKey));
+}

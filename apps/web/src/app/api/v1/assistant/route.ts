@@ -48,6 +48,7 @@ import { acquireAiAdmission, AiCapacityError } from "@/server/ai-admission";
 import { confirmPracticeRequest, groundAssistantPractice, issuePracticeProof, prepareAssistantPractice } from "@/server/assistant-practice";
 import { confirmAssistantPractice, findPracticeFeedbackEvidence, practiceSessionBinding } from "@/server/assistant-practice-actions";
 import { readAssistantPersonalContext } from "@/server/assistant-personal-context";
+import { evaluateAssistantGrowth } from "@/server/ability-assessment";
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "private, no-store" };
 
@@ -89,6 +90,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const startedAt = performance.now();
   let permit: Awaited<ReturnType<typeof acquireAiAdmission>> | undefined;
   try {
     const principal = await principalFromRequest(request);
@@ -229,6 +231,16 @@ export async function POST(request: NextRequest) {
       if (decision && /(?:已(?:经)?(?:排队|入队|提交研究|安排后台)|(?:研究|分析)已完成)/u.test(allowed.reply)) {
         allowed.reply = "研究请求状态见本次回执。";
       }
+      const groundedGrowth = growth.ground(proposal);
+      if (groundedGrowth.growthEvidence?.changes.length) {
+        const assessmentBudgetMs = Math.min(5_000, Math.floor(startedAt + 14_000 - performance.now()));
+        const review = await evaluateAssistantGrowth(db, principal.userId, body.localDate, body.message,
+          allowed, groundedGrowth.growthEvidence, growth.candidates, request.signal, assessmentBudgetMs);
+        if (review === "unavailable") Object.assign(groundedGrowth.growthEvidence, { reviewUnavailable: true });
+        else if (review) Object.assign(groundedGrowth.growthEvidence, {
+          review, clock: { timeZone: body.timeZone, timezoneOffsetMinutes: body.timezoneOffsetMinutes }
+        });
+      }
       if (request.signal.aborted) throw new ApiError(408, "ASSISTANT_REQUEST_CANCELLED");
       const executed = await executeAssistantCommand({
         userId: principal.userId,
@@ -240,7 +252,7 @@ export async function POST(request: NextRequest) {
         signal: request.signal,
         requestFingerprint: digest,
         ...(researchAuthorization ? { researchAuthorization } : {}),
-        ...growth.ground(proposal),
+        ...groundedGrowth,
         goalAction: allowedGoal?.op === "update_plan" ? null : allowedGoal,
         ...(decision ? {
           decide: (tx, executed) => executeAssistantDecision(tx, {

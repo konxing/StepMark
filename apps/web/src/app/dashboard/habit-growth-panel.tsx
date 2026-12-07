@@ -486,10 +486,7 @@ export default function HabitGrowthPanel({
         <p role="status">{message || "正在计算进度…"}</p>
       )}
       {result && <HabitModelFitPanel habitId={habitId} onApplied={load} />}
-      <details>
-        <summary>可选：历史训练与短卷记录</summary>
-        <HabitTrainingPanel habitId={habitId} revision={revision} onChanged={onEvidenceChanged} />
-      </details>
+      <HabitTrainingPanel habitId={habitId} revision={revision} onChanged={onEvidenceChanged} />
       <div className="growth-form">
         <strong>这一次开始行动时的感受（选填）</strong>
         {!linkedEventId && (

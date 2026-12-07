@@ -1,8 +1,32 @@
+const { matchesSessionScope, readSessionScope } = require("./session");
+
 const reflectionHandlers = {
+  async readHabitAbilityPractice(id) {
+    const scope = readSessionScope();
+    if (!scope || this.data.selectedHabitId !== id) return;
+    this.setData({ habitAbilityPractice: null });
+    try {
+      const training = await this.api(`/api/v1/habits/${encodeURIComponent(id)}/training`, "GET");
+      if (!matchesSessionScope(scope) || this.data.selectedHabitId !== id) return;
+      const links = (training.abilityLinks ?? []).map((link) => {
+        const target = training.abilityTargets?.find((item) => item.abilityCode === link.abilityCode);
+        const subdimension = target?.subdimensions.find((item) => item.code === link.subdimension);
+        return {
+          key: `${link.abilityCode}/${link.subdimension}/${link.referenceScope}`,
+          title: `${target?.title ?? link.abilityCode} · ${subdimension?.label ?? link.subdimension}`,
+          reason: link.reason
+        };
+      });
+      this.setData({ habitAbilityPractice: { links, recent: training.recentPractices ?? [] } });
+    } catch {
+      if (matchesSessionScope(scope) && this.data.selectedHabitId === id) this.setData({ habitAbilityPractice: null });
+    }
+  },
   async refreshProgress(id) {
     try {
       const progress = await this.api("/api/v1/habits/" + id + "/progress", "GET");
-      this.setData({ selectedHabitId: id, progress });
+      this.setData({ selectedHabitId: id, progress, habitAbilityPractice: null });
+      void this.readHabitAbilityPractice(id);
       try {
         const data = await this.api("/api/v1/habits/" + id + "/reflections", "GET");
         const labels = {

@@ -141,23 +141,23 @@
 .home-ability-settings summary::-webkit-details-marker { display: none; }
 .home-ability-settings summary:hover { text-decoration: underline; text-underline-offset: .2em; }
 
-.home-ability-settings label {
+.home-ability-settings-body {
   position: absolute;
   z-index: 5;
   inset: calc(100% + .25rem) 0 auto auto;
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-  min-height: 2.75rem;
   padding: .5rem .75rem;
+  min-width: 11rem;
+  max-height: min(70vh, 28rem);
+  overflow-y: auto;
   border: 1px solid var(--separator);
   border-radius: .625rem;
   background: var(--surface-elevated);
   box-shadow: var(--popover-shadow);
-  white-space: nowrap;
-  cursor: pointer;
 }
 
+.home-ability-settings label { display: flex; align-items: center; gap: .5rem; min-height: 2rem; cursor: pointer; }
+.home-ability-settings fieldset { margin: .5rem 0 0; padding: .25rem 0 0; border: 0; }
+.home-ability-settings legend { color: var(--muted); font-size: .8125rem; }
 .home-ability-settings input { margin: 0; width: 1rem; height: 1rem; }
 
 .workbench-views { min-width: 0; min-height: 0; }
@@ -242,8 +242,10 @@
   min-height: 1.875rem;
 }
 
-.home-abilities-grid strong { font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.home-abilities-grid strong { font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .home-abilities-grid small, .home-abilities-status { font-size: .8125rem; color: var(--muted); }
+.home-abilities-grid .home-ability-track { width: 100%; color: var(--text); }
+.home-abilities-grid .ability-unrated { color: var(--muted); font-size: .9375rem; font-weight: 500; }
 .home-abilities-status { margin-block: .125rem 0; }
 .home-abilities-status-failed { color: var(--warning); }
 .home-abilities-status button { min-height: 2rem; padding-block: 0; }

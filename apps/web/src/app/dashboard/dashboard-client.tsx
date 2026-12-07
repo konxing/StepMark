@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import AbilitySummary from "./ability-summary";
+import AbilitySummary, { defaultHomeAbilities } from "./ability-summary";
 import AssistantChatPanel from "./assistant-chat-panel";
 import CapabilityCoachPanel from "./capability-coach-panel";
 import GoalPanel from "./goal-panel";
@@ -16,7 +16,7 @@ import HabitOpportunityHistory, {
 } from "./habit-opportunity-history";
 import MeasurementEvidencePanel from "./measurement-evidence-panel";
 import HabitAbilityResearchPanel from "./habit-ability-research-panel";
-import { useAbilityEvidence } from "./use-ability-evidence";
+import { useAbilityEvidence, type AbilityCode } from "./use-ability-evidence";
 import { WorkbenchIcon, type WorkbenchIconName } from "./workbench-icon";
 
 type WorkbenchView = "assistant" | "goals" | "habits" | "ability";
@@ -88,14 +88,22 @@ export default function DashboardClient({ email, userId }: { email: string; user
   const [trainingRevision, setTrainingRevision] = useState(0);
   const [assessmentVisited, setAssessmentVisited] = useState(false);
   const [assessmentOpen, setAssessmentOpen] = useState(false);
-  const [abilityPreference, setAbilityPreference] = useState<{ userId: string; visible: boolean } | null>(null);
+  const [comparisonKey, setComparisonKey] = useState<string | null>(null);
+  const [abilityPreference, setAbilityPreference] = useState<{ userId: string; visible: boolean; selectedCodes: AbilityCode[] } | null>(null);
   const abilityPreferenceKey = `stepmark:home-abilities:v1:${userId}`;
-  const showAbilities = abilityPreference?.userId === userId ? abilityPreference.visible : null;
+  const abilitySelectionKey = `stepmark:home-ability-selection:v1:${userId}`;
+  const currentPreference = abilityPreference?.userId === userId ? abilityPreference : null;
+  const showAbilities = currentPreference?.visible ?? null;
   const abilityEvidence = useAbilityEvidence(
     userId,
     view === "ability" && assessmentOpen ? "complete" :
-      view === "assistant" && showAbilities === true ? "summary" : null
+      view === "assistant" && showAbilities === true ? "summary" : null,
+    comparisonKey
   );
+  const abilityOptions = abilityEvidence.abilities?.filter((item) => item.scale === "0_100") ?? [];
+  const availableSelections = currentPreference?.selectedCodes.filter((code) =>
+    !abilityOptions.length || abilityOptions.some((item) => item.abilityCode === code));
+  const selectedCodes = availableSelections?.length ? availableSelections : defaultHomeAbilities.map(([code]) => code);
   const detailRequest = useRef(0);
   const [reflectionEventId, setReflectionEventId] = useState<string | null>(null);
   const [events, setEvents] = useState<OpportunityEvent[]>([]);
@@ -107,21 +115,34 @@ export default function DashboardClient({ email, userId }: { email: string; user
 
   useEffect(() => {
     let visible = true;
+    let codes: AbilityCode[] = defaultHomeAbilities.map(([code]) => code);
     try {
       visible = localStorage.getItem(abilityPreferenceKey) !== "false";
+      const saved = JSON.parse(localStorage.getItem(abilitySelectionKey) ?? "null") as unknown;
+      if (Array.isArray(saved) && saved.length > 0 && saved.length <= 4 && saved.every((code) => typeof code === "string")) {
+        codes = [...new Set(saved as AbilityCode[])];
+      }
     } catch {
       // The view defaults to showing abilities when local storage is unavailable.
     }
-    setAbilityPreference({ userId, visible });
-  }, [userId, abilityPreferenceKey]);
+    setAbilityPreference({ userId, visible, selectedCodes: codes });
+  }, [userId, abilityPreferenceKey, abilitySelectionKey]);
 
   function changeAbilityVisibility(visible: boolean) {
-    setAbilityPreference({ userId, visible });
+    setAbilityPreference({ userId, visible, selectedCodes });
+    if (visible) abilityEvidence.refresh();
     try {
       localStorage.setItem(abilityPreferenceKey, String(visible));
     } catch {
       // The selection still applies to this page.
     }
+  }
+
+  function changeAbilitySelection(code: AbilityCode, selected: boolean) {
+    const codes = selected ? [...selectedCodes, code] : selectedCodes.filter((item) => item !== code);
+    if (codes.length < 1 || codes.length > 4) return;
+    setAbilityPreference({ userId, visible: showAbilities === true, selectedCodes: codes });
+    try { localStorage.setItem(abilitySelectionKey, JSON.stringify(codes)); } catch { /* Keep the page selection. */ }
   }
 
   const load = useCallback(async () => {
@@ -308,6 +329,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
         await refreshEvents(selected);
         return;
       }
+      abilityEvidence.refresh();
       await Promise.all([refreshEvents(selected), load()]);
       await detail(selected);
       setMessage("更正已保存，可点击“更正历史”核对每次修改。");
@@ -419,12 +441,28 @@ export default function DashboardClient({ email, userId }: { email: string; user
                   }
                 }}>
                 <summary>显示设置</summary>
-                <label>
-                  <input id="show-home-abilities" type="checkbox" checked={showAbilities ?? true}
-                    disabled={showAbilities === null}
-                    onChange={(event) => changeAbilityVisibility(event.target.checked)} />
-                  显示能力概览
-                </label>
+                <div className="home-ability-settings-body">
+                  <label>
+                    <input id="show-home-abilities" type="checkbox" checked={showAbilities ?? true}
+                      disabled={showAbilities === null}
+                      onChange={(event) => changeAbilityVisibility(event.target.checked)} />
+                    显示能力概览
+                  </label>
+                  {showAbilities && abilityOptions.length > 0 && (
+                    <fieldset>
+                      <legend>首页能力（选 1–4 项）</legend>
+                      {abilityOptions.map(({ abilityCode, title }) => {
+                        const checked = selectedCodes.includes(abilityCode);
+                        return <label key={abilityCode}>
+                          <input type="checkbox" checked={checked}
+                            disabled={checked ? selectedCodes.length === 1 : selectedCodes.length === 4}
+                            onChange={(event) => changeAbilitySelection(abilityCode, event.target.checked)} />
+                          {title}
+                        </label>;
+                      })}
+                    </fieldset>
+                  )}
+                </div>
               </details>
             )}
             <button type="button" className="text-button" onClick={logout}>
@@ -441,6 +479,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
             {showAbilities && (
               <AbilitySummary
                 abilities={abilityEvidence.abilities}
+                selectedCodes={selectedCodes}
                 status={abilityEvidence.status}
                 onHide={() => {
                   changeAbilityVisibility(false);
@@ -484,7 +523,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
                     if (open) setAssessmentVisited(true);
                   }}
                 >
-                  <summary>独立测量与评估</summary>
+                  <summary>能力详情</summary>
                   {assessmentVisited && (
                     <>
                       <MeasurementEvidencePanel
@@ -492,6 +531,9 @@ export default function DashboardClient({ email, userId }: { email: string; user
                         abilities={abilityEvidence.abilities}
                         status={abilityEvidence.status}
                         onRetry={abilityEvidence.refresh}
+                        onViewHabit={(id) => void detail(id)}
+                        comparisonKey={comparisonKey}
+                        onCompare={setComparisonKey}
                       />
                       <HabitAbilityResearchPanel />
                       <CapabilityCoachPanel

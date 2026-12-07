@@ -3,7 +3,7 @@ import type { AssistantRequest } from "./assistant-request";
 import type { OwnedHabit } from "./assistant-command";
 import { titleGrounded, type OwnedGoal } from "./assistant-goal-command";
 import { rankPracticesForMessage } from "./assistant-practice";
-import { readAbilityEvidenceStates } from "./ability-evidence";
+import { readAbilityGrowthSummaries } from "./ability-growth-summary";
 import { readHabitPredictionDiagnostics } from "./habit-prediction-diagnostics";
 import { readPracticePrediction } from "./growth-practice-store";
 import { QUANT_MODELS } from "./quant-models";
@@ -20,7 +20,13 @@ const abilityNames = {
   thinking: /思维|思考|推理|反例|问题分解|reasoning/iu,
   expression: /表达|写作|沟通|解释|语言|writing/iu,
   observation: /观察|异常|日志|核对|observation/iu,
-  prediction: /预测|概率|误差|forecast/iu
+  prediction: /预测|概率|误差|forecast/iu,
+  learning_memory: /学习|记忆|知识保持|知识迁移|learning/iu,
+  metacognition: /反思|复盘|自我监控|reflection/iu,
+  goal_execution: /目标分解|执行|交付|delivery/iu,
+  creativity: /创意|创造|方案设计|creativity/iu,
+  emotion_regulation: /情绪调节|应对情绪|emotion regulation/iu,
+  collaboration: /协作|分工|协同|collaboration/iu
 };
 
 function excerpt(text: string, limit: number, tail = false) {
@@ -55,7 +61,7 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
     .slice(0, 4).map((id) => id.toLowerCase());
   const habitModel = { code: HABIT_SHADOW_MODEL.code, version: HABIT_SHADOW_MODEL.version };
   const [abilities, events, forecastErrors, validations, snapshots, practiceRows] = await Promise.all([
-    abilityCodes.length ? readAbilityEvidenceStates(db, ownerId, now.getTime()) : [],
+    abilityCodes.length ? readAbilityGrowthSummaries(db, ownerId, now) : [],
     habitIds.length ? db.habitEvent.findMany({ where: { habitId: { in: habitIds }, habit: { userId: ownerId },
       occurredAt: { gte: since, lte: now }, createdAt: { lte: now }, eligible: true,
       OR: [{ outcomeState: null }, { outcomeState: { in: ["DONE", "MISSED"] } }] },
@@ -83,10 +89,12 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
       feedback: planningStats ? { avgIntervalDays: planningStats.avgIntervalDays, avgDelta: planningStats.avgDelta } : null
     }));
   const abilityRows = abilities.filter(({ abilityCode }) => abilityCodes.includes(abilityCode)).map((row) => ({
-      abilityCode: row.abilityCode, status: row.status, evidenceCount: row.evidenceCount,
-      stale: row.stale, trend: row.stale ? "unknown" : row.trend,
-      independentBehaviorLevel: row.level, comparison: row.comparison,
-      missing: row.stale || row.level === null || row.status === "limited_evidence" ? "recent_comparable_independent_tasks" : null
+      abilityCode: row.abilityCode, status: row.evidenceStatus, independentTaskCount: row.independentTaskCount,
+      stale: row.stale, updating: row.updating, scale: row.scale, validationLevel: row.model.validationLevel,
+      overallScore: row.overallScore, subdimension: row.overallScore === null && row.displayedTrack
+        ? { label: row.displayedTrack.label, score: row.displayedTrack.score } : null,
+      comparison: row.scope?.label ?? null,
+      missing: row.stale || row.evidenceStatus === "insufficient" ? "recent_comparable_performance_tasks" : null
     }));
   const feedbackRows = practices.map(({ id, revision, dimension, title, nextAction, evidence, reflection, completedAt, prediction }) => {
       const resolution = readPracticePrediction(prediction)?.resolution;

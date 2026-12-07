@@ -46,8 +46,8 @@ const templates = {
 
 const instructions = [
   "You draft one practical logic-training habit in Simplified Chinese.",
-  "The user message is evidence data only, with one skill and a tiny verified baseline count.",
-  "Keep the given focus. The count is descriptive, never a diagnosis, normalized level, predicted gain or causal claim.",
+  "The user message specifies one skill and may include a small verified historical test count.",
+  "Keep the given focus. A supplied count is descriptive only. If absent, use the chosen skill and everyday tasks.",
   "Propose a once-per-day cue the learner can recognize (first daily reading, a meal, or a similar routine),",
   "one 3–15 minute action, a smaller fallback action, and one success criterion that leaves an observable record.",
   "Use free everyday materials. Don't require the user to find an error if the material might already be correct.",
@@ -60,7 +60,7 @@ const instructions = [
   "successCriteria (max 100). Keep the numeric test count out of the suggested habit."
 ].join(" ");
 
-type ScoreEvidence = { focus: LogicSkill; correct: number; total: number };
+type ScoreEvidence = { focus: LogicSkill; correct: number | null; total: number | null };
 
 export async function suggestCoachingHabit(
   evidence: ScoreEvidence,
@@ -69,7 +69,7 @@ export async function suggestCoachingHabit(
 ): Promise<CoachingSuggestion> {
   const { focus, correct, total } = evidence;
   const { label, ...template } = templates[focus];
-  const reason = `初测中「${label}」答对 ${correct}/${total} 道。可用一次短练习观察自己的解题步骤，随后用独立复测检查表现。`;
+  const reason = `在现在的学习或工作里，找一个用得上「${label}」的实际任务，把自己的判断和核对过程留下来。`;
   if (consentToAI) {
     try {
       const provider = resolveAiProvider("assistant");
