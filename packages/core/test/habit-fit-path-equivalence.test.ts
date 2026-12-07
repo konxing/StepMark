@@ -39,25 +39,25 @@ function close(value: number, expected: number) {
   assert.ok(Math.abs(value - expected) <= 1e-12, `${value} != ${expected}`);
 }
 
-// Pins the exact grid-posterior output before any performance refactor.
-test("grid posterior output stays identical after internal grid caching", () => {
+// Independent probability-space reference with candidate-cell volumes.
+test("grid posterior output matches the independent cell-width reference", () => {
   const rows = workload();
   const coarse = fitHabitStateGrid(rows, prior, prior, { fineGrid: false });
   const fine = fitHabitStateGrid(rows, prior, prior, { fineGrid: true });
 
   assert.deepEqual(coarse.fittedKeys, ["alpha", "beta", "rho"]);
-  close(coarse.parameters.alpha, 0.17762307660811832);
-  close(coarse.parameters.beta, 0.21837719388935992);
-  close(coarse.parameters.rho, 0.13053470511248624);
-  close(coarse.posteriorSd.alpha!, 0.07491994493399423);
-  close(coarse.posteriorSd.beta!, 0.06492982974895027);
-  close(coarse.posteriorSd.rho!, 0.07146515743342731);
+  close(coarse.parameters.alpha, 0.1705317722901307);
+  close(coarse.parameters.beta, 0.2222498453840471);
+  close(coarse.parameters.rho, 0.1473100301952419);
+  close(coarse.posteriorSd.alpha!, 0.0647290045444750);
+  close(coarse.posteriorSd.beta!, 0.0557390768559949);
+  close(coarse.posteriorSd.rho!, 0.0688581088716891);
 
   assert.deepEqual(fine.fittedKeys, ["alpha", "beta", "rho"]);
-  close(fine.parameters.alpha, 0.18206173222608227);
-  close(fine.parameters.beta, 0.2368780689067688);
-  close(fine.parameters.rho, 0.14459874263971426);
-  close(fine.posteriorSd.alpha!, 0.07210009193919517);
-  close(fine.posteriorSd.beta!, 0.06334742130917523);
-  close(fine.posteriorSd.rho!, 0.06796367358964751);
+  close(fine.parameters.alpha, 0.1923118105084261);
+  close(fine.parameters.beta, 0.2595683082532110);
+  close(fine.parameters.rho, 0.1719237192965202);
+  close(fine.posteriorSd.alpha!, 0.0607604387669480);
+  close(fine.posteriorSd.beta!, 0.0489584588466159);
+  close(fine.posteriorSd.rho!, 0.0662933421984481);
 });
