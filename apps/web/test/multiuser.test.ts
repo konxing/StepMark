@@ -317,7 +317,7 @@ test("objective tasks are owner-isolated, answer-safe and one-shot",async()=>{
 });
 
 
-test("password-reset token is single use and immediately revokes old sessions",async()=>{
+test("password reset consumes outstanding reset tokens and immediately revokes old sessions",async()=>{
   const email="recover_"+randomUUID()+"@example.test";
   const a=await db.user.create({data:{credential:{create:{
     email,passwordHash:await hashPassword("original-password-123456"),
@@ -326,11 +326,13 @@ test("password-reset token is single use and immediately revokes old sessions",a
   try{
     const token=randomUUID()+randomUUID();
     const c=await db.credential.findUniqueOrThrow({where:{userId:a.id}});
+    const earlier=await db.verificationToken.create({data:{credentialId:c.id,purpose:"RESET",tokenHash:hashToken(randomUUID()+randomUUID()),expiresAt:new Date(Date.now()+100000)}});
     await db.verificationToken.create({data:{credentialId:c.id,purpose:"RESET",tokenHash:hashToken(token),expiresAt:new Date(Date.now()+100000)}});
     const session=(await issueSession(a.id,"WEB")).token;
     const response=await resetPOST(req("/api/v1/auth/reset-password","POST",{token,newPassword:"new-recovery-password-1234"}));
     assert.equal(response.status,200);
     assert.equal(await lookupSession(session,"WEB"),null);
+    assert.ok((await db.verificationToken.findUniqueOrThrow({where:{id:earlier.id}})).consumedAt);
     const replay=await resetPOST(req("/api/v1/auth/reset-password","POST",{token,newPassword:"another-password-123456"}));
     assert.equal(replay.status,400);
     const login=await loginPOST(req("/api/v1/auth/login","POST",{email,password:"new-recovery-password-1234"}));
