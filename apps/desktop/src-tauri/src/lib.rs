@@ -15,7 +15,6 @@ mod ai_workspace;
 mod dictation;
 
 const CREDENTIAL_SERVICE: &str = "StepMark Desktop";
-const CREDENTIAL_ACCOUNT: &str = "session";
 const LOCAL_ORIGIN: &str = "http://127.0.0.1:8080";
 const CALLBACK_WAIT: Duration = Duration::from_secs(180);
 const MAX_API_RESPONSE: usize = 256 * 1024;
@@ -83,10 +82,17 @@ fn client(origin: &str) -> Result<reqwest::Client, String> {
         .map_err(|_| "无法初始化安全网络连接".to_owned())
 }
 
+fn credential_account(canonical_origin: &str) -> String {
+    if canonical_origin == LOCAL_ORIGIN {
+        return "session-local-8080".to_owned();
+    }
+    let digest = URL_SAFE_NO_PAD.encode(Sha256::digest(canonical_origin.as_bytes()));
+    format!("session-origin-{digest}")
+}
+
 fn credential() -> Result<keyring::Entry, String> {
     let origin = api_origin()?;
-    let account = if origin == LOCAL_ORIGIN { "session-local-8080" } else { CREDENTIAL_ACCOUNT };
-    keyring::Entry::new(CREDENTIAL_SERVICE, account)
+    keyring::Entry::new(CREDENTIAL_SERVICE, &credential_account(&origin))
         .map_err(|_| "Windows 凭据存储不可用".to_owned())
 }
 fn token_has_prefix(token: &str, prefix: &str) -> bool {
@@ -665,6 +671,20 @@ mod tests {
         }
         assert!(validate_origin("http://localhost:3000", true).is_ok());
         assert!(validate_origin("http://localhost:3000", false).is_err());
+    }
+
+    #[test]
+    fn credentials_are_stable_per_validated_origin_and_keep_the_local_slot() {
+        let origin_a = validate_origin("https://a.stepmark.example", false).unwrap();
+        let origin_b = validate_origin("https://b.stepmark.example", false).unwrap();
+        let local = validate_origin(LOCAL_ORIGIN, false).unwrap();
+        let key_a = credential_account(&origin_a);
+        let key_b = credential_account(&origin_b);
+        assert_eq!(key_a, credential_account(&validate_origin(&origin_a, false).unwrap()));
+        assert_ne!(key_a, key_b);
+        assert!(key_a.starts_with("session-origin-"));
+        assert!(key_b.starts_with("session-origin-"));
+        assert_eq!(credential_account(&local), "session-local-8080");
     }
 
     #[test]

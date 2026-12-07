@@ -54,6 +54,7 @@ Linux 桌面版状态见 [平台说明](platforms/linux/README.md)。
 - 本地 release 构建可在 apps/desktop 下设置
   `STEPMARK_API_ORIGIN=http://127.0.0.1:8080` 并运行
   `npx @tauri-apps/cli@2 build`。公网部署恢复后也可以指定 HTTPS origin 重新构建。
+  每个 HTTPS origin 独立保存桌面登录凭据。使用旧版公网客户端的用户在升级后需重新连接账号。
 
 正式发行前仍需：DNS/TLS 与生产数据库实际部署、Windows 真机登录/注销、
 WebView2 安装验证、代码签名与 SmartScreen 信誉、隐私/数据留存审查、
