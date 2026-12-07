@@ -57,6 +57,7 @@ const required = [
   "apps/web/prisma/original-logic-bank-v1.json",
   "apps/web/scripts/create-local-account.ts", "apps/web/scripts/check-ai.ts", "deploy/windows/setup/database-schema.json",
   "apps/web/scripts/model-fit-worker-maintenance.mjs", "apps/web/scripts/prune-expired.mjs",
+  "deploy/windows/site-configuration.mjs",
   "node_modules/prisma/build/index.js", "node_modules/@prisma/engines/schema-engine-windows.exe",
   "runtime/node/node.exe", "runtime/node/LICENSE", "StepMark-Server-Manager.exe"
 ];
@@ -77,7 +78,7 @@ const sourceRoots = [
   "packages/core/scripts/build-habit-fit-c.mjs", "packages/contracts/package.json", "packages/contracts/tsconfig.json", "packages/contracts/src",
   "deploy/windows/ServerManager.cs", "deploy/windows/OwnedServiceProcess.cs", "deploy/windows/SetupHandoff.cs",
   "deploy/windows/NativeResourceHost.cs", "deploy/windows/build-manager.ps1", "deploy/windows/build-release.mjs",
-  "deploy/windows/start-site.mjs", "deploy/windows/service-lifetime.mjs",
+  "deploy/windows/start-site.mjs", "deploy/windows/service-lifetime.mjs", "deploy/windows/site-configuration.mjs",
   "deploy/windows/create-local-account.ps1", "deploy/windows/setup/database-schema.sql", "deploy/windows/setup/database-schema.json"
 ];
 if (existsSync(join(release, "client", "stepmark-client.json"))) {

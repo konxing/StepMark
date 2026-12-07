@@ -42,6 +42,7 @@ node apps/web/scripts/with-isolated-postgres.mjs --migrate node $npmCli run buil
 ### 管理器
 
 - 单独使用管理器下载项时，将管理器、`StepMark-Native-Resource-Host.exe` 与对应 `.sha256` 一起保存，再选择 StepMark 目录。
+- 直接打开管理器时，启动按钮会读取所选目录的配置。已配置 `stepmark.xin` 公网回源时会询问是否以公网回源模式启动，本机配置可直接启动。
 - 「本机回源」检查 `127.0.0.1:8080/api/health`。Worker 异常会停止同一代服务，排除故障后点「重启」。已由其他进程占用 8080 时，先使用原管理工具正常停止服务。
 - 「测试 AI 连接」使用网页后台保存的助手配置，经明确确认后发送一个合成结构化请求，可能计费，并使用已初始化数据库中的共享使用额度。网站可以处于停止状态。命令行默认查询状态，主动请求可用 `npm.cmd run check:ai --workspace @stepmark/web -- --test --plain`。
 - 模型对照单独复跑。命令 `npm.cmd run evaluate:measurement --workspace @stepmark/web -- --live --repeats 2` 会发送 49 条合成用例，每条两次。[评测方法](../../docs/validation/ai-comparison-protocol-v2.md) · [实测结果](../../docs/validation/live-deepseek-comparison-2026-11-26.md)

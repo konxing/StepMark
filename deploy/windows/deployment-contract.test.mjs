@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
+import {requiresPublicMode} from "./site-configuration.mjs";
 
 const directory=import.meta.dirname;
 const read=name=>readFileSync(join(directory,name),"utf8");
@@ -13,10 +14,21 @@ test("the production launcher owns the existing loop Worker before starting Web"
   assert.match(source,/"--loop"/u);
   assert.match(source,/"--retention"/u);
   assert.match(source,/resolveRuntimePaths\(import\.meta\.url\)/u);
-  assert.match(source,/paths\.envFiles/u);
+  assert.match(read("site-configuration.mjs"),/paths\.envFiles/u);
   assert.doesNotMatch(source,/--env-file=\.env\.local/u);
   assert.ok(source.indexOf("startWorker")<source.indexOf("startWeb"));
   assert.doesNotMatch(source,/setInterval\([^\n]*startWorker/u);
+});
+
+test("standalone manager confirms configured public mode and the launcher still requires it",()=>{
+  assert.equal(requiresPublicMode({APP_ORIGIN:"http://127.0.0.1:8080",STEPMARK_INGRESS_MODE:"windows-local"}),false);
+  assert.equal(requiresPublicMode({APP_ORIGIN:"https://stepmark.xin"}),true);
+  assert.equal(requiresPublicMode({STEPMARK_INGRESS_MODE:"windows-loopback"}),true);
+  const manager=read("ServerManager.cs"),launcher=read("start-site.mjs");
+  assert.match(manager,/await ReadSiteMode\(node\)/u);
+  assert.match(manager,/if \(!publicMode\) return false/u);
+  assert.match(manager,/publicMode \? " --public" : ""/u);
+  assert.match(launcher,/if\(localOnly&&requiresPublicMode\(process.env\)\)/u);
 });
 
 test("the manager has one owned service action, Worker status, adjacent host pin and close-time cleanup",()=>{

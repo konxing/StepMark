@@ -376,32 +376,63 @@ internal sealed class ServerManager : Form
         }
     }
 
-    private Task<bool> StartSite()
+    private async Task<string> ReadSiteMode(string node)
     {
-        if (OwnsSite()) return Task.FromResult(false);
+        const string script = @"deploy\windows\site-configuration.mjs";
+        if (!File.Exists(Path.Combine(root.Text, script))) return "local";
+        using (var child = new Process {
+            StartInfo = new ProcessStartInfo(node, script) {
+                WorkingDirectory = root.Text, UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true
+            }
+        }) {
+            if (!child.Start()) return null;
+            var stdout = child.StandardOutput.ReadToEndAsync();
+            if (!await Task.Run(() => child.WaitForExit(5000))) {
+                if (!child.HasExited) child.Kill();
+                return null;
+            }
+            var mode = (await stdout).Trim();
+            return child.ExitCode == 0 && (mode == "public" || mode == "local") ? mode : null;
+        }
+    }
+
+    private async Task<bool> StartSite()
+    {
+        if (OwnsSite()) return false;
         if (!IsProject(root.Text)) {
             startError = "invalid-project";
             Log("安装目录缺少 StepMark 服务入口。");
-            return Task.FromResult(false);
+            return false;
         }
         if (IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(address => address.Port == 8080)) {
             startError = "port-in-use";
             Log("8080 已被其它进程占用。管理器只启停自己启动的网站。");
-            return Task.FromResult(false);
+            return false;
         }
         if (!File.Exists(Path.Combine(root.Text, ProductionBuild))) {
             startError = "web-build-missing";
             Log("找不到生产构建。请在项目根目录先完成 npm ci、生成 Prisma 客户端和 npm run build。");
-            return Task.FromResult(false);
+            return false;
         }
         string node = ResolveNode();
-        if (node == null) { startError = "node-missing"; Log("找不到 Node.js，请运行安装向导修复环境。"); return Task.FromResult(false); }
-        var startInfo = new ProcessStartInfo(node, Launcher + (handoff.Public ? " --public" : "")) {
+        if (node == null) { startError = "node-missing"; Log("找不到 Node.js，请运行安装向导修复环境。"); return false; }
+        bool publicMode = handoff.Public;
+        if (!handoff.Start && !publicMode) {
+            string configuredMode = await ReadSiteMode(node);
+            if (configuredMode == null) { Log("无法识别所选目录的启动模式，请检查安装配置。"); return false; }
+            if (configuredMode == "public") {
+                publicMode = MessageBox.Show(this, "所选目录已配置为 stepmark.xin 公网回源。以公网回源模式启动？",
+                    "启动 StepMark", MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.OK;
+                if (!publicMode) return false;
+            }
+        }
+        var startInfo = new ProcessStartInfo(node, Launcher + (publicMode ? " --public" : "")) {
             WorkingDirectory = root.Text, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
-        if (!ConfigureAdjacentResourceHost(startInfo)) { startError = "resource-host-invalid"; return Task.FromResult(false); }
+        if (!ConfigureAdjacentResourceHost(startInfo)) { startError = "resource-host-invalid"; return false; }
         DataReceivedEventHandler outputHandler = delegate(object sender, DataReceivedEventArgs args) { QueueLog(args.Data); };
         workerFailed = false;
         workerReady = false;
@@ -416,7 +447,7 @@ internal sealed class ServerManager : Form
                 startError = "already-managed";
                 workerStatus.Text = "后台 Worker\n由其它管理器管理";
                 Log("另一管理器已在启动或运行此安装目录的服务。");
-                return Task.FromResult(false);
+                return false;
             }
             rootLock = candidate;
             try {
@@ -430,20 +461,20 @@ internal sealed class ServerManager : Form
                 startError = "setup-lock-busy";
                 workerStatus.Text = "后台 Worker\n安装向导正在修改或锁定目录";
                 Log("安装目录已被占用。请完成安装或修复后重试。");
-                return Task.FromResult(false);
+                return false;
             } catch (UnauthorizedAccessException) {
                 ReleaseRootLock();
                 startError = "setup-lock-access";
                 workerStatus.Text = "后台 Worker\n安装目录不可写";
                 Log("无法锁定安装目录。请检查目录权限。");
-                return Task.FromResult(false);
+                return false;
             }
         }
         try {
             if (!site.Start(startInfo, outputHandler, outputHandler)) {
                 startError = "already-managed";
                 Log("网站与 Worker 已由本管理器运行，忽略重复启动。");
-                return Task.FromResult(false);
+                return false;
             }
         } catch {
             ReleaseRootLock();
@@ -451,7 +482,7 @@ internal sealed class ServerManager : Form
             throw;
         }
         Log("已请求启动统一服务；Worker 将在 Job Object 首条有效采样后启动。");
-        return Task.FromResult(true);
+        return true;
     }
 
     private async Task CheckAi()

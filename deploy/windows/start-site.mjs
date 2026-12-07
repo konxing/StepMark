@@ -3,13 +3,12 @@ import {existsSync} from "node:fs";
 import {createServer} from "node:http";
 import {dirname,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
-import nextEnvironment from "@next/env";
-import {config as loadEnvironment} from "dotenv";
 import {resolveRuntimePaths} from "../../packages/core/node/runtime-paths.mjs";
 import {checkDatabase,holdWindowsServiceDatabaseLock} from "../../apps/web/scripts/check-database.mjs";
 import {validateProductionEnv} from "../../apps/web/scripts/production-preflight.mjs";
 import {runtimeResourceSnapshot} from "../../apps/web/scripts/runtime-resource-snapshot.mjs";
 import {runOwnedService} from "./service-lifetime.mjs";
+import {loadSiteEnvironment,requiresPublicMode} from "./site-configuration.mjs";
 
 const windowsDirectory=dirname(fileURLToPath(import.meta.url));
 const paths=resolveRuntimePaths(import.meta.url);
@@ -23,21 +22,12 @@ async function run(){
   if(!existsSync(resolve(webDirectory,".next/BUILD_ID"))){
     throw new Error("缺少网页生产构建，请先在项目目录执行 npm run build。");
   }
-  process.env.NODE_ENV="production";
-  if(paths.layout){
-    const loaded=loadEnvironment({path:paths.envFiles,quiet:true});
-    if(loaded.error)throw new Error("读取安装配置失败。");
-  }else{
-    nextEnvironment.loadEnvConfig(webDirectory,false,{
-      info(){},
-      error(){console.error("读取网站环境配置失败。");}
-    });
-  }
+  loadSiteEnvironment(paths);
   if(paths.layout&&existsSync(resolve(paths.root,"stepmark-setup.json")))process.env.STEPMARK_SETUP_BUILD="1";
   delete process.env.NODE_OPTIONS;
   delete process.env.NODE_PATH;
   const localOnly=!process.argv.includes("--public");
-  if(localOnly&&(process.env.STEPMARK_INGRESS_MODE==="windows-loopback"||process.env.APP_ORIGIN==="https://stepmark.xin")){
+  if(localOnly&&requiresPublicMode(process.env)){
     throw new Error("现有配置使用公网回源模式，需要明确选择公网回源后启动。");
   }
   process.env.STEPMARK_INGRESS_MODE=localOnly?"windows-local":"windows-loopback";

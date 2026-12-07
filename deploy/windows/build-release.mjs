@@ -89,7 +89,7 @@ try {
   copyTree("packages/core/src", (path) => /(?:^|\/)fixtures(?:\/|$)|\.test\.[^/]+$/u.test(path));
   copyTree("packages/contracts/src");
   for (const path of [
-    "deploy/windows/start-site.mjs", "deploy/windows/service-lifetime.mjs",
+    "deploy/windows/start-site.mjs", "deploy/windows/service-lifetime.mjs", "deploy/windows/site-configuration.mjs",
     "deploy/windows/create-local-account.ps1",
     "deploy/windows/setup/database-schema.sql", "deploy/windows/setup/database-schema.json"
   ]) copyFile(path);
