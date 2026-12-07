@@ -450,6 +450,7 @@ async function createBackgroundJobs(db: Db, ownerCount: number) {
           habitId: habit.id,
           initiationLevel: row.level,
           observedAt: new Date(row.atMs),
+          createdAt: new Date(row.atMs),
           timePrecision: "day",
           aiConsent: false
         }))

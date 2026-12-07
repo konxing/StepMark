@@ -164,6 +164,7 @@ async function createFixture(db: Db, workload: Workload): Promise<Fixture> {
       habitId: habit.id,
       initiationLevel: row.level,
       observedAt: new Date(row.atMs),
+      createdAt: new Date(row.atMs),
       timePrecision: "day",
       aiConsent: false
     }))

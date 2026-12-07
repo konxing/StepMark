@@ -60,6 +60,7 @@ test("the personal-fit CLI shares real C17 service evaluation and persists only 
         habitId: habit.id,
         initiationLevel: [4, 3, 1, 2, 3, 4][index % 6],
         observedAt: new Date(start + index * 86_400_000),
+        createdAt: new Date(start + index * 86_400_000),
         timePrecision: "day",
         aiConsent: false
       }))
@@ -118,6 +119,7 @@ test("the production worker CLI executes and restarts a real C17 revision", asyn
         habitId: habit.id,
         initiationLevel: [4, 3, 1, 2, 3, 4][index % 6],
         observedAt: new Date(start + index * 86_400_000),
+        createdAt: new Date(start + index * 86_400_000),
         timePrecision: "day",
         aiConsent: false
       }))
