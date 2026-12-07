@@ -88,10 +88,17 @@ export async function verifyWebAssistantInEdge({ origin, cookie, message, goalId
   let browserSocket;
   let journeyFailed = false;
   try {
+    const portPath = join(profile, "DevToolsActivePort");
     const endpoint = await waitUntil(async () => {
-      const portPath = join(profile, "DevToolsActivePort");
-      if (!existsSync(portPath)) return null;
-      const [portText, browserPath] = readFileSync(portPath, "utf8").split(/\r?\n/u);
+      let portFile;
+      try {
+        portFile = readFileSync(portPath, "utf8");
+      } catch (error) {
+        // Edge can hold an exclusive handle while writing its startup marker.
+        if (error?.code === "ENOENT" || error?.code === "EBUSY") return null;
+        throw error;
+      }
+      const [portText, browserPath] = portFile.split(/\r?\n/u);
       const port = Number(portText);
       if (!Number.isInteger(port) || port < 1 || port > 65535 ||
         !/^\/devtools\/browser\/[0-9a-f-]+$/u.test(browserPath ?? "")) return null;
