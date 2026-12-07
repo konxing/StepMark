@@ -237,6 +237,10 @@ export default function AssistantChatPanel({
   const [retry, setRetry] = useState<PendingChatRequest | null>(null);
   const { consent, recordEvidence, researchConsent, personalGrowth } = preferences;
 
+  useEffect(() => {
+    if (!visible) cancelDictation();
+  }, [visible, cancelDictation]);
+
   function setNotice(text: string, tone: NonNullable<typeof notice>["tone"] = "error") {
     setChatNotice(text ? { text, tone } : null);
   }
@@ -624,7 +628,10 @@ export default function AssistantChatPanel({
           { id: crypto.randomUUID(), role: "assistant" as const, text: assistantText }
         ].slice(-16)
       );
-      if (data.workEvidenceAdded) setEvidenceRevision((value) => value + 1);
+      if (data.workEvidenceAdded) {
+        setEvidenceRevision((value) => value + 1);
+        window.dispatchEvent(new Event("stepmark-work-evidence-changed"));
+      }
       if (data.change || data.progress || data.goal) {
         try {
           await onChanged(data.change?.habitId ?? data.progress?.habitId ?? null);

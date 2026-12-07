@@ -23,6 +23,7 @@ export function desktopAccessAllowed(scope: DesktopScope, method: string, path: 
     return true;
   }
   if (scope !== DESKTOP_WORKSPACE_SCOPE) return false;
+  if (path === "/api/v1/measurement-evidence") return method === "GET";
   if (path === "/api/v1/assistant") return method === "GET" || method === "POST";
   if (path === "/api/v1/assistant/evidence") return method === "GET" || method === "PATCH";
   if (path === "/api/v1/quant/model-ai-consent") return method === "GET" || method === "PUT";

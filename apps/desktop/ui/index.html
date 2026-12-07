@@ -37,12 +37,42 @@
           <header class="topline">
             <h1 id="workspace-title">AI 工作台</h1>
             <div class="actions">
+              <button id="open-ability-workspace" type="button" class="quiet" hidden>能力详情（网页）</button>
+              <details id="display-settings" class="display-settings">
+                <summary class="quiet">显示设置</summary>
+                <div class="display-settings-body">
+                  <label for="home-ability-visible"><input id="home-ability-visible" type="checkbox" checked disabled />显示能力概览</label>
+                  <p id="home-ability-preference-status" class="status-line" role="status"></p>
+                </div>
+              </details>
               <button id="latest-turn" type="button" class="quiet" hidden>查看最新回复</button>
               <button id="new-problem" type="button" class="quiet" hidden>新问题</button>
             </div>
           </header>
           <div class="work-area">
-            <div id="chat-scroll" class="chat-scroll" role="region" aria-label="对话区域" tabindex="0">
+            <div id="chat-scroll" class="chat-scroll" role="region" aria-label="工作台内容" tabindex="0">
+              <section id="home-ability-summary" class="ability-summary" aria-labelledby="ability-summary-title">
+                <div class="ability-summary-body reading-width">
+                  <header class="panel-heading">
+                    <div><h2 id="ability-summary-title">能力概览</h2><p class="subtle">近期可比表现 · 0–4 级</p></div>
+                    <div class="actions">
+                      <button id="ability-summary-details" type="button" class="text-button">查看详情（网页）</button>
+                      <button id="hide-ability-summary" type="button" class="text-button" disabled>隐藏</button>
+                    </div>
+                  </header>
+                  <dl class="ability-summary-grid">
+                    <div><dt>思维</dt><dd><strong id="ability-level-thinking">—</strong><span id="ability-state-thinking">待读取</span></dd></div>
+                    <div><dt>语言表达</dt><dd><strong id="ability-level-expression">—</strong><span id="ability-state-expression">待读取</span></dd></div>
+                    <div><dt>观察</dt><dd><strong id="ability-level-observation">—</strong><span id="ability-state-observation">待读取</span></dd></div>
+                    <div><dt>预测</dt><dd><strong id="ability-level-prediction">—</strong><span id="ability-state-prediction">待读取</span></dd></div>
+                  </dl>
+                  <div class="actions ability-summary-feedback">
+                    <p id="ability-summary-status" class="status-line" role="status"></p>
+                    <button id="retry-ability-summary" type="button" class="text-button" hidden>重试</button>
+                  </div>
+                </div>
+              </section>
+              <div class="chat-content">
               <div id="welcome" class="welcome reading-width">
                 <h2>今天，想推进什么？</h2>
                 <p>从手头的事情出发，和 AI 一起理清情况，找出下一步。</p>
@@ -62,6 +92,7 @@
                 </div>
               </div>
               <div id="conversation" class="conversation reading-width" aria-label="工作记录" hidden></div>
+              </div>
             </div>
             <div class="composer-dock">
               <form id="composer" class="composer reading-width">

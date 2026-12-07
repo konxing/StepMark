@@ -5,6 +5,8 @@ const { habitHandlers } = require("./habits");
 const { reflectionHandlers } = require("./reflections");
 const { goalHandlers } = require("./goals");
 const { dictationHandlers, speechHint } = require("./dictation");
+const { homeAbilityHandlers, initialHomeAbilities } = require("./abilities");
+const { displayAbilities } = require("../../lib/ability-display");
 
 Page({
   data: {
@@ -15,6 +17,8 @@ Page({
     authenticated: false,
     showAdvanced: false,
     darkTheme: false,
+    ...initialHomeAbilities,
+    homeAbilityPlaceholders: displayAbilities([]),
 
     chatMessages: [],
     chatStarters: [
@@ -98,6 +102,7 @@ Page({
   ...reflectionHandlers,
   ...goalHandlers,
   ...dictationHandlers,
+  ...homeAbilityHandlers,
 
   onLoad() {
     this.themeChanged = ({ theme }) => this.setData({ darkTheme: theme === "dark" });
@@ -106,7 +111,10 @@ Page({
     this.bootstrap();
   },
   onShow() {
+    this.homeAbilityPageVisible = true;
+    this.abilityDetailChannel = null;
     if (this.data.authenticated) {
+      void this.readHomeAbilities();
       this.loadHabits();
       this.loadGoals();
       const decision = this.data.researchDecision;
@@ -120,10 +128,15 @@ Page({
     }
   },
   onHide() {
+    this.homeAbilityPageVisible = false;
+    this.stopHomeAbilityRead();
     this.stopDictation(true);
     this.stopResearchPolling();
   },
   onUnload() {
+    this.homeAbilityPageVisible = false;
+    this.homeAbilitySession = null;
+    this.abilityDetailChannel = null;
     wx.offThemeChange?.(this.themeChanged);
     this.resetAssistantSession(false);
     this.goalLoad = null;

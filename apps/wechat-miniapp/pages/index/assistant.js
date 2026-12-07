@@ -461,7 +461,10 @@ const assistantHandlers = {
         chatInput: "",
         selectedGoalId: ""
       });
-      if (result.workEvidenceAdded && this.data.workEvidenceOpen) await this.loadWorkEvidence(0);
+      if (result.workEvidenceAdded) {
+        this.noteAbilityEvidenceChange();
+        if (this.data.workEvidenceOpen) await this.loadWorkEvidence(0);
+      }
       if (!current()) return;
       const habitId =
         (result.change && result.change.habitId) || (result.progress && result.progress.habitId);
@@ -576,6 +579,7 @@ const assistantHandlers = {
       });
       if (token !== getAccessToken() || userId !== this.data.chatConsentUser) return;
       if (reply.evidence?.contextCandidate?.status !== "confirmed") throw new Error("情境确认未生效");
+      this.noteAbilityEvidenceChange();
       this.setData({ workEvidenceBusy: false });
       await this.loadWorkEvidence(0);
     } catch (error) {
@@ -605,6 +609,7 @@ const assistantHandlers = {
     try {
       await this.api(`/api/v1/assistant/evidence?id=${encodeURIComponent(id)}`, "DELETE");
       if (!current()) return;
+      this.noteAbilityEvidenceChange();
       this.setData({
         workEvidenceItems: this.data.workEvidenceItems.filter((item) => item.id !== id),
         workEvidenceBusy: false

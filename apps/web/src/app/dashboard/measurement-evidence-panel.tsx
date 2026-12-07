@@ -1,21 +1,8 @@
 "use client";
-import { useEffect, useState } from "react";
-type AbilityEvidence = {
-  abilityCode: string;
-  title: string;
-  level: number | null;
-  trend: string;
-  status: string;
-  evidenceCount: number;
-  provisionalCount: number;
-  assistedCount: number;
-  independentTaskCount: number;
-  dominantRubricVersion: string | null;
-  comparison: { subdimension: string; difficulty: string; assistance: string } | null;
-  stale: boolean;
-  calibrated: false;
-  note: string;
-};
+import type { AbilityEvidenceState } from "@stepmark/core";
+import { abilityTrendLabel, formatAbilityLevel } from "./ability-summary";
+import type { AbilityReadStatus } from "./use-ability-evidence";
+
 type ResearchAbility = {
   abilityCode: string;
   title: string;
@@ -56,24 +43,17 @@ type ContextResearch = {
     score: { status: string; metrics: { targetsScored?: number } | null } | null;
   };
 };
-type Evidence = {
+export type MeasurementEvidence = {
   evidenceGrade: "E0";
   evidenceGradeLabel: string;
   verifiedCompletedItems: number;
   observations: { status: string; itemsCorrect: number | null; totalItems: number }[];
   ability: { status: "not_estimated"; theta: null; populationPercentile: null };
   change: { status: "insufficient_evidence"; message: string };
-  abilities?: AbilityEvidence[];
   abilityModelVersion?: string;
   research?: ResearchProjection;
   volatilityResearch?: VolatilityResearchProjection[];
   contextResearch?: ContextResearch[];
-};
-const trendLabels: Record<string, string> = {
-  improving: "改善",
-  stable: "维持",
-  declining: "下降",
-  unknown: "待观察"
 };
 const statusLabels: Record<string, string> = {
   insufficient_evidence: "证据不足",
@@ -88,41 +68,24 @@ const abilityLabels: Record<string, string> = {
   prediction: "预测"
 };
 /** A compact, user-scoped evidence summary. No answer keys or item content. */
-export default function MeasurementEvidencePanel() {
-  const [data, setData] = useState<Evidence | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    const refresh = () => setRevision((value) => value + 1);
-    window.addEventListener("stepmark-work-evidence-changed", refresh);
-    return () => window.removeEventListener("stepmark-work-evidence-changed", refresh);
-  }, []);
-  useEffect(() => {
-    let active = true;
-    void fetch("/api/v1/measurement-evidence", { cache: "no-store" })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("measurement-evidence");
-        return response.json() as Promise<Evidence>;
-      })
-      .then((value) => {
-        if (active) {
-          setData(value);
-          setFailed(false);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setData(null);
-          setFailed(true);
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [revision]);
+export default function MeasurementEvidencePanel({ data, abilities, status, onRetry }: {
+  data: MeasurementEvidence | null;
+  abilities: AbilityEvidenceState[] | null;
+  status: AbilityReadStatus;
+  onRetry: () => void;
+}) {
   return (
     <section className="dashboard-panel" aria-label="个人能力测量证据">
       <h2>能力测量与证据</h2>
+      {status === "loading" && (
+        <p role="status">{data ? "正在更新测量证据…" : "正在获取可核验的测量证据…"}</p>
+      )}
+      {status === "failed" && (
+        <p role="status">
+          {data ? "更新未成功，显示上次读取的测量证据。" : "暂时无法读取测量证据。"}
+          <button type="button" className="text-button" onClick={onRetry}>重试</button>
+        </p>
+      )}
       {data ? (
         <>
           <p>
@@ -138,19 +101,19 @@ export default function MeasurementEvidencePanel() {
             真实能力变化：<strong>证据不足，暂不能判断</strong>。
           </p>
           <p className="progress-caveat">{data.change.message}</p>
-          {data.abilities && (
+          {abilities && (
             <div className="ability-evidence-grid">
-              {data.abilities.map((item) => (
+              {abilities.map((item) => (
                 <article key={item.abilityCode} className="ability-evidence-card">
                   <h3>{item.title}</h3>
                   <p>
                     <strong>
-                      {item.level === null ? "未形成有日期的行为等级" : `最近可比表现中位数 ${item.level}`}
+                      最近可比表现中位数 {formatAbilityLevel(item.level)}
                     </strong>
                   </p>
                   <p>
                     {statusLabels[item.status] ?? item.status} ·{" "}
-                    {item.stale ? "历史表现" : (trendLabels[item.trend] ?? item.trend)}
+                    {abilityTrendLabel(item)}
                   </p>
                   <small>
                     {item.independentTaskCount} 个独立任务 · {item.evidenceCount} 条可比证据
@@ -278,11 +241,7 @@ export default function MeasurementEvidencePanel() {
             <a href="/assess">查看历史答题证据与解释</a>
           </p>
         </>
-      ) : failed ? (
-        <p>测量证据暂时不可用，请稍后重新查看。</p>
-      ) : (
-        <p>正在获取可核验的测量证据…</p>
-      )}
+      ) : null}
     </section>
   );
 }

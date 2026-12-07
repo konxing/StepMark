@@ -57,11 +57,11 @@ test("one factual lagged research panel follows measurement evidence without ano
 
   const dashboard = readFileSync(join(root, "src/app/dashboard/dashboard-client.tsx"), "utf8");
   assert.ok(dashboard.includes('import HabitAbilityResearchPanel from "./habit-ability-research-panel";'));
-  const measurement = dashboard.indexOf("<MeasurementEvidencePanel />");
+  const measurement = dashboard.match(/<MeasurementEvidencePanel\b[^>]*\/>/);
   const habitAbility = dashboard.indexOf("<HabitAbilityResearchPanel />");
-  assert.ok(measurement >= 0 && habitAbility > measurement);
+  assert.ok(measurement && habitAbility > measurement.index);
   assert.equal(
-    dashboard.slice(measurement + "<MeasurementEvidencePanel />".length, habitAbility).trim(),
+    dashboard.slice(measurement.index + measurement[0].length, habitAbility).trim(),
     "",
     "B10 panel must be immediately after MeasurementEvidencePanel"
   );

@@ -1,0 +1,69 @@
+.ability-detail-page {
+  box-sizing: border-box;
+  padding: 20px 16px calc(28px + env(safe-area-inset-bottom));
+}
+.ability-detail-title {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.25;
+  margin-bottom: 8px;
+}
+.meta {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.meta + .meta {
+  margin-top: 4px;
+}
+.ability-detail-list,
+.ability-detail-message {
+  margin-top: 16px;
+}
+.ability-detail-list {
+  padding: 0 16px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+.ability-detail-item {
+  padding: 14px 0;
+}
+.ability-detail-item + .ability-detail-item {
+  border-top: 1px solid var(--separator);
+}
+.ability-detail-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.ability-detail-name,
+.ability-detail-level {
+  font-weight: 600;
+}
+.ability-detail-level {
+  font-size: 24px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.ability-detail-message button {
+  width: fit-content;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.ability-detail-message button::after {
+  border: 0;
+}
+.ability-detail-message button:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

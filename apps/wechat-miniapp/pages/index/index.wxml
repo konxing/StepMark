@@ -43,6 +43,39 @@
         </view>
         <view wx:if="{{chatAvailability == 'ready'}}" class="chat-available">AI 可用</view>
       </view>
+      <view class="ability-toolbar">
+        <button class="text-button" bindtap="openAbilityDetail">能力详情</button>
+        <button class="text-button" bindtap="toggleHomeAbilitySettings" aria-expanded="{{homeAbilitySettingsOpen}}">显示设置</button>
+      </view>
+      <view wx:if="{{homeAbilitySettingsOpen}}" class="ability-visibility">
+        <text>显示能力概览</text>
+        <switch checked="{{homeAbilityVisible !== false}}" disabled="{{!homeAbilityReady}}"
+          color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}" aria-label="显示能力概览" bindchange="changeHomeAbilityVisibility"/>
+      </view>
+      <view wx:if="{{homeAbilityVisible === true || (homeAbilityVisible === null && homeAbilityError)}}" class="ability-overview">
+        <view class="ability-overview-heading">
+          <view>
+            <view class="field-title">能力概览</view>
+            <text class="meta">近期可比表现 · 0–4 级</text>
+          </view>
+          <view class="ability-overview-actions">
+            <button class="text-button" bindtap="openAbilityDetail">查看详情</button>
+            <button class="text-button" bindtap="hideHomeAbilities" disabled="{{!homeAbilityReady}}">隐藏</button>
+          </view>
+        </view>
+        <view class="ability-overview-grid">
+          <view wx:for="{{homeAbilityRows || homeAbilityPlaceholders}}" wx:key="abilityCode" class="ability-overview-item">
+            <text class="ability-overview-title">{{item.title}}</text>
+            <text class="ability-overview-level">{{item.levelText}}</text>
+            <text class="meta">{{item.statusText}}</text>
+          </view>
+        </view>
+        <view wx:if="{{homeAbilityBusy && !homeAbilityRows}}" class="meta ability-message" aria-live="polite">正在读取能力概览…</view>
+        <view wx:elif="{{homeAbilityError}}" class="ability-message" aria-live="polite">
+          <text class="meta">{{homeAbilityRows ? '未能更新，仍显示上次结果。' : '暂时无法读取。'}}</text>
+          <button class="text-button" bindtap="readHomeAbilities">重试</button>
+        </view>
+      </view>
       <view wx:if="{{chatAvailability != 'ready'}}" class="chat-hint" aria-live="polite">
         <text wx:if="{{chatAvailability == 'checking'}}">正在检查 AI 配置</text>
         <text wx:elif="{{chatAvailability == 'unconfigured'}}">AI 服务未配置，可以继续使用手动管理。</text>

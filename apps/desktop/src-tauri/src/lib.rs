@@ -21,6 +21,8 @@ const CALLBACK_WAIT: Duration = Duration::from_secs(180);
 const MAX_API_RESPONSE: usize = 256 * 1024;
 const LEGACY_DESKTOP_PREFIX: &str = "sm_desktop_";
 const WORKSPACE_DESKTOP_PREFIX: &str = "sm_desktop_v2.";
+const ABILITY_SUMMARY_PATH: &str = "/api/v1/measurement-evidence?view=summary";
+const DESKTOP_PREFERENCES: &str = "StepMark Desktop Preferences";
 static CREDENTIAL_MUTATION: Mutex<()> = Mutex::new(());
 
 #[derive(Serialize)]
@@ -323,22 +325,69 @@ async fn sign_in() -> Result<Value, String> {
         return Err("授权令牌格式无效".to_owned());
     }
     // Validate the server identity before persisting the credential.
-    let mut me = api_get("/api/v1/me", &exchange.access_token).await?;
+    let me = api_get("/api/v1/me", &exchange.access_token).await?;
     {
         let _guard = CREDENTIAL_MUTATION.lock().map_err(|_| "Windows 凭据存储不可用".to_owned())?;
         credential()?.set_password(&exchange.access_token)
             .map_err(|_| "无法安全保存 Windows 登录凭据".to_owned())?;
     }
-    me["desktopWorkspace"] = json!(workspace_token(&exchange.access_token));
-    Ok(me)
+    Ok(attach_desktop_preferences(me, &exchange.access_token))
 }
 
 #[tauri::command]
 async fn get_me() -> Result<Value, String> {
     let token = saved_token()?.ok_or_else(|| "请先连接账号".to_owned())?;
-    let mut me = api_get("/api/v1/me", &token).await?;
-    me["desktopWorkspace"] = json!(workspace_token(&token));
-    Ok(me)
+    let me = api_get("/api/v1/me", &token).await?;
+    Ok(attach_desktop_preferences(me, &token))
+}
+
+fn home_ability_preference(user_id: &str) -> Result<keyring::Entry, String> {
+    if !valid_uuid(user_id) {
+        return Err("账号标识无效".to_owned());
+    }
+    let origin = api_origin()?;
+    keyring::Entry::new(DESKTOP_PREFERENCES, &format!("{origin}/home-ability-visible/{user_id}"))
+        .map_err(|_| "无法访问本机显示设置".to_owned())
+}
+
+fn attach_desktop_preferences(mut me: Value, token: &str) -> Value {
+    let hidden = me["user"]["id"].as_str()
+        .and_then(|user_id| home_ability_preference(user_id).ok())
+        .and_then(|entry| entry.get_password().ok())
+        .as_deref() == Some("0");
+    me["homeAbilityVisible"] = json!(!hidden);
+    me["desktopWorkspace"] = json!(workspace_token(token));
+    me
+}
+
+#[tauri::command]
+async fn get_ability_summary() -> Result<Value, String> {
+    let token = saved_token()?.ok_or_else(|| "请先连接账号".to_owned())?;
+    if !workspace_token(&token) {
+        return Err("请重新授权桌面工作台".to_owned());
+    }
+    let summary = api_get(ABILITY_SUMMARY_PATH, &token).await?;
+    if !summary.get("abilities").is_some_and(Value::is_array) {
+        return Err("能力概览结果格式无效".to_owned());
+    }
+    if saved_token()?.as_deref() != Some(token.as_str()) {
+        return Err("账号已变化，请重新读取能力概览".to_owned());
+    }
+    Ok(summary)
+}
+
+#[tauri::command]
+async fn set_home_ability_visibility(visible: bool, user_id: String) -> Result<(), String> {
+    let token = saved_token()?.ok_or_else(|| "请先连接账号".to_owned())?;
+    let me = api_get("/api/v1/me", &token).await?;
+    let _guard = CREDENTIAL_MUTATION.lock().map_err(|_| "Windows 凭据存储不可用".to_owned())?;
+    if me["user"]["id"].as_str() != Some(user_id.as_str())
+        || saved_token()?.as_deref() != Some(token.as_str())
+    {
+        return Err("账号已变化，请重新设置".to_owned());
+    }
+    home_ability_preference(&user_id)?.set_password(if visible { "1" } else { "0" })
+        .map_err(|_| "无法保存本机显示设置".to_owned())
 }
 
 #[tauri::command]
@@ -475,6 +524,13 @@ fn open_assessments() -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_ability_workspace() -> Result<(), String> {
+    webbrowser::open(&format!("{}/dashboard#assessment-records", api_origin()?))
+        .map(|_| ())
+        .map_err(|_| "无法打开网页能力详情".to_owned())
+}
+
+#[tauri::command]
 fn open_growth_practices() -> Result<(), String> {
     webbrowser::open(&format!("{}/growth", api_origin()?))
         .map(|_| ())
@@ -525,6 +581,8 @@ pub fn run() {
             get_status,
             sign_in,
             get_me,
+            get_ability_summary,
+            set_home_ability_visibility,
             get_habits,
             get_habit_progress,
             get_habit_training,
@@ -533,6 +591,7 @@ pub fn run() {
             set_goal_status,
             open_goal_workspace,
             open_assessments,
+            open_ability_workspace,
             sign_out,
             ai_workspace::assistant_status,
             ai_workspace::set_personal_growth_preference,

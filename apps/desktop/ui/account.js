@@ -110,8 +110,15 @@ export function initializeAccountPanel(invoke) {
     }
     if (typeof document.dispatchEvent === "function")
       document.dispatchEvent(new CustomEvent(connected ? "account-ready" : "account-signed-out", {
-        detail: { userId, sessionChanged, workspace: result?.desktopWorkspace === true }
+        detail: { userId, sessionChanged, workspace: result?.desktopWorkspace === true,
+          homeAbilityVisible: result?.homeAbilityVisible !== false }
       }));
+  }
+
+  async function recheckSession() {
+    const account = accountId;
+    const current = await invoke("get_status").catch(() => null);
+    if (signedIn && accountId === account && current?.signedIn === false) showAccount(false);
   }
 
   async function readHabits() {
@@ -161,8 +168,7 @@ export function initializeAccountPanel(invoke) {
       }
       status("habit-status", "");
     } catch (error) {
-      const current = await invoke("get_status").catch(() => null);
-      if (current && !current.signedIn) showAccount(false);
+      await recheckSession();
       presentAccountError(error);
     } finally {
       setAccountBusy(false);
@@ -202,4 +208,5 @@ export function initializeAccountPanel(invoke) {
   });
   setAccountBusy(false);
   if (invoke) void initializeAccount();
+  return recheckSession;
 }

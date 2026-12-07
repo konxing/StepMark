@@ -120,6 +120,46 @@
 
 .workbench-toolbar button { flex: none; }
 
+.workbench-toolbar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: .25rem .75rem;
+}
+
+.home-ability-settings { position: relative; }
+
+.home-ability-settings summary {
+  display: flex;
+  align-items: center;
+  min-height: 2.25rem;
+  color: var(--accent);
+  white-space: nowrap;
+  list-style: none;
+}
+
+.home-ability-settings summary::-webkit-details-marker { display: none; }
+.home-ability-settings summary:hover { text-decoration: underline; text-underline-offset: .2em; }
+
+.home-ability-settings label {
+  position: absolute;
+  z-index: 5;
+  inset: calc(100% + .25rem) 0 auto auto;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 2.75rem;
+  padding: .5rem .75rem;
+  border: 1px solid var(--separator);
+  border-radius: .625rem;
+  background: var(--surface-elevated);
+  box-shadow: var(--popover-shadow);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.home-ability-settings input { margin: 0; width: 1rem; height: 1rem; }
+
 .workbench-views { min-width: 0; min-height: 0; }
 
 .workbench-view {
@@ -136,13 +176,77 @@
 }
 
 .workbench-view-chat {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   padding: 0;
   overflow: hidden;
   background: var(--surface);
   scrollbar-gutter: auto;
 }
 
-.workbench-view-chat > .assistant-chat { width: 100%; }
+.workbench-view-chat > .assistant-chat { grid-row: 2; width: 100%; min-height: 0; }
+
+.workbench-view-chat > .home-abilities {
+  width: 100%;
+  padding: .5rem clamp(1rem, 4vw, 2.5rem) .625rem;
+  border-bottom: 1px solid var(--separator);
+}
+
+.home-abilities > * { width: min(100%, 47rem); margin-inline: auto; }
+
+.home-abilities-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 .5rem;
+}
+
+.home-abilities-header > div:first-child {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 .625rem;
+}
+
+.home-abilities-header h2 { margin: 0; font-size: 1rem; font-weight: 600; }
+.home-abilities-header p { margin: 0; color: var(--muted); font-size: .8125rem; }
+
+.home-abilities-actions { display: flex; align-items: center; gap: .25rem; }
+.home-abilities-actions a, .home-abilities-actions button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: .125rem .375rem;
+  color: var(--accent);
+  font-size: .875rem;
+}
+.home-abilities-actions a:hover { text-decoration: underline; text-underline-offset: .2em; }
+
+.home-abilities-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .25rem .75rem;
+  margin-block: .125rem 0;
+}
+
+.home-abilities-grid > div { min-width: 0; }
+.home-abilities-grid > div + div { padding-inline-start: .75rem; border-inline-start: 1px solid var(--separator); }
+.home-abilities-grid dt { font-size: .875rem; font-weight: 500; color: var(--muted); }
+.home-abilities-grid dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 .375rem;
+  margin: 0;
+  min-height: 1.875rem;
+}
+
+.home-abilities-grid strong { font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.home-abilities-grid small, .home-abilities-status { font-size: .8125rem; color: var(--muted); }
+.home-abilities-status { margin-block: .125rem 0; }
+.home-abilities-status-failed { color: var(--warning); }
+.home-abilities-status button { min-height: 2rem; padding-block: 0; }
 
 .workbench-section-actions {
   display: flex;
@@ -234,7 +338,16 @@
   .workbench-sidebar[data-menu-open="false"] .workbench-navigation { display: none; }
   .workbench-toolbar { min-height: 3rem; padding-block: .125rem; }
   .workbench-toolbar h1 { font-size: 1.25rem; }
+  .workbench-toolbar-actions { gap: .25rem; }
+  .home-ability-settings summary, .home-abilities-actions a, .home-abilities-actions button,
+  .home-abilities-status button { min-height: 2.75rem; }
+  .home-abilities-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-abilities-grid > div:nth-child(odd) { padding-inline-start: 0; border-inline-start: 0; }
   .workbench-text-link { min-height: 2.75rem; }
   .workbench-view { scrollbar-gutter: auto; }
   .due-review-list button { min-height: 2.75rem; }
+}
+
+@media (max-height: 34rem) {
+  .workbench-view-chat { grid-template-rows: auto minmax(11rem, 1fr); overflow-y: auto; }
 }

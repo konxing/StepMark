@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import AbilitySummary from "./ability-summary";
 import AssistantChatPanel from "./assistant-chat-panel";
 import CapabilityCoachPanel from "./capability-coach-panel";
 import GoalPanel from "./goal-panel";
@@ -15,6 +16,7 @@ import HabitOpportunityHistory, {
 } from "./habit-opportunity-history";
 import MeasurementEvidencePanel from "./measurement-evidence-panel";
 import HabitAbilityResearchPanel from "./habit-ability-research-panel";
+import { useAbilityEvidence } from "./use-ability-evidence";
 import { WorkbenchIcon, type WorkbenchIconName } from "./workbench-icon";
 
 type WorkbenchView = "assistant" | "goals" | "habits" | "ability";
@@ -58,7 +60,7 @@ type DueHabitReview = {
   reviewReason: string;
 };
 
-export default function DashboardClient({ email }: { email: string }) {
+export default function DashboardClient({ email, userId }: { email: string; userId: string }) {
   const [habits, setHabits] = useState<Habit[]>([]);
   const [showManual, setShowManual] = useState(false);
   const [showCorrections, setShowCorrections] = useState(false);
@@ -85,7 +87,15 @@ export default function DashboardClient({ email }: { email: string }) {
   const [detailRevision, setDetailRevision] = useState(0);
   const [trainingRevision, setTrainingRevision] = useState(0);
   const [assessmentVisited, setAssessmentVisited] = useState(false);
-  const assessmentPanel = useRef<HTMLDetailsElement>(null);
+  const [assessmentOpen, setAssessmentOpen] = useState(false);
+  const [abilityPreference, setAbilityPreference] = useState<{ userId: string; visible: boolean } | null>(null);
+  const abilityPreferenceKey = `stepmark:home-abilities:v1:${userId}`;
+  const showAbilities = abilityPreference?.userId === userId ? abilityPreference.visible : null;
+  const abilityEvidence = useAbilityEvidence(
+    userId,
+    view === "ability" && assessmentOpen ? "complete" :
+      view === "assistant" && showAbilities === true ? "summary" : null
+  );
   const detailRequest = useRef(0);
   const [reflectionEventId, setReflectionEventId] = useState<string | null>(null);
   const [events, setEvents] = useState<OpportunityEvent[]>([]);
@@ -94,6 +104,25 @@ export default function DashboardClient({ email }: { email: string }) {
   const [historyBusy, setHistoryBusy] = useState(false);
   const [insights, setInsights] = useState<HabitInsights | null>(null);
   const [goalRevision, setGoalRevision] = useState(0);
+
+  useEffect(() => {
+    let visible = true;
+    try {
+      visible = localStorage.getItem(abilityPreferenceKey) !== "false";
+    } catch {
+      // The view defaults to showing abilities when local storage is unavailable.
+    }
+    setAbilityPreference({ userId, visible });
+  }, [userId, abilityPreferenceKey]);
+
+  function changeAbilityVisibility(visible: boolean) {
+    setAbilityPreference({ userId, visible });
+    try {
+      localStorage.setItem(abilityPreferenceKey, String(visible));
+    } catch {
+      // The selection still applies to this page.
+    }
+  }
 
   const load = useCallback(async () => {
     const [result, reviewResult] = await Promise.all([
@@ -134,10 +163,13 @@ export default function DashboardClient({ email }: { email: string }) {
   }, [view]);
 
   useEffect(() => {
-    if (sectionHash === "#assessment-records" && assessmentPanel.current) {
-      assessmentPanel.current.open = true;
+    if (sectionHash === "#assessment-records") {
+      setAssessmentOpen(true);
       setAssessmentVisited(true);
     }
+  }, [sectionHash]);
+
+  useEffect(() => {
     if (
       (view === "habits" && (sectionHash !== "#habit-progress" || selected)) ||
       (view === "ability" && (sectionHash !== "#work-evidence" || evidenceHost)) ||
@@ -377,9 +409,28 @@ export default function DashboardClient({ email }: { email: string }) {
       <main className="workbench-main" id="workbench">
         <header className="workbench-toolbar">
           <h1>{viewTitles[view]}</h1>
-          <button type="button" className="text-button" onClick={logout}>
-            退出
-          </button>
+          <div className="workbench-toolbar-actions">
+            {view === "assistant" && (
+              <details className="home-ability-settings" id="home-ability-settings"
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && event.currentTarget.open) {
+                    event.currentTarget.open = false;
+                    event.currentTarget.querySelector("summary")?.focus();
+                  }
+                }}>
+                <summary>显示设置</summary>
+                <label>
+                  <input id="show-home-abilities" type="checkbox" checked={showAbilities ?? true}
+                    disabled={showAbilities === null}
+                    onChange={(event) => changeAbilityVisibility(event.target.checked)} />
+                  显示能力概览
+                </label>
+              </details>
+            )}
+            <button type="button" className="text-button" onClick={logout}>
+              退出
+            </button>
+          </div>
         </header>
         <div className="workbench-views">
           <section
@@ -387,6 +438,17 @@ export default function DashboardClient({ email }: { email: string }) {
             className="workbench-view workbench-view-chat"
             hidden={view !== "assistant"}
           >
+            {showAbilities && (
+              <AbilitySummary
+                abilities={abilityEvidence.abilities}
+                status={abilityEvidence.status}
+                onHide={() => {
+                  changeAbilityVisibility(false);
+                  document.querySelector<HTMLElement>("#home-ability-settings summary")?.focus();
+                }}
+                onRetry={abilityEvidence.refresh}
+              />
+            )}
             <AssistantChatPanel
               visible={view === "assistant"}
               evidenceHost={evidenceHost}
@@ -415,14 +477,23 @@ export default function DashboardClient({ email }: { email: string }) {
                 <details
                   id="assessment-records"
                   className="dashboard-panel"
-                  ref={assessmentPanel}
+                  open={assessmentOpen}
                   onToggle={(event) => {
-                    if (event.currentTarget.open) setAssessmentVisited(true);
+                    const open = event.currentTarget.open;
+                    setAssessmentOpen(open);
+                    if (open) setAssessmentVisited(true);
                   }}
                 >
                   <summary>独立测量与评估</summary>
                   {assessmentVisited && (
                     <>
+                      <MeasurementEvidencePanel
+                        data={abilityEvidence.detail}
+                        abilities={abilityEvidence.abilities}
+                        status={abilityEvidence.status}
+                        onRetry={abilityEvidence.refresh}
+                      />
+                      <HabitAbilityResearchPanel />
                       <CapabilityCoachPanel
                         revision={detailRevision + trainingRevision}
                         onHabitCreated={async (id) => {
@@ -431,8 +502,6 @@ export default function DashboardClient({ email }: { email: string }) {
                         }}
                         onViewHabit={(id) => void detail(id)}
                       />
-                      <MeasurementEvidencePanel />
-                      <HabitAbilityResearchPanel />
                     </>
                   )}
                 </details>

@@ -1,0 +1,24 @@
+<view class="ability-detail-page">
+  <view class="ability-detail-title">能力详情</view>
+  <text class="meta">近期可比表现 · 0–4 级</text>
+  <text class="meta">等级来自有日期的可比任务表现。整体能力尚未独立校准。</text>
+  <view wx:if="{{needsConnection}}" class="ability-detail-message" aria-live="polite">
+    <text class="meta">请返回首页连接当前账户。</text>
+    <button bindtap="returnHome">返回首页</button>
+  </view>
+  <view wx:elif="{{failed}}" class="ability-detail-message" aria-live="polite">
+    <text class="meta">{{rows ? '未能更新，仍显示上次结果。' : '暂时无法读取。'}}</text>
+    <button bindtap="readAbilities">重试</button>
+  </view>
+  <view wx:elif="{{busy && !rows}}" class="ability-detail-message meta" aria-live="polite">正在读取能力详情…</view>
+  <view wx:if="{{rows}}" class="ability-detail-list">
+    <view wx:for="{{rows}}" wx:key="abilityCode" class="ability-detail-item">
+      <view class="ability-detail-row">
+        <text class="ability-detail-name">{{item.title}}</text>
+        <text class="ability-detail-level">{{item.levelText}}</text>
+      </view>
+      <text class="meta">{{item.statusText}}{{item.evidenceCount == null ? '' : ' · ' + item.independentTaskCount + ' 个独立任务 · ' + item.evidenceCount + ' 条可比证据'}}</text>
+      <text wx:if="{{item.comparisonText}}" class="meta">{{item.comparisonText}}</text>
+    </view>
+  </view>
+</view>

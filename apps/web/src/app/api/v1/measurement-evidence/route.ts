@@ -11,12 +11,22 @@ import {
 import { readAbilityContextProjection } from "@/server/research/ability-context-result";
 import { ABILITY_CODES } from "@/server/research/research-capabilities";
 export const runtime = "nodejs";
+const evidenceModel = {
+  abilityModelVersion: "ability-behavior-evidence-v1",
+  abilityModelRevision: abilityBehaviorEvidenceVersion
+};
+const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
+
 /** No item payloads, reviewer data or uncalibrated latent scores. */
 export async function GET(request: NextRequest) {
   try {
     const principal = await principalFromRequest(request);
     const nowMs = Date.now();
     const db = getDb();
+    if (request.nextUrl.searchParams.get("view") === "summary") {
+      const abilities = await readAbilityEvidenceStates(db, principal.userId, nowMs);
+      return NextResponse.json({ ...evidenceModel, abilities }, { headers });
+    }
     const [overview, abilities, research, volatilityResearch, contextResearch] = await Promise.all([
       getLogicFormOverview(principal.userId),
       readAbilityEvidenceStates(db, principal.userId, nowMs),
@@ -31,15 +41,12 @@ export async function GET(request: NextRequest) {
       {
         ...overview.measurementEvidence,
         abilities,
-        abilityModelVersion: "ability-behavior-evidence-v1",
-        abilityModelRevision: abilityBehaviorEvidenceVersion,
+        ...evidenceModel,
         research,
         volatilityResearch,
         contextResearch
       },
-      {
-        headers: { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" }
-      }
+      { headers }
     );
   } catch (error) {
     return errorResponse(error);

@@ -165,6 +165,66 @@
   color: var(--text-secondary);
   font-size: 13px;
 }
+.ability-toolbar,
+.ability-visibility,
+.ability-overview-heading,
+.ability-overview-actions,
+.ability-message {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ability-toolbar {
+  justify-content: flex-end;
+}
+.page .ability-toolbar button,
+.page .ability-overview-actions button,
+.page .ability-message button {
+  padding-inline: 8px;
+}
+.ability-visibility {
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0 8px;
+}
+.ability-overview {
+  margin-bottom: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--separator);
+  border-bottom: 1px solid var(--separator);
+}
+.ability-overview-heading {
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+.ability-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+}
+.ability-overview-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 8px;
+  padding: 5px 0;
+}
+.ability-overview-title,
+.ability-overview-item .meta {
+  overflow-wrap: anywhere;
+}
+.ability-overview-item .meta {
+  grid-column: 1 / -1;
+}
+.ability-overview-level {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.ability-message {
+  padding-top: 4px;
+}
 .chat-hint {
   margin-top: 8px;
 }
@@ -533,5 +593,11 @@
 @media (max-width: 360px) {
   .page .mobile-shortcuts button {
     flex-direction: column;
+  }
+}
+
+@media (max-width: 300px) {
+  .ability-overview-grid {
+    grid-template-columns: 1fr;
   }
 }

@@ -10,18 +10,31 @@ function clearSession() {
   wx.removeStorageSync(EXPIRES_KEY);
 }
 
+function readSessionScope() {
+  const token = getAccessToken();
+  return token && Number(wx.getStorageSync(EXPIRES_KEY)) > Date.now()
+    ? { token, apiBase: getApp().globalData.apiBase }
+    : null;
+}
+function matchesSessionScope(scope) {
+  const current = readSessionScope();
+  return current?.token === scope.token && current.apiBase === scope.apiBase;
+}
+
+function api(path, method, data, authenticated = true, onTask) {
+  return requestApi({
+    apiBase: getApp().globalData.apiBase,
+    path,
+    method,
+    data,
+    accessToken: authenticated ? getAccessToken() : null,
+    authenticated,
+    onTask
+  });
+}
+
 const sessionHandlers = {
-  api(path, method, data, authenticated = true, onTask) {
-    return requestApi({
-      apiBase: getApp().globalData.apiBase,
-      path,
-      method,
-      data,
-      accessToken: authenticated ? getAccessToken() : null,
-      authenticated,
-      onTask
-    });
-  },
+  api,
   async bootstrap() {
     if (this.data.loading) return;
     this.setData({ loading: true, status: "正在安全登录…" });
@@ -30,6 +43,7 @@ const sessionHandlers = {
       const token = getAccessToken();
       if (!token || expires < Date.now() + 60 * 1000) {
         clearSession();
+        this.clearHomeAbilities();
         this.resetAssistantSession?.();
         this.goalLoad = null;
         this.setData({ authenticated: false, goals: [], inactiveGoals: [], goalsNextOffset: null, goalDetailOpen: {} });
@@ -46,19 +60,23 @@ const sessionHandlers = {
         wx.setStorageSync(EXPIRES_KEY, new Date(auth.expiresAt).getTime());
       }
       this.setData({ authenticated: true, status: "已连接", chatBusy: false });
+      void this.readHomeAbilities();
       void this.loadChatAvailability();
       await Promise.all([this.loadHabits(), this.loadGoals()]);
     } catch (e) {
+      this.clearHomeAbilities();
       this.setData({ authenticated: false, status: e.message || "暂无法连接" });
     } finally {
       this.setData({ loading: false });
     }
   },
   async logout() {
+    this.clearHomeAbilities();
     this.resetAssistantSession?.();
     this.chatAvailabilityCheck = null;
     this.goalLoad = null;
-    this.setData({ chatAvailability: "checking", chatConsentUser: "", chatConsent: false });
+    this.setData({ authenticated: false, loading: true, status: "正在退出登录…",
+      chatAvailability: "checking", chatConsentUser: "", chatConsent: false });
     try {
       await this.api("/api/v1/auth/wechat/logout", "POST", {});
     } catch (e) {
@@ -67,6 +85,7 @@ const sessionHandlers = {
     clearSession();
     this.setData({
       authenticated: false,
+      loading: false,
       goals: [],
       inactiveGoals: [],
       goalDetailOpen: {},
@@ -112,4 +131,4 @@ const sessionHandlers = {
   }
 };
 
-module.exports = { sessionHandlers, getAccessToken, clearSession };
+module.exports = { sessionHandlers, api, getAccessToken, clearSession, readSessionScope, matchesSessionScope };

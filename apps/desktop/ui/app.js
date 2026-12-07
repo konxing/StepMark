@@ -1,4 +1,5 @@
 import { initializeAccountPanel } from "./account.js";
+import { initializeAbilitySummary } from "./ability-summary.js";
 import { initializeGoalsPanel } from "./goals.js";
 import { el, status, textElement } from "./dom.js";
 import { assistantErrorMessage, canRetryAssistantRequest, freezeAssistantRequest } from "./assistant-state.js";
@@ -8,7 +9,7 @@ const navigation = [...document.querySelectorAll("[data-view]")];
 const starters = [...document.querySelectorAll("[data-starter]")];
 const conversation = [];
 const maxVisibleTurns = 50;
-const provider = { configured: false, signedIn: false, researchGranted: false, researchGrantAt: null, userId: null, reauthorize: false };
+const provider = { configured: false, signedIn: false, researchGranted: false, researchGrantAt: null, userId: null, reauthorize: false, readFailed: false };
 let providerBusy = false;
 let researchBusy = false;
 let researchConsent = false;
@@ -19,6 +20,7 @@ let accountGeneration = 0;
 let pendingRequest = null;
 let selectedPractice = null;
 let dictation = null;
+let abilitySummary;
 const dictationHint = "使用 Windows 中文听写，文字可修改后再发送。";
 
 const researchStatusLabels = {
@@ -35,6 +37,7 @@ function showView(view, focus = false) {
   if (view !== "workspace") {
     stopDictation(true);
     el("consent-controls").open = false;
+    el("display-settings").open = false;
   }
   for (const button of navigation) {
     const selected = button.dataset.view === view;
@@ -44,6 +47,7 @@ function showView(view, focus = false) {
       if (focus) button.focus();
     } else button.removeAttribute("aria-current");
   }
+  if (view === "workspace") abilitySummary.showWorkspace();
 }
 
 function hasActiveResearch(decision) {
@@ -264,13 +268,16 @@ async function toggleDictation() {
 function syncProvider() {
   const ready = provider.configured && provider.signedIn && !provider.reauthorize;
   el("connection-indicator").classList.toggle("ready", ready);
-  el("connection-status").textContent = !provider.signedIn
+  el("connection-status").textContent = provider.readFailed ? "暂时无法确认 AI 连接"
+    : !provider.signedIn
     ? "StepMark 账号未连接"
     : provider.reauthorize ? "需要重新授权桌面工作台" : provider.configured
       ? "StepMark AI 已配置"
       : "服务器未配置 AI";
   el("ai-unavailable").hidden = ready;
-  el("ai-unavailable-copy").textContent = provider.reauthorize
+  el("ai-unavailable-copy").textContent = provider.readFailed
+    ? "暂时无法确认服务器状态，请在连接设置中重试。"
+    : provider.reauthorize
     ? "当前凭据只可读取习惯。请在连接设置中重新授权桌面工作台。"
     : provider.signedIn ? "当前服务器尚未配置 AI。请联系管理员完成配置。" : "连接 StepMark 账号即可使用 AI 工作台。";
   el("provider-label").textContent = el("connection-status").textContent;
@@ -295,6 +302,7 @@ async function readProvider() {
   try {
     const result = await invoke("assistant_status");
     if (generation !== accountGeneration) return;
+    provider.readFailed = false;
     provider.configured = result.configured === true;
     provider.signedIn = result.signedIn === true;
     const nextUser = typeof result.userId === "string" ? result.userId : null;
@@ -317,6 +325,7 @@ async function readProvider() {
     el("provider-error-detail").textContent = "";
   } catch (error) {
     if (generation !== accountGeneration) return;
+    provider.readFailed = true;
     provider.configured = false;
     provider.researchGranted = false;
     researchConsent = false;
@@ -613,6 +622,7 @@ async function sendQuestion(event) {
     }
     result ??= await invoke("work_on_problem", { request: pending.request });
     if (generation !== accountGeneration) return;
+    if (result.workEvidenceAdded > 0) abilitySummary.invalidate();
     if (pending.request.consentToResearch && !researchConsent) {
       result = { ...result, analysis: "这条请求已处理。研究授权已变化。", decision: null, nextStep: "" };
     }
@@ -667,7 +677,7 @@ function resetWorkspaceAccount() {
   providerBusy = false;
   researchBusy = false;
   workBusy = false;
-  Object.assign(provider, { userId: null, configured: false, signedIn: false, researchGranted: false, reauthorize: false });
+  Object.assign(provider, { userId: null, configured: false, signedIn: false, researchGranted: false, reauthorize: false, readFailed: false });
   provider.researchGrantAt = null;
   researchConsent = false;
   el("ai-consent").checked = false;
@@ -788,7 +798,8 @@ function initialize() {
   } else {
     el("ai-unavailable-copy").textContent = "请在 StepMark Windows 软件中连接账号。";
   }
-  initializeAccountPanel(invoke);
+  const recheckSession = initializeAccountPanel(invoke);
+  abilitySummary = initializeAbilitySummary(invoke, { stopDictation: () => stopDictation(true), recheckSession });
   if (invoke) initializeGoalsPanel(invoke);
 }
 

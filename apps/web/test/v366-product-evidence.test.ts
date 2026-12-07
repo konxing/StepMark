@@ -74,14 +74,17 @@ test("desktop scope is signed, exact, tenant-scoped, and disjoint from cookies a
   assert.equal((await request("GET", "/api/v1/habits", oldToken)).userId, owner);
   await assert.rejects(request("POST", "/api/v1/assistant", oldToken), /DESKTOP_REAUTH_REQUIRED/);
   await assert.rejects(request("PUT", `/api/v1/goals/${owner}/plan`, oldToken), /DESKTOP_REAUTH_REQUIRED/);
+  await assert.rejects(request("GET", "/api/v1/measurement-evidence?view=summary", oldToken), /DESKTOP_REAUTH_REQUIRED/);
   for (const [method, path] of [
     ["POST", "/api/v1/assistant"], ["GET", "/api/v1/goals"], ["PATCH", `/api/v1/goals/${owner}`],
-    ["PATCH", "/api/v1/assistant/evidence"], ["PUT", "/api/v1/quant/model-ai-consent"], ["PUT", `/api/v1/goals/${owner}/plan`]
+    ["PATCH", "/api/v1/assistant/evidence"], ["PUT", "/api/v1/quant/model-ai-consent"], ["PUT", `/api/v1/goals/${owner}/plan`],
+    ["GET", "/api/v1/measurement-evidence?view=summary"]
   ] as const) assert.equal((await request(method, path, workspace)).userId, owner);
   for (const [method, path] of [
     ["PUT", `/api/v1/goals/${owner}`], ["GET", `/api/v1/goals/${owner}/evidence`],
     ["DELETE", "/api/v1/assistant/evidence"], ["GET", "/api/v1/account/export"], ["POST", `/api/v1/goals/${owner}/plan`],
-    ["PUT", `/api/v1/goals/${owner}/plan/other`]
+    ["PUT", `/api/v1/goals/${owner}/plan/other`], ["POST", "/api/v1/measurement-evidence"],
+    ["GET", "/api/v1/measurement-evidence/other"]
   ] as const) await assert.rejects(request(method, path, workspace), /DESKTOP_SCOPE_DENIED/);
   for (const token of [expired, revoked, "sm_desktop_v2." + "A".repeat(43)]) {
     await assert.rejects(request("GET", "/api/v1/assistant", token), /UNAUTHENTICATED/);

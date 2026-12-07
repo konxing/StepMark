@@ -14,6 +14,7 @@ const habitHandlers = {
     } catch (e) {
       if (String(e.message).includes("已过期")) {
         clearSession();
+        this.clearHomeAbilities();
         this.setData({ authenticated: false, status: "登录已过期，正在更新…" });
         this.bootstrap();
       } else this.setData({ status: e.message || "读取失败" });

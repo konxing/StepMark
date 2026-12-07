@@ -1,6 +1,6 @@
 .panel {
-  border-color: #bad2bf;
-  background: #f8fbf7;
+  border-color: var(--separator);
+  background: var(--page);
   scroll-margin-top: 1.5rem;
   overflow-wrap: anywhere;
 }
@@ -12,7 +12,7 @@
 .intro,
 .sourceNote,
 .caveat {
-  color: #4c6455;
+  color: var(--muted);
   line-height: 1.65;
 }
 
@@ -27,9 +27,9 @@
 .result {
   min-width: 0;
   padding: 16px;
-  border: 1px solid #d9e6d8;
+  border: 1px solid var(--separator);
   border-radius: 10px;
-  background: #fff;
+  background: var(--surface);
 }
 
 .evidenceCard h3,
@@ -62,10 +62,10 @@
 
 .primary {
   padding: 10px 16px;
-  border: 1px solid #275c42;
+  border: 1px solid var(--accent);
   border-radius: 8px;
-  color: #fff;
-  background: #275c42;
+  color: var(--on-accent);
+  background: var(--accent);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -115,10 +115,10 @@
 .focus select {
   max-width: 100%;
   padding: 7px 10px;
-  border: 1px solid #bacfc0;
+  border: 1px solid var(--input-border);
   border-radius: 8px;
-  color: inherit;
-  background: #fff;
+  color: var(--text);
+  background: var(--surface);
   font: inherit;
 }
 
@@ -140,10 +140,10 @@
   width: 100%;
   min-width: 0;
   padding: 9px 10px;
-  border: 1px solid #bacfc0;
+  border: 1px solid var(--input-border);
   border-radius: 8px;
-  color: inherit;
-  background: #fff;
+  color: var(--text);
+  background: var(--surface);
   font: inherit;
 }
 
@@ -152,11 +152,11 @@
 }
 
 .status {
-  color: #4c6455;
+  color: var(--muted);
 }
 
 .error {
-  color: #9a2c2c;
+  color: var(--danger);
 }
 
 @media (max-width: 480px) {

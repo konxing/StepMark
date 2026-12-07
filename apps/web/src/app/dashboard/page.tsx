@@ -7,5 +7,5 @@ export default async function DashboardPage() {
   const token=(await cookies()).get(SESSION_COOKIE)?.value;
   const principal=await lookupSession(token,"WEB");
   if(!principal) redirect("/login");
-  return <DashboardClient email={principal.email??""}/>;
+  return <DashboardClient key={principal.userId} userId={principal.userId} email={principal.email??""}/>;
 }

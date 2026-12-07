@@ -37,6 +37,10 @@ test("native commands do not expose a session token to the webview", () => {
   assert.match(rust, /set_password\(/);
   assert.match(rust, /fn get_habits\(/);
   assert.match(rust, /fn sign_out\(/);
+  assert.match(rust, /async fn get_ability_summary\(\)/);
+  assert.match(rust, /"\/api\/v1\/measurement-evidence\?view=summary"/);
+  assert.match(rust, /\{origin\}\/home-ability-visible\/\{user_id\}/);
+  assert.match(rust, /\{\}\/dashboard#assessment-records/);
   assert.doesNotMatch(rust, /tauri_plugin_shell|tauri_plugin_http|window\.eval/);
 });
 

@@ -1,6 +1,6 @@
 use super::{
     account_connection_error, api_get, api_origin, clear_token_if_current, client, read_limited_json,
-    saved_token, workspace_token,
+    saved_token, workspace_token, DESKTOP_PREFERENCES,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -123,7 +123,7 @@ fn personal_growth_preference(user_id: &str) -> Result<keyring::Entry, String> {
     }
     // Keep preferences separate from the session entry and scoped to this API origin.
     let origin = api_origin()?;
-    keyring::Entry::new("StepMark Desktop Preferences", &format!("{origin}/personal-growth/{user_id}"))
+    keyring::Entry::new(DESKTOP_PREFERENCES, &format!("{origin}/personal-growth/{user_id}"))
         .map_err(|_| "无法访问本机偏好设置。".into())
 }
 

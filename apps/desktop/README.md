@@ -26,6 +26,8 @@ StepMark 帮人逐步获得自主参与创造和劳动的能力：独立发现�
 
 ## 本地开发（Windows）
 
+Linux 桌面版状态见 [平台说明](platforms/linux/README.md)。
+
 1. 安装 Rust stable、Visual Studio C++ Build Tools、WebView2 Runtime。
 2. 启动现有 Next.js + PostgreSQL 后端，配置 apps/web/.env；开发默认
    API 为 http://localhost:3000，仅限 debug 构建。

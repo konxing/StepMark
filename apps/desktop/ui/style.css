@@ -160,14 +160,57 @@ svg {
 }
 .topline h1 { font-size: 1.6rem; font-weight: 600; line-height: 1.25; }
 .reading-width { width: min(100%, 760px); margin-inline: auto; }
-.work-area { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+.work-area { display: grid; grid-template-rows: minmax(54px, 1fr) auto; min-height: 0; }
 .chat-scroll {
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable both-edges;
+}
+.chat-content {
+  flex: 1 0 auto;
   padding: 24px 32px;
 }
 .chat-scroll:focus-visible { outline-offset: -3px; }
+.ability-summary {
+  flex: none;
+  padding: 12px 32px;
+  border-bottom: 1px solid var(--line);
+}
+.ability-summary h2 { font-size: 1.1333rem; font-weight: 600; }
+.ability-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+.ability-summary-grid > div {
+  min-width: 0;
+  padding-inline-start: 10px;
+  border-inline-start: 1px solid var(--line);
+}
+.ability-summary-grid dt { font-size: .9333rem; }
+.ability-summary-grid dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.ability-summary-grid strong { font-size: 1.3333rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ability-summary-grid dd span { color: var(--muted); font-size: .8667rem; }
+.ability-summary-feedback:has(.status-line:not(:empty)) { margin-top: 4px; }
+.display-settings { position: relative; }
+.display-settings > summary { display: block; list-style: none; min-width: 74px; line-height: 24px; }
+.display-settings > summary::-webkit-details-marker { display: none; }
+.display-settings-body {
+  position: absolute;
+  z-index: 4;
+  inset-inline-end: 0;
+  top: calc(100% + 4px);
+  width: min(225px, calc(100vw - 32px));
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--elevated);
+  box-shadow: var(--shadow);
+}
+.display-settings label { display: flex; align-items: center; min-height: 28px; gap: 6px; }
+.display-settings input { width: 16px; height: 16px; accent-color: var(--accent); }
 .welcome {
   display: grid;
   align-content: center;
@@ -396,6 +439,10 @@ svg {
 .diagnostics { font-size: .8667rem; }
 .diagnostics p { color: var(--muted); white-space: pre-wrap; }
 
+@media (max-width: 850px) {
+  .ability-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 700px) {
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .sidebar { gap: 8px; padding: 8px 16px; border-right: 0; border-bottom: 1px solid var(--line); }
@@ -404,13 +451,13 @@ svg {
   .navigation button { gap: 6px; padding-inline: 8px; }
   .sidebar-bottom { display: none; }
   .topline { padding-inline: 16px; min-height: 52px; }
-  .chat-scroll, .composer-dock, .view-body { padding-inline: 16px; }
+  .chat-content, .ability-summary, .composer-dock, .view-body { padding-inline: 16px; }
   .welcome h2 { font-size: 1.75rem; }
 }
 
 @media (max-height: 610px) {
   .topline { min-height: 48px; padding-block: 8px; }
-  .chat-scroll { padding-block: 12px; }
+  .chat-content { padding-block: 12px; }
   .welcome { align-content: start; }
   .examples { margin-top: 12px; }
   .examples button { min-height: 46px; padding-block: 4px; }

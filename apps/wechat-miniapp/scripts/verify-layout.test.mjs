@@ -125,6 +125,79 @@ test("training shortcut scrolls after the closed section renders", (t) => {
   assert.deepEqual(scrolls, ["#section-practice", "#section-practice"]);
 });
 
+test("home and detail share ability values while visibility and reads follow the verified account", async (t) => {
+  const original = { wx: globalThis.wx, getApp: globalThis.getApp };
+  t.after(() => Object.assign(globalThis, original));
+  const storage = new Map([
+    ["stepmark_mobile_access", "account-a"],
+    ["stepmark_mobile_expires", Date.now() + 120_000]
+  ]);
+  const apiBase = "https://stepmark.xin";
+  globalThis.wx = {
+    getStorageSync: (key) => storage.get(key),
+    setStorageSync: (key, value) => storage.set(key, value)
+  };
+  globalThis.getApp = () => ({ globalData: { apiBase } });
+  const summary = { abilities: [
+    { abilityCode: "thinking", level: 0, stale: false, trend: "unknown" },
+    { abilityCode: "expression", level: 2.5, stale: true, trend: "improving" },
+    { abilityCode: "observation", level: null }
+  ] };
+  const calls = [];
+  let release;
+  let deferSummary = false;
+  const makePage = (definition) => ({
+    ...definition,
+    homeAbilityPageVisible: true,
+    data: { ...structuredClone(definition.data), authenticated: true },
+    setData(update) { Object.assign(this.data, update); },
+    async api(path) {
+      calls.push(path);
+      const id = storage.get("stepmark_mobile_access");
+      if (path === "/api/v1/me") return { user: { id } };
+      assert.equal(path, "/api/v1/measurement-evidence?view=summary");
+      if (deferSummary) return new Promise((resolve) => { release = resolve; });
+      return summary;
+    }
+  });
+  const view = makePage(page);
+  await view.readHomeAbilities();
+  const display = view.data.homeAbilityRows.map(({ levelText, statusText }) => [levelText, statusText]);
+  assert.deepEqual(display.slice(0, 3), [["0", "待观察"], ["2.5", "历史表现"], ["—", "待积累"]]);
+  view.hideHomeAbilities();
+  assert.equal(storage.get(`stepmark:home-ability-visible:v1:${apiBase}:account-a`), false);
+  await view.noteAbilityEvidenceChange();
+  const reopened = makePage(page);
+  await reopened.readHomeAbilities();
+  assert.equal(reopened.data.homeAbilityVisible, false);
+  assert.equal(calls.filter((path) => path.includes("?view=summary")).length, 1);
+
+  const detailEntry = resolve(root, "pages/abilities/index.js");
+  let definition;
+  runInNewContext(readFileSync(detailEntry, "utf8"), {
+    require: createRequire(detailEntry),
+    Page(value) { definition = value; }
+  });
+  assert.ok(app.pages.includes("pages/abilities/index"));
+  structuralTags(readFileSync(resolve(root, "pages/abilities/index.wxml"), "utf8"));
+  const detail = makePage(definition);
+  await detail.onShow();
+  assert.deepEqual(detail.data.rows, view.data.homeAbilityRows);
+  detail.onHide();
+  assert.equal(detail.data.rows, null);
+
+  deferSummary = true;
+  view.setHomeAbilityVisibility(true);
+  assert.equal(typeof release, "function", "opening a dirty overview starts a refresh");
+  deferSummary = false;
+  storage.set("stepmark_mobile_access", "account-b");
+  await view.readHomeAbilities();
+  assert.equal(view.data.homeAbilityVisible, true);
+  release({ abilities: [{ abilityCode: "thinking", level: 4 }] });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(view.data.homeAbilityRows[0].levelText, "0");
+});
+
 test("WeChat shows the evolving speech draft, without sending or updating a switched account", (t) => {
   const manager = { start() {}, stop() {} };
   const previous = globalThis.requirePlugin;
