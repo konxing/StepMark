@@ -475,11 +475,7 @@ const assistantHandlers = {
       if (!current()) return;
       if (result.goal) await this.loadGoals();
       if (!current()) return;
-      if (habitId) {
-        this.setData({ selectedHabitId: habitId, reflectionEventId: "" });
-        await this.refreshProgress(habitId);
-        await this.refreshEvents(habitId);
-      }
+      if (habitId) await this.refreshHabitDetails(habitId);
     } catch (e) {
       if (!current()) return;
       if (e.code === "ASSISTANT_CONSENT_ACCOUNT_CHANGED") {

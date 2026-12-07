@@ -44,9 +44,11 @@ const sessionHandlers = {
       if (!token || expires < Date.now() + 60 * 1000) {
         clearSession();
         this.clearHomeAbilities();
+        this.selectHabit("");
         this.resetAssistantSession?.();
         this.goalLoad = null;
-        this.setData({ authenticated: false, goals: [], inactiveGoals: [], goalsNextOffset: null, goalDetailOpen: {} });
+        this.setData({ authenticated: false, creating: false, correcting: false,
+          goals: [], inactiveGoals: [], goalsNextOffset: null, goalDetailOpen: {} });
         const login = await new Promise((resolve, reject) => {
           wx.login({
             success: (res) =>
@@ -72,6 +74,7 @@ const sessionHandlers = {
   },
   async logout() {
     this.clearHomeAbilities();
+    this.selectHabit("");
     this.resetAssistantSession?.();
     this.chatAvailabilityCheck = null;
     this.goalLoad = null;
@@ -95,7 +98,8 @@ const sessionHandlers = {
       goalStatus: "",
       modules: [],
       dueReviews: [],
-      recentEvents: [],
+      creating: false,
+      correcting: false,
       chatInput: "",
       chatBusy: false,
       chatConsent: false,
@@ -116,9 +120,6 @@ const sessionHandlers = {
       chatMessages: [],
       chatBottomId: "",
       chatStatus: "",
-      auditEventId: "",
-      auditRows: [],
-      auditNextOffset: null,
       practiceOpen: false,
       practiceItem: null,
       practiceFeedback: null,

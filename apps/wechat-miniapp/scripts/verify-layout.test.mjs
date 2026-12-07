@@ -102,6 +102,77 @@ test("small-phone layout has width constraints and bottom safe-area protection",
   assert.ok(app.pages.includes("pages/index/index"));
 });
 
+test("habit details ignore late reads after selection changes and only correct the displayed habit", async (t) => {
+  const original = { wx: globalThis.wx, getApp: globalThis.getApp };
+  t.after(() => Object.assign(globalThis, original));
+  globalThis.wx = { getStorageSync: (key) => key === "stepmark_mobile_access" ? "test-token" : Date.now() + 60_000 };
+  globalThis.getApp = () => ({ globalData: { apiBase: "https://stepmark.xin" } });
+  const reads = new Map();
+  const corrections = [];
+  const event = (id) => ({ id: `event-${id}`, revision: 1, eligible: true, completed: true });
+  const details = (id) => ({
+    [`/api/v1/habits/${id}/progress`]: { habitId: id },
+    [`/api/v1/habits/${id}/training`]: { recentPractices: [{ action: id }] },
+    [`/api/v1/habits/${id}/reflections`]: { reflections: [{ id: `reflection-${id}` }] },
+    [`/api/v1/observations?habitId=${id}`]: { events: [event(id)] }
+  });
+  let delayReads = true;
+  const view = {
+    ...page,
+    data: { ...structuredClone(page.data), authenticated: true },
+    setData(update) { Object.assign(this.data, update); },
+    async api(path, method, body) {
+      if (method === "PUT") {
+        corrections.push({ path, body });
+        return {};
+      }
+      if (!delayReads) return details("B")[path];
+      return new Promise((resolve, reject) => reads.set(path, { resolve, reject }));
+    },
+    async loadHabits() {},
+    noteAbilityEvidenceChange() {}
+  };
+  const tap = (id, kind) => ({ currentTarget: { dataset: { id, kind } } });
+  const releaseDetails = (id, failedProgress = false) => {
+    for (const [path, response] of Object.entries(details(id))) {
+      if (failedProgress && path.endsWith("/progress")) reads.get(path).reject(new Error("late A failure"));
+      else reads.get(path).resolve(response);
+    }
+  };
+
+  const firstA = view.openProgress(tap("A"));
+  releaseDetails("A");
+  await firstA;
+  const auditA = view.toggleAuditHistory(tap("event-A"));
+  const lateA = view.openProgress(tap("A"));
+  const currentB = view.openProgress(tap("B"));
+  assert.equal(view.data.progress, null);
+  assert.deepEqual(view.data.recentEvents, []);
+  assert.deepEqual(view.data.recentReflections, []);
+  releaseDetails("B");
+  await currentB;
+  const status = view.data.status;
+  releaseDetails("A", true);
+  reads.get("/api/v1/observations/event-A?offset=0").resolve({ corrections: [], nextOffset: 10 });
+  await Promise.all([lateA, auditA]);
+  assert.equal(view.data.selectedHabitId, "B");
+  assert.equal(view.data.progress.habitId, "B");
+  assert.equal(view.data.habitAbilityPractice.recent[0].action, "B");
+  assert.equal(view.data.recentEvents[0].id, "event-B");
+  assert.equal(view.data.recentReflections[0].id, "reflection-B");
+  assert.equal(view.data.auditEventId, "");
+  assert.equal(view.data.auditLoading, false);
+  assert.equal(view.data.status, status);
+
+  delayReads = false;
+  await view.correctOpportunity(tap("event-A", "missed"));
+  await view.correctOpportunity(tap("event-B", "missed"));
+  assert.deepEqual(corrections, [{
+    path: "/api/v1/observations/event-B",
+    body: { expectedRevision: 1, eligible: true, completed: false }
+  }]);
+});
+
 test("training shortcut scrolls after the closed section renders", (t) => {
   const previousWx = globalThis.wx;
   const scrolls = [];

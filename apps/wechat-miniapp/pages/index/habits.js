@@ -1,4 +1,4 @@
-const { clearSession } = require("./session");
+const { clearSession, matchesSessionScope, readSessionScope } = require("./session");
 
 const habitHandlers = {
   async loadHabits() {
@@ -14,6 +14,7 @@ const habitHandlers = {
     } catch (e) {
       if (String(e.message).includes("已过期")) {
         clearSession();
+        this.selectHabit("");
         this.clearHomeAbilities();
         this.setData({ authenticated: false, status: "登录已过期，正在更新…" });
         this.bootstrap();
@@ -48,6 +49,8 @@ const habitHandlers = {
   },
   async record(e) {
     if (this.data.creating) return;
+    const scope = readSessionScope();
+    if (!scope) return;
     const habitId = e.currentTarget.dataset.id;
     const kind = e.currentTarget.dataset.kind || "done";
     const date = new Date(),
@@ -57,6 +60,7 @@ const habitHandlers = {
         String(date.getMonth() + 1).padStart(2, "0") +
         "-" +
         String(date.getDate()).padStart(2, "0");
+    const detail = this.selectHabit(habitId, scope);
     this.setData({ creating: true });
     try {
       const saved = await this.api("/api/v1/observations", "POST", {
@@ -66,65 +70,90 @@ const habitHandlers = {
         completed: kind === "done",
         occurredAt: new Date().toISOString()
       });
-      this.setData({
+      if (!matchesSessionScope(scope)) return;
+      if (this.isCurrentHabitDetail(detail)) this.setData({
         status:
           kind === "done"
             ? "执行已保存，欢迎补充感受（选填）。"
             : kind === "missed"
               ? "已记录：有机会但没有执行。"
               : "已记录：今天未出现触发情境。",
-        reflectionEventId: kind === "done" ? saved.event.id : "",
-        selectedHabitId: habitId,
-        feelIndex: -1,
-        feedbackNote: "",
-        aiConsent: false
+        reflectionEventId: kind === "done" ? saved.event.id : ""
       });
-      await this.loadHabits();
-      await this.refreshProgress(habitId);
-      await this.refreshEvents(habitId);
+      await Promise.all([this.loadHabits(), this.refreshHabitDetails(habitId)]);
     } catch (e) {
-      this.setData({ status: e.message || "记录失败" });
+      if (this.isCurrentHabitDetail(detail)) {
+        this.setData({ status: e.message || "记录失败" });
+        await this.refreshHabitDetails(habitId);
+      }
     } finally {
-      this.setData({ creating: false });
+      if (matchesSessionScope(scope)) this.setData({ creating: false });
     }
   },
-  async openProgress(e) {
-    const id = e.currentTarget.dataset.id;
+  selectHabit(id, scope = readSessionScope()) {
+    this.habitDetail = id && scope ? { id, scope } : null;
     this.setData({
       selectedHabitId: id,
+      progress: null,
+      habitAbilityPractice: null,
+      recentEvents: [],
+      recentReflections: [],
       reflectionEventId: "",
       feelIndex: -1,
       feedbackNote: "",
       aiConsent: false,
       auditEventId: "",
       auditRows: [],
-      auditNextOffset: null
+      auditNextOffset: null,
+      auditLoading: false
     });
-    await this.refreshProgress(id);
-    await this.refreshEvents(id);
+    return this.habitDetail;
   },
-  async refreshEvents(id) {
+  async openProgress(e) {
+    const id = e.currentTarget.dataset.id;
+    this.selectHabit(id);
+    await this.refreshHabitDetails(id);
+  },
+  isCurrentHabitDetail(detail) {
+    return Boolean(detail && this.data.authenticated && this.habitDetail === detail &&
+      this.data.selectedHabitId === detail.id && matchesSessionScope(detail.scope));
+  },
+  async refreshHabitDetails(id) {
+    if (!this.isCurrentHabitDetail(this.habitDetail) || this.habitDetail.id !== id) return;
+    const detail = { ...this.habitDetail };
+    this.habitDetail = detail;
+    this.setData({ recentEvents: [], auditEventId: "", auditRows: [], auditNextOffset: null, auditLoading: false });
+    await Promise.all([
+      this.refreshProgress(detail), this.refreshEvents(detail), this.refreshReflections(detail),
+      this.readHabitAbilityPractice(detail)
+    ]);
+  },
+  async refreshEvents(detail) {
     try {
       const response = await this.api(
-        "/api/v1/observations?habitId=" + encodeURIComponent(id),
+        "/api/v1/observations?habitId=" + encodeURIComponent(detail.id),
         "GET"
       );
-      this.setData({ recentEvents: (response.events || []).slice(0, 14) });
+      if (this.isCurrentHabitDetail(detail))
+        this.setData({ recentEvents: (response.events || []).slice(0, 14) });
     } catch {
-      this.setData({ recentEvents: [] });
+      if (this.isCurrentHabitDetail(detail)) this.setData({ recentEvents: [] });
     }
   },
   auditStateLabel(eligible, completed) {
     return !eligible ? "没有触发机会" : completed ? "已执行" : "有机会但未执行";
   },
   async loadAuditHistory(eventId, offset) {
-    if (this.data.auditLoading) return;
+    const detail = this.habitDetail;
+    if (!this.isCurrentHabitDetail(detail) || this.data.auditLoading ||
+        !this.data.recentEvents.some((event) => event.id === eventId)) return;
     this.setData({ auditLoading: true });
     try {
       const response = await this.api(
         "/api/v1/observations/" + encodeURIComponent(eventId) + "?offset=" + offset,
         "GET"
       );
+      if (!this.isCurrentHabitDetail(detail)) return;
       const newRows = (response.corrections || []).map((row) => ({
         ...row,
         beforeLabel: this.auditStateLabel(row.previousEligible, row.previousCompleted),
@@ -136,10 +165,10 @@ const habitHandlers = {
         auditRows: offset === 0 ? newRows : this.data.auditRows.concat(newRows),
         auditNextOffset: response.nextOffset
       });
-    } catch (e) {
-      this.setData({ status: "更正历史读取失败，请稍后重试。" });
+    } catch {
+      if (this.isCurrentHabitDetail(detail)) this.setData({ status: "更正历史读取失败，请稍后重试。" });
     } finally {
-      this.setData({ auditLoading: false });
+      if (this.isCurrentHabitDetail(detail)) this.setData({ auditLoading: false });
     }
   },
   async toggleAuditHistory(e) {
@@ -156,36 +185,34 @@ const habitHandlers = {
       await this.loadAuditHistory(this.data.auditEventId, this.data.auditNextOffset);
   },
   async correctOpportunity(e) {
-    if (this.data.correcting || this.data.creating) return;
+    const detail = this.habitDetail;
+    if (!this.isCurrentHabitDetail(detail) || this.data.correcting || this.data.creating) return;
     const event = this.data.recentEvents.find((x) => x.id === e.currentTarget.dataset.id);
     const kind = e.currentTarget.dataset.kind;
-    const id = this.data.selectedHabitId;
-    if (!event || !id) return;
+    if (!event) return;
     const eligible = kind !== "no_cue",
       completed = kind === "done";
     if (event.eligible === eligible && event.completed === completed) return;
     this.setData({ correcting: true });
     try {
-      await this.api("/api/v1/observations/" + event.id, "PUT", {
+      await this.api("/api/v1/observations/" + encodeURIComponent(event.id), "PUT", {
         expectedRevision: event.revision,
         eligible,
         completed
       });
+      if (!matchesSessionScope(detail.scope) || !this.data.authenticated) return;
       void this.noteAbilityEvidenceChange();
-      await Promise.all([this.refreshEvents(id), this.loadHabits(), this.refreshProgress(id)]);
-      this.setData({
-        auditEventId: "",
-        auditRows: [],
-        auditNextOffset: null,
-        status: "已更正，可在记录中查看修改历史。"
-      });
-    } catch (e) {
-      await this.refreshEvents(id);
-      this.setData({
-        status: "更正失败。若关联了感受记录，需先删除该感受；或检查记录是否已被其他设备修改。"
-      });
+      if (this.isCurrentHabitDetail(detail)) this.setData({ status: "已更正，可在记录中查看修改历史。" });
+      await Promise.all([this.loadHabits(), this.refreshHabitDetails(detail.id)]);
+    } catch {
+      if (this.isCurrentHabitDetail(detail)) {
+        this.setData({
+          status: "更正失败。若关联了感受记录，需先删除该感受；或检查记录是否已被其他设备修改。"
+        });
+        await this.refreshHabitDetails(detail.id);
+      }
     } finally {
-      this.setData({ correcting: false });
+      if (matchesSessionScope(detail.scope)) this.setData({ correcting: false });
     }
   },
   async toggleReview(e) {
@@ -196,7 +223,7 @@ const habitHandlers = {
         enabled: !habit.reviewEnabled
       });
       await this.loadHabits();
-      await this.refreshProgress(habit.id);
+      await this.refreshHabitDetails(habit.id);
       this.setData({ status: habit.reviewEnabled ? "复查提示已关闭" : "复查提示已开启" });
     } catch (e) {
       this.setData({ status: e.message || "修改设置失败" });

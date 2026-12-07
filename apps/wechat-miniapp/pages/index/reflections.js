@@ -1,13 +1,10 @@
-const { matchesSessionScope, readSessionScope } = require("./session");
+const { matchesSessionScope } = require("./session");
 
 const reflectionHandlers = {
-  async readHabitAbilityPractice(id) {
-    const scope = readSessionScope();
-    if (!scope || this.data.selectedHabitId !== id) return;
-    this.setData({ habitAbilityPractice: null });
+  async readHabitAbilityPractice(detail) {
     try {
-      const training = await this.api(`/api/v1/habits/${encodeURIComponent(id)}/training`, "GET");
-      if (!matchesSessionScope(scope) || this.data.selectedHabitId !== id) return;
+      const training = await this.api(`/api/v1/habits/${encodeURIComponent(detail.id)}/training`, "GET");
+      if (!this.isCurrentHabitDetail(detail)) return;
       const links = (training.abilityLinks ?? []).map((link) => {
         const target = training.abilityTargets?.find((item) => item.abilityCode === link.abilityCode);
         const subdimension = target?.subdimensions.find((item) => item.code === link.subdimension);
@@ -19,34 +16,36 @@ const reflectionHandlers = {
       });
       this.setData({ habitAbilityPractice: { links, recent: training.recentPractices ?? [] } });
     } catch {
-      if (matchesSessionScope(scope) && this.data.selectedHabitId === id) this.setData({ habitAbilityPractice: null });
+      if (this.isCurrentHabitDetail(detail)) this.setData({ habitAbilityPractice: null });
     }
   },
-  async refreshProgress(id) {
+  async refreshProgress(detail) {
     try {
-      const progress = await this.api("/api/v1/habits/" + id + "/progress", "GET");
-      this.setData({ selectedHabitId: id, progress, habitAbilityPractice: null });
-      void this.readHabitAbilityPractice(id);
-      try {
-        const data = await this.api("/api/v1/habits/" + id + "/reflections", "GET");
-        const labels = {
-          DISABLED: "未启用",
-          PENDING: "待分析",
-          PROCESSING: "分析中",
-          COMPLETED: "已分析",
-          FAILED: "分析失败"
-        };
-        this.setData({
-          recentReflections: (data.reflections || []).slice(0, 5).map((x) => ({
-            ...x,
-            aiStatusLabel: labels[x.aiStatus] || "未知"
-          }))
-        });
-      } catch {
-        this.setData({ recentReflections: [] });
-      }
+      const progress = await this.api(`/api/v1/habits/${encodeURIComponent(detail.id)}/progress`, "GET");
+      if (this.isCurrentHabitDetail(detail)) this.setData({ progress });
     } catch (e) {
-      this.setData({ status: e.message || "读取进度失败" });
+      if (this.isCurrentHabitDetail(detail)) this.setData({ status: e.message || "读取进度失败" });
+    }
+  },
+  async refreshReflections(detail) {
+    try {
+      const data = await this.api(`/api/v1/habits/${encodeURIComponent(detail.id)}/reflections`, "GET");
+      if (!this.isCurrentHabitDetail(detail)) return;
+      const labels = {
+        DISABLED: "未启用",
+        PENDING: "待分析",
+        PROCESSING: "分析中",
+        COMPLETED: "已分析",
+        FAILED: "分析失败"
+      };
+      this.setData({
+        recentReflections: (data.reflections || []).slice(0, 5).map((x) => ({
+          ...x,
+          aiStatusLabel: labels[x.aiStatus] || "未知"
+        }))
+      });
+    } catch {
+      if (this.isCurrentHabitDetail(detail)) this.setData({ recentReflections: [] });
     }
   },
   chooseFeeling(e) {
@@ -60,17 +59,17 @@ const reflectionHandlers = {
   },
   async saveReflection() {
     if (this.data.creating) return;
-    const id = this.data.selectedHabitId;
+    const detail = this.habitDetail;
     const text = this.data.feedbackNote.trim();
-    if (!id || (!text && this.data.feelIndex < 0)) return;
+    if (!this.isCurrentHabitDetail(detail) || (!text && this.data.feelIndex < 0)) return;
     const body = { aiConsent: Boolean(this.data.aiConsent && text) };
     if (text) body.note = text;
     if (this.data.feelIndex >= 0) body.initiationLevel = this.data.feelIndex;
     if (this.data.reflectionEventId) body.eventId = this.data.reflectionEventId;
     this.setData({ creating: true });
     try {
-      const result = await this.api("/api/v1/habits/" + id + "/reflections", "POST", body);
-      this.setData({
+      const result = await this.api("/api/v1/habits/" + detail.id + "/reflections", "POST", body);
+      if (this.isCurrentHabitDetail(detail)) this.setData({
         status:
           result.reflection.aiStatus === "PENDING"
             ? "感受已保存。AI 将异步分析；无需重复提交。"
@@ -80,19 +79,19 @@ const reflectionHandlers = {
         aiConsent: false,
         reflectionEventId: ""
       });
-      await this.refreshProgress(id);
+      if (matchesSessionScope(detail.scope)) await this.refreshHabitDetails(detail.id);
     } catch (e) {
-      this.setData({ status: e.message || "保存感受失败" });
+      if (this.isCurrentHabitDetail(detail)) this.setData({ status: e.message || "保存感受失败" });
     } finally {
-      this.setData({ creating: false });
+      if (matchesSessionScope(detail.scope)) this.setData({ creating: false });
     }
   },
   async controlReflection(e) {
     if (this.data.creating) return;
-    const habitId = this.data.selectedHabitId;
+    const detail = this.habitDetail;
     const reflectionId = e.currentTarget.dataset.id;
     const action = e.currentTarget.dataset.action;
-    if (!habitId || !reflectionId) return;
+    if (!this.isCurrentHabitDetail(detail) || !this.data.recentReflections.some((row) => row.id === reflectionId)) return;
     if (action === "delete") {
       const confirmed = await new Promise((resolve) =>
         wx.showModal({
@@ -102,36 +101,36 @@ const reflectionHandlers = {
           fail: () => resolve(false)
         })
       );
-      if (!confirmed) return;
+      if (!confirmed || !this.isCurrentHabitDetail(detail) || this.data.creating) return;
     }
     this.setData({ creating: true });
     try {
       const result = await this.api(
-        "/api/v1/habits/" + habitId + "/reflections/" + reflectionId,
+        "/api/v1/habits/" + detail.id + "/reflections/" + reflectionId,
         action === "delete" ? "DELETE" : "PUT"
       );
-      await this.refreshProgress(habitId);
-      this.setData({
+      if (this.isCurrentHabitDetail(detail)) this.setData({
         status: result.mayHaveBeenSentToProvider
           ? "已更新本地记录；此前已发送给服务商的文字不能撤回。"
           : action === "delete"
             ? "这条感受已从 StepMark 删除。"
             : "已撤回后续 AI 分析授权。"
       });
+      if (matchesSessionScope(detail.scope)) await this.refreshHabitDetails(detail.id);
     } catch (e) {
-      this.setData({ status: e.message || "修改失败；如果 AI 正在处理，请稍后重试。" });
+      if (this.isCurrentHabitDetail(detail)) this.setData({ status: e.message || "修改失败；如果 AI 正在处理，请稍后重试。" });
     } finally {
-      this.setData({ creating: false });
+      if (matchesSessionScope(detail.scope)) this.setData({ creating: false });
     }
   },
   async addSelfRating(e) {
     if (this.data.creating) return;
-    const habitId = this.data.selectedHabitId;
+    const detail = this.habitDetail;
     const reflectionId = e.currentTarget.dataset.id;
     const initiationLevel = Number(e.detail.value);
     if (
-      !habitId ||
-      !reflectionId ||
+      !this.isCurrentHabitDetail(detail) ||
+      !this.data.recentReflections.some((row) => row.id === reflectionId) ||
       !Number.isInteger(initiationLevel) ||
       initiationLevel < 0 ||
       initiationLevel >= this.data.feelingOptions.length
@@ -139,15 +138,15 @@ const reflectionHandlers = {
       return;
     this.setData({ creating: true });
     try {
-      await this.api(`/api/v1/habits/${habitId}/reflections/${reflectionId}`, "POST", {
+      await this.api(`/api/v1/habits/${detail.id}/reflections/${reflectionId}`, "POST", {
         initiationLevel
       });
-      if (this.data.selectedHabitId === habitId) await this.refreshProgress(habitId);
-      this.setData({ status: "本人启动感受已保存。" });
+      if (this.isCurrentHabitDetail(detail)) this.setData({ status: "本人启动感受已保存。" });
+      if (matchesSessionScope(detail.scope)) await this.refreshHabitDetails(detail.id);
     } catch (e) {
-      this.setData({ status: e.message || "无法确认是否保存，稍后可重试同一选项。" });
+      if (this.isCurrentHabitDetail(detail)) this.setData({ status: e.message || "无法确认是否保存，稍后可重试同一选项。" });
     } finally {
-      this.setData({ creating: false });
+      if (matchesSessionScope(detail.scope)) this.setData({ creating: false });
     }
   }
 };
