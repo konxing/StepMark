@@ -72,6 +72,7 @@ try {
   for (const path of [
     "apps/web/package.json", "apps/web/tsconfig.json", "apps/web/next-env.d.ts",
     "apps/web/next.config.ts", "apps/web/scripts/run-model-fit-jobs.ts",
+    "apps/web/scripts/model-fit-worker-maintenance.mjs",
     "apps/web/scripts/create-local-account.ts", "apps/web/scripts/check-database.mjs",
     "apps/web/scripts/check-ai.ts", "apps/web/prisma.config.ts", "apps/web/prisma/seed.ts",
     "apps/web/prisma/original-logic-bank-v1.json",

@@ -71,6 +71,7 @@ const sourceRoots = [
   "apps/web/next.config.ts", "apps/web/prisma.config.ts", "apps/web/prisma", "apps/web/public",
   "apps/web/src", "apps/web/scripts/create-local-account.ts", "apps/web/scripts/check-database.mjs", "apps/web/scripts/check-ai.ts",
   "apps/web/scripts/run-model-fit-jobs.ts", "apps/web/scripts/runtime-resource-snapshot.mjs", "apps/web/scripts/production-preflight.mjs",
+  "apps/web/scripts/model-fit-worker-maintenance.mjs",
   "packages/core/package.json", "packages/core/node", "packages/core/src", "packages/core/native", "packages/core/native-research",
   "packages/core/scripts/build-habit-fit-c.mjs", "packages/contracts/package.json", "packages/contracts/tsconfig.json", "packages/contracts/src",
   "deploy/windows/ServerManager.cs", "deploy/windows/OwnedServiceProcess.cs", "deploy/windows/SetupHandoff.cs",

@@ -20,6 +20,7 @@ export type DriftEvaluation = {
   naiveLoss: number | null;
 };
 type DriftEvaluator = (input: { userId: string; habitId: string }) => Promise<DriftEvaluation>;
+type DriftCursor = { scopeId: string; userId: string };
 
 /**
  * Prediction-error drift: the running parameters must trail the naive "last
@@ -71,47 +72,58 @@ async function evaluateHabitPredictionDrift(
 
 /**
  * Enqueue habits whose ACTIVE parameters lag newer evidence AND whose incumbent
- * predictions have drifted from a naive baseline. One job per habit per UTC day;
- * the fit itself re-checks sufficiency.
+ * predictions have drifted from a naive baseline. The fit re-checks sufficiency.
+ * Page by stable habit identity so parameter updates cannot pin the first page.
  */
 export async function enqueueHabitDriftChecks(
   db: Pick<PrismaClient, "personalModelParameter" | "habitReflection" | "habit"> & ModelFitQueueWriteDb,
-  options: { limit?: number; evaluateDrift?: DriftEvaluator; runtime?: HabitFitRuntime } = {}
+  options: { limit?: number; after?: DriftCursor | undefined; evaluateDrift?: DriftEvaluator;
+    runtime?: HabitFitRuntime | undefined; signal?: AbortSignal } = {}
 ) {
-  const parameters = await db.personalModelParameter.findMany({
+  const limit = options.limit ?? 50;
+  const after = options.after;
+  const habits = await db.personalModelParameter.groupBy({
+    by: ["scopeId", "userId"],
     where: {
       status: "ACTIVE",
       scopeType: "habit",
-      modelVersion
+      modelVersion,
+      scopeId: { not: "" },
+      ...(after ? { OR: [
+        { scopeId: { gt: after.scopeId } },
+        { scopeId: after.scopeId, userId: { gt: after.userId } }
+      ] } : {})
     },
-    orderBy: { fittedThrough: "asc" },
-    take: options.limit ?? 50,
-    select: { id: true, userId: true, scopeId: true, fittedThrough: true }
+    orderBy: [{ scopeId: "asc" }, { userId: "asc" }],
+    take: limit + 1,
+    _min: { fittedThrough: true }
   });
   const evaluate =
     options.evaluateDrift ??
     ((input) => evaluateHabitPredictionDrift(db as unknown as PrismaClient, input, options.runtime));
   let queued = 0;
-  const visited = new Set<string>();
-  for (const parameter of parameters) {
-    if (!parameter.scopeId || visited.has(parameter.scopeId)) continue;
-    visited.add(parameter.scopeId);
-    const since = parameter.fittedThrough ?? new Date(0);
+  const page = habits.slice(0, limit);
+  for (const { userId, scopeId, _min } of page) {
+    options.signal?.throwIfAborted();
+    const since = _min.fittedThrough ?? new Date(0);
     const newer = await db.habitReflection.findFirst({
-      where: { habitId: parameter.scopeId, habit: { userId: parameter.userId, archivedAt: null },
+      where: { habitId: scopeId, habit: { userId, archivedAt: null },
         initiationLevel: { not: null }, createdAt: { gt: since } },
       select: { id: true }
     });
     if (!newer) continue;
-    const drift = await evaluate({ userId: parameter.userId, habitId: parameter.scopeId });
+    const drift = await evaluate({ userId, habitId: scopeId });
+    options.signal?.throwIfAborted();
     if (!drift.drifted) continue;
     const enqueued = await enqueueHabitFitCheck(db, {
-      userId: parameter.userId,
-      habitId: parameter.scopeId,
+      userId,
+      habitId: scopeId,
       source: "error_drift",
       scope: since.toISOString().slice(0, 10)
     });
     if (enqueued && enqueued.status !== "SKIPPED") queued++;
   }
-  return queued;
+  const last = page.at(-1);
+  const next = last && habits.length > limit ? { scopeId: last.scopeId, userId: last.userId } : undefined;
+  return { queued, next };
 }

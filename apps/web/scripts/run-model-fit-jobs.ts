@@ -14,6 +14,7 @@ import {
   applyWindowsWorkerResourceLimits, readWorkerConfig, type WorkerConfig
 } from "../src/server/model-fit-worker-config";
 import { runtimeResourceSnapshot } from "./runtime-resource-snapshot.mjs";
+import { periodicMaintenance } from "./model-fit-worker-maintenance.mjs";
 import {
   acquireModelFitWorkerSingleton,
   type ModelFitWorkerSingleton
@@ -140,14 +141,22 @@ async function main() {
         abilityCode: ability
       });
     }
-    let driftQueued = 0;
-    if (!stopping && withDrift) {
-      try {
-        driftQueued = await enqueueHabitDriftChecks(db, { runtime: habitFitRuntime });
-      } catch (error) {
-        if (!workerAbort.signal.aborted) throw error;
+    let driftAfter: Awaited<ReturnType<typeof enqueueHabitDriftChecks>>["next"];
+    const checkDriftWhenDue = periodicMaintenance({
+      intervalMs: 15 * 60 * 1000,
+      run: async () => {
+        const page = await enqueueHabitDriftChecks(db, {
+          limit: 10, after: driftAfter, runtime: habitFitRuntime, signal: workerAbort.signal
+        });
+        driftAfter = page.next;
+        return page.queued;
+      },
+      onError: (error: unknown) => {
+        if (workerAbort.signal.aborted) return;
+        if (!loop) throw error;
+        process.stderr.write("Habit drift check failed; will retry.\n");
       }
-    }
+    });
     while (!stopping) {
       const settled = await resolveHabitPredictions(db, { limit: 200 });
       if (stopping) break;
@@ -156,6 +165,8 @@ async function main() {
       const assessmentsQueued = await admitDeferredNaturalAbilityAssessments(db, config.maxQueueDepth);
       if (stopping) break;
       const annotationsQueued = await enqueuePendingHabitAnnotations(db, config.maxQueueDepth, workerAbort.signal);
+      if (stopping) break;
+      const driftQueued = withDrift ? (await checkDriftWhenDue() ?? 0) : 0;
       if (stopping) break;
       const summary = await processModelFitJobs(db, {
         batchSize: config.batchSize,

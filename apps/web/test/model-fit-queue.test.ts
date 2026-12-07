@@ -473,43 +473,67 @@ test("different request sources on the same UTC day merge into one pending job",
   assert.equal(jobs[0]!.requestedRevision, 2);
 });
 
-test("drift checks queue only ACTIVE parameters that lag newer evidence and drifted", async () => {
+test("periodic drift checks reach later habits and only queue newer evidence with drift", async () => {
   const store = jobStore();
   const db: any = store.db;
+  const laterHabitId = "00000000-0000-4000-8000-000000000003";
+  const habits = [
+    { userId, scopeId: habitId, _min: { fittedThrough: new Date(10 * DAY) } },
+    { userId, scopeId: laterHabitId, _min: { fittedThrough: null } }
+  ];
   db.personalModelParameter = {
-    findMany: async () => [
-      { id: "p1", userId, scopeId: habitId, fittedThrough: new Date(10 * DAY) },
-      { id: "p3", userId, scopeId: habitId, fittedThrough: new Date(11 * DAY) },
-      { id: "p2", userId, scopeId: "00000000-0000-4000-8000-000000000003", fittedThrough: null }
-    ]
+    groupBy: async ({ by, where, take }: any) => {
+      assert.deepEqual(by, ["scopeId", "userId"]);
+      assert.equal(where.status, "ACTIVE");
+      return habits.filter((row) => !where.OR || row.scopeId > where.OR[0].scopeId.gt).slice(0, take);
+    }
   };
   db.habitReflection = {
-    findFirst: async ({ where }: any) => (where.habitId === habitId ? { id: "r1" } : null)
+    findFirst: async ({ where }: any) => (where.habitId === laterHabitId ? { id: "r1" } : null)
   };
   const seen: string[] = [];
-  const queued = await enqueueHabitDriftChecks(db, {
-    evaluateDrift: async ({ habitId: id }) => {
-      seen.push(id);
-      return { drifted: id === habitId, scoredDays: 9, incumbentLoss: 1.2, naiveLoss: 1.1 };
+  const { periodicMaintenance } = await import("../scripts/model-fit-worker-maintenance.mjs");
+  let time = 0;
+  let after: Awaited<ReturnType<typeof enqueueHabitDriftChecks>>["next"];
+  const whenDue = periodicMaintenance({
+    now: () => time,
+    intervalMs: 100,
+    onError: (error: unknown) => { throw error; },
+    run: async () => {
+      const page = await enqueueHabitDriftChecks(db, {
+        limit: 1, after,
+        evaluateDrift: async ({ habitId: id }) => {
+          seen.push(id);
+          return { drifted: true, scoredDays: 9, incumbentLoss: 1.2, naiveLoss: 1.1 };
+        }
+      });
+      after = page.next;
+      return page.queued;
     }
   });
-  assert.equal(queued, 1);
-  assert.deepEqual(seen, [habitId], "only habits with newer evidence are evaluated");
+  assert.equal(await whenDue(), 0);
+  assert.equal(after?.scopeId, habitId);
+  time = 99;
+  assert.equal(await whenDue(), undefined);
+  time = 100;
+  assert.equal(await whenDue(), 1);
+  assert.equal(after, undefined);
+  assert.deepEqual(seen, [laterHabitId], "only habits with newer evidence are evaluated");
   assert.equal((store.jobs[0] as any).requestSource, "error_drift");
 });
 
 test("new evidence without prediction drift does not enqueue a drift job", async () => {
   const db: any = {
     personalModelParameter: {
-      findMany: async () => [
-        { id: "p1", userId, scopeId: habitId, fittedThrough: new Date(10 * DAY) }
+      groupBy: async () => [
+        { userId, scopeId: habitId, _min: { fittedThrough: new Date(10 * DAY) } }
       ]
     },
     habitReflection: { findFirst: async () => ({ id: "r1" }) },
     habit: { findFirst: async () => ({ id: habitId }) },
     modelFitJob: { createMany: async () => ({ count: 1 }) }
   };
-  const queued = await enqueueHabitDriftChecks(db, {
+  const { queued } = await enqueueHabitDriftChecks(db, {
     evaluateDrift: async () => ({
       drifted: false,
       scoredDays: 9,
