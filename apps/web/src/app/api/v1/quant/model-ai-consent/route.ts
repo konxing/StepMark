@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/server/db";
-import { cancelModelFitJobs } from "@/server/model-fit/job-store";
+import { cancelResearchConsentJobs } from "@/server/research/research-consent-jobs";
 import {
   readPersonalModelAiConsent,
   writePersonalModelAiConsent
@@ -49,7 +49,7 @@ export async function PUT(request: NextRequest) {
     const db = getDb();
     const consent = await db.$transaction(async (tx) => {
       const saved = await writePersonalModelAiConsent(tx, principal.userId, granted);
-      if (!granted) await cancelModelFitJobs(tx, { userId: principal.userId });
+      if (!granted) await cancelResearchConsentJobs(tx, principal.userId);
       return saved;
     });
     return NextResponse.json(consent, { headers });

@@ -1,0 +1,58 @@
+export type AbilityCode = "thinking" | "expression" | "observation" | "prediction" |
+  "learning_memory" | "metacognition" | "goal_execution" | "creativity" | "emotion_regulation" | "collaboration";
+
+type AbilityScope = {
+  label: string;
+  rubricVersion: string;
+  difficulty: string;
+  assistance: string;
+  referenceScope: string;
+};
+
+type AbilityTrack = {
+  subdimension: string;
+  label: string;
+  score: number;
+  performanceBase: number;
+  pendingPractice: number;
+  comparisonKey: string;
+};
+
+export type AbilityScoreSummary = {
+  abilityCode: AbilityCode;
+  title: string;
+  scale: "0_100";
+  overallScore: number | null;
+  displayedTrack: (AbilityTrack & { assistance: string }) | null;
+  evidenceStatus: "insufficient" | "forming" | "established";
+  stale: boolean;
+  updating: boolean;
+  coverage: { observed: number; required: number; labels: string[]; missingLabels: string[] };
+  independentTaskCount: number;
+  observedDayCount: number;
+  lastPerformanceAt: string | null;
+  delta: { value: number | null; window: "7d"; comparable: boolean };
+  model: {
+    code: "ability-growth-index-v1";
+    version: string;
+    validationLevel: "engineering_prior" | "personally_evaluated" | "externally_validated";
+    calibrated: false;
+  };
+  note: string;
+  scope: AbilityScope | null;
+  tracks: (AbilityTrack & { scope: AbilityScope })[];
+  pendingPractice?: number | null;
+  lastChangeReason: "new_performance" | "practice_prediction" | "source_correction" | "model_revision" | "scope_change" | null;
+  evidence: { id: string; label: string; observedOn: string; rubric: string; level: number; excerpt?: string;
+    comparisonKey?: string; assistance?: string }[];
+  relatedHabits: { id: string; title: string; reason: string; lastPracticeOn: string | null }[];
+  validation?: {
+    mode: "within_user";
+    targetCount: number;
+    practicePairs: number;
+    decision: "insufficient" | "no_improvement" | "candidate";
+    legacyMae: number | null;
+    noPracticeMae: number | null;
+    practiceMae: number | null;
+  };
+};

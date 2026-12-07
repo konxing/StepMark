@@ -47,8 +47,10 @@ export async function enqueueAbilityGrowthUpdates(db: ModelFitQueueWriteDb, inpu
 /** Re-admit deferred work through the existing queue's bounded admission. */
 export async function admitDeferredAbilityGrowth(db: PrismaClient, maxDepth: number) {
   const where = { jobType: ABILITY_GROWTH_JOB, modelCode: abilityGrowthModelCode,
-    status: "SKIPPED", lastError: ABILITY_GROWTH_DEFERRED,
-    dedupeKey: { startsWith: `ability-growth:${ABILITY_GROWTH_VERSION}:` } } as const;
+    subjectType: "ability", subjectId: { in: [...abilityCodes] }, user: { deletedAt: null },
+    OR: [{ status: "SKIPPED", lastError: ABILITY_GROWTH_DEFERRED },
+      { status: "CANCELLED", lastError: "cancelled_by_owner" }],
+    dedupeKey: { startsWith: `ability-growth:${ABILITY_GROWTH_VERSION}:` } } satisfies Prisma.ModelFitJobWhereInput;
   if (!await db.modelFitJob.findFirst({ where, select: { id: true } })) return 0;
   return db.$transaction(async (tx) => {
     await lockModelFitQueue(tx);
@@ -57,7 +59,7 @@ export async function admitDeferredAbilityGrowth(db: PrismaClient, maxDepth: num
     const deferred = await tx.modelFitJob.findMany({ where, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: { id: true }, take: Math.min(10, slots) });
     const admitted = await tx.modelFitJob.updateMany({ where: { ...where, id: { in: deferred.map(({ id }) => id) } },
-      data: { status: "PENDING", lastError: null } });
+      data: { ...clearedJobTrace, status: "PENDING", attempts: 0 } });
     return admitted.count;
   });
 }

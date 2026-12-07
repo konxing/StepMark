@@ -12,7 +12,7 @@ import type { GroundedGrowthChange, GroundedGrowthPlan } from "./work-evidence-p
 import { readPersonalModelAiConsent } from "./personal-model-ai-consent";
 import { ApiError } from "./security";
 import { enqueueAbilityGrowthUpdates } from "./ability-growth-enqueue";
-import { naturalAbilityCodesForSource, naturalAbilitySourceSelect } from "./ability-assessment";
+import { naturalAbilityCodesForSource, naturalAbilitySourceSelect, readNaturalAbilityAssessmentInput } from "./ability-assessment";
 import { readHabitAbilityLinks, readOwnerPracticeAbilityCodes } from "./habit-training-evidence";
 import { cancelNaturalAbilityAssessments, enqueueNaturalAbilityAssessment } from "./ability-assessment-enqueue";
 import { lockGrowthEvidenceOwner } from "./work-evidence-lock";
@@ -34,7 +34,7 @@ function assessmentMaterial(row: ReviewSource) {
 }
 
 async function scheduleNaturalAssessment(tx: Prisma.TransactionClient, userId: string, row: ReviewSource,
-  source: "new_evidence" | "correction") {
+  source: "new_evidence" | "correction", resumeCancelledOnly = false) {
   const metadata = readGrowthMetadata(row.context);
   const attribution = readGrowthAssessmentAttribution(metadata);
   if (!row.observedOn || row.reviewStatus === "rejected" || attribution.contribution === false || attribution.assistance === "delegated") {
@@ -43,9 +43,9 @@ async function scheduleNaturalAssessment(tx: Prisma.TransactionClient, userId: s
   }
   const habitId = metadata?.assessmentHabit?.id;
   const links = habitId ? await readHabitAbilityLinks(tx, userId, habitId) : [];
-  await enqueueNaturalAbilityAssessment(tx, { userId, evidenceId: row.id, revision: workEvidenceAssessmentRevision(row), source,
+  const queued = await enqueueNaturalAbilityAssessment(tx, { userId, evidenceId: row.id, revision: workEvidenceAssessmentRevision(row), source, resumeCancelledOnly,
     abilityCodes: [...new Set([...naturalAbilityCodesForSource(row.domain), ...links.map(({ abilityCode }) => abilityCode)])] });
-  return true;
+  return !resumeCancelledOnly || queued;
 }
 
 export async function saveAssistantWorkEvidence(
@@ -182,6 +182,7 @@ export type GrowthEvidenceExecution = GroundedGrowthPlan & {
   contextGrantAt?: number;
   olderCandidates?: { id: string; revision: number }[];
   clock?: { timeZone?: string | undefined; timezoneOffsetMinutes?: number | undefined };
+  reviewResubmission?: { id: string; revision: number };
 };
 
 function evidenceMetadata(
@@ -223,7 +224,7 @@ export async function applyAssistantGrowthEvidence(
   const receipt: GrowthEvidenceReceipt = {
     status: plan.needsConfirmation ? "needs_confirmation" : plan.duplicate ? "duplicate" : "none", entries: []
   };
-  if (!plan.changes.length) return receipt;
+  if (!plan.changes.length && !plan.reviewResubmission) return receipt;
   await lockGrowthEvidenceOwner(tx, userId);
   if (input.signal?.aborted) throw new ApiError(408, "ASSISTANT_REQUEST_CANCELLED");
   if (growthEvidenceFence(await readGrowthEvidencePool(tx, userId)) !== plan.fence ||
@@ -237,6 +238,12 @@ export async function applyAssistantGrowthEvidence(
   const modelId = input.model.slice(0, 100);
   let needsConfirmation = plan.needsConfirmation;
   const { command } = input;
+  if (plan.reviewResubmission) {
+    const { id, revision } = plan.reviewResubmission;
+    const row = await tx.workEvidence.findFirst({ where: { id, userId, revision }, select: reviewSourceSelect });
+    if (row && await readNaturalAbilityAssessmentInput(tx, { userId, evidenceId: id, revision: workEvidenceAssessmentRevision(row) }) &&
+        await scheduleNaturalAssessment(tx, userId, row, "correction", true)) receipt.reviewPending = true;
+  }
   const practiceTarget = command?.intent === "record_opportunity" && command.status === "done" && command.target && command.when
     ? { id: command.target.id, day: observationDay(reportDay, command.when) } : null;
   const clock = {

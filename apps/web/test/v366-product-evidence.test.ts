@@ -145,6 +145,13 @@ test("growth context uses one mocked Provider call and requires explicit permiss
     signal: new AbortController().signal, growth: scoped.prompt
   });
   assert.equal(scoped.ground(proposed).growthEvidence?.duplicate, true);
+  assert.equal(scoped.ground(proposed).growthEvidence?.reviewResubmission, undefined);
+  const resubmitted = await prepareAssistantGrowth(db, owner, { ...body, growthEvidenceScope: "history-v1",
+    message: "昨天那次核对，我核对了两份测试报告。" });
+  const submitted = resubmitted.prompt!.candidates[0]!;
+  assert.deepEqual(resubmitted.ground({ comB: [], growthEvidence: [
+    { op: "duplicate", evidenceId: submitted.id, expectedRevision: submitted.revision, anchorQuote: "昨天那次核对" }
+  ] }).growthEvidence?.reviewResubmission, { id: submitted.id, revision: submitted.revision });
   assert.equal(calls, 1);
 });
 

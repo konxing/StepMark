@@ -1,8 +1,11 @@
 import { abilityCodes, abilityGrowthPolicyVersion } from "@stepmark/core";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { readNaturalAbilityAssessmentInput } from "./ability-assessment";
 import { lockModelFitQueue } from "./model-fit-queue-budget";
 import { readWorkerConfig } from "./model-fit-worker-config";
 import { clearedJobTrace } from "./model-fit/job-store";
+import { groundedWorkSource } from "./work-evidence";
+import { lockGrowthEvidenceOwner } from "./work-evidence-lock";
 
 export const NATURAL_ABILITY_ASSESSMENT_JOB = "natural_ability_review";
 export const NATURAL_ABILITY_ASSESSMENT_MODEL = `natural-ability-review-v${abilityGrowthPolicyVersion}`;
@@ -17,6 +20,11 @@ const deferred = {
   status: "SKIPPED",
   lastError: NATURAL_ABILITY_ASSESSMENT_DEFERRED
 } as const;
+const interruptedReview = {
+  jobType: NATURAL_ABILITY_ASSESSMENT_JOB, modelCode: NATURAL_ABILITY_ASSESSMENT_MODEL,
+  subjectType: NATURAL_ABILITY_ASSESSMENT_SUBJECT, status: "CANCELLED", lastError: "cancelled_by_owner"
+} as const;
+const resubmitRequired = "ABILITY_ASSESSMENT_RESUBMIT_REQUIRED";
 
 function jobIdentity({ userId, evidenceId }: AssessmentSource) {
   return {
@@ -40,14 +48,17 @@ export async function enqueueNaturalAbilityAssessment(tx: QueueWriter, input: As
   revision: number;
   source?: "new_evidence" | "correction";
   abilityCodes?: readonly string[];
+  resumeCancelledOnly?: boolean;
 }) {
   const { userId, evidenceId, revision } = input;
   const identity = jobIdentity(input);
   const dedupeKey = `${NATURAL_ABILITY_ASSESSMENT_MODEL}:${userId}:${evidenceId}:${revision}`;
   await lockModelFitQueue(tx);
-  const existing = await tx.modelFitJob.findUnique({ where: { dedupeKey }, select: { status: true } });
-  // Let a repeated, authorized request recover a terminal provider failure using the same job.
-  if (existing && existing.status !== "FAILED") return;
+  const existing = await tx.modelFitJob.findUnique({ where: { dedupeKey, ...identity }, select: { status: true, lastError: true } });
+  if (input.resumeCancelledOnly) {
+    if (existing?.status !== "CANCELLED" ||
+        (existing.lastError !== interruptedReview.lastError && existing.lastError !== resubmitRequired)) return false;
+  } else if (existing && existing.status !== "FAILED") return false;
 
   if (revision > 0) await cancelNaturalAbilityAssessments(tx, input, revision);
   const full = await tx.modelFitJob.count({ where: live }) >= readWorkerConfig().maxQueueDepth;
@@ -59,10 +70,34 @@ export async function enqueueNaturalAbilityAssessment(tx: QueueWriter, input: As
     create: { ...identity, ...state, dedupeKey, requestedRevision: revision, requestSource: input.source ?? "new_evidence", inputPayload },
     update: { ...clearedJobTrace, ...state, attempts: 0, inputPayload }
   });
+  return true;
+}
+
+async function recoverInterruptedNaturalAbilityAssessments(db: PrismaClient) {
+  const candidates = await db.modelFitJob.findMany({ where: interruptedReview, orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
+    take: 10, select: { id: true, userId: true, subjectId: true, requestedRevision: true } });
+  for (const job of candidates) {
+    await db.$transaction(async (tx) => {
+      await lockGrowthEvidenceOwner(tx, job.userId);
+      const scope = { userId: job.userId, evidenceId: job.subjectId, revision: job.requestedRevision };
+      const input = await readNaturalAbilityAssessmentInput(tx, scope);
+      // A saved assistant receipt ties consentToAI to this material version. A
+      // placeholder job or a research consent timestamp alone cannot establish it.
+      const receipt = input?.source.actionQuote && groundedWorkSource(input.source.actionQuote, input.source.actionQuote, "action") &&
+        await tx.assistantAction.findFirst({ where: { userId: job.userId, AND: [
+          { result: { path: ["growthEvidence", "reviewPending"], equals: true } },
+          { result: { path: ["growthEvidence", "entries"], array_contains: [{ id: job.subjectId, revision: job.requestedRevision }] } }
+        ] }, select: { id: true } });
+      await tx.modelFitJob.updateMany({ where: { ...interruptedReview, ...job }, data: receipt
+        ? { ...clearedJobTrace, status: "SKIPPED", lastError: NATURAL_ABILITY_ASSESSMENT_DEFERRED, attempts: 0 }
+        : { lastError: input ? resubmitRequired : "ability_assessment_source_changed" } });
+    });
+  }
 }
 
 /** Promote preserved assessment requests after the bounded queue has room. */
 export async function admitDeferredNaturalAbilityAssessments(db: PrismaClient, maxDepth: number) {
+  await recoverInterruptedNaturalAbilityAssessments(db);
   if (!await db.modelFitJob.findFirst({ where: deferred, select: { id: true } })) return 0;
   return db.$transaction(async (tx) => {
     await lockModelFitQueue(tx);

@@ -94,7 +94,8 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
     (command.intent === "chat" || command.intent === "clarify") &&
     !hasWorkEvidence &&
     !hasGoalAction &&
-    !args.decide
+    !args.decide &&
+    !args.growthEvidence?.reviewResubmission
   ) {
     return {
       reply: replyWithGoalClarification(noWriteReply).slice(0, 500) || "我没有改动任何记录。",
@@ -201,7 +202,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
         Object.assign(result, await args.decide(tx, result));
       }
       requireLiveRequest();
-      const wroteEvidence = Boolean(result.workEvidenceAdded || result.growthEvidence?.reviewRecorded);
+      const wroteEvidence = Boolean(result.workEvidenceAdded || result.growthEvidence?.reviewRecorded || result.growthEvidence?.reviewPending);
       if ((command.intent !== "check_progress" && command.intent !== "chat" && command.intent !== "clarify") ||
           wroteEvidence || hasGoalAction || args.decide) {
         const receipt =

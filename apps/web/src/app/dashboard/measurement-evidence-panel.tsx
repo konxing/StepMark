@@ -1,6 +1,7 @@
 "use client";
 import { abilityStatusLabel, formatAbilityScore } from "./ability-summary";
-import type { AbilityReadStatus, AbilityScoreSummary, MeasurementEvidence } from "./use-ability-evidence";
+import type { AbilityScoreSummary } from "@stepmark/contracts";
+import type { AbilityReadStatus, MeasurementEvidence } from "./use-ability-evidence";
 
 const changeLabels: Record<NonNullable<AbilityScoreSummary["lastChangeReason"]>, string> = {
   new_performance: "补充了新的表现依据",

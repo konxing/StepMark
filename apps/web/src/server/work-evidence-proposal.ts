@@ -65,6 +65,7 @@ export type GroundedGrowthPlan = {
   changes: GroundedGrowthChange[];
   needsConfirmation: boolean;
   duplicate: boolean;
+  duplicateReferences?: { id: string; revision: number }[];
 };
 
 function groundedTiming(
@@ -127,6 +128,7 @@ export function groundGrowthPlan(
       usedRows.add(target.id);
       if (item.op === "duplicate") {
         result.duplicate = true;
+        (result.duplicateReferences ??= []).push({ id: target.id, revision: target.revision });
         continue;
       }
     }

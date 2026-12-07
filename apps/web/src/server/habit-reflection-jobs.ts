@@ -3,9 +3,9 @@ import { AiCapacityError, withAiAdmission } from "./ai-admission";
 import { judgeHabitNote, type HabitNoteAnnotation } from "./habit-ai";
 import { withModelFitQueueBudget } from "./model-fit-queue-budget";
 import type { JobHandler, JobLease, QueueAttempt } from "./model-fit/contracts";
-import { finishClaim } from "./model-fit/job-store";
+import { clearedJobTrace, finishClaim } from "./model-fit/job-store";
 import { refreshHabitShadowSnapshot } from "./quant-snapshots";
-import { lockGrowthEvidenceOwner } from "./work-evidence-store";
+import { lockGrowthEvidenceOwner } from "./work-evidence-lock";
 
 export const HABIT_NOTE_JOB = "habit_note_ai";
 const annotationModel = "habit-note-annotation-v2";
@@ -33,25 +33,44 @@ export async function enqueuePendingHabitAnnotations(db: PrismaClient, maxDepth:
       data: { aiStatus: "FAILED", reviewedAt: new Date() } });
     if (signal?.aborted) return 0;
     // Already represented revisions must not hide newer notes behind the scan cap.
-    const rows = await tx.$queryRaw<{ id: string; userId: string; revision: number }[]>`
-      SELECT reflection.id, habit."userId", reflection.revision
+    const rows = await tx.$queryRaw<{ id: string; userId: string; revision: number; interruptedJobId: string | null }[]>`
+      SELECT reflection.id, habit."userId", reflection.revision, job.id AS "interruptedJobId"
       FROM "HabitReflection" AS reflection
       JOIN "Habit" AS habit ON habit.id = reflection."habitId" AND habit."archivedAt" IS NULL
       JOIN "User" AS owner ON owner.id = habit."userId" AND owner."deletedAt" IS NULL
-      WHERE reflection."aiStatus" = 'PENDING' AND reflection."aiConsent" AND reflection.note IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM "ModelFitJob" WHERE "dedupeKey" =
-          'habit-note:' || reflection.id::text || ':' || reflection.revision::text)
-      ORDER BY reflection."createdAt", reflection.id LIMIT 8
+      LEFT JOIN "ModelFitJob" AS job ON job."dedupeKey" = 'habit-note:' || reflection.id::text || ':' || reflection.revision::text
+      WHERE reflection."aiConsent" AND reflection.note IS NOT NULL AND (
+        (job.id IS NULL AND reflection."aiStatus" = 'PENDING') OR
+        (job."userId" = habit."userId" AND job."subjectId" = reflection.id::text AND job."subjectType" = 'reflection'
+          AND job."jobType" = ${HABIT_NOTE_JOB} AND job."modelCode" = ${annotationModel}
+          AND job."requestSource" = 'reflection_consent' AND job."requestedRevision" = reflection.revision
+          AND job."cancelRequestedAt" IS NOT NULL AND reflection."aiStatus" IN ('PENDING', 'PROCESSING', 'FAILED')
+          AND ((job.status = 'CANCELLED' AND job."lastError" = 'cancelled_by_owner') OR
+            (job.status = 'SKIPPED' AND job."lastError" = ${failed})))
+      )
+      ORDER BY reflection."createdAt", reflection.id LIMIT 8 FOR NO KEY UPDATE OF reflection SKIP LOCKED
     `;
     if (!rows.length) return 0;
     return withModelFitQueueBudget(tx, maxDepth, async (_writer, full) => {
       if (full || signal?.aborted) return 0;
       const depth = await tx.modelFitJob.count({ where: { status: { in: ["PENDING", "CLAIMED"] } } });
-      const queued = await tx.modelFitJob.createMany({ skipDuplicates: true, data: rows.slice(0, Math.max(0, maxDepth - depth))
-        .map(({ id, userId, revision }) => ({ userId, subjectId: id, subjectType: "reflection", jobType: HABIT_NOTE_JOB,
-          requestSource: "reflection_consent", modelCode: annotationModel, requestedRevision: revision,
-          dedupeKey: noteJobKey(id, revision), priority: 0 })) });
-      return queued.count;
+      let admitted = 0;
+      for (const { id, userId, revision, interruptedJobId } of rows.slice(0, maxDepth - depth)) {
+        const identity = { userId, subjectId: id, subjectType: "reflection", jobType: HABIT_NOTE_JOB,
+          requestSource: "reflection_consent", modelCode: annotationModel, requestedRevision: revision, dedupeKey: noteJobKey(id, revision) };
+        if (!interruptedJobId) {
+          admitted += (await tx.modelFitJob.createMany({ skipDuplicates: true, data: identity })).count;
+          continue;
+        }
+        const job = await tx.modelFitJob.updateMany({ where: { ...identity, id: interruptedJobId, cancelRequestedAt: { not: null },
+          OR: [{ status: "CANCELLED", lastError: "cancelled_by_owner" }, { status: "SKIPPED", lastError: failed }] },
+          data: { ...clearedJobTrace, status: "PENDING", attempts: 0 } });
+        if (!job.count) continue;
+        await tx.habitReflection.updateMany({ where: { id, revision, aiConsent: true, aiStatus: { in: ["PROCESSING", "FAILED"] } },
+          data: { aiStatus: "PENDING", reviewedAt: null } });
+        admitted += job.count;
+      }
+      return admitted;
     });
   });
 }

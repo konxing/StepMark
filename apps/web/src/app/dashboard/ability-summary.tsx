@@ -1,4 +1,5 @@
-import type { AbilityCode, AbilityReadStatus, AbilityScoreSummary } from "./use-ability-evidence";
+import type { AbilityCode, AbilityScoreSummary } from "@stepmark/contracts";
+import type { AbilityReadStatus } from "./use-ability-evidence";
 
 export const defaultHomeAbilities = [
   ["thinking", "思维与问题解决"],

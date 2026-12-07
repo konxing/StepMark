@@ -16,7 +16,8 @@ import HabitOpportunityHistory, {
 } from "./habit-opportunity-history";
 import MeasurementEvidencePanel from "./measurement-evidence-panel";
 import HabitAbilityResearchPanel from "./habit-ability-research-panel";
-import { useAbilityEvidence, type AbilityCode } from "./use-ability-evidence";
+import type { AbilityCode } from "@stepmark/contracts";
+import { useAbilityEvidence } from "./use-ability-evidence";
 import { WorkbenchIcon, type WorkbenchIconName } from "./workbench-icon";
 
 type WorkbenchView = "assistant" | "goals" | "habits" | "ability";

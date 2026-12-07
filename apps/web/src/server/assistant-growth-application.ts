@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { AssistantRequest } from "./assistant-request";
 import { groundedComBHypotheses } from "./com-b-grounding";
 import { readPersonalModelAiConsent, type PersonalModelAiConsent } from "./personal-model-ai-consent";
-import { canGroundWorkEvidence, workDomains } from "./work-evidence";
+import { canGroundWorkEvidence, groundedWorkSource, workDomains } from "./work-evidence";
 import { growthEvidenceFence, growthEvidencePromptView, growthSearchDates, readGrowthEvidencePool, searchPastGrowthEvidence } from "./work-evidence-candidates";
 import { groundGrowthPlan } from "./work-evidence-proposal";
 
@@ -66,10 +66,15 @@ export async function prepareAssistantGrowth(
       const plan = selectionConflict || (historyUnavailable && proposed.changes.length) || (!shareHistory && pool.length && proposed.changes.length)
         ? { changes: [], duplicate: false, needsConfirmation: true }
         : proposed;
+      const reviewResubmission = !plan.needsConfirmation && plan.duplicate && proposed.duplicateReferences?.find(({ id }) => {
+        const source = candidates.find((candidate) => candidate.id === id);
+        return source && (target?.id === id || groundedWorkSource(body.message, source.actionQuote, "action"));
+      });
       return {
         ...(requested ? {
           growthEvidence: {
             ...plan,
+            ...(reviewResubmission ? { reviewResubmission } : {}),
             fence: growthEvidenceFence(pool),
             ...(olderCandidates.length ? { olderCandidates } : {}),
             ...(contextGrantAt !== undefined ? { contextGrantAt } : {})

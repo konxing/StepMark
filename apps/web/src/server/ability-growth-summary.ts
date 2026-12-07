@@ -1,6 +1,6 @@
 import { abilityCatalog, abilityCodes, abilityGrowthCatalogVersion, abilityGrowthModelCode, abilityGrowthParameters,
   summarizeAbilityGrowth, type AbilityGrowthScope, type AbilityGrowthState } from "@stepmark/core";
-import type { AbilityScoreSummary } from "@/app/dashboard/use-ability-evidence";
+import type { AbilityScoreSummary } from "@stepmark/contracts";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { z } from "zod";
 import { ABILITY_GROWTH_DEFERRED, ABILITY_GROWTH_JOB, ABILITY_GROWTH_VERSION } from "./ability-growth-enqueue";
@@ -89,8 +89,9 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
       }]);
       const scope = summary.displayScope ? scopeDetails(abilityCode, summary.displayScope) : null;
       const job = jobsByCode.get(abilityCode);
+      const awaitingRequeue = job?.status === "CANCELLED" && job.lastError === "cancelled_by_owner";
       const updating = awaitingReview.has(abilityCode) || (job !== undefined && (job.status === "PENDING" || job.status === "CLAIMED" ||
-        (job.status === "SKIPPED" && job.lastError === ABILITY_GROWTH_DEFERRED)));
+        (job.status === "SKIPPED" && job.lastError === ABILITY_GROWTH_DEFERRED))) || awaitingRequeue;
       const visibleEvidence = snapshot?.recentEvidence.flatMap(({ id, key, revision }) => {
         const row = evidenceById.get(id);
         if (!row?.observedOn || row.revision !== revision || row.behaviorLevel === null) return [];
@@ -120,7 +121,8 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
           ? { value: null, window: "7d", comparable: false } : summary.delta,
         lastChangeReason: selected && state.displayScope && !sameScope(selected, state.displayScope) ? "scope_change" :
           snapshot?.reason === "source_correction" || snapshot?.reason === "model_revision" ? snapshot.reason : lastChange?.reason ?? null,
-        note: job?.status === "FAILED" ? `${summary.note} 最新更新暂未完成。` : summary.note,
+        note: job?.status === "FAILED" || job?.status === "CANCELLED"
+          ? `${summary.note} 最新更新暂未完成。${snapshot ? "当前显示上一次结果。" : ""}` : summary.note,
         evidence: visibleEvidence, relatedHabits, ...(options.details ? { validation } : {}) };
     });
   }, { isolationLevel: "RepeatableRead" });

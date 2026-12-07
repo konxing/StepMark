@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { PrismaClient } from "../src/generated/prisma/client";
+import { abilityGrowthModelCode } from "@stepmark/core";
 import {
   enqueueHabitFitCheck,
   enqueueHabitDriftChecks,
@@ -13,14 +14,18 @@ import {
 } from "../src/server/model-fit-queue";
 import { createResearchRunner } from "../src/server/research/research-runner";
 import { admitDeferredNaturalAbilityAssessments, enqueueNaturalAbilityAssessment,
-  NATURAL_ABILITY_ASSESSMENT_DEFERRED, NATURAL_ABILITY_ASSESSMENT_JOB } from "../src/server/ability-assessment-enqueue";
+  NATURAL_ABILITY_ASSESSMENT_DEFERRED, NATURAL_ABILITY_ASSESSMENT_JOB, NATURAL_ABILITY_ASSESSMENT_MODEL } from "../src/server/ability-assessment-enqueue";
+import { ABILITY_GROWTH_VERSION, admitDeferredAbilityGrowth } from "../src/server/ability-growth-enqueue";
+import { enqueuePendingHabitAnnotations } from "../src/server/habit-reflection-jobs";
+import { cancelResearchConsentJobs } from "../src/server/research/research-consent-jobs";
 import { naturalAbilityCodesForSource, readNaturalAbilityAssessmentInput, type GroundedAbilityReview } from "../src/server/ability-assessment";
-import { reviseWorkEvidence } from "../src/server/work-evidence-store";
+import { applyAssistantGrowthEvidence, reviseWorkEvidence } from "../src/server/work-evidence-store";
 import { readWorkerConfig } from "../src/server/model-fit-worker-config";
 import { confirmAssistantPractice } from "../src/server/assistant-practice-actions";
 import { issuePracticeProof, type PracticeProof } from "../src/server/assistant-practice";
 import { readGrowthAssessmentAttribution, type GrowthMetadata } from "../src/server/work-evidence-context";
 import { workEvidenceAssessmentRevision } from "../src/server/work-evidence-assessment-revision";
+import { growthEvidenceFence } from "../src/server/work-evidence-candidates";
 
 const userId = "00000000-0000-4000-8000-000000000001";
 const otherUserId = "00000000-0000-4000-8000-000000000009";
@@ -35,6 +40,7 @@ type JobRow = {
   subjectId: string;
   jobType: string;
   modelCode: string;
+  requestSource: string;
   inputPayload: unknown;
   status: string;
   priority: number;
@@ -61,6 +67,7 @@ function jobStore(initial: Partial<JobRow>[] = []) {
     subjectId: habitId,
     jobType: "habit_fit",
     modelCode: "habit-state-space-v1",
+    requestSource: "new_evidence",
     inputPayload: null,
     status: "PENDING",
     priority: 0,
@@ -95,7 +102,8 @@ function jobStore(initial: Partial<JobRow>[] = []) {
       }
       if (value && typeof value === "object") {
         const range = value as any;
-        const current = (row as any)[key] as any;
+        let current = (row as any)[key] as any;
+        if (range.path) current = range.path.reduce((item: any, part: string) => item?.[part], current);
         if (range.in && !range.in.includes(current)) return false;
         if (range.notIn && range.notIn.includes(current)) return false;
         if (range.not !== undefined && current === range.not) return false;
@@ -146,6 +154,7 @@ function jobStore(initial: Partial<JobRow>[] = []) {
           subjectId: habitId,
           jobType: "habit_fit",
           modelCode: "habit-state-space-v1",
+          requestSource: "new_evidence",
           inputPayload: null,
           status: "PENDING",
           priority: 0,
@@ -267,6 +276,84 @@ test("a full queue preserves natural review work and admits it once capacity ret
   assert.equal(await admitDeferredNaturalAbilityAssessments(db, maxDepth), 1);
   assert.equal(jobs.at(-1)?.status, "PENDING");
   assert.equal(jobs.at(-1)?.lastError, null);
+});
+
+test("research consent revocation preserves standalone work and recovers only current authorized evidence", async () => {
+  const interrupted = { status: "CANCELLED", cancelRequestedAt: now, lastError: "cancelled_by_owner" } as const;
+  const natural = { ...interrupted, subjectType: "work_evidence", jobType: NATURAL_ABILITY_ASSESSMENT_JOB,
+    modelCode: NATURAL_ABILITY_ASSESSMENT_MODEL, requestedRevision: 2, inputPayload: { abilityCodes: ["thinking"] } } as const;
+  const evidenceId = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
+  const naturalRow = (id: string, source: number) => ({ ...natural, id, subjectId: evidenceId(source),
+    dedupeKey: `${NATURAL_ABILITY_ASSESSMENT_MODEL}:${userId}:${evidenceId(source)}:2` });
+  const annotation = { ...interrupted, id: "note", subjectType: "reflection", jobType: "habit_note_ai", modelCode: "habit-note-annotation-v2",
+    requestSource: "reflection_consent", subjectId: evidenceId(6), requestedRevision: 2, dedupeKey: `habit-note:${evidenceId(6)}:2` };
+  const cases: { row: Partial<JobRow>; cancelled?: boolean; recovered?: boolean }[] = [
+    { row: { id: "persistent", consentScope: "persistent" }, cancelled: true },
+    { row: { id: "assistant", jobType: "dual_habit_research", status: "CLAIMED", requestSource: "assistant_decision",
+      inputPayload: { assistantDecision: { authorizedAtMs: now.getTime() } } }, cancelled: true },
+    { row: { id: "study", jobType: "hierarchical_habit", requestSource: "hierarchical_request" }, cancelled: true },
+    { row: { id: "one-shot", consentScope: "one_shot" } },
+    { row: { id: "local-fit" } },
+    { row: { id: "local-research", jobType: "dual_habit_research" } },
+    { row: { id: "independent-review", jobType: NATURAL_ABILITY_ASSESSMENT_JOB, subjectType: "work_evidence" } },
+    { row: { id: "independent-note", jobType: "habit_note_ai", subjectType: "reflection", requestSource: "reflection_consent" } },
+    { row: { id: "foreign-owner", userId: otherUserId, consentScope: "persistent" } },
+    { row: { ...interrupted, id: "local-growth", jobType: "ability_state_update", subjectType: "ability", subjectId: "thinking",
+      modelCode: abilityGrowthModelCode, dedupeKey: `ability-growth:${ABILITY_GROWTH_VERSION}:${userId}:thinking` }, recovered: true },
+    { row: naturalRow("current-material", 1), recovered: true },
+    { row: naturalRow("old-material", 2) },
+    { row: naturalRow("deleted-material", 3) },
+    { row: naturalRow("without-receipt", 4) },
+    { row: naturalRow("no-personal-contribution", 5) },
+    { row: annotation, recovered: true }
+  ];
+  const { db, jobs } = jobStore(cases.map(({ row }) => row));
+  const fake = db as any;
+  const actionQuote = "我独立对比了两份清单中的材料规格。";
+  fake.workEvidence = { findMany: async () => [], findFirst: async ({ where }: any) => {
+    assert.equal(where.userId, userId);
+    if (where.id === evidenceId(3)) return null;
+    return { id: where.id, revision: where.id === evidenceId(2) ? 3 : 2, observedOn: now,
+      actionQuote, reportDay: now.toISOString().slice(0, 10), domain: "creation", context: {
+        format: "assistant-growth-v1", assessmentAttribution: { contribution: where.id !== evidenceId(5) }
+      } };
+  } };
+  fake.habitEvent = { findFirst: async () => null };
+  fake.assistantAction = { findFirst: async ({ where }: any) => {
+    assert.equal(where.userId, userId);
+    assert.deepEqual(where.AND[0].result, { path: ["growthEvidence", "reviewPending"], equals: true });
+    return where.AND[1].result.array_contains[0].id === evidenceId(1) ? { id: "receipt" } : null;
+  } };
+  fake.habitReflection = { findMany: async () => [], updateMany: async ({ where }: any) => {
+    assert.equal(where.aiConsent, true);
+    assert.equal(where.revision, annotation.requestedRevision);
+    return { count: 1 };
+  } };
+  fake.$queryRaw = async (parts: TemplateStringsArray) => {
+    if (!parts.join("").includes('FROM "HabitReflection"')) return [];
+    assert.match(parts.join(""), /reflection\."aiConsent"/u);
+    assert.match(parts.join(""), /job\."requestedRevision" = reflection\.revision/u);
+    return [{ id: annotation.subjectId, userId, revision: annotation.requestedRevision, interruptedJobId: annotation.id }];
+  };
+
+  await cancelResearchConsentJobs(db, userId);
+  for (const { row, cancelled } of cases.filter(({ row }) => row.status !== "CANCELLED")) {
+    assert.equal(Boolean(jobs.find(({ id }) => id === row.id)?.cancelRequestedAt), Boolean(cancelled), row.id);
+  }
+  assert.equal(await admitDeferredAbilityGrowth(db, 64), 1);
+  assert.equal(await admitDeferredNaturalAbilityAssessments(db, 64), 1);
+  assert.equal(await enqueuePendingHabitAnnotations(db, 64), 1);
+  for (const { row, recovered } of cases.filter(({ row }) => row.status === "CANCELLED")) {
+    const job = jobs.find(({ id }) => id === row.id)!;
+    assert.equal(job.status, recovered ? "PENDING" : "CANCELLED", row.id);
+    if (recovered) assert.equal(job.cancelRequestedAt, null);
+  }
+  assert.equal(await enqueueNaturalAbilityAssessment(db, { userId, evidenceId: evidenceId(4), revision: 2 }), false);
+  const receipt = await applyAssistantGrowthEvidence(fake, { userId, requestId: evidenceId(8), reportDay: now.toISOString().slice(0, 10),
+    model: "fixture", plan: { changes: [], needsConfirmation: false, duplicate: true, fence: growthEvidenceFence([]),
+      reviewResubmission: { id: evidenceId(4), revision: 2 } } });
+  assert.deepEqual(receipt, { status: "duplicate", entries: [], reviewPending: true });
+  assert.equal(jobs.find(({ id }) => id === "without-receipt")?.status, "PENDING");
 });
 
 test("context confirmation keeps the material revision, while result edits queue the full saved material", async () => {
