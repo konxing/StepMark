@@ -64,7 +64,7 @@ async function run(){
       return spawn(process.execPath,[
         "--import","tsx",
         "scripts/run-model-fit-jobs.ts",
-        "--loop","--report-ready"
+        "--loop","--report-ready","--retention"
       ],{
         cwd:webDirectory,env:process.env,shell:false,windowsHide:true,
         stdio:["pipe","pipe","pipe"]

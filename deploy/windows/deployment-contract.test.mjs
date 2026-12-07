@@ -11,6 +11,7 @@ test("the production launcher owns the existing loop Worker before starting Web"
   assert.match(source,/runOwnedService/u);
   assert.match(source,/scripts\\?\/run-model-fit-jobs\.ts/u);
   assert.match(source,/"--loop"/u);
+  assert.match(source,/"--retention"/u);
   assert.match(source,/resolveRuntimePaths\(import\.meta\.url\)/u);
   assert.match(source,/paths\.envFiles/u);
   assert.doesNotMatch(source,/--env-file=\.env\.local/u);

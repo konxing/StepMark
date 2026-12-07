@@ -15,6 +15,7 @@ import {
 } from "../src/server/model-fit-worker-config";
 import { runtimeResourceSnapshot } from "./runtime-resource-snapshot.mjs";
 import { periodicMaintenance } from "./model-fit-worker-maintenance.mjs";
+import { createRetentionPool, pruneExpired } from "./prune-expired.mjs";
 import {
   acquireModelFitWorkerSingleton,
   type ModelFitWorkerSingleton
@@ -52,6 +53,7 @@ const db = new PrismaClient({
 });
 let habitFitRuntime: HabitFitRuntime | undefined;
 let workerSingleton: ModelFitWorkerSingleton | undefined;
+let retentionPool: ReturnType<typeof createRetentionPool> | undefined;
 const workerAbort = new AbortController();
 
 function createConfiguredResearchRunner(config: WorkerConfig) {
@@ -124,6 +126,18 @@ async function main() {
   });
   control?.on("close", stop);
   const withDrift = !process.argv.includes("--no-drift");
+  const runRetentionWhenDue = loop && process.argv.includes("--retention")
+    ? periodicMaintenance({
+        intervalMs: 24 * 60 * 60 * 1000,
+        retryMs: 15 * 60 * 1000,
+        run: async () => {
+          retentionPool ??= createRetentionPool(connectionString);
+          const counts = await pruneExpired(retentionPool);
+          process.stdout.write(JSON.stringify({ job: "retention_cleanup", ...counts }) + "\n");
+        },
+        onError: () => process.stderr.write("Retention cleanup failed; retry in 15 minutes.\n")
+      })
+    : undefined;
   const ability = process.argv
     .find((value) => value.startsWith("--ability="))
     ?.slice("--ability=".length);
@@ -202,6 +216,7 @@ async function main() {
           ...(process.env.STEPMARK_RESOURCE_DIAGNOSTICS === "1" ? { resources: runtimeResourceSnapshot() } : {})
         }) + "\n"
       );
+      if (!stopping) await runRetentionWhenDue?.();
       if (loop && !stopping) {
         await new Promise<void>((resolveWait) => {
           const timer = setTimeout(() => {
@@ -238,7 +253,11 @@ main()
       try {
         await workerSingleton?.release();
       } finally {
-        await db.$disconnect();
+        try {
+          await retentionPool?.end();
+        } finally {
+          await db.$disconnect();
+        }
       }
     }
   });

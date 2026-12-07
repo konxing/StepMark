@@ -50,6 +50,8 @@ node apps/web/scripts/with-isolated-postgres.mjs --migrate node $npmCli run buil
 
 网站进程不会在 HTTP 请求中执行网格拟合或 Rust 研究计算。日常由管理器或 `start-site.mjs` 在 Web 启动前自动创建同一个服务拥有的 Worker，实际入口仍是 `apps/web/scripts/run-model-fit-jobs.ts --loop`。源码 launcher 读取现有 Next 环境（含 `apps/web/.env.local`），发布副本统一读取 `config/.env`，Worker 继承同一已检查环境。`--loop` 默认每 5 秒执行一个有界批次，默认批大小 3、同时一个任务、每个任务一个计算线程。
 
+Windows launcher 为 Worker 启用定期清理。Worker 启动后执行一次，此后每 24 小时清理过期认证和限流元数据，以及超过 30 天的助手回执。失败时 15 分钟后重试，日志记录各类清理数量。
+
 launcher、网站和 Worker 同属一个 Windows Job Object。launcher 校验 NativeResourceHost 的 SHA-256 后等待 Job 接管，再创建 Worker。服务树设 2 GiB 私有提交内存硬限和 16 个活动进程硬限。每个 C17/Rust 引擎在启动前加入内层 Job，内层 Job 的上限来自任务内存预算和 4 个活动进程。宿主或 pin 缺失会拒绝启动。
 
 Windows Worker 默认一条计算队列、每任务一线程。有效计算线程总数至多 `min(8, max(1, CPU - 1))`，任务并发根据 1024 MiB 原生提交内存总预算下调，并为可重用 C17 session 留出空间。共享数据库的实例最多一个 Worker 持有运行锁。需要短时观察时可设 `STEPMARK_RESOURCE_DIAGNOSTICS=1`，输出 RSS、V8 堆、external、ArrayBuffer 和活跃资源计数。

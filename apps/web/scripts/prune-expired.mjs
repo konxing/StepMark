@@ -34,14 +34,13 @@ export async function pruneExpired(pool,now=new Date()){
     throw error;
   }finally{client.release();}
 }
-function makePool(){
-  const connectionString=process.env.DATABASE_URL;
+export function createRetentionPool(connectionString=process.env.DATABASE_URL){
   if(!connectionString)throw new Error("DATABASE_URL required for retention cleanup");
   return new pg.Pool({connectionString,max:2,connectionTimeoutMillis:3000,
     idleTimeoutMillis:10000,query_timeout:15000});
 }
 async function main(){
-  const pool=makePool(),loop=process.argv.includes("--loop");
+  const pool=createRetentionPool(),loop=process.argv.includes("--loop");
   const controller=new AbortController();
   const stop=()=>controller.abort();
   process.once("SIGTERM",stop);
