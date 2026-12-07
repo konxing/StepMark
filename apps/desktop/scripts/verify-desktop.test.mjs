@@ -117,6 +117,12 @@ test("workbench starters guide the user's own task and preserve drafts and follo
     button.dataset.starter = prompt;
     return button;
   });
+  const views = [...html.matchAll(/\sdata-view="([^"]+)"/g)].map(([, view]) => {
+    const button = new Element();
+    button.dataset.view = view;
+    nodes.get(`view-${view}`).hidden = view !== "workspace";
+    return button;
+  });
   assert.equal(starters.length, 3);
   assert.doesNotMatch(html, /data-example|view-retest|等价无穷小|交换机管理口/);
   const calls = [];
@@ -135,6 +141,9 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   let finishSpeech;
   let recoveredWork = null;
   let copied;
+  let habitChange = null;
+  let habitReads = 0;
+  const habits = [{ id: "habit-1", title: "练习", _count: { events: 1 } }];
   const consentWrites = [];
   const userId = "9f329603-d0b9-46b1-9a7f-d005e25db8a8";
   const grantedAt = "2026-12-03T00:00:00.000Z";
@@ -152,7 +161,15 @@ test("workbench starters guide the user's own task and preserve drafts and follo
     if (command === "assistant_status") return { configured: true, signedIn: true, researchGranted: false, userId };
     if (command === "get_status") return { signedIn: true, apiOrigin: "https://stepmark.xin" };
     if (command === "get_me") return { user: { email: "owner@example.test", id: userId }, desktopWorkspace: true };
-    if (command === "get_habits") return { habits: [] };
+    if (command === "get_habits") {
+      habitReads++;
+      return { habits: structuredClone(habits) };
+    }
+    if (command === "get_habit_progress") {
+      const count = habits.find(({ id }) => id === args.habitId)._count.events;
+      return { completedRepetitions: count, eligibleOpportunities: count, evidenceCount: 0 };
+    }
+    if (command === "get_habit_training") return {};
     if (command === "set_research_consent") {
       consentWrites.push(args.granted);
       assert.equal(args.consentUserId, userId);
@@ -184,13 +201,18 @@ test("workbench starters guide the user's own task and preserve drafts and follo
     if (command === "work_on_problem") {
       calls.push(structuredClone(args));
       if (shouldFail) throw "StepMark assistant connection failed";
+      if (habitChange) {
+        habitChange();
+        habitChange = null;
+        return { ...result, habitChanged: true };
+      }
       return result;
     }
     throw Error("Unexpected command: " + command);
   };
   const document = {
     getElementById: (id) => nodes.get(id),
-    querySelectorAll: (selector) => (selector === "[data-starter]" ? starters : []),
+    querySelectorAll: (selector) => ({ "[data-starter]": starters, "[data-view]": views }[selector] ?? []),
     createElement: () => new Element()
   };
   const navigator = {
@@ -285,6 +307,40 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   await submit();
   assert.equal(calls.length, writes, "recovering a saved receipt never posts another attempt");
   assert.match(nodes.get("conversation").children.at(-1).children.at(-1).textContent, /0 条成长证据/);
+
+  const goTo = (view) => views.find((button) => button.dataset.view === view).events.click();
+  const firstCard = () => nodes.get("habit-list").children[0];
+  const firstDetails = () => firstCard().children.at(-1);
+  goTo("habits");
+  firstDetails().open = true;
+  await firstDetails().events.toggle();
+  assert.match(firstDetails().children.at(-1).children[1].textContent, /累计完成 1 \/ 1 次/);
+  const initialHabitReads = habitReads;
+
+  goTo("workspace");
+  shouldFail = false;
+  habitChange = () => { habits[0]._count.events += 1; };
+  input.value = "执行了一次练习";
+  await submit();
+  assert.equal(habitReads, initialHabitReads, "hidden habits wait until the view opens");
+  goTo("habits");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(habitReads, initialHabitReads + 1);
+  assert.equal(firstCard().children.at(-2).textContent, "执行记录 2 条");
+  assert.equal(firstDetails().open, true);
+  assert.match(firstDetails().children.at(-1).children[1].textContent, /累计完成 2 \/ 2 次/);
+
+  goTo("workspace");
+  habitChange = () => habits.push({ id: "habit-2", title: "晨间阅读", _count: { events: 0 } });
+  input.value = "创建晨间阅读习惯";
+  await submit();
+  goTo("habits");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(nodes.get("habit-list").children[1].children[0].textContent, "晨间阅读");
+  goTo("workspace");
+  goTo("habits");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(habitReads, initialHabitReads + 2, "unchanged habits reuse the cached list");
 });
 
 test("desktop AI uses only the authenticated StepMark assistant and consent APIs", () => {

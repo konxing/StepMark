@@ -8,7 +8,7 @@ const habitStages = {
   needs_fresh_evidence: "等待更新自评"
 };
 
-function habitDetails(invoke, habitId) {
+function habitDetails(invoke, habitId, expanded) {
   const details = document.createElement("details");
   details.className = "habit-detail";
   const body = document.createElement("div");
@@ -16,7 +16,7 @@ function habitDetails(invoke, habitId) {
   details.append(textElement("summary", "查看养成进度"), body);
   let loading = false;
   let loaded = false;
-  details.addEventListener("toggle", async () => {
+  async function load() {
     if (!details.open || loading || loaded) return;
     loading = true;
     body.replaceChildren(textElement("p", "正在读取养成进度…"));
@@ -86,7 +86,12 @@ function habitDetails(invoke, habitId) {
     } finally {
       loading = false;
     }
-  });
+  }
+  details.addEventListener("toggle", load);
+  if (expanded) {
+    details.open = true;
+    void load();
+  }
   return details;
 }
 
@@ -94,6 +99,9 @@ export function initializeAccountPanel(invoke) {
   let accountBusy = false;
   let accountId = null;
   let signedIn = false;
+  let habitListDirty = true;
+  let habitLoad = null;
+  let habitDetailsById = new Map();
 
   function presentAccountError(error) {
     const message = "暂时无法同步账号。检查网络与服务器连接后可重试。";
@@ -123,8 +131,12 @@ export function initializeAccountPanel(invoke) {
     el("account-name").textContent = connected
       ? result?.user?.email || "已连接 StepMark 账号"
       : "未连接";
-    if (!connected) {
+    if (sessionChanged || !connected) {
+      markHabitsDirty();
+      habitDetailsById.clear();
       el("habit-list").replaceChildren();
+    }
+    if (!connected) {
       el("list-hint").textContent = "连接 StepMark 账号后查看已记录的习惯。";
     }
     if (typeof document.dispatchEvent === "function")
@@ -141,25 +153,62 @@ export function initializeAccountPanel(invoke) {
     if (signedIn && accountId === account && current?.signedIn === false) showAccount(false);
   }
 
-  async function readHabits() {
-    const data = await invoke("get_habits");
-    const habits = data.habits;
+  function renderHabits(habits) {
     el("list-hint").textContent = habits.length
       ? (habits.length === 50 ? "显示最多 50 项未归档习惯。" : "")
       : "当前没有未归档习惯。";
+    const detailsById = new Map();
     const cards = habits.map((habit) => {
       const card = document.createElement("article");
       card.className = "habit-card";
       card.append(textElement("h3", habit.title ?? "未命名习惯"));
       if (habit.action) card.append(textElement("p", habit.action));
       if (habit.cue) card.append(textElement("p", "触发情境：" + habit.cue));
-      card.append(
-        textElement("small", "执行记录 " + (habit._count?.events ?? 0) + " 条"),
-        habitDetails(invoke, habit.id)
-      );
+      const details = habitDetails(invoke, habit.id, habitDetailsById.get(habit.id)?.open);
+      detailsById.set(habit.id, details);
+      card.append(textElement("small", "执行记录 " + (habit._count?.events ?? 0) + " 条"), details);
       return card;
     });
+    habitDetailsById = detailsById;
     el("habit-list").replaceChildren(...cards);
+  }
+
+  function markHabitsDirty() {
+    habitListDirty = true;
+    habitLoad = null;
+  }
+
+  function readHabits() {
+    if (habitLoad) return habitLoad;
+    const pending = Promise.resolve().then(() => invoke("get_habits")).then((data) => {
+      if (habitLoad !== pending) return;
+      renderHabits(data.habits);
+      habitListDirty = false;
+    }).catch((error) => {
+      if (habitLoad === pending) throw error;
+    }).finally(() => {
+      if (habitLoad === pending) habitLoad = null;
+    });
+    habitLoad = pending;
+    return pending;
+  }
+
+  async function showHabits() {
+    if (!signedIn || !habitListDirty || habitLoad) return;
+    status("habit-status", "正在更新习惯…");
+    try {
+      await readHabits();
+      if (!habitListDirty) status("habit-status", "");
+    } catch {
+      await recheckSession();
+      if (signedIn && habitListDirty && !habitLoad)
+        status("habit-status", "暂时无法更新习惯。可重新打开习惯页或在连接设置中刷新。", true);
+    }
+  }
+
+  function invalidateHabits() {
+    markHabitsDirty();
+    if (!el("view-habits").hidden) void showHabits();
   }
 
   async function accountAction(command) {
@@ -228,5 +277,5 @@ export function initializeAccountPanel(invoke) {
   });
   setAccountBusy(false);
   if (invoke) void initializeAccount();
-  return recheckSession;
+  return { recheckSession, showHabits, invalidateHabits };
 }

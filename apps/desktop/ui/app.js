@@ -21,6 +21,7 @@ let pendingRequest = null;
 let selectedPractice = null;
 let dictation = null;
 let abilitySummary;
+let accountPanel;
 const dictationHint = "使用 Windows 中文听写，文字可修改后再发送。";
 
 const researchStatusLabels = {
@@ -48,6 +49,7 @@ function showView(view, focus = false) {
     } else button.removeAttribute("aria-current");
   }
   if (view === "workspace") abilitySummary.showWorkspace();
+  if (view === "habits") void accountPanel.showHabits();
 }
 
 function hasActiveResearch(decision) {
@@ -629,6 +631,7 @@ async function sendQuestion(event) {
     result ??= await invoke("work_on_problem", { request: pending.request });
     if (generation !== accountGeneration) return;
     if (result.workEvidenceAdded > 0 || result.habitChanged) abilitySummary.invalidate();
+    if (result.habitChanged) accountPanel.invalidateHabits();
     if (pending.request.consentToResearch && !researchConsent) {
       result = { ...result, analysis: "这条请求已处理。研究授权已变化。", decision: null, nextStep: "" };
     }
@@ -804,8 +807,10 @@ function initialize() {
   } else {
     el("ai-unavailable-copy").textContent = "请在 StepMark Windows 软件中连接账号。";
   }
-  const recheckSession = initializeAccountPanel(invoke);
-  abilitySummary = initializeAbilitySummary(invoke, { stopDictation: () => stopDictation(true), recheckSession });
+  accountPanel = initializeAccountPanel(invoke);
+  abilitySummary = initializeAbilitySummary(invoke, {
+    stopDictation: () => stopDictation(true), recheckSession: accountPanel.recheckSession
+  });
   if (invoke) initializeGoalsPanel(invoke);
 }
 
