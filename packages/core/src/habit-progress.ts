@@ -77,11 +77,10 @@ export function calculateHabitProgress(input: HabitProgressInput): HabitProgress
   const recentExecution =
     sample && sample.eligible > 0 ? { ...sample, inconsistent: recentMisses } : null;
 
-  const { ratings, aiAnnotationCount } = prepareRatingEvidence(input.observations, nowMs);
+  const { ratings, aiAnnotationCount, oldestRatingAtMs } = prepareRatingEvidence(input.observations, nowMs);
   const count = ratings.length;
   const latest = ratings[0];
-  const oldest = ratings.at(-1);
-  const span = latest && oldest ? (latest.atMs - oldest.atMs) / DAY : 0;
+  const span = latest && oldestRatingAtMs !== null ? (latest.atMs - oldestRatingAtMs) / DAY : 0;
   const daysSinceLastRating = latest ? Math.max(0, (nowMs - latest.atMs) / DAY) : null;
   // 45 days is a UI freshness threshold. Older ratings still contribute to the score.
   const evidenceStale = daysSinceLastRating !== null && daysSinceLastRating > 45;
@@ -193,6 +192,7 @@ function prepareRatingEvidence(evidence: readonly InitiationEvidence[], nowMs: n
   const ratings: InitiationEvidence[] = [];
   const dates = new Set<string>();
   let aiAnnotationCount = 0;
+  let oldestRatingAtMs: number | null = null;
 
   for (const observation of observations) {
     if (
@@ -227,11 +227,12 @@ function prepareRatingEvidence(evidence: readonly InitiationEvidence[], nowMs: n
       }
     }
     const dateKey = observation.localDate ?? new Date(observation.atMs).toISOString().slice(0, 10);
-    if (ratings.length >= 12 || dates.has(dateKey)) continue;
+    if (dates.has(dateKey)) continue;
     dates.add(dateKey);
-    ratings.push(observation);
+    oldestRatingAtMs = observation.atMs;
+    if (ratings.length < 12) ratings.push(observation);
   }
-  return { ratings, aiAnnotationCount };
+  return { ratings, aiAnnotationCount, oldestRatingAtMs };
 }
 
 function scoreAutomaticity(

@@ -19,6 +19,18 @@ test("90 repetitions and spaced natural starts can reach maintaining status",()=
   assert.equal(x.evidenceLevel,"repeated");
   assert.ok(x.nextReviewAt);
 });
+test("consistent daily ratings reach the same stability level as spaced ratings", () => {
+  const daily = base(100, Array.from({ length: 30 }, (_, day) => evidence(day, 4)));
+  const spaced = base(100, Array.from({ length: 15 }, (_, index) => evidence(index * 2, 4)));
+  for (const result of [daily, spaced]) {
+    assert.equal(result.evidenceCount, 12);
+    assert.ok(result.evidenceSpanDays >= 14);
+    assert.ok(result.progress > 85);
+    assert.equal(result.evidenceLevel, "repeated");
+    assert.equal(result.stage, "maintaining");
+  }
+  assert.equal(daily.progress, spaced.progress);
+});
 test("many repetitions with no introspective data must not imply habit formation",()=>{
   const x=base(1000);
   assert.ok(x.progress<=45);
