@@ -3,14 +3,18 @@ import assert from "node:assert/strict";
 import { habitFitEngineFixture } from "./fixtures/native-engines";
 import type { PrismaClient } from "../src/generated/prisma/client";
 import { createHash } from "node:crypto";
+import { type HabitStateParameters } from "@stepmark/core";
 import { runHabitModelFit, type HabitRateProposal } from "../src/server/habit-model-fit-service";
 import { CHabitFitAdapter } from "../src/server/native/c-habit-fit-adapter";
+import { prepareHabitModelFit } from "../src/server/habit-fit-engine";
+import { QUANT_MODELS } from "../src/server/quant-models";
+import { readHabitObservationSnapshot } from "../src/server/quant-snapshots";
 
 const DAY = 86_400_000;
 const userId = "00000000-0000-4000-8000-000000000001";
 const habitId = "00000000-0000-4000-8000-000000000002";
 
-type ReflectionRow = { id: string; initiationLevel: number; observedAt: Date; revision: number };
+type ReflectionRow = { id: string; initiationLevel: number; observedAt: Date; createdAt: Date; revision: number };
 type ParameterRow = {
   id: string;
   scopeId?: string;
@@ -28,7 +32,9 @@ type ChatRow = {
   aiQuote: string;
   aiLevel: number;
   revision: number;
-  event: { occurredAt: Date; opportunityKey: string };
+  createdAt: Date;
+  reviewedAt: Date;
+  event: { occurredAt: Date; createdAt: Date; revision: number; corrections: []; opportunityKey: string };
 };
 
 function reflections(days: number, spacing = DAY): ReflectionRow[] {
@@ -37,6 +43,7 @@ function reflections(days: number, spacing = DAY): ReflectionRow[] {
     id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
     initiationLevel: levels[index % levels.length]!,
     observedAt: new Date((index + 1) * spacing),
+    createdAt: new Date((index + 1) * spacing),
     revision: 0
   }));
 }
@@ -58,7 +65,9 @@ function chatReflections(days: number): ChatRow[] {
       aiQuote: sample.quote,
       aiLevel: sample.level,
       revision: 0,
-      event: { occurredAt: new Date(atMs), opportunityKey: `daily:${day}` }
+      createdAt: new Date(atMs),
+      reviewedAt: new Date(atMs),
+      event: { occurredAt: new Date(atMs), createdAt: new Date(atMs), revision: 0, corrections: [], opportunityKey: `daily:${day}` }
     };
   });
 }
@@ -156,8 +165,10 @@ function fakeDatabase(
         const index = reflectionReads++;
         const current = options.onReflectionRead ? options.onReflectionRead(index, rows) : rows;
         const latest = query.where.observedAt?.lte;
+        const knownBy = query.where.createdAt?.lte;
         return current
-          .filter((row) => latest === undefined || row.observedAt <= latest)
+          .filter((row) => (latest === undefined || row.observedAt <= latest) &&
+            (knownBy === undefined || row.createdAt <= knownBy))
           .map((row) => ({ ...row }));
       }
     },
@@ -482,6 +493,39 @@ test("altering the unseen ratings leaves the adaptation request unchanged", asyn
   }
   assert.equal(received.length, 2);
   assert.deepEqual(received[0], received[1]);
+});
+
+test("a day-20 rating recorded on day 45 cannot change an earlier TS or C17 holdout prediction", async () => {
+  const rows = reflections(40);
+  rows[19] = { ...rows[19]!, initiationLevel: 0, createdAt: new Date(45 * DAY) };
+  const { db } = fakeDatabase(rows);
+  const read = (asOf: number) => readHabitObservationSnapshot(db, userId, habitId, 500, asOf * DAY);
+  const day40 = await read(40);
+  const day46 = await read(46);
+
+  assert.equal(day40.evidence.some((row) => row.id === rows[19]!.id), false);
+  assert.equal(day46.evidence.find((row) => row.id === rows[19]!.id)?.availableAtMs, 45 * DAY);
+  assert.ok(day46.availableObservations.self_rating.some((row) => row.atMs === 20 * DAY));
+  assert.deepEqual(day46.historicalObservations.self_rating, day40.historicalObservations.self_rating);
+
+  const prior = QUANT_MODELS.find((model) => model.code === "habit-state-space-v1")!.config as unknown as HabitStateParameters;
+  const math = await prepareHabitModelFit(day40.historicalObservations.self_rating, prior);
+  const expected = (await math.evaluate()).predictions.find((row) => row.atMs === 29 * DAY);
+  assert.ok(expected);
+  const { binaryPath, manifest } = habitFitEngineFixture();
+  const native = new CHabitFitAdapter({ binaryPath, expectedSha256: manifest.binarySha256 });
+  try {
+    const fit = await prepareHabitModelFit(day46.historicalObservations.self_rating, prior, {}, native, {
+      timeoutMs: 10_000, maxThreads: 1, memoryBudgetMb: 128
+    });
+    const actual = (await fit.evaluate()).predictions.find((row) => row.atMs === 29 * DAY);
+    assert.ok(actual);
+    for (const [level, probability] of expected.probabilities.entries()) {
+      assert.ok(Math.abs(actual.probabilities[level]! - probability) < 1e-9);
+    }
+  } finally {
+    await native.close();
+  }
 });
 
 test("a refused refit request ignores proposed rates but keeps the audit", async () => {

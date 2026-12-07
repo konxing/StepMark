@@ -75,7 +75,7 @@ export type HabitFitRuntime = Readonly<{
 }>;
 type ReadClient = Pick<
   Prisma.TransactionClient,
-  "habit" | "habitReflection" | "personalModelParameter" | "modelValidationRun"
+  "habit" | "habitReflection" | "auditLog" | "personalModelParameter" | "modelValidationRun"
 >;
 /** Parameters and prior windows belong to one exact model version, not its code alone. */
 type ModelRef = { code: string; version: string };
@@ -145,8 +145,9 @@ async function readInputs(db: ReadClient, input: HabitFitInput, model: ModelRef,
   ]);
   if (!owned) throw new ApiError(404, "NOT_FOUND");
   return {
-    observations: snapshot.observations.self_rating,
-    chatObservations: snapshot.observations.chat_coded,
+    observations: snapshot.historicalObservations.self_rating,
+    chatObservations: snapshot.historicalObservations.chat_coded,
+    forecastObservations: snapshot.availableObservations.self_rating,
     evidence: snapshot.evidence,
     active,
     userEstimates,
@@ -451,10 +452,10 @@ export async function runHabitModelFit(
   // Both candidates use the same actual issuance and evidence snapshot. Rejected
   // or unproven candidates remain useful as prospective comparisons, never as ACTIVE parameters.
   const issuedAtMs = input.issuedAtMs ?? Date.now();
-  const predictionInput = persist && initial.observations.length
+  const predictionInput = persist && initial.forecastObservations.length
     ? (() => {
-        const incumbentForecast = forecastHabitNextDay(initial.observations, incumbent, issuedAtMs);
-        const candidateForecast = forecastHabitNextDay(initial.observations, result.parameters, issuedAtMs);
+        const incumbentForecast = forecastHabitNextDay(initial.forecastObservations, incumbent, issuedAtMs);
+        const candidateForecast = forecastHabitNextDay(initial.forecastObservations, result.parameters, issuedAtMs);
         if (!incumbentForecast || !candidateForecast) return null;
         const configHash = sha256Text(canonicalJsonText(definition.config));
         const parameterVersion = (parameters: HabitStateParameters) =>

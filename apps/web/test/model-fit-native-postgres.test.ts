@@ -45,6 +45,7 @@ async function ownerWithRatings(count = 40) {
       habitId: habit.id,
       initiationLevel: [4, 3, 1, 2, 3, 4][index % 6],
       observedAt: new Date(start + index * 86_400_000),
+      createdAt: new Date(start + index * 86_400_000),
       timePrecision: "day",
       aiConsent: false
     }))

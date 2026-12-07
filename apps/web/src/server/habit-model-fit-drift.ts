@@ -5,7 +5,7 @@ import type { HabitFitRuntime } from "./habit-model-fit-service";
 import type { ModelFitQueueWriteDb } from "./model-fit-queue-budget";
 import { HABIT_MODEL_CODE, enqueueHabitFitCheck } from "./model-fit/enqueue";
 import { QUANT_MODELS } from "./quant-models";
-import { loadHabitStateObservations } from "./quant-snapshots";
+import { readHabitObservationSnapshot } from "./quant-snapshots";
 
 const MIN_DRIFT_DAYS = 8;
 /** Predeclared margin (nats) by which the incumbent must trail the naive baseline. */
@@ -34,8 +34,8 @@ async function evaluateHabitPredictionDrift(
 ): Promise<DriftEvaluation> {
   const asOf = new Date();
   const incumbent = { ...(definition.config as unknown as HabitStateParameters) };
-  const [observations, active, lastValidation] = await Promise.all([
-    loadHabitStateObservations(db, input.userId, input.habitId, 500),
+  const [snapshot, active, lastValidation] = await Promise.all([
+    readHabitObservationSnapshot(db, input.userId, input.habitId, 500, asOf.getTime()),
     db.personalModelParameter.findMany({ where: {
       userId: input.userId, scopeType: "habit", scopeId: input.habitId, status: "ACTIVE", modelVersion
     }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { parameterKey: true, value: true } }),
@@ -49,7 +49,7 @@ async function evaluateHabitPredictionDrift(
     if (parameterKey === "alpha" || parameterKey === "beta" || parameterKey === "rho") incumbent[parameterKey] = value;
   }
   const prepared = await prepareHabitModelFit(
-    observations,
+    snapshot.historicalObservations.self_rating,
     definition.config as unknown as HabitStateParameters,
     { incumbent, testedThrough: lastValidation?.testThrough?.getTime() ?? null },
     runtime?.native,

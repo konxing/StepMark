@@ -10,6 +10,38 @@ export type SourcedObservationRow = {
   source: ObservationSource;
 };
 
+type TimedSourcedObservationRow = SourcedObservationRow & { availableAtMs: number | null };
+type AvailableSourcedObservationRow = TimedSourcedObservationRow & { atMs: number; availableAtMs: number };
+
+/**
+ * The fit predicts at the next observation's occurrence and then learns its label.
+ * Keep labels whose availability fits between those prediction times. A point
+ * learned later remains usable for today's state, but replaying it would require
+ * revisiting an earlier state. Filter before deriving transitions so late facts
+ * also cannot influence the path through neighboring ratings.
+ */
+export function deriveHistoricalSourcedObservations(rows: readonly TimedSourcedObservationRow[], asOfMs: number) {
+  const safe: SourcedObservationRow[] = [];
+  for (const source of ["self_rating", "chat_coded"] as const) {
+    const ordered = rows.filter((row): row is AvailableSourcedObservationRow =>
+      row.source === source && row.atMs !== null && row.availableAtMs !== null && row.availableAtMs <= asOfMs
+    ).sort((a, b) => b.atMs - a.atMs);
+    let nextPredictionAtMs = Infinity;
+    for (let start = 0; start < ordered.length;) {
+      const atMs = ordered[start]!.atMs;
+      let end = start + 1;
+      while (end < ordered.length && ordered[end]!.atMs === atMs) end++;
+      const known = ordered.slice(start, end).filter((row) => row.availableAtMs < nextPredictionAtMs);
+      if (known.length && (source === "chat_coded" || known.every((row) => row.level === known[0]!.level))) {
+        safe.push(...known);
+        nextPredictionAtMs = atMs;
+      }
+      start = end;
+    }
+  }
+  return deriveSourcedObservations(safe);
+}
+
 export type PairedSourceConflict = {
   pairs: number;
   conflicts: number;

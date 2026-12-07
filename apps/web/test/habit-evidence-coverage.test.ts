@@ -19,7 +19,7 @@ function fakeDb(
       findMany: async (query: any) => {
         if (query.where.aiStatus === "COMPLETED") return [];
         if (query.where.eventId !== null) return [];
-        return rows;
+        return rows.map((row) => ({ ...row, revision: 0, createdAt: row.observedAt }));
       }
     },
     assistantAction: {

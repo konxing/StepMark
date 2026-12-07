@@ -37,7 +37,7 @@ type StandardBaseline = "last" | "median" | "mean" | "ewma" | "incumbent";
 export type Baseline = StandardBaseline | "math";
 export type HabitRateProposal = Partial<Record<HabitRateKey, number>>;
 
-export const PERSONAL_HABIT_FIT_VERSION = "sparse-ordinal-v5";
+export const PERSONAL_HABIT_FIT_VERSION = "sparse-ordinal-v6";
 
 function dailyLosses(
   rows: readonly { actual: number; probabilities: number[] }[],

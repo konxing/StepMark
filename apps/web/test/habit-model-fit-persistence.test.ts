@@ -175,7 +175,7 @@ test("adoption supersedes exactly the keys that moved and refreshes the shadow s
   assert.equal(writes.invalidated, 1);
   assert.equal(writes.validations.length, 1);
   assert.equal(writes.validations[0].decision, "ADOPT");
-  assert.equal(writes.validations[0].metrics.fitterVersion, "sparse-ordinal-v5");
+  assert.equal(writes.validations[0].metrics.fitterVersion, "sparse-ordinal-v6");
   assert.equal(writes.validations[0].metrics.scoredDays, 12);
   assert.equal(writes.validations[0].metrics.aiStatus, "proposed");
 });

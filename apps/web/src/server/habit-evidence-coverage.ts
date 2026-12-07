@@ -8,11 +8,11 @@ import {
 } from "@stepmark/core";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { pairedSourceConflict } from "./quant-habit-observation-source";
-import { loadSourcedHabitObservations } from "./quant-snapshots";
+import { readHabitObservationSnapshot } from "./quant-snapshots";
 
 type CoverageDb = Pick<
   PrismaClient,
-  "habit" | "habitReflection" | "assistantAction" | "habitEvent"
+  "habit" | "habitReflection" | "auditLog" | "assistantAction" | "habitEvent"
 >;
 
 /** One optional evidence question per day, mirroring the chat follow-up cap. */
@@ -32,8 +32,10 @@ export async function readHabitEvidenceCoverage(
     select: { id: true }
   });
   if (!owned) return null;
-  const observations = await loadSourcedHabitObservations(db, input.userId, input.habitId, 500);
-  const sorted = chronologicalHabitRatings(observations.self_rating);
+  const { observations, historicalObservations } = await readHabitObservationSnapshot(
+    db, input.userId, input.habitId, 500, input.nowMs
+  );
+  const sorted = chronologicalHabitRatings(historicalObservations.self_rating);
   const trainingThrough = personalHabitTrainingThrough(sorted, null);
   const train = sorted.filter((row) => row.atMs <= (trainingThrough ?? -Infinity));
   const test = sorted.slice(train.length);

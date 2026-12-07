@@ -1,7 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { QUANT_MODELS, type QuantModelDefinition } from "./quant-models";
 import { calculateHabitShadowState, deriveHabitStateObservations } from "./quant-habit-state";
-import { deriveSourcedObservations } from "./quant-habit-observation-source";
+import { deriveHistoricalSourcedObservations, deriveSourcedObservations } from "./quant-habit-observation-source";
 import { groundedChatInitiation } from "./chat-automaticity";
 import type { HabitStateParameters } from "@stepmark/core";
 
@@ -9,6 +9,34 @@ export type QuantDb = Pick<
   Prisma.TransactionClient,
   "modelVersion" | "quantStateSnapshot" | "habitReflection" | "personalModelParameter"
 >;
+
+const eventAvailabilityFields = {
+  createdAt: true,
+  corrections: {
+    orderBy: { revision: "desc" },
+    take: 1,
+    select: { revision: true, correctedAt: true }
+  }
+} as const;
+
+function eventAvailableAt(event: {
+  createdAt: Date;
+  revision: number;
+  corrections: readonly { revision: number; correctedAt: Date }[];
+}) {
+  if (event.revision === 0) return event.createdAt.getTime();
+  const correction = event.corrections[0];
+  return correction?.revision === event.revision
+    ? Math.max(event.createdAt.getTime(), correction.correctedAt.getTime())
+    : null;
+}
+
+type HabitAvailability = { atMs: number; createdAt: Date; eventAvailableAtMs: number | null };
+
+function ratingAvailableAt(row: HabitAvailability, revisionAvailableAtMs?: number) {
+  if (row.eventAvailableAtMs === null || revisionAvailableAtMs === undefined) return null;
+  return Math.max(row.atMs, row.createdAt.getTime(), row.eventAvailableAtMs, revisionAvailableAtMs);
+}
 
 export async function ensureModelVersion(db: QuantDb, definition: QuantModelDefinition) {
   return db.modelVersion.upsert({
@@ -47,15 +75,16 @@ export async function readHabitSelfRatings(
   userId: string,
   habitId: string,
   limit: number,
-  window: { from?: Date; through: Date }
+  window: { from?: Date; through: Date; knownBy?: Date }
 ) {
-  const where = { habitId, habit: { userId }, initiationLevel: { not: null } };
+  const knownBy = window.knownBy ? { createdAt: { lte: window.knownBy } } : {};
+  const where = { habitId, habit: { userId }, initiationLevel: { not: null }, ...knownBy };
   const occurredAt = { ...(window.from ? { gte: window.from } : {}), lte: window.through };
   const [linked, standalone] = await Promise.all([
     db.habitReflection.findMany({
       where: {
         ...where,
-        event: { is: { eligible: true, completed: true, occurredAt } }
+        event: { is: { eligible: true, completed: true, occurredAt, ...knownBy } }
       },
       orderBy: [{ event: { occurredAt: "desc" } }, { id: "desc" }],
       take: limit,
@@ -63,7 +92,8 @@ export async function readHabitSelfRatings(
         id: true,
         initiationLevel: true,
         revision: true,
-        event: { select: { id: true, revision: true, occurredAt: true } }
+        createdAt: true,
+        event: { select: { id: true, revision: true, occurredAt: true, ...eventAvailabilityFields } }
       }
     }),
     db.habitReflection.findMany({
@@ -75,7 +105,7 @@ export async function readHabitSelfRatings(
       },
       orderBy: [{ observedAt: "desc" }, { id: "desc" }],
       take: limit,
-      select: { id: true, initiationLevel: true, revision: true, observedAt: true }
+      select: { id: true, initiationLevel: true, revision: true, observedAt: true, createdAt: true }
     })
   ]);
   return [
@@ -84,16 +114,20 @@ export async function readHabitSelfRatings(
       atMs: row.event!.occurredAt.getTime(),
       level: row.initiationLevel,
       revision: row.revision,
+      createdAt: row.createdAt,
       eventId: row.event!.id,
-      eventRevision: row.event!.revision
+      eventRevision: row.event!.revision,
+      eventAvailableAtMs: eventAvailableAt(row.event!)
     })),
     ...standalone.map((row) => ({
       id: row.id,
       atMs: row.observedAt!.getTime(),
       level: row.initiationLevel,
       revision: row.revision,
+      createdAt: row.createdAt,
       eventId: null,
-      eventRevision: null
+      eventRevision: null,
+      eventAvailableAtMs: 0
     }))
   ].sort((a, b) => a.atMs - b.atMs || a.id.localeCompare(b.id));
 }
@@ -113,13 +147,14 @@ export type HabitEvidenceRevision = {
   revision: number;
   source: "self_rating" | "chat_coded";
   atMs: number;
+  availableAtMs: number | null;
   eventId: string | null;
   eventRevision: number | null;
 };
 
 /** Reads one immutable input snapshot together with its ordered evidence identity. */
 export async function readHabitObservationSnapshot(
-  db: Pick<QuantDb, "habitReflection">,
+  db: Pick<Prisma.TransactionClient, "habitReflection" | "auditLog">,
   userId: string,
   habitId: string,
   limit: number,
@@ -127,11 +162,12 @@ export async function readHabitObservationSnapshot(
 ) {
   const through = new Date(nowMs);
   const [selfRows, chatRows] = await Promise.all([
-    readHabitSelfRatings(db, userId, habitId, limit, { through }),
+    readHabitSelfRatings(db, userId, habitId, limit, { through, knownBy: through }),
     db.habitReflection.findMany({
       where: {
         habitId,
         habit: { userId },
+        createdAt: { lte: through },
         initiationLevel: null,
         aiStatus: "COMPLETED",
         aiConsent: true,
@@ -139,26 +175,49 @@ export async function readHabitObservationSnapshot(
         aiQuote: { not: null },
         note: { not: null },
         aiPromptVersion: "conversation-intent-v1",
-        event: { eligible: true, completed: true, occurredAt: { lte: through } }
+        event: { eligible: true, completed: true, occurredAt: { lte: through }, createdAt: { lte: through } }
       },
       orderBy: [{ event: { occurredAt: "desc" } }, { id: "desc" }],
       take: Math.min(limit, 48),
       select: {
         id: true,
         revision: true,
+        createdAt: true,
+        reviewedAt: true,
         note: true,
         aiQuote: true,
         aiLevel: true,
-        event: { select: { id: true, revision: true, occurredAt: true, opportunityKey: true } }
+        event: { select: { id: true, revision: true, occurredAt: true, opportunityKey: true, ...eventAvailabilityFields } }
       }
     })
   ]);
-  const selfSourced = selfRows.slice(-limit).map((row) => ({
+  const selfRatings = selfRows.slice(-limit);
+  const revisedIds = [...selfRatings, ...chatRows].filter((row) => row.revision > 0).map((row) => row.id);
+  const revisions = revisedIds.length ? await db.auditLog.findMany({
+    where: { userId, action: "habit_reflection.correct", subject: { in: revisedIds } },
+    orderBy: { createdAt: "asc" },
+    select: { subject: true, createdAt: true, details: true }
+  }) : [];
+  const revisedAt = new Map(revisions.flatMap(({ subject, createdAt, details }) => {
+    const revision = details && typeof details === "object" && !Array.isArray(details) ? details.revision : null;
+    return typeof revision === "number" ? [[`${subject}:${revision}`, createdAt.getTime()] as const] : [];
+  }));
+  const revisionAt = ({ id, revision }: { id: string; revision: number }) =>
+    revision === 0 ? 0 : revisedAt.get(`${id}:${revision}`);
+  const selfSourced = selfRatings.map((row) => ({
     ...row,
+    availableAtMs: ratingAvailableAt(row, revisionAt(row)),
     source: "self_rating" as const
   }));
   const chatSourced = chatRows.flatMap((row) => {
     const hit = groundedChatInitiation(row, nowMs);
+    const revisedAtMs = revisionAt(row);
+    const availableAtMs = hit && row.reviewedAt && row.event && revisedAtMs !== undefined
+      ? ratingAvailableAt(
+          { atMs: hit.atMs, createdAt: row.createdAt, eventAvailableAtMs: eventAvailableAt(row.event) },
+          Math.max(revisedAtMs, row.reviewedAt.getTime())
+        )
+      : null;
     return hit
       ? [{
           id: row.id,
@@ -167,33 +226,23 @@ export async function readHabitObservationSnapshot(
           level: hit.level,
           source: "chat_coded" as const,
           eventId: row.event?.id ?? null,
-          eventRevision: row.event?.revision ?? null
+          eventRevision: row.event?.revision ?? null,
+          availableAtMs
         }]
       : [];
   });
-  const evidence: HabitEvidenceRevision[] = [...selfSourced, ...chatSourced]
-    .map(({ id, revision, source, atMs, eventId, eventRevision }) => ({
-      id, revision, source, atMs, eventId, eventRevision
+  const sourced = [...selfSourced, ...chatSourced];
+  const evidence: HabitEvidenceRevision[] = sourced
+    .map(({ id, revision, source, atMs, availableAtMs, eventId, eventRevision }) => ({
+      id, revision, source, atMs, availableAtMs, eventId, eventRevision
     }))
     .sort((a, b) => a.id.localeCompare(b.id) || a.source.localeCompare(b.source));
   return {
-    observations: deriveSourcedObservations([...selfSourced, ...chatSourced]),
+    observations: deriveSourcedObservations(sourced),
+    historicalObservations: deriveHistoricalSourcedObservations(sourced, nowMs),
+    availableObservations: deriveSourcedObservations(sourced.filter((row) => row.availableAtMs !== null && row.availableAtMs <= nowMs)),
     evidence
   };
-}
-
-/**
- * Direct self ratings and grounded chat-coded statements as separate sources.
- * Chat statements are shadow evidence only until paired calibration data exists.
- */
-export async function loadSourcedHabitObservations(
-  db: Pick<QuantDb, "habitReflection">,
-  userId: string,
-  habitId: string,
-  limit: number,
-  nowMs = Date.now()
-) {
-  return (await readHabitObservationSnapshot(db, userId, habitId, limit, nowMs)).observations;
 }
 
 export async function refreshHabitShadowSnapshot(input: {
