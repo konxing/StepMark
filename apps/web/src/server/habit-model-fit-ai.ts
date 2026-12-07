@@ -26,7 +26,7 @@ export function parseHabitRateProposal(raw: unknown): HabitRateProposal {
   );
 }
 
-export const HABIT_ADAPTATION_PROMPT_VERSION = "habit-adaptation-v2";
+export const HABIT_ADAPTATION_PROMPT_VERSION = "habit-adaptation-v3";
 
 const adaptationSchema = z
   .object({
@@ -63,6 +63,7 @@ export async function proposeHabitModelAdaptation(input: {
   feedback?: AdaptationFeedback;
   signal?: AbortSignal;
   admission?: import("./ai-gateway").AiAdmission;
+  beforeSend?: () => Promise<void>;
 }): Promise<{
   rates: HabitRateProposal;
   verdict: AdaptationVerdict;
@@ -74,6 +75,7 @@ export async function proposeHabitModelAdaptation(input: {
   const startedAt = Date.now();
   const raw = await callAiJson(provider, {
     admission: input.admission,
+    beforeSend: input.beforeSend,
     timeoutMs: 10_000,
     maxTokens: 360,
     maxResponseBytes: 5_000,
@@ -83,7 +85,7 @@ export async function proposeHabitModelAdaptation(input: {
       {
         role: "system",
         content: `You diagnose a personal habit model and return exactly one JSON object:
-{"rates":{"alpha":number|null,"beta":number|null,"rho":number|null},"adaptation":{"refit":boolean,"targetKeys":["alpha"|"beta"|"rho"],"priorLayer":"global"|"user"|"subject","evidenceWeight":"conservative"|"balanced"|"personal","searchRadius":number,"strategy":"coarse"|"fine","candidateModelCode":string|null,"rationale":string}}.
+{"rates":{"alpha":number|null,"beta":number|null,"rho":number|null},"adaptation":{"refit":boolean,"targetKeys":["alpha"|"beta"|"rho"],"priorLayer":"global"|"user","evidenceWeight":"conservative"|"balanced"|"personal","searchRadius":number,"strategy":"coarse"|"fine","candidateModelCode":string|null,"rationale":string}}.
 The user message contains only training counts, aggregate changes and the current and math rates.
 alpha controls reinforcement; beta controls decline; rho controls recovery.
 Rates must stay within 0.02..0.35 and never exceed searchRadius away from that key's math value.

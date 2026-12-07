@@ -5,6 +5,7 @@ import { executableFitterCodes, HABIT_FITTER_CODE } from "./model-engines";
 import type { FitJobFence, JobHandler } from "./model-fit/contracts";
 import { readPersonalModelAiConsent, resolveExecutionAiAllowed } from "./personal-model-ai-consent";
 import { withAiAdmission } from "./ai-admission";
+import { ApiError } from "./security";
 
 export const HABIT_FIT_JOB_TYPES = ["habit_fit", "fit"] as const;
 const HABIT_MODEL_CODES = executableFitterCodes("habit");
@@ -24,7 +25,7 @@ function defaultHabitFitRunner(baseRuntime: HabitFitRuntime | undefined): FitRun
       ? (baseRuntime?.control.signal && baseRuntime.control.signal !== fence.signal
         ? AbortSignal.any([baseRuntime.control.signal, fence.signal])
         : fence.signal)
-      : undefined;
+      : baseRuntime?.control.signal;
     const runtime = baseRuntime && attemptSignal
       ? { ...baseRuntime, control: { ...baseRuntime.control, signal: attemptSignal } }
       : baseRuntime;
@@ -38,7 +39,13 @@ function defaultHabitFitRunner(baseRuntime: HabitFitRuntime | undefined): FitRun
                 admission,
                 summary,
                 availableModels: HABIT_MODEL_CODES,
-                ...(fence?.signal ? { signal: fence.signal } : {}),
+                ...(attemptSignal ? { signal: attemptSignal } : {}),
+                ...(consent?.grantedAt ? { beforeSend: async () => {
+                  const current = await readPersonalModelAiConsent(db, input.userId);
+                  if (!current.granted || current.grantedAt?.getTime() !== consent.grantedAt?.getTime()) {
+                    throw new ApiError(409, "PERSONAL_MODEL_AI_CONSENT_CHANGED");
+                  }
+                } } : {}),
                 ...(feedback ? { feedback } : {})
               }))
           }

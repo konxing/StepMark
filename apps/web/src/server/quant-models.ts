@@ -1,3 +1,4 @@
+import { abilityBehaviorEvidenceVersion } from "@stepmark/core";
 import type { Prisma } from "@/generated/prisma/client";
 import { DELIVERED_RESEARCH_MODELS } from "./research/research-job-definitions";
 
@@ -35,7 +36,7 @@ export const QUANT_MODELS: readonly QuantModelDefinition[] = [
   },
   {
     code: "ability-behavior-evidence-v1",
-    version: "1",
+    version: abilityBehaviorEvidenceVersion,
     kind: "ability",
     status: "ACTIVE",
     config: { abilities: ["thinking", "expression", "observation", "prediction"] }

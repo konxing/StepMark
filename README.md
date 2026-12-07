@@ -8,6 +8,10 @@
 
 CI 下载项属于未签名测试预览。GitHub 的 **Code → Download ZIP** 下载源码，源码用户从同版本构建单独下载 `StepMark-Windows-Setup-x64-unsigned-preview`。下载方法、数据库要求和进阶部署见 [Windows 本机部署](deploy/windows/README.md)。
 
+## V3.8.0 数学引擎与个人习惯建议
+
+修正习惯与能力模型的时间更新，以及个人习惯模型的按日验证。用户授权个人成长上下文后，工作台可用近期自评和已验证的个人参数调整后续建议。能力量化继续依据可比较的独立任务证据。
+
 ## V3.7.2 AI 服务设置与连接诊断
 
 Windows 向导可粘贴服务商提供的 HTTPS 基础地址或完整 Chat Completions 地址，并预览实际请求地址。工作台和习惯分析可共用或分别配置。连接测试显示代理、鉴权、模型及结构化输出的检查结果。已有安装可以通过新版向导导入原配置并继续使用原数据库。[Windows 预览包](https://github.com/konxing/StepMark/releases/tag/v3.7.2) · [AI 服务配置](deploy/windows/setup/AI-PROVIDERS.md)

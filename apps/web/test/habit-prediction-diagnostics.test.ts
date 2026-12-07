@@ -39,6 +39,7 @@ test("aggregates settled forward predictions per model and ignores pending days 
       targetThrough: new Date(28 * DAY)
     }
   ];
+  rows.push({ ...rows[0]!, ordinalLogLoss: 3 });
   const diagnostics = await readHabitPredictionDiagnostics(fakeDb(rows, 2), {
     userId,
     habitId
@@ -47,12 +48,12 @@ test("aggregates settled forward predictions per model and ignores pending days 
   assert.equal(diagnostics.scoredCount, 3);
   assert.equal(diagnostics.pendingCount, 2);
   assert.equal(diagnostics.evaluable, false, "three scored days are below the diagnostic floor");
-  assert.equal(diagnostics.meanLogLoss, 3.5 / 3);
+  assert.equal(diagnostics.meanLogLoss, 4.5 / 3);
   assert.equal(diagnostics.lastScoredThrough, new Date(30 * DAY).toISOString());
   assert.deepEqual(
     diagnostics.models.map((row) => [row.modelCode, row.scoredCount, row.meanLogLoss]),
     [
-      ["habit-state-space-v1", 2, 1.5],
+      ["habit-state-space-v1", 2, 2],
       ["habit-evidence-baseline-v1", 1, 0.5]
     ]
   );
@@ -85,8 +86,9 @@ test("multiple model records for one target day count as one diagnostic day", as
   assert.ok(diagnostics.models.every((row) => row.scoredCount === 1));
 });
 
-test("no scored history yields a null mean instead of zero", async () => {
-  const diagnostics = await readHabitPredictionDiagnostics(fakeDb([], 0), { userId, habitId });
+test("a legacy row with a missing loss does not count as a zero-error day", async () => {
+  const rows = [{ modelCode: "habit-state-space-v1", parameterVersion: "legacy", targetThrough: new Date(DAY), ordinalLogLoss: null }];
+  const diagnostics = await readHabitPredictionDiagnostics(fakeDb(rows, 0), { userId, habitId });
   assert.equal(diagnostics.scoredCount, 0);
   assert.equal(diagnostics.meanLogLoss, null);
   assert.equal(diagnostics.lastScoredThrough, null);

@@ -16,6 +16,8 @@ type ParameterRow = {
   scopeId?: string;
   parameterKey: string;
   value: number;
+  priorMean?: number;
+  priorSd?: number;
   posteriorSd?: number;
   evidenceCount?: number;
   createdAt?: Date;
@@ -153,7 +155,10 @@ function fakeDatabase(
         if (query.where.eventId !== null) return [];
         const index = reflectionReads++;
         const current = options.onReflectionRead ? options.onReflectionRead(index, rows) : rows;
-        return current.map((row) => ({ ...row }));
+        const latest = query.where.observedAt?.lte;
+        return current
+          .filter((row) => latest === undefined || row.observedAt <= latest)
+          .map((row) => ({ ...row }));
       }
     },
     personalModelParameter: {
@@ -173,11 +178,10 @@ function fakeDatabase(
       }
     },
     modelValidationRun: {
-      findFirst: async (query: any) => {
+      findMany: async (query: any) => {
         queries.validations.push(query);
-        return options.previous ?? null;
+        return options.validationHistory ?? (options.previous ? [options.previous] : []);
       },
-      findMany: async () => options.validationHistory ?? [],
       create: async ({ data }: any) => {
         writes.validations.push(data);
         return { id: "validation-1" };
@@ -260,8 +264,9 @@ test("an explicit dry-run evaluates without writing parameters, validations or p
   assert.equal(writes.predictions.length, 0);
 });
 
-test("fit stores incumbent and candidate predictions for the day after actual issuance", async () => {
-  const { db, writes } = fakeDatabase(reflections(40));
+test("predictions for the day after issuance use only evidence available by issuance", async () => {
+  const future = { ...reflections(41).at(-1)!, observedAt: new Date(70 * DAY) };
+  const { db, writes } = fakeDatabase([...reflections(40), future]);
   const issuedAtMs = 60 * DAY + 1234;
   await runHabitModelFit(db, { userId, habitId, issuedAtMs });
 
@@ -279,6 +284,7 @@ test("fit stores incumbent and candidate predictions for the day after actual is
     assert.match(row.inputHash, /^[0-9a-f]{64}$/);
     assert.match(row.issuanceKey, /^[0-9a-f]{64}$/);
     assert.ok(row.inputRevisionText.includes('"revision"'));
+    assert.ok(!row.inputRevisionText.includes(future.id));
   }
   assert.notEqual(writes.predictions[0].parameterVersion, writes.predictions[1].parameterVersion);
 });
@@ -512,7 +518,7 @@ test("an adaptation failure falls back to math and records a bounded audit", asy
   assert.equal(writes.proposals[0].request.errorCode, "error");
 });
 
-test("the layers recorded for validation are the ones the AI-adjusted candidate used", async () => {
+test("the previous subject fit is the incumbent and contributes no replay prior", async () => {
   const { db, writes } = fakeDatabase(reflections(40), {
     active: [
       {
@@ -537,8 +543,9 @@ test("the layers recorded for validation are the ones the AI-adjusted candidate 
   assert.equal(
     layers.alpha.weights.subject,
     0,
-    "a global-layer request must drop the subject layer"
+    "the incumbent has already used these training rows"
   );
+  assert.equal(writes.validations[0].metrics.incumbent.alpha, 0.2);
   const proposal = writes.proposals[0];
   assert.equal(proposal.request.priorLayer, "global");
   assert.ok(proposal.request.inputHash.length === 64);
@@ -593,6 +600,8 @@ test("the user's other habits feed the layered prior and are recorded per rate",
       {
         parameterKey: "alpha",
         value: 0.2,
+        priorMean: 0.1,
+        priorSd: 0.15,
         posteriorSd: 0.04,
         evidenceCount: 40,
         createdAt: new Date(0)
@@ -600,9 +609,20 @@ test("the user's other habits feed the layered prior and are recorded per rate",
       {
         parameterKey: "alpha",
         value: 0.3,
+        priorMean: 0.1,
+        priorSd: 0.15,
         posteriorSd: 0.04,
         evidenceCount: 40,
         createdAt: new Date(35 * DAY)
+      },
+      {
+        parameterKey: "alpha",
+        value: 0.32,
+        priorMean: 0.2,
+        priorSd: 0.13,
+        posteriorSd: 0.04,
+        evidenceCount: 40,
+        createdAt: new Date(10 * DAY)
       }
     ]
   });
@@ -633,6 +653,8 @@ test("duplicate ACTIVE rows from one habit count once in the layered prior", asy
         scopeId: "habit-b",
         parameterKey: "alpha",
         value: 0.2,
+        priorMean: 0.1,
+        priorSd: 0.15,
         posteriorSd: 0.04,
         evidenceCount: 40,
         createdAt: new Date(0)
@@ -641,6 +663,8 @@ test("duplicate ACTIVE rows from one habit count once in the layered prior", asy
         scopeId: "habit-b",
         parameterKey: "alpha",
         value: 0.3,
+        priorMean: 0.1,
+        priorSd: 0.15,
         posteriorSd: 0.04,
         evidenceCount: 40,
         createdAt: new Date(10 * DAY)

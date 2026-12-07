@@ -95,9 +95,10 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
             staleAt: null
           },
           orderBy: { calculatedAt: "desc" },
-          select: { state: true, calculatedAt: true }
+          select: { state: true, calculatedAt: true, evidenceThrough: true }
         })
       : null;
+    const shadowState = shadowSnapshot?.state as Record<string, unknown> | undefined;
     return NextResponse.json(
       {
         habitId: id,
@@ -109,7 +110,10 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
         shadowState:
           shadowSnapshot && shadowModel
             ? {
-                ...(shadowSnapshot.state as Record<string, unknown>),
+                ...shadowState,
+                // Earlier @2 snapshots were also calculated at the last evidence date.
+                stateAtMs: shadowState?.stateAtMs ?? shadowSnapshot.evidenceThrough?.getTime() ?? null,
+                modelVersion: `${definition.code}@${definition.version}`,
                 modelStatus: shadowModel.status,
                 calculatedAt: shadowSnapshot.calculatedAt
               }

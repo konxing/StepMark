@@ -29,6 +29,7 @@ test("fixed-weight competition picks the better single candidate on the shared w
   );
   assert.equal(result.usable, true);
   assert.equal(result.windowDays, 8);
+  assert.equal(result.windowRole, "selection");
   const weights = new Map(result.weights!.map((row) => [row.id, row.weight]));
   assert.equal(weights.get("habit-state-space-v1"), 1);
   assert.equal(weights.get("last-value"), 0);
@@ -80,4 +81,37 @@ test("the incumbent must be one of the candidates", () => {
   });
   assert.equal(result.usable, false);
   assert.equal(result.reason, "incumbent_missing");
+});
+
+test("repeated dates cannot dominate selection and zero probability incurs a finite loss", () => {
+  const incumbent = candidate("incumbent", confident);
+  const challenger = candidate("challenger", diffuse);
+  challenger.predictions[0] = {
+    ...challenger.predictions[0]!,
+    probabilities: [0, 0, 0.5, 0, 0.5]
+  };
+  for (let hour = 1; hour <= 20; hour++) {
+    const atMs = DAY + hour * 3_600_000;
+    incumbent.predictions.push({ atMs, actual: 3, probabilities: diffuse[0]! });
+    challenger.predictions.push({ atMs, actual: 3, probabilities: confident[0]! });
+  }
+
+  const result = comparePredictionCandidates([incumbent, challenger], {
+    incumbentId: incumbent.id
+  });
+  assert.equal(result.windowDays, 8);
+  assert.equal(result.weights?.find((row) => row.id === incumbent.id)?.weight, 1);
+  const expectedChallengerLoss =
+    ((-Math.log(Number.EPSILON) + 20 * -Math.log(0.8)) / 21 + 7 * -Math.log(0.3)) / 8;
+  assert.ok(Math.abs(result.perModel[1]!.logLoss - expectedChallengerLoss) < 1e-12);
+
+  const onlyFirstDay = (model: CompetitionCandidate) => ({
+    ...model,
+    predictions: model.predictions.filter((row) => row.atMs < 2 * DAY)
+  });
+  const short = comparePredictionCandidates([onlyFirstDay(incumbent), onlyFirstDay(challenger)], {
+    incumbentId: incumbent.id
+  });
+  assert.equal(short.windowDays, 1);
+  assert.equal(short.reason, "insufficient_days");
 });

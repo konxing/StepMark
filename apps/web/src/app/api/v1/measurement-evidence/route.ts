@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { abilityBehaviorEvidenceVersion } from "@stepmark/core";
 import { getLogicFormOverview } from "@/server/assessment-forms";
 import { getDb } from "@/server/db";
 import { readAbilityEvidenceStates } from "@/server/ability-evidence";
@@ -31,6 +32,7 @@ export async function GET(request: NextRequest) {
         ...overview.measurementEvidence,
         abilities,
         abilityModelVersion: "ability-behavior-evidence-v1",
+        abilityModelRevision: abilityBehaviorEvidenceVersion,
         research,
         volatilityResearch,
         contextResearch

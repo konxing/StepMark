@@ -52,10 +52,12 @@ export function calculateHabitShadowState(
   mean: number;
   variance: number;
   lastEvidenceAtMs: number | null;
+  stateAtMs: number | null;
   evidenceCount: number;
   parameterSource: "prior" | "active";
 } | null {
-  if (observations.length === 0) return null;
+  const first = observations[0];
+  if (!first) return null;
   const rate = (key: "alpha" | "beta" | "rho") =>
     typeof active[key] === "number" &&
     Number.isFinite(active[key]) &&
@@ -72,18 +74,18 @@ export function calculateHabitShadowState(
     rho: rate("rho"),
     q
   };
-  let state = {
-    mean: prior.hMin + (prior.hMax - prior.hMin) * 0.25,
-    variance: 0.5,
-    lastEvidenceAtMs: null as number | null
-  };
-  for (const row of observations) {
-    state = assimilateHabitRating(state, parameters, row).state;
+  // A stored shadow state is the posterior at the latest dated evidence.
+  // Rebuild it from ordered observations, so edits and backfills never reuse a later state.
+  let state = assimilateHabitRating(
+    { mean: prior.hMin + (prior.hMax - prior.hMin) * 0.25, variance: 0.5, lastEvidenceAtMs: null },
+    parameters,
+    first
+  ).state;
+  for (let index = 1; index < observations.length; index++) {
+    state = assimilateHabitRating(state, parameters, observations[index]!).state;
   }
   return {
-    mean: state.mean,
-    variance: state.variance,
-    lastEvidenceAtMs: state.lastEvidenceAtMs,
+    ...state,
     evidenceCount: observations.length,
     parameterSource: Object.keys(active).some(
       (key) => ["alpha", "beta", "rho", "q"].includes(key) && Number.isFinite(active[key])

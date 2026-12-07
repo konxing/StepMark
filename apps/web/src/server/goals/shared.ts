@@ -68,7 +68,9 @@ export async function requireOwnedGoal(tx: GoalTx, userId: string, goalId: strin
 
 /** Serialize read/recompute/write cycles for the same goal under READ COMMITTED. */
 export async function lockOwnedGoal(tx: GoalTx, userId: string, goalId: string) {
-  const rows = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "Goal"
+  const [goal] = await tx.$queryRaw<{ id: string; progressMode: string; planVersion: number }[]>`
+    SELECT "id", "progressMode", "planVersion" FROM "Goal"
     WHERE "id" = ${goalId}::uuid AND "userId" = ${userId}::uuid FOR UPDATE`;
-  if (rows.length === 0) throw new ApiError(404, "GOAL_NOT_FOUND");
+  if (!goal) throw new ApiError(404, "GOAL_NOT_FOUND");
+  return goal;
 }

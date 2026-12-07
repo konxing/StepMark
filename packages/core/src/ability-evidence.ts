@@ -1,5 +1,11 @@
 export const coreAbilityCodes = ["thinking", "expression", "observation", "prediction"] as const;
 export type CoreAbilityCode = (typeof coreAbilityCodes)[number];
+export const abilityBehaviorEvidenceVersion = "2";
+
+const DAY_MS = 86_400_000;
+const COMPARISON_WINDOW_MS = 90 * DAY_MS;
+const MINIMUM_TASKS = 3;
+const RECENT_DAYS = 3;
 
 export type AbilityAnchor = {
   level: 0 | 1 | 2 | 3 | 4;
@@ -106,9 +112,8 @@ function median(values: readonly number[]): number | null {
   return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
 }
 
-function trend(values: readonly number[]): AbilityEvidenceState["trend"] {
-  if (values.length < 3) return "unknown";
-  const recent = values.slice(-3);
+function trend(recent: readonly number[]): AbilityEvidenceState["trend"] {
+  if (recent.length < RECENT_DAYS) return "unknown";
   if (recent[0]! > recent[1]! && recent[1]! > recent[2]! && recent[0]! - recent[2]! >= 2) {
     return "declining";
   }
@@ -125,7 +130,7 @@ export function calculateAbilityEvidenceState(input: AbilityEvidenceInput): Abil
   for (const row of input.evidence) {
     if (
       (row.atMs !== null &&
-        (!Number.isFinite(row.atMs) || row.atMs < 0 || row.atMs > input.nowMs + 86_400_000)) ||
+        (!Number.isFinite(row.atMs) || row.atMs < 0 || row.atMs > input.nowMs + DAY_MS)) ||
       (row.level !== null && (!Number.isInteger(row.level) || row.level < 0 || row.level > 4)) ||
       !Number.isFinite(row.confidence) ||
       row.confidence < 0 ||
@@ -139,17 +144,14 @@ export function calculateAbilityEvidenceState(input: AbilityEvidenceInput): Abil
     }
   }
 
-  const verified = input.evidence.filter(
+  const comparableEvidence = input.evidence.filter(
     (row) =>
       (row.reviewStatus === "system_verified" || row.reviewStatus === "user_confirmed") &&
       row.independentContribution &&
-      (row.assistance === "independent" || row.assistance === "tool_assisted")
-  );
-  const comparableEvidence = verified.filter(
-    (row) =>
+      (row.assistance === "independent" || row.assistance === "tool_assisted") &&
       row.level !== null &&
       row.taskId !== null &&
-      row.taskId.length > 0 &&
+      (row.atMs === null || row.atMs <= input.nowMs) &&
       row.subdimension !== "unclassified" &&
       row.difficulty !== "unknown"
   );
@@ -164,57 +166,74 @@ export function calculateAbilityEvidenceState(input: AbilityEvidenceInput): Abil
     ]);
     const tasks = groups.get(key) ?? new Map<string, Row>();
     const previous = tasks.get(row.taskId!);
-    // A second report about the same task is not a new performance.
+    // A second report cannot outweigh an independently verified result for the same task.
     if (
       !previous ||
-      (row.atMs ?? -1) > (previous.atMs ?? -1) ||
-      (row.atMs === previous.atMs && row.id < previous.id)
+      (row.reviewStatus !== previous.reviewStatus
+        ? row.reviewStatus === "system_verified"
+        : (row.atMs ?? -1) > (previous.atMs ?? -1) ||
+          (row.atMs === previous.atMs && row.id < previous.id))
     )
       tasks.set(row.taskId!, row);
     groups.set(key, tasks);
   }
-  const comparable =
-    [...groups.entries()]
-      .map(([key, tasks]) => ({
-        key,
-        rows: [...tasks.values()],
-        latest: Math.max(...[...tasks.values()].map((row) => row.atMs ?? -1))
-      }))
-      .sort(
-        (a, b) => b.rows.length - a.rows.length || b.latest - a.latest || a.key.localeCompare(b.key)
-      )[0]?.rows ?? [];
+  const candidates = [...groups.entries()].map(([key, tasks]) => {
+    const rows = [...tasks.values()];
+    return { key, rows, latest: Math.max(...rows.map((row) => row.atMs ?? -1)) };
+  });
+  // Anchor selection to actual evidence so the passage of time alone cannot change the level.
+  const from =
+    candidates.reduce((latest, group) => Math.max(latest, group.latest), -1) - COMPARISON_WINDOW_MS;
+  const selected = candidates
+    .map((group) => ({
+      ...group,
+      dated: group.rows.filter(
+        (row): row is Row & { atMs: number } => row.atMs !== null && row.atMs >= from
+      )
+    }))
+    .sort(
+      (a, b) =>
+        Number(b.dated.length >= MINIMUM_TASKS) - Number(a.dated.length >= MINIMUM_TASKS) ||
+        b.latest - a.latest ||
+        b.dated.length - a.dated.length ||
+        b.rows.length - a.rows.length ||
+        a.key.localeCompare(b.key)
+    )[0];
+  const comparable = selected?.rows ?? [];
   const sample = comparable[0];
   const dominant = sample?.rubricVersion ?? null;
   const values = comparable.map((row) => row.level!);
-  // Multiple tasks reported for the same actual day provide one time point.
-  // An undated task still describes a performance, but cannot establish its order.
+  // Multiple tasks on one date provide one time point. Undated tasks have no current level.
   const daily = new Map<number, number[]>();
-  for (const row of comparable) {
-    if (row.atMs === null) continue;
-    const day = Math.floor(row.atMs / 86_400_000);
+  for (const row of selected?.dated ?? []) {
+    const day = Math.floor(row.atMs / DAY_MS);
     const levels = daily.get(day) ?? [];
     levels.push(row.level!);
     daily.set(day, levels);
   }
-  const days = [...daily.keys()].sort((a, b) => a - b);
-  const currentTrend = trend(days.map((day) => median(daily.get(day)!)!));
-  const latestDay = days.at(-1);
-  const latestAtMs = latestDay === undefined ? null : latestDay * 86_400_000;
-  const stale = latestAtMs !== null && input.nowMs - latestAtMs > 90 * 86_400_000;
+  const recent = [...daily.entries()]
+    .sort(([a], [b]) => a - b)
+    .slice(-RECENT_DAYS)
+    .map(([, levels]) => median(levels)!);
+  const currentTrend = trend(recent);
+  const stale =
+    selected !== undefined &&
+    selected.latest >= 0 &&
+    input.nowMs - selected.latest > COMPARISON_WINDOW_MS;
   const evidenceCount = comparable.length;
   const status: AbilityEvidenceState["status"] =
     evidenceCount === 0
       ? "insufficient_evidence"
       : currentTrend === "declining"
         ? "observed_decline"
-        : evidenceCount < 3
+        : (selected?.dated.length ?? 0) < MINIMUM_TASKS
           ? "limited_evidence"
           : "behavior_evidence";
 
   return {
     abilityCode: input.abilityCode,
     title: abilityAnchors[input.abilityCode].title,
-    level: median(values),
+    level: median(recent),
     median: median(values),
     trend: currentTrend,
     status,
@@ -235,11 +254,11 @@ export function calculateAbilityEvidenceState(input: AbilityEvidenceInput): Abil
           assistance: sample.assistance
         }
       : null,
-    independentTaskCount: new Set(comparable.map((row) => row.taskId)).size,
+    independentTaskCount: evidenceCount,
     stale,
     calibrated: false,
     theta: null,
     populationPercentile: null,
-    note: "这里显示的是有审核状态的行为证据，不是潜在能力分。缺失证据不等于 0 级；AI 辅助贡献与独立表现分开记录。"
+    note: "行为等级取最近三个可比观测日的中位数。未注明发生日期的任务仅进入历史汇总。AI 辅助贡献与独立表现分开记录。"
   };
 }

@@ -80,7 +80,7 @@ test("adaptation uses only training aggregates and returns bounded fitted rates"
     assert.equal(outcome.verdict.request.searchRadius, 0.02);
     assert.equal(outcome.verdict.request.strategy, "fine");
     assert.ok(outcome.verdict.reasons.includes("unsupported_target_removed"));
-    assert.equal(outcome.promptVersion, "habit-adaptation-v2");
+    assert.equal(outcome.promptVersion, "habit-adaptation-v3");
     assert.equal(requestBody.response_format.type, "json_object");
     assert.ok(requestBody.messages[0].content.includes("JSON"));
     assert.deepEqual(JSON.parse(requestBody.messages[1].content), {

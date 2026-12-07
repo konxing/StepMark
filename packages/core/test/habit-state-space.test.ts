@@ -5,6 +5,7 @@ import {
   chronologicalHabitRatings,
   assimilateHabitRating,
   updateHabitLatentState,
+  type HabitLatentState,
   type HabitStateParameters
 } from "../src/habit-state-space.js";
 
@@ -20,15 +21,20 @@ const parameters: HabitStateParameters = {
   thresholds: [-1.5, -0.5, 0.5, 1.5]
 };
 
-test("silence increases uncertainty without reducing the latent mean", () => {
-  const next = updateHabitLatentState(
-    { mean: 3, variance: 0.1, lastEvidenceAtMs: 0 },
-    parameters,
-    { atMs: 0, transition: "none" },
-    100 * DAY
-  );
-  assert.equal(next.mean, 3);
-  assert.ok(next.variance > 0.1);
+test("silent updates accumulate uncertainty once and leave the habit evidence time unchanged", () => {
+  const initial = { mean: 3, variance: 0.1, lastEvidenceAtMs: 0 };
+  const predict = (state: HabitLatentState, day: number) =>
+    updateHabitLatentState(state, parameters, { atMs: 0, transition: "none" }, day * DAY);
+  const direct = predict(initial, 20);
+  const stepped = predict(predict(predict(predict(initial, 5), 10), 15), 20);
+  assert.equal(direct.mean, 3);
+  assert.equal(stepped.mean, direct.mean);
+  assert.ok(Math.abs(direct.variance - (0.1 + 20 * parameters.q)) < 1e-12);
+  assert.ok(Math.abs(stepped.variance - direct.variance) < 1e-12);
+  assert.equal(stepped.lastEvidenceAtMs, 0);
+  assert.equal(stepped.stateAtMs, 20 * DAY);
+  const undatedPrior = { ...initial, lastEvidenceAtMs: null };
+  assert.deepEqual(predict(predict(undatedPrior, 5), 20), predict(undatedPrior, 20));
 });
 
 test("decline and recovery move in opposite directions", () => {
@@ -49,15 +55,17 @@ test("decline and recovery move in opposite directions", () => {
   assert.ok(up.mean > base.mean);
 });
 
-test("ordinal observations are conditioned without leaving state bounds", () => {
-  const next = updateHabitLatentState(
-    { mean: 2, variance: 0.4, lastEvidenceAtMs: 0 },
-    parameters,
-    { atMs: DAY, transition: "none", level: 4 },
-    2 * DAY
-  );
+test("late-arriving ordinal observations are conditioned at their occurrence time", () => {
+  const initial = { mean: 2, variance: 0.4, lastEvidenceAtMs: 0 };
+  const event = { atMs: DAY, transition: "none", level: 4 } as const;
+  const atOccurrence = updateHabitLatentState(initial, parameters, event, DAY);
+  const next = updateHabitLatentState(initial, parameters, event, 2 * DAY);
   assert.ok(next.mean >= parameters.hMin && next.mean <= parameters.hMax);
-  assert.ok(next.variance >= 0);
+  assert.equal(next.mean, atOccurrence.mean);
+  assert.equal(next.variance, atOccurrence.variance + parameters.q);
+  assert.equal(next.lastEvidenceAtMs, DAY);
+  assert.equal(next.stateAtMs, 2 * DAY);
+  assert.throws(() => updateHabitLatentState(next, parameters, event, 2 * DAY), /chronology/);
 });
 
 test("grid fitting refuses insufficient or unidentifiable data", () => {
@@ -85,6 +93,12 @@ test("grid fitting accepts repeated evidence of multiple transition types", () =
   assert.equal(result.fitted, true);
   assert.ok(result.posteriorSd.alpha! >= 0);
   assert.ok(result.parameters.alpha > 0 && result.parameters.alpha < 1);
+  const nearDuplicate = fitHabitStateGrid(observations, parameters, {
+    ...parameters,
+    alpha: parameters.alpha + 1e-8
+  });
+  assert.ok(Math.abs(nearDuplicate.parameters.alpha - result.parameters.alpha) < 1e-6);
+  assert.ok(Math.abs(nearDuplicate.posteriorSd.alpha! - result.posteriorSd.alpha!) < 1e-6);
 });
 
 test("sparse trajectories fit only supported rates and preserve an established recovery rate", () => {

@@ -6,9 +6,12 @@ import { rankPracticesForMessage } from "./assistant-practice";
 import { readAbilityEvidenceStates } from "./ability-evidence";
 import { readHabitPredictionDiagnostics } from "./habit-prediction-diagnostics";
 import { readPracticePrediction } from "./growth-practice-store";
+import { QUANT_MODELS } from "./quant-models";
 
 const DAY_MS = 86_400_000;
 const SUMMARY_LIMIT = 4 * 1024;
+const HABIT_SHADOW_MODEL = QUANT_MODELS.find(({ code }) => code === "habit-state-space-v1")!;
+const HABIT_EVIDENCE_MAX_AGE = 45 * DAY_MS;
 const practiceFeedbackSelect = {
   id: true, revision: true, dimension: true, title: true, nextAction: true,
   evidence: true, reflection: true, completedAt: true, prediction: true
@@ -50,7 +53,8 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
   const practiceRef = body.selectedPractice;
   const mentionedIds = (body.message.match(/\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/giu) ?? [])
     .slice(0, 4).map((id) => id.toLowerCase());
-  const [abilities, events, forecastErrors, validations, practiceRows] = await Promise.all([
+  const habitModel = { code: HABIT_SHADOW_MODEL.code, version: HABIT_SHADOW_MODEL.version };
+  const [abilities, events, forecastErrors, validations, snapshots, practiceRows] = await Promise.all([
     abilityCodes.length ? readAbilityEvidenceStates(db, ownerId, now.getTime()) : [],
     habitIds.length ? db.habitEvent.findMany({ where: { habitId: { in: habitIds }, habit: { userId: ownerId },
       occurredAt: { gte: since, lte: now }, createdAt: { lte: now }, eligible: true,
@@ -58,8 +62,13 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
       select: { habitId: true, occurredAt: true, completed: true }, orderBy: [{ occurredAt: "desc" }, { id: "desc" }], take: 112 }) : [],
     Promise.all(relatedHabits.map(({ id }) => readHabitPredictionDiagnostics(db, { userId: ownerId, habitId: id, limit: 14, closedAsOf: now }))),
     habitIds.length ? db.modelValidationRun.findMany({ where: { userId: ownerId, subjectType: "habit", subjectId: { in: habitIds },
-      testThrough: { lt: now }, candidateModelVersion: { status: { in: ["ACTIVE", "SHADOW"] } } },
+      testThrough: { lt: now }, candidateModelVersion: habitModel,
+      NOT: { reason: { startsWith: "shadow_chat_coded:" } } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 6, select: { subjectId: true, decision: true } }) : [],
+    Promise.all(habitIds.map((subjectId) => db.quantStateSnapshot.findFirst({ where: {
+      userId: ownerId, subjectType: "habit", subjectId, modelVersion: habitModel, staleAt: null,
+      evidenceThrough: { gte: new Date(now.getTime() - HABIT_EVIDENCE_MAX_AGE), lte: now }
+    }, orderBy: [{ calculatedAt: "desc" }, { id: "desc" }], select: { state: true, evidenceThrough: true } }))),
     db.growthPractice.findMany({ where: {
       userId: ownerId,
       ...(practiceRef ? { id: practiceRef.id, revision: practiceRef.revision } :
@@ -74,9 +83,10 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
       feedback: planningStats ? { avgIntervalDays: planningStats.avgIntervalDays, avgDelta: planningStats.avgDelta } : null
     }));
   const abilityRows = abilities.filter(({ abilityCode }) => abilityCodes.includes(abilityCode)).map((row) => ({
-      abilityCode: row.abilityCode, status: row.status, evidenceCount: row.evidenceCount, trend: row.trend,
+      abilityCode: row.abilityCode, status: row.status, evidenceCount: row.evidenceCount,
+      stale: row.stale, trend: row.stale ? "unknown" : row.trend,
       independentBehaviorLevel: row.level, comparison: row.comparison,
-      missing: row.evidenceCount < 3 ? "comparable_independent_tasks" : null
+      missing: row.stale || row.level === null || row.status === "limited_evidence" ? "recent_comparable_independent_tasks" : null
     }));
   const feedbackRows = practices.map(({ id, revision, dimension, title, nextAction, evidence, reflection, completedAt, prediction }) => {
       const resolution = readPracticePrediction(prediction)?.resolution;
@@ -91,8 +101,18 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
       const recent = own.filter(({ occurredAt }) => now.getTime() - occurredAt.getTime() <= 7 * DAY_MS);
       const previous = own.filter(({ occurredAt }) => now.getTime() - occurredAt.getTime() > 7 * DAY_MS);
       const forecast = forecastErrors[index];
+      const snapshot = snapshots[index];
+      const state = snapshot?.state;
+      const personalEstimate = state && typeof state === "object" && !Array.isArray(state) &&
+        state.parameterSource === "active" && typeof state.mean === "number" && typeof state.variance === "number" &&
+        snapshot?.evidenceThrough ? {
+          mean: state.mean,
+          standardDeviation: Math.sqrt(state.variance),
+          ratedThrough: snapshot.evidenceThrough.toISOString().slice(0, 10)
+        } : null;
       return { id, title: excerpt(title, 90), recent: { observed: recent.length, completed: recent.filter((row) => row.completed).length },
         previous: { observed: previous.length, completed: previous.filter((row) => row.completed).length }, capped: events.length === 112,
+        personalInitiationEstimate: personalEstimate,
         closedForecastError: forecast?.scoredCount ? { samples: forecast.scoredCount, meanLogLoss: forecast.meanLogLoss } : null,
         heldOutVerdicts: validations.filter(({ subjectId }) => subjectId === id).slice(0, 3).map(({ decision }) => decision) };
     });

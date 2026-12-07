@@ -1,9 +1,12 @@
 import { gradedResponseProbability } from "./ordinal";
+import { predictLatentVariance } from "./latent-state-time";
 
 export type AbilityLatentState = {
   mean: number;
   variance: number;
   lastObservationAtMs: number | null;
+  /** Time represented by the variance. Older evidence-only inputs use lastObservationAtMs. */
+  stateAtMs?: number | null;
 };
 
 export type AbilityStateParameters = {
@@ -13,9 +16,8 @@ export type AbilityStateParameters = {
   calibrated: boolean;
 };
 
-export type AbilityLatentUpdate = AbilityLatentState & { calibrated: boolean };
+export type AbilityLatentUpdate = AbilityLatentState & { calibrated: boolean; stateAtMs: number | null };
 
-const DAY = 86_400_000;
 const GRID_SIZE = 81;
 
 function logSumExp(values: readonly number[]): number {
@@ -35,6 +37,7 @@ export function updateAbilityLatentState(
     !Number.isFinite(state.variance) ||
     state.variance < 0 ||
     (state.lastObservationAtMs !== null && !Number.isFinite(state.lastObservationAtMs)) ||
+    (state.stateAtMs != null && !Number.isFinite(state.stateAtMs)) ||
     !Number.isFinite(parameters.q) ||
     parameters.q < 0 ||
     !Number.isFinite(parameters.discrimination) ||
@@ -44,7 +47,8 @@ export function updateAbilityLatentState(
       (value, index) =>
         !Number.isFinite(value) || (index > 0 && value <= parameters.thresholds[index - 1]!)
     ) ||
-    !Number.isFinite(nowMs)
+    !Number.isFinite(nowMs) ||
+    nowMs < 0
   ) {
     throw new RangeError("invalid ability state input");
   }
@@ -59,18 +63,23 @@ export function updateAbilityLatentState(
   ) {
     throw new RangeError("invalid ability observation");
   }
-  const elapsedDays =
-    state.lastObservationAtMs === null ? 0 : Math.max(0, (nowMs - state.lastObservationAtMs) / DAY);
-  const predictedVariance = state.variance + parameters.q * elapsedDays;
+  const previousStateAtMs = state.stateAtMs ?? state.lastObservationAtMs;
   if (!parameters.calibrated || observation === null) {
     return {
       mean: state.mean,
-      variance: predictedVariance,
-      lastObservationAtMs: observation?.atMs ?? state.lastObservationAtMs,
+      variance: predictLatentVariance(state.variance, parameters.q, previousStateAtMs, nowMs),
+      lastObservationAtMs: state.lastObservationAtMs,
+      stateAtMs: previousStateAtMs === null ? null : nowMs,
       calibrated: false
     };
   }
 
+  const predictedVariance = predictLatentVariance(
+    state.variance,
+    parameters.q,
+    previousStateAtMs,
+    observation.atMs
+  );
   const sd = Math.sqrt(Math.max(predictedVariance, 0.0025));
   const grid = Array.from({ length: GRID_SIZE }, (_, index) => -4 + (8 * index) / (GRID_SIZE - 1));
   const logPrior = grid.map((value) => -0.5 * ((value - state.mean) / sd) ** 2);
@@ -96,5 +105,11 @@ export function updateAbilityLatentState(
     (sum, value, index) => sum + weights[index]! * (value - mean) ** 2,
     0
   );
-  return { mean, variance, lastObservationAtMs: observation.atMs, calibrated: true };
+  return {
+    mean,
+    variance: predictLatentVariance(variance, parameters.q, observation.atMs, nowMs),
+    lastObservationAtMs: observation.atMs,
+    stateAtMs: nowMs,
+    calibrated: true
+  };
 }

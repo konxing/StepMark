@@ -89,13 +89,13 @@ const RATE_KEYS: readonly HabitRateKey[] = ["alpha", "beta", "rho"];
 /** Conservative registry-level uncertainty for the three fitted rates. */
 const GLOBAL_RATE_SD: Record<HabitRateKey, number> = { alpha: 0.15, beta: 0.15, rho: 0.15 };
 
-async function readInputs(db: ReadClient, input: HabitFitInput, model: ModelRef) {
-  const [owned, snapshot, active, userEstimates, previous, recentValidations] = await Promise.all([
+async function readInputs(db: ReadClient, input: HabitFitInput, model: ModelRef, cutoffMs: number) {
+  const [owned, snapshot, active, userEstimates, recentValidations] = await Promise.all([
     db.habit.findFirst({
       where: { id: input.habitId, userId: input.userId, archivedAt: null },
       select: { id: true }
     }),
-    readHabitObservationSnapshot(db, input.userId, input.habitId, 500),
+    readHabitObservationSnapshot(db, input.userId, input.habitId, 500, cutoffMs),
     db.personalModelParameter.findMany({
       where: {
         userId: input.userId,
@@ -105,7 +105,7 @@ async function readInputs(db: ReadClient, input: HabitFitInput, model: ModelRef)
         modelVersion: model
       },
       orderBy: [{ parameterKey: "asc" }, { id: "asc" }],
-      select: { id: true, parameterKey: true, value: true, posteriorSd: true, evidenceCount: true }
+      select: { id: true, parameterKey: true, value: true }
     }),
     db.personalModelParameter.findMany({
       where: {
@@ -122,23 +122,12 @@ async function readInputs(db: ReadClient, input: HabitFitInput, model: ModelRef)
         scopeId: true,
         parameterKey: true,
         value: true,
+        priorMean: true,
+        priorSd: true,
         posteriorSd: true,
         evidenceCount: true,
         createdAt: true
       }
-    }),
-    db.modelValidationRun.findFirst({
-      where: {
-        userId: input.userId,
-        subjectType: "habit",
-        subjectId: input.habitId,
-        candidateModelVersion: model,
-        testThrough: { not: null },
-        NOT: { reason: { startsWith: "shadow_chat_coded:" } }
-      },
-      // Tie-break identical windows so the optimistic re-read stays deterministic.
-      orderBy: [{ testThrough: "desc" }, { createdAt: "desc" }, { id: "desc" }],
-      select: { id: true, testThrough: true }
     }),
     db.modelValidationRun.findMany({
       where: {
@@ -146,7 +135,7 @@ async function readInputs(db: ReadClient, input: HabitFitInput, model: ModelRef)
         subjectType: "habit",
         subjectId: input.habitId,
         candidateModelVersion: model,
-        testThrough: { not: null },
+        testThrough: { lte: new Date(cutoffMs) },
         NOT: { reason: { startsWith: "shadow_chat_coded:" } }
       },
       orderBy: [{ testThrough: "desc" }, { createdAt: "desc" }, { id: "desc" }],
@@ -161,12 +150,11 @@ async function readInputs(db: ReadClient, input: HabitFitInput, model: ModelRef)
     evidence: snapshot.evidence,
     active,
     userEstimates,
-    previous,
     recentValidations
   };
 }
 
-/** Builds the three-level prior used for both the grid prior and new habits. */
+/** The training series is replayed in full, so its previous fit is only an incumbent. */
 function buildLayers(
   inputs: Awaited<ReturnType<typeof readInputs>>,
   prior: HabitStateParameters,
@@ -184,6 +172,9 @@ function buildLayers(
       if (
         maxLayer === "global" ||
         row.parameterKey !== key ||
+        row.priorMean !== prior[key] ||
+        row.priorSd == null ||
+        Math.abs(row.priorSd - GLOBAL_RATE_SD[key]) > 1e-12 ||
         !((row.posteriorSd ?? 0) > 0) ||
         trainingThrough === null ||
         row.createdAt.getTime() > trainingThrough
@@ -203,15 +194,12 @@ function buildLayers(
       sd: row.posteriorSd!,
       count: row.evidenceCount
     }));
-    const active = inputs.active.find((row) => row.parameterKey === key);
-    const subjectEstimate =
-      maxLayer === "subject" && active && (active.posteriorSd ?? 0) > 0
-        ? { mean: active.value, sd: active.posteriorSd!, count: active.evidenceCount }
-        : null;
+    // Only global-prior fits contribute across habits. Reusing a fit that
+    // borrowed a personal prior can feed the current habit's data back to it.
     const layer = resolveShrinkagePrior({
       globalPrior: { mean: prior[key], sd: GLOBAL_RATE_SD[key] },
       userEstimates,
-      subjectEstimate,
+      subjectEstimate: null,
       evidenceWeight: weight
     });
     layers[key] = layer;
@@ -261,9 +249,10 @@ export async function runHabitModelFit(
   if (!definition || !baseline) throw new Error("MODEL_DEFINITION_NOT_FOUND");
   const model: ModelRef = { code: definition.code, version: definition.version };
 
-  const initial = await readInputs(db, input, model);
+  const cutoffMs = input.issuedAtMs ?? Date.now();
+  const initial = await readInputs(db, input, model, cutoffMs);
   const prior = definition.config as unknown as HabitStateParameters;
-  const testedThrough = initial.previous?.testThrough?.getTime() ?? null;
+  const testedThrough = initial.recentValidations[0]?.testThrough?.getTime() ?? null;
   const trainingThrough = personalHabitTrainingThrough(initial.observations, testedThrough);
   const initialLayers = buildLayers(initial, prior, trainingThrough);
   // The incumbent must match the parameters the running shadow actually uses.
@@ -287,7 +276,6 @@ export async function runHabitModelFit(
   // Layers actually used by the candidate that is evaluated and persisted, not
   // merely the initial math layers, so AI prior/weight requests stay auditable.
   let usedLayers = initialLayers.layers;
-  let usedFitPrior = initialLayers.fitPrior;
   let adaptation:
     | {
         verdict: AdaptationVerdict;
@@ -300,12 +288,12 @@ export async function runHabitModelFit(
     | undefined;
   if (prepared.canPropose) {
     aiStatus = "unavailable";
-    const feedback = buildFitFeedback(initial.recentValidations);
     const proposeRates = typeof proposer === "function" ? proposer : undefined;
     const adapt = typeof proposer === "object" ? proposer.adapt : undefined;
     if (proposeRates || adapt) {
       const aiStartedAt = Date.now();
       try {
+        const feedback = buildFitFeedback(initial.recentValidations);
         if (adapt) {
           const training = prepared.trainingSummary();
           const outcome = await adapt(training, feedback);
@@ -326,8 +314,14 @@ export async function runHabitModelFit(
           };
           if (request.refit) {
             const fine = request.strategy === "fine";
+            const hasUserPrior = Object.values(initialLayers.layers).some(
+              (layer) => layer.weights.user > 0
+            );
             const recalculate =
-              fine || request.evidenceWeight !== "balanced" || request.priorLayer !== "subject";
+              fine ||
+              (hasUserPrior &&
+                (request.evidenceWeight !== "balanced" || request.priorLayer === "global"));
+            let recalculated: HabitTrainingSummary["rates"] = [];
             if (recalculate) {
               const adjusted = buildLayers(
                 initial,
@@ -337,18 +331,14 @@ export async function runHabitModelFit(
                 request.priorLayer
               );
               usedLayers = adjusted.layers;
-              usedFitPrior = adjusted.fitPrior;
-            }
-            let recalculated: HabitTrainingSummary["rates"] = [];
-            if (recalculate) {
-              const adjusted = await prepareHabitModelFit(
+              const adjustedFit = await prepareHabitModelFit(
                 initial.observations,
-                usedFitPrior,
+                adjusted.fitPrior,
                 { incumbent, testedThrough, fitOptions: { fineGrid: fine } },
                 runtime?.native,
                 runtime?.control
               );
-              recalculated = adjusted.trainingSummary().rates;
+              recalculated = adjustedFit.trainingSummary().rates;
             }
             const mathRates = Object.fromEntries(
               training.rates.map(({ key, math }) => [key, math])
@@ -403,6 +393,7 @@ export async function runHabitModelFit(
     aiStatus = "unavailable";
   }
   if (result.source === "ai") aiStatus = "proposed";
+  else usedLayers = initialLayers.layers;
   const plan = planHabitFitPersistence(result, incumbent);
   const persist = input.persist === false ? null : plan.persist;
   // Use an independent series and the registry prior for the chat-only benchmark.
@@ -531,7 +522,7 @@ export async function runHabitModelFit(
             if (!leased) throw new ApiError(409, "JOB_LEASE_LOST");
           }
           if (persist) {
-            const current = await readInputs(tx, input, model);
+            const current = await readInputs(tx, input, model, cutoffMs);
             if (JSON.stringify(current) !== JSON.stringify(initial)) {
               throw new ApiError(409, "FIT_INPUTS_CHANGED_RETRY");
             }

@@ -3,8 +3,6 @@ import { assistantMessageDigest } from "./assistant-command";
 import { canonicalJsonText } from "./evidence-trace";
 import { isReportedWorkRubric, WORK_EVIDENCE_RUBRIC, type groundedWorkEvidence } from "./work-evidence";
 import { enqueueAbilityEvidenceResearch, enqueueHabitAbilityResearch } from "./model-fit/enqueue";
-import type { FitRequestSource } from "./model-fit/contracts";
-import type { ModelFitQueueWriteDb } from "./model-fit-queue-budget";
 import { HABIT_ABILITY_CODES } from "./research/habit-ability-research-repository";
 import { invalidateSubjectSnapshots, markSubjectParametersPendingRefit } from "./quant-snapshots";
 import { growthEvidenceFence, readGrowthEvidencePool, sameGrowthEvidenceReferences } from "./work-evidence-candidates";
@@ -12,33 +10,6 @@ import { projectGrowthMetadata, readGrowthMetadata, type GrowthMetadata } from "
 import type { GroundedGrowthChange, GroundedGrowthPlan } from "./work-evidence-proposal";
 import { readPersonalModelAiConsent } from "./personal-model-ai-consent";
 import { ApiError } from "./security";
-
-/** Refresh exactly the B10 snapshots that can contain the changed owner's abilities. */
-export async function enqueueWorkEvidenceHabitAbilityResearch(
-  db: Pick<Prisma.TransactionClient, "habit"> & ModelFitQueueWriteDb,
-  input: { userId: string; abilityCodes: readonly string[]; source?: FitRequestSource }
-): Promise<void> {
-  const abilityCodes = [...new Set(input.abilityCodes)].filter((code) =>
-    (HABIT_ABILITY_CODES as readonly string[]).includes(code)
-  );
-  if (abilityCodes.length === 0) return;
-  const habits = await db.habit.findMany({
-    where: { userId: input.userId, archivedAt: null },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    select: { id: true }
-  });
-  for (const habit of habits) {
-    for (const abilityCode of abilityCodes) {
-      const receipt = await enqueueHabitAbilityResearch(db, {
-        userId: input.userId,
-        habitId: habit.id,
-        abilityCode,
-        source: input.source ?? "new_evidence"
-      });
-      if (!receipt) throw new Error("MODEL_FIT_JOB_RECEIPT_MISSING");
-    }
-  }
-}
 
 export async function saveAssistantWorkEvidence(
   tx: Prisma.TransactionClient,
@@ -52,10 +23,9 @@ export async function saveAssistantWorkEvidence(
   const existing = await tx.workEvidence.findMany({
     where: { userId, digest: { in: evidence.map((row) => row.digest) } },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    select: { id: true, digest: true, stage: true, rubric: true, domain: true, revision: true, reviewStatus: true }
+    select: { id: true, digest: true, stage: true, rubric: true, revision: true, reviewStatus: true }
   });
   const modelId = model.slice(0, 100);
-  const affectedAbilities = new Set<string>();
   let changed = 0;
   for (const row of evidence) {
     const match = existing.find((item) => item.digest === row.digest);
@@ -63,7 +33,6 @@ export async function saveAssistantWorkEvidence(
       await tx.workEvidence.create({
         data: { ...row, userId, reportDay, modelId, rubric: WORK_EVIDENCE_RUBRIC }
       });
-      affectedAbilities.add(row.domain);
       changed++;
       continue;
     }
@@ -75,22 +44,7 @@ export async function saveAssistantWorkEvidence(
       data: { stage: 2, outcomeQuote: row.outcomeQuote, modelId, rubric: WORK_EVIDENCE_RUBRIC },
       audit: { source: "assistant" }
     });
-    if (enriched) {
-      affectedAbilities.add(match.domain);
-      changed++;
-    }
-  }
-  if (changed > 0) {
-    await enqueueAbilityEvidenceResearch(tx, {
-      userId,
-      abilityCodes: [...affectedAbilities],
-      source: "new_evidence"
-    });
-    await enqueueWorkEvidenceHabitAbilityResearch(tx, {
-      userId,
-      abilityCodes: [...affectedAbilities],
-      source: "new_evidence"
-    });
+    if (enriched) changed++;
   }
   return changed;
 }
@@ -120,18 +74,32 @@ export async function reviseWorkEvidence(
   return true;
 }
 
-export async function refreshGrowthEvidence(
-  tx: Prisma.TransactionClient, userId: string, subjects: readonly string[], source: "new_evidence" | "correction"
+/** Reopen calculations that can actually read the changed independent evidence. */
+export async function refreshIndependentAbilityEvidence(
+  tx: Prisma.TransactionClient, userId: string, subjects: readonly string[]
 ): Promise<void> {
-  if (!subjects.length) return;
-  for (const subjectId of subjects) {
+  const abilityCodes = [...new Set(subjects)].filter((code) =>
+    (HABIT_ABILITY_CODES as readonly string[]).includes(code)
+  );
+  if (!abilityCodes.length) return;
+  for (const subjectId of abilityCodes) {
     await invalidateSubjectSnapshots({ db: tx, userId, subjectType: "ability", subjectId });
-    if (source === "correction") {
-      await markSubjectParametersPendingRefit({ db: tx, userId, subjectType: "ability", subjectId, modelCode: "ability-dynamic-irt-v1" });
+    await markSubjectParametersPendingRefit({ db: tx, userId, subjectType: "ability", subjectId, modelCode: "ability-dynamic-irt-v1" });
+  }
+  await enqueueAbilityEvidenceResearch(tx, { userId, abilityCodes, source: "correction" });
+  const habits = await tx.habit.findMany({
+    where: { userId, archivedAt: null },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { id: true }
+  });
+  for (const habit of habits) {
+    for (const abilityCode of abilityCodes) {
+      const receipt = await enqueueHabitAbilityResearch(tx, {
+        userId, habitId: habit.id, abilityCode, source: "correction"
+      });
+      if (!receipt) throw new Error("MODEL_FIT_JOB_RECEIPT_MISSING");
     }
   }
-  await enqueueAbilityEvidenceResearch(tx, { userId, abilityCodes: [...subjects], source });
-  await enqueueWorkEvidenceHabitAbilityResearch(tx, { userId, abilityCodes: subjects, source });
 }
 
 export type GrowthEvidenceEntry = {
@@ -188,8 +156,6 @@ export async function applyAssistantGrowthEvidence(
   const grantAt = consent?.granted && consent.grantedAt?.getTime() === plan.contextGrantAt
     ? plan.contextGrantAt : undefined;
   const modelId = input.model.slice(0, 100);
-  const newSubjects = new Set<string>();
-  const revisedSubjects = new Set<string>();
   let needsConfirmation = plan.needsConfirmation;
   for (const change of plan.changes) {
     if (change.op === "create") {
@@ -209,14 +175,13 @@ export async function applyAssistantGrowthEvidence(
         select: { id: true, revision: true }
       });
       receipt.entries.push({ ...row, ...projectGrowthMetadata(metadata, grantAt) });
-      newSubjects.add(change.domain);
       continue;
     }
     const row = await tx.workEvidence.findFirst({
       where: { id: change.evidenceId, userId },
       select: {
         revision: true, actionQuote: true, outcomeQuote: true, observedOn: true, reportDay: true,
-        rubric: true, domain: true, abilityCode: true, reviewStatus: true, context: true
+        rubric: true, reviewStatus: true, context: true
       }
     });
     if (!row || row.revision !== change.expectedRevision || !isReportedWorkRubric(row.rubric) ||
@@ -263,10 +228,7 @@ export async function applyAssistantGrowthEvidence(
     receipt.entries.push({
       id: change.evidenceId, revision: change.expectedRevision + 1, ...projectGrowthMetadata(metadata, grantAt)
     });
-    revisedSubjects.add(row.abilityCode ?? row.domain);
   }
-  await refreshGrowthEvidence(tx, userId, [...revisedSubjects], "correction");
-  await refreshGrowthEvidence(tx, userId, [...newSubjects].filter((code) => !revisedSubjects.has(code)), "new_evidence");
   receipt.status = needsConfirmation ? "needs_confirmation" : receipt.entries.length ? "saved" : receipt.status;
   return receipt;
 }

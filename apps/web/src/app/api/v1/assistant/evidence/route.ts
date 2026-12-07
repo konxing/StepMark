@@ -14,7 +14,7 @@ import {
 } from "@/server/security";
 import { validateClientLocalDate } from "@/server/assistant-command";
 import { isReportedWorkRubric, WORK_EVIDENCE_RUBRIC, workDomains, workEvidenceSelect } from "@/server/work-evidence";
-import { lockGrowthEvidenceOwner, refreshGrowthEvidence, reviseWorkEvidence } from "@/server/work-evidence-store";
+import { lockGrowthEvidenceOwner, refreshIndependentAbilityEvidence, reviseWorkEvidence } from "@/server/work-evidence-store";
 import { confirmGrowthContext, projectGrowthMetadata, readGrowthMetadata } from "@/server/work-evidence-context";
 import { readPersonalModelAiConsent } from "@/server/personal-model-ai-consent";
 
@@ -236,10 +236,12 @@ export async function PATCH(request: NextRequest) {
         audit: { previous: { ...previousFields, observedOn: previous.observedOn?.toISOString() ?? null }, next: input }
       });
       if (!changed) throw new ApiError(409, "STALE_WORK_EVIDENCE_REVISION");
-      const previousSubject = previous.abilityCode ?? previous.domain;
-      const nextSubject =
-        input.abilityCode === undefined ? previousSubject : (input.abilityCode ?? previous.domain);
-      await refreshGrowthEvidence(tx, principal.userId, [...new Set([previousSubject, nextSubject])], "correction");
+      if (!isReportedWorkRubric(previous.rubric)) {
+        const previousSubject = previous.abilityCode ?? previous.domain;
+        const nextSubject =
+          input.abilityCode === undefined ? previousSubject : (input.abilityCode ?? previous.domain);
+        await refreshIndependentAbilityEvidence(tx, principal.userId, [previousSubject, nextSubject]);
+      }
       return tx.workEvidence.findFirstOrThrow({
         where: { id: id.data, userId: principal.userId },
         select: workEvidenceSelect
@@ -263,13 +265,15 @@ export async function DELETE(request: NextRequest) {
       await lockGrowthEvidenceOwner(tx, principal.userId);
       const existing = await tx.workEvidence.findFirst({
         where: { id: id.data, userId: principal.userId },
-        select: { abilityCode: true, domain: true }
+        select: { abilityCode: true, domain: true, rubric: true }
       });
       const result = await tx.workEvidence.deleteMany({
         where: { id: id.data, userId: principal.userId }
       });
       if (!result.count) throw new ApiError(404, "NOT_FOUND");
-      if (existing) await refreshGrowthEvidence(tx, principal.userId, [existing.abilityCode ?? existing.domain], "correction");
+      if (existing && !isReportedWorkRubric(existing.rubric)) {
+        await refreshIndependentAbilityEvidence(tx, principal.userId, [existing.abilityCode ?? existing.domain]);
+      }
     });
     return NextResponse.json({ ok: true }, { headers });
   } catch (error) {

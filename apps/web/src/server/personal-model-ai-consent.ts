@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@/generated/prisma/client";
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
 export const PERSONAL_MODEL_AI_CONSENT_VERSION = "v1";
 export type PersonalModelAiConsent = {
@@ -9,6 +9,24 @@ export type PersonalModelAiConsent = {
 };
 
 type ConsentClient = Pick<PrismaClient, "user">;
+export const personalModelAiConsentSelect = {
+  personalModelAiConsentAt: true,
+  personalModelAiConsentVersion: true,
+  personalModelAiConsentRevokedAt: true
+} satisfies Prisma.UserSelect;
+
+export function projectPersonalModelAiConsent(
+  user: Prisma.UserGetPayload<{ select: typeof personalModelAiConsentSelect }> | null
+): PersonalModelAiConsent {
+  const grantedAt = user?.personalModelAiConsentAt ?? null;
+  const revokedAt = user?.personalModelAiConsentRevokedAt ?? null;
+  return {
+    granted: grantedAt !== null && (revokedAt === null || grantedAt > revokedAt),
+    version: user?.personalModelAiConsentVersion ?? null,
+    grantedAt,
+    revokedAt
+  };
+}
 
 /**
  * Continuous consent is opt-in and revocable. A one-off consent on a manual fit
@@ -18,23 +36,10 @@ export async function readPersonalModelAiConsent(
   db: ConsentClient,
   userId: string
 ): Promise<PersonalModelAiConsent> {
-  const user = await db.user.findUnique({
+  return projectPersonalModelAiConsent(await db.user.findUnique({
     where: { id: userId },
-    select: {
-      personalModelAiConsentAt: true,
-      personalModelAiConsentVersion: true,
-      personalModelAiConsentRevokedAt: true
-    }
-  });
-  const grantedAt = user?.personalModelAiConsentAt ?? null;
-  const revokedAt = user?.personalModelAiConsentRevokedAt ?? null;
-  const granted = grantedAt !== null && (revokedAt === null || grantedAt > revokedAt);
-  return {
-    granted,
-    version: user?.personalModelAiConsentVersion ?? null,
-    grantedAt,
-    revokedAt
-  };
+    select: personalModelAiConsentSelect
+  }));
 }
 
 /** Execution-time decision: a live persistent grant or an explicit one-off request. */
@@ -51,7 +56,7 @@ export async function writePersonalModelAiConsent(
   userId: string,
   grant: boolean
 ): Promise<PersonalModelAiConsent> {
-  await db.user.update({
+  return projectPersonalModelAiConsent(await db.user.update({
     where: { id: userId },
     data: grant
       ? {
@@ -59,7 +64,7 @@ export async function writePersonalModelAiConsent(
           personalModelAiConsentRevokedAt: null,
           personalModelAiConsentVersion: PERSONAL_MODEL_AI_CONSENT_VERSION
         }
-      : { personalModelAiConsentRevokedAt: new Date() }
-  });
-  return readPersonalModelAiConsent(db, userId);
+      : { personalModelAiConsentRevokedAt: new Date() },
+    select: personalModelAiConsentSelect
+  }));
 }

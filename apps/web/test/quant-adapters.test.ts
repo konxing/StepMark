@@ -103,7 +103,7 @@ test("work evidence without task identity stays provisional", () => {
         reviewStatus: "user_confirmed",
         confidence: 1,
         rubric: "core-v1",
-        createdAt: new Date("2026-11-25T12:00:00Z")
+        observedOn: new Date("2026-11-25T12:00:00Z")
       }
     ],
     Date.UTC(2026, 10, 28)
@@ -127,7 +127,7 @@ test("ability adapter separates provisional AI-assisted work from verified indep
         reviewStatus: "provisional",
         confidence: 0.9,
         rubric: "core-v1",
-        createdAt: new Date("2026-11-25T12:00:00Z")
+        observedOn: new Date("2026-11-25T12:00:00Z")
       },
       {
         id: "00000000-0000-4000-8000-000000000002",
@@ -142,7 +142,7 @@ test("ability adapter separates provisional AI-assisted work from verified indep
         reviewStatus: "system_verified",
         confidence: 1,
         rubric: "core-v1",
-        createdAt: new Date("2026-11-25T12:00:00Z")
+        observedOn: new Date("2026-11-25T12:00:00Z")
       }
     ],
     Date.UTC(2026, 10, 28)

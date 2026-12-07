@@ -50,8 +50,8 @@ if (args is ["--source-download-integration"])
 }
 if (args is ["--match-release-integration", var sourcePath, var releasePath, var manifestPin])
 {
-    var source = Installation.Open(sourcePath, "3.7.2");
-    var release = Installation.Open(releasePath, "3.7.2");
+    var source = Installation.Open(sourcePath, "3.8.0");
+    var release = Installation.Open(releasePath, "3.8.0");
     var match = await MatchingRelease.VerifyAsync(source, release, manifestPin, CancellationToken.None);
     Console.WriteLine($"Source/release match: {match.Code}");
     return match.IsReady ? 0 : 1;

@@ -20,6 +20,7 @@ typedef struct {
 
 typedef struct {
   double times[SM_RATE_GRID];
+  double log_widths[SM_RATE_GRID];
   size_t count;
 } SmGrid;
 
@@ -351,6 +352,7 @@ static void sm_build_grid(
   if (!supported) {
     grid->count = 1;
     grid->times[0] = sm_rate_value(incumbent, key);
+    grid->log_widths[0] = 0.0;
     return;
   }
   const double base_values[7] = {
@@ -384,6 +386,7 @@ static void sm_build_grid(
   if (fine_grid) {
     for (size_t index = 0; index + 1 < base_count; index++) {
       const double midpoint = sm_decimal_3((base[index] + base[index + 1]) / 2.0);
+      if (!(midpoint > base[0] && midpoint < base[base_count - 1])) continue;
       int duplicate = 0;
       for (size_t previous = 0; previous < value_count; previous++) {
         if (values[previous] == midpoint) {
@@ -405,7 +408,12 @@ static void sm_build_grid(
   }
   if (value_count > SM_RATE_GRID) value_count = SM_RATE_GRID;
   grid->count = value_count;
-  for (size_t index = 0; index < value_count; index++) grid->times[index] = values[index];
+  for (size_t index = 0; index < value_count; index++) {
+    grid->times[index] = values[index];
+    const double left = values[index == 0 ? index : index - 1];
+    const double right = values[index + 1 == value_count ? index : index + 1];
+    grid->log_widths[index] = log((right - left) / 2.0);
+  }
 }
 
 static double sm_logit_rate(double rate) {
@@ -516,7 +524,8 @@ SmStatus sm_habit_fit(
         parameters.alpha = grids[0].times[alpha];
         parameters.beta = grids[1].times[beta];
         parameters.rho = grids[2].times[rho];
-        double score = 0.0;
+        double score = grids[0].log_widths[alpha] + grids[1].log_widths[beta] +
+            grids[2].log_widths[rho];
         for (size_t index = 0; index < key_count; index++) {
           const int key = fitted_keys[index];
           const double delta =

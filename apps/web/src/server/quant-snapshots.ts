@@ -22,40 +22,6 @@ export async function ensureQuantModels(db: QuantDb) {
   for (const definition of QUANT_MODELS) await ensureModelVersion(db, definition);
 }
 
-export async function getActiveModel(db: QuantDb, kind: "habit" | "ability") {
-  return db.modelVersion.findFirst({
-    where: { kind, status: "ACTIVE" },
-    orderBy: { createdAt: "desc" }
-  });
-}
-
-export async function saveShadowSnapshot(input: {
-  db: QuantDb;
-  userId: string;
-  subjectType: "habit" | "ability";
-  subjectId: string;
-  modelCode: string;
-  state: Prisma.InputJsonValue;
-  evidenceThrough?: Date | null;
-}) {
-  const definition = QUANT_MODELS.find((model) => model.code === input.modelCode);
-  if (!definition) throw new Error("QUANT_MODEL_NOT_FOUND");
-  const model = await ensureModelVersion(input.db, definition);
-  if (model.status !== "SHADOW" && model.status !== "ACTIVE") {
-    throw new Error("QUANT_MODEL_NOT_COMPUTABLE");
-  }
-  return input.db.quantStateSnapshot.create({
-    data: {
-      userId: input.userId,
-      subjectType: input.subjectType,
-      subjectId: input.subjectId,
-      modelVersionId: model.id,
-      state: input.state,
-      evidenceThrough: input.evidenceThrough ?? null
-    }
-  });
-}
-
 export async function invalidateSubjectSnapshots(input: {
   db: QuantDb;
   userId: string;
@@ -74,17 +40,6 @@ export async function invalidateSubjectSnapshots(input: {
   });
 }
 
-export async function invalidateAllAbilitySnapshots(input: {
-  db: QuantDb;
-  userId: string;
-  now?: Date;
-}) {
-  return input.db.quantStateSnapshot.updateMany({
-    where: { userId: input.userId, subjectType: "ability", staleAt: null },
-    data: { staleAt: input.now ?? new Date() }
-  });
-}
-
 // Rank linked and standalone observations by their actual evidence dates before
 // applying the cap. An undated or belatedly entered note cannot evict newer evidence.
 export async function readHabitSelfRatings(
@@ -92,15 +47,15 @@ export async function readHabitSelfRatings(
   userId: string,
   habitId: string,
   limit: number,
-  window?: { from: Date; through: Date }
+  window: { from?: Date; through: Date }
 ) {
   const where = { habitId, habit: { userId }, initiationLevel: { not: null } };
-  const occurredAt = window ? { gte: window.from, lte: window.through } : undefined;
+  const occurredAt = { ...(window.from ? { gte: window.from } : {}), lte: window.through };
   const [linked, standalone] = await Promise.all([
     db.habitReflection.findMany({
       where: {
         ...where,
-        event: { is: { eligible: true, completed: true, ...(occurredAt ? { occurredAt } : {}) } }
+        event: { is: { eligible: true, completed: true, occurredAt } }
       },
       orderBy: [{ event: { occurredAt: "desc" } }, { id: "desc" }],
       take: limit,
@@ -115,7 +70,7 @@ export async function readHabitSelfRatings(
       where: {
         ...where,
         eventId: null,
-        observedAt: { not: null, ...(occurredAt ?? {}) },
+        observedAt: { ...occurredAt, not: null },
         timePrecision: { in: ["day", "exact"] }
       },
       orderBy: [{ observedAt: "desc" }, { id: "desc" }],
@@ -149,7 +104,8 @@ export async function loadHabitStateObservations(
   habitId: string,
   limit: number
 ) {
-  return deriveHabitStateObservations((await readHabitSelfRatings(db, userId, habitId, limit)).slice(-limit));
+  const rows = await readHabitSelfRatings(db, userId, habitId, limit, { through: new Date() });
+  return deriveHabitStateObservations(rows.slice(-limit));
 }
 
 export type HabitEvidenceRevision = {
@@ -169,8 +125,9 @@ export async function readHabitObservationSnapshot(
   limit: number,
   nowMs = Date.now()
 ) {
+  const through = new Date(nowMs);
   const [selfRows, chatRows] = await Promise.all([
-    readHabitSelfRatings(db, userId, habitId, limit),
+    readHabitSelfRatings(db, userId, habitId, limit, { through }),
     db.habitReflection.findMany({
       where: {
         habitId,
@@ -182,7 +139,7 @@ export async function readHabitObservationSnapshot(
         aiQuote: { not: null },
         note: { not: null },
         aiPromptVersion: "conversation-intent-v1",
-        event: { eligible: true, completed: true }
+        event: { eligible: true, completed: true, occurredAt: { lte: through } }
       },
       orderBy: [{ event: { occurredAt: "desc" } }, { id: "desc" }],
       take: Math.min(limit, 48),
@@ -285,14 +242,18 @@ export async function refreshHabitShadowSnapshot(input: {
     subjectId: input.habitId
   });
   if (!state) return null;
-  return saveShadowSnapshot({
-    db: input.db,
-    userId: input.userId,
-    subjectType: "habit",
-    subjectId: input.habitId,
-    modelCode: definition.code,
-    state,
-    evidenceThrough: state.lastEvidenceAtMs === null ? null : new Date(state.lastEvidenceAtMs)
+  if (model.status !== "SHADOW" && model.status !== "ACTIVE") {
+    throw new Error("QUANT_MODEL_NOT_COMPUTABLE");
+  }
+  return input.db.quantStateSnapshot.create({
+    data: {
+      userId: input.userId,
+      subjectType: "habit",
+      subjectId: input.habitId,
+      modelVersionId: model.id,
+      state,
+      evidenceThrough: state.lastEvidenceAtMs === null ? null : new Date(state.lastEvidenceAtMs)
+    }
   });
 }
 

@@ -175,7 +175,7 @@ test("adoption supersedes exactly the keys that moved and refreshes the shadow s
   assert.equal(writes.invalidated, 1);
   assert.equal(writes.validations.length, 1);
   assert.equal(writes.validations[0].decision, "ADOPT");
-  assert.equal(writes.validations[0].metrics.fitterVersion, "sparse-ordinal-v4");
+  assert.equal(writes.validations[0].metrics.fitterVersion, "sparse-ordinal-v5");
   assert.equal(writes.validations[0].metrics.scoredDays, 12);
   assert.equal(writes.validations[0].metrics.aiStatus, "proposed");
 });
@@ -262,6 +262,7 @@ test("the validation record carries a same-window competition verdict when basel
   const competition = writes.validations[0].metrics.competition;
   assert.ok(competition);
   assert.equal(competition.usable, true);
+  assert.equal(competition.windowRole, "selection");
   assert.equal(competition.windowDays, 12);
   assert.equal(competition.improvesIncumbent, false);
   assert.deepEqual(

@@ -316,11 +316,6 @@ static void test_validation_metrics_and_bootstrap(void) {
   assert(sm_block_bootstrap(values, 40, 1, 500, 7, &interval, &error) == SM_INVALID_ARGUMENT);
   assert(sm_block_bootstrap(values, 40, 5, 199, 7, &interval, &error) == SM_INVALID_ARGUMENT);
 
-  const double identifiable[] = {0.1, 0.2};
-  assert(sm_check_identifiability(identifiable, 2, 10) == 1);
-  assert(sm_check_identifiability(identifiable, 2, 9) == 0);
-  assert(sm_check_identifiability(identifiable, 0, 10) == 0);
-
   SmValidationMetrics candidate = {0};
   SmValidationMetrics baselines[SM_BASELINE_COUNT] = {{0}};
   int present[SM_BASELINE_COUNT] = {0};

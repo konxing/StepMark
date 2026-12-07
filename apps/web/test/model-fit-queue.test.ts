@@ -194,8 +194,14 @@ test("enqueue returns real receipts for new and merged owned jobs", async () => 
 
 test("different request sources on the same UTC day merge into one pending job", async () => {
   const { db, jobs } = jobStore();
+  db.habit.findFirst = async () => ({ id: habitId, user: {
+    personalModelAiConsentAt: new Date("2026-11-28T00:00:00Z"),
+    personalModelAiConsentRevokedAt: null,
+    personalModelAiConsentVersion: "v1"
+  } });
   const base = { userId, habitId, dayKey: "2026-11-29" };
   const first = await enqueueHabitFitCheck(db, { ...base, source: "new_evidence", scope: "a" });
+  assert.equal(first?.consentScope, "persistent");
   const second = await enqueueHabitFitCheck(db, {
     ...base,
     source: "ai_request",
@@ -216,6 +222,7 @@ test("drift checks queue only ACTIVE parameters that lag newer evidence and drif
   db.personalModelParameter = {
     findMany: async () => [
       { id: "p1", userId, scopeId: habitId, fittedThrough: new Date(10 * DAY) },
+      { id: "p3", userId, scopeId: habitId, fittedThrough: new Date(11 * DAY) },
       { id: "p2", userId, scopeId: "00000000-0000-4000-8000-000000000003", fittedThrough: null }
     ]
   };

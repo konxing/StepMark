@@ -145,12 +145,12 @@ export default function MeasurementEvidencePanel() {
                   <h3>{item.title}</h3>
                   <p>
                     <strong>
-                      {item.level === null ? "未形成等级" : `行为等级中位数 ${item.level}`}
+                      {item.level === null ? "未形成有日期的行为等级" : `最近可比表现中位数 ${item.level}`}
                     </strong>
                   </p>
                   <p>
                     {statusLabels[item.status] ?? item.status} ·{" "}
-                    {trendLabels[item.trend] ?? item.trend}
+                    {item.stale ? "历史表现" : (trendLabels[item.trend] ?? item.trend)}
                   </p>
                   <small>
                     {item.independentTaskCount} 个独立任务 · {item.evidenceCount} 条可比证据

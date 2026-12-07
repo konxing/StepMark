@@ -328,6 +328,7 @@ fn prequential(
         mean: 0.0,
         variance: 1.0,
         last_observation_at_ms: None,
+        state_at_ms: None,
     };
     let mut losses = Vec::new();
     for (index, (day, level)) in days.iter().enumerate() {

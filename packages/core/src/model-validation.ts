@@ -3,7 +3,7 @@ import { orderedLogLoss, weightedKappa } from "./ordinal";
 export type ValidationGate = {
   minObservations: number;
   minDistinctDays: number;
-  minHoldoutObservations: number;
+  minHoldoutDays: number;
   maxFreeParameters: number;
 };
 
@@ -16,18 +16,32 @@ export type ValidationMetrics = {
   intervalWidth: number | null;
 };
 
+export const VALIDATION_DAY_MS = 86_400_000;
+
+export function dailyMeans(rows: readonly { atMs: number }[], values: readonly number[]): number[] {
+  const days = new Map<number, { sum: number; count: number }>();
+  for (const [index, row] of rows.entries()) {
+    const day = Math.floor(row.atMs / VALIDATION_DAY_MS);
+    const group = days.get(day) ?? { sum: 0, count: 0 };
+    group.sum += values[index]!;
+    group.count++;
+    days.set(day, group);
+  }
+  return [...days.values()].map(({ sum, count }) => sum / count);
+}
+
 export function splitTimeSeries<T extends { atMs: number }>(
   rows: readonly T[],
   trainRatio = 0.7
 ): { train: T[]; test: T[] } {
-  if (!Number.isFinite(trainRatio) || trainRatio <= 0 || trainRatio >= 1 || rows.length < 2) {
+  if (!Number.isFinite(trainRatio) || trainRatio <= 0 || trainRatio >= 1) {
     throw new RangeError("invalid time split");
   }
   const sorted = [...rows].sort((a, b) => a.atMs - b.atMs);
-  const trainCount = Math.max(
-    1,
-    Math.min(sorted.length - 1, Math.floor(sorted.length * trainRatio))
-  );
+  const days = [...new Set(sorted.map((row) => Math.floor(row.atMs / VALIDATION_DAY_MS)))];
+  if (days.length < 2) return { train: sorted, test: [] };
+  const firstTestDay = days[Math.max(1, Math.floor(days.length * trainRatio))]!;
+  const trainCount = sorted.findIndex((row) => row.atMs >= firstTestDay * VALIDATION_DAY_MS);
   return { train: sorted.slice(0, trainCount), test: sorted.slice(trainCount) };
 }
 
@@ -186,7 +200,7 @@ export function decideModelPromotion(input: {
   baselines: readonly { name: string; metrics: ValidationMetrics }[];
   observationCount: number;
   distinctDays: number;
-  holdoutCount: number;
+  holdoutDays: number;
   freeParameters: number;
   gate: ValidationGate;
   identifiable: boolean;
@@ -197,7 +211,7 @@ export function decideModelPromotion(input: {
   if (
     input.observationCount < gate.minObservations ||
     input.distinctDays < gate.minDistinctDays ||
-    input.holdoutCount < gate.minHoldoutObservations ||
+    input.holdoutDays < gate.minHoldoutDays ||
     input.freeParameters > gate.maxFreeParameters ||
     !input.identifiable ||
     !input.stableParameters

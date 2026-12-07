@@ -51,7 +51,10 @@ export function orderedLogLoss(actual: number, probabilities: readonly number[])
   if (probabilities.some((value) => !Number.isFinite(value) || value < 0 || value > 1)) {
     throw new RangeError("invalid ordinal probabilities");
   }
-  const probability = probabilities[actual]!;
+  return logLossForProbability(probabilities[actual]!);
+}
+
+export function logLossForProbability(probability: number): number {
   return -Math.log(Math.max(probability, Number.EPSILON));
 }
 

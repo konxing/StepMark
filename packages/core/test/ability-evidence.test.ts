@@ -15,6 +15,8 @@ const item = (
     independentContribution: boolean;
     reviewStatus: "provisional" | "user_confirmed" | "system_verified" | "rejected";
     rubricVersion: string;
+    subdimension: string;
+    taskId: string;
   }> = {}
 ) => ({
   id,
@@ -51,28 +53,39 @@ test("missing evidence is not level zero", () => {
 });
 
 test("one error is not long-term decline", () => {
+  const day = 86_400_000;
   const result = calculateAbilityEvidenceState({
     abilityCode: "thinking",
-    nowMs: 4,
-    evidence: [item("a", 3, 1), item("b", 3, 2), item("c", 1, 3)]
+    nowMs: 3 * day,
+    evidence: [item("a", 3, day), item("b", 3, 2 * day), item("c", 1, 3 * day)]
   });
   assert.notEqual(result.trend, "declining");
 });
 
-test("repeated comparable decline is recorded", () => {
+test("recent comparable decline and level are not masked by a larger older sample", () => {
   const day = 86_400_000;
+  const evidence = [
+    ...Array.from({ length: 8 }, (_, i) => item(`old-${i}`, 4, (20 + i) * day)),
+    item("b", 3, 95 * day),
+    item("c", 2, 96 * day),
+    item("d", 1, 97 * day)
+  ];
   const result = calculateAbilityEvidenceState({
     abilityCode: "thinking",
-    nowMs: 4 * day,
-    evidence: [
-      item("a", 4, day),
-      item("b", 3, 2 * day),
-      item("c", 2, 3 * day),
-      item("d", 1, 4 * day)
-    ]
+    nowMs: 97 * day,
+    evidence
   });
   assert.equal(result.trend, "declining");
   assert.equal(result.status, "observed_decline");
+  assert.equal(result.level, 2);
+  assert.equal(result.median, 4);
+  const stale = calculateAbilityEvidenceState({
+    abilityCode: "thinking",
+    nowMs: 200 * day,
+    evidence
+  });
+  assert.equal(stale.stale, true);
+  assert.equal(stale.level, result.level);
 });
 
 test("several tasks on one day or without observation dates cannot establish longitudinal decline", () => {
@@ -85,22 +98,27 @@ test("several tasks on one day or without observation dates cannot establish lon
     });
     assert.equal(result.trend, "unknown");
     assert.equal(result.evidenceCount, 4);
+    assert.equal(result.level, sample[0]?.atMs === null ? null : 2.5);
+    assert.equal(result.median, 2.5);
   }
 });
 
-test("AI assistance is not independent performance", () => {
+test("AI assistance and duplicate confirmation do not displace a verified result", () => {
   const result = calculateAbilityEvidenceState({
     abilityCode: "expression",
-    nowMs: 2,
+    nowMs: 3,
     evidence: [
       item("a", 4, 1, {
         assistance: "ai_assisted",
         independentContribution: false,
         reviewStatus: "provisional"
-      })
+      }),
+      item("verified", 2, 2),
+      item("reported", 4, 3, { taskId: "verified", reviewStatus: "user_confirmed" })
     ]
   });
-  assert.equal(result.level, null);
+  assert.equal(result.level, 2);
+  assert.equal(result.independentTaskCount, 1);
   assert.equal(result.provisionalCount, 1);
   assert.equal(result.assistedCount, 1);
 });
@@ -115,17 +133,29 @@ test("evidence without a real task identity cannot establish an independent leve
   assert.equal(result.independentTaskCount, 0);
 });
 
-test("different rubric versions are not silently pooled", () => {
+test("a recent comparable group takes priority once it has enough dated tasks", () => {
+  const day = 86_400_000;
+  const old = Array.from({ length: 8 }, (_, i) => item(`old-${i}`, 4, (12 + i) * day));
+  const newer = Array.from({ length: 3 }, (_, i) =>
+    item(`new-${i}`, 1, (100 + i) * day, {
+      rubricVersion: "core-v2",
+      subdimension: "knowledge_transfer"
+    })
+  );
+  const sparse = calculateAbilityEvidenceState({
+    abilityCode: "observation",
+    nowMs: 103 * day,
+    evidence: [...old, ...newer.slice(0, 1)]
+  });
+  assert.equal(sparse.dominantRubricVersion, "core-v1");
   const result = calculateAbilityEvidenceState({
     abilityCode: "observation",
-    nowMs: 4,
-    evidence: [
-      item("a", 4, 1),
-      item("b", 4, 2, { rubricVersion: "core-v2" }),
-      item("c", 4, 3, { rubricVersion: "core-v2" })
-    ]
+    nowMs: 103 * day,
+    evidence: [...old, ...newer]
   });
   assert.equal(result.dominantRubricVersion, "core-v2");
-  assert.equal(result.evidenceCount, 2);
-  assert.equal(result.mixedVersionCount, 1);
+  assert.equal(result.comparison?.subdimension, "knowledge_transfer");
+  assert.equal(result.level, 1);
+  assert.equal(result.evidenceCount, 3);
+  assert.equal(result.mixedVersionCount, old.length);
 });

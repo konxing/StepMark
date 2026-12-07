@@ -59,16 +59,13 @@ SmStatus sm_block_bootstrap(
     SmBootstrapInterval *result,
     SmError *error);
 
-int sm_check_identifiability(
-    const double *parameters, size_t count, size_t evidence_count);
-
 void sm_decide_model_promotion(
     const SmValidationMetrics *candidate,
     const int baseline_present[SM_BASELINE_COUNT],
     const SmValidationMetrics baselines[SM_BASELINE_COUNT],
     size_t observation_count,
     size_t distinct_days,
-    size_t holdout_count,
+    size_t holdout_days,
     size_t free_parameters,
     int identifiable,
     int stable_parameters,

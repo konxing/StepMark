@@ -13,7 +13,6 @@ import {
   applyAssistantGrowthEvidence, saveAssistantWorkEvidence,
   type GrowthEvidenceExecution, type GrowthEvidenceReceipt
 } from "./work-evidence-store";
-import { invalidateAllAbilitySnapshots, refreshHabitShadowSnapshot } from "./quant-snapshots";
 import { enqueueHabitFitCheck } from "./model-fit/enqueue";
 import { executeGoalAction } from "./goal-service";
 import { writeComBHypotheses, type SourcedComBHypothesis } from "./habit-com-b";
@@ -156,16 +155,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
         result.workEvidenceAdded = result.growthEvidence.entries.length;
         if (!result.workEvidenceAdded && !result.change && !result.progress) result.reply = noWriteReply || fallback;
       } else if (hasWorkEvidence) {
-        result.workEvidenceAdded = await saveAssistantWorkEvidence(
-          tx,
-          userId,
-          localDate,
-          model,
-          workEvidence
-        );
-        if (result.workEvidenceAdded > 0) {
-          await invalidateAllAbilitySnapshots({ db: tx, userId });
-        }
+        result.workEvidenceAdded = await saveAssistantWorkEvidence(tx, userId, localDate, model, workEvidence);
       }
       if (hasGoalAction && goalAction && goalAction.op !== "update_plan") {
         result.goal = await executeGoalAction(tx, {
@@ -198,17 +188,14 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
           hypotheses: args.comB
         });
       }
-      if (result.change?.habitId) {
-        await refreshHabitShadowSnapshot({ db: tx, userId, habitId: result.change.habitId });
-        if (command.requestRefit) {
-          // AI only requests a review; the bounded worker decides and validates.
-          await enqueueHabitFitCheck(tx, {
-            userId,
-            habitId: result.change.habitId,
-            source: "ai_request",
-            scope: `ai:${requestId}`
-          });
-        }
+      if (command.requestRefit && result.change && result.change.kind !== "habit_created") {
+        // Only the worker fits and validates parameters.
+        await enqueueHabitFitCheck(tx, {
+          userId,
+          habitId: result.change.habitId,
+          source: "ai_request",
+          scope: `ai:${requestId}`
+        });
       }
       if (args.decide) {
         Object.assign(result, await args.decide(tx, result));

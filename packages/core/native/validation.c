@@ -200,17 +200,6 @@ SmStatus sm_block_bootstrap(
   return SM_OK;
 }
 
-int sm_check_identifiability(
-    const double *parameters, size_t count, size_t evidence_count) {
-  if (evidence_count < 10 || count == 0 || parameters == NULL) return 0;
-  for (size_t index = 0; index < count; index++) {
-    if (!isfinite(parameters[index]) || parameters[index] <= 0.0 || parameters[index] >= 1.0) {
-      return 0;
-    }
-  }
-  return 1;
-}
-
 static void sm_set_decision(
     SmPromotionDecision *result, const char *decision, const char *reason) {
   snprintf(result->decision, sizeof(result->decision), "%s", decision);
@@ -223,7 +212,7 @@ void sm_decide_model_promotion(
     const SmValidationMetrics baselines[SM_BASELINE_COUNT],
     size_t observation_count,
     size_t distinct_days,
-    size_t holdout_count,
+    size_t holdout_days,
     size_t free_parameters,
     int identifiable,
     int stable_parameters,
@@ -235,7 +224,7 @@ void sm_decide_model_promotion(
     sm_set_decision(result, "INCONCLUSIVE", "invalid_validation_metrics");
     return;
   }
-  if (observation_count < 12 || distinct_days < 8 || holdout_count < 8 ||
+  if (observation_count < 12 || distinct_days < 8 || holdout_days < 8 ||
       free_parameters > 3 || !identifiable || !stable_parameters) {
     sm_set_decision(result, "INCONCLUSIVE", "insufficient_evidence_or_unstable_parameters");
     return;

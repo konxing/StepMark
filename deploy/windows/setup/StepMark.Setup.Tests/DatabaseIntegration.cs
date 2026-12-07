@@ -199,7 +199,7 @@ public static class DatabaseIntegration
         var expected = Path.Combine(scratch, "wizard-upgrade-release");
         Require(string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(releaseRoot)), expected, StringComparison.OrdinalIgnoreCase),
             "Wizard upgrade fixture must be the designated disposable release directory under the isolated cluster root.");
-        var release = Installation.Open(expected, "3.7.2");
+        var release = Installation.Open(expected, "3.8.0");
         Require(release.IsRelease && release.NoLinks("config/.env") && Installation.NormalFile(release.At("stepmark-setup.json")) &&
             Installation.NormalFile(release.At("StepMark-Setup.exe")), "Wizard upgrade fixture requires an intact release and an ordinary config directory.");
         return release;

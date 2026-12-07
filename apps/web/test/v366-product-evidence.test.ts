@@ -228,7 +228,7 @@ test("assistant evidence distinguishes occurrences and fences corrections indepe
   const rows: Row[] = [];
   const audits: unknown[] = [];
   const db = {
-    $queryRaw: async () => [], $executeRaw: async () => 0,
+    $queryRaw: async () => [],
     workEvidence: {
       findMany: async ({ where }: { where: { userId: string } }) => rows.filter((row) => row.userId === where.userId).slice().reverse(),
       findFirst: async ({ where }: { where: { userId: string; id: string } }) =>
@@ -247,13 +247,6 @@ test("assistant evidence distinguishes occurrences and fences corrections indepe
       }
     },
     user: { findUnique: async () => ({ personalModelAiConsentAt: new Date(grantAt), personalModelAiConsentRevokedAt: null }) },
-    quantStateSnapshot: { updateMany: async () => ({ count: 0 }) },
-    modelVersion: { findFirst: async () => null },
-    modelFitJob: {
-      count: async () => 0, createMany: async () => ({ count: 1 }),
-      findFirst: async () => ({ id: "fixture-job", status: "PENDING", requestedRevision: 1 })
-    },
-    habit: { findMany: async () => [] },
     auditLog: { create: async ({ data }: { data: unknown }) => { audits.push(data); } }
   } as unknown as Prisma.TransactionClient;
   const actionQuote = "我核对了两份测试报告";

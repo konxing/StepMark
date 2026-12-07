@@ -39,17 +39,23 @@ test("undated observations do not enter longitudinal state", () => {
   assert.equal(observations[0]?.atMs, 1);
 });
 
-test("a late-entered historical reflection uses the event chronology", () => {
+test("late-entered, corrected and deleted reflections are replayed by occurrence date", () => {
   const chronological = [
     { atMs: 0, level: 3 },
     { atMs: 1, level: 1 },
     { atMs: 2, level: 2 },
     { atMs: 3, level: 3 }
   ];
-  assert.deepEqual(
-    deriveHabitStateObservations([chronological[3]!, ...chronological.slice(0, 3)]),
-    deriveHabitStateObservations(chronological)
-  );
+  const snapshot = (rows: typeof chronological) =>
+    calculateHabitShadowState(deriveHabitStateObservations(rows), prior);
+  const original = snapshot(chronological)!;
+  assert.deepEqual(snapshot([chronological[3]!, ...chronological.slice(0, 3)]), original);
+  assert.equal(original.stateAtMs, 3);
+  assert.equal(original.lastEvidenceAtMs, 3);
+  const corrected = snapshot([{ atMs: 2, level: 1 }, chronological[0]!, chronological[1]!, chronological[3]!]);
+  assert.notEqual(corrected?.mean, original.mean);
+  const deleted = snapshot(chronological.slice(0, -1));
+  assert.equal(deleted?.stateAtMs, 2);
 });
 
 test("active personal parameters change the shadow state", () => {

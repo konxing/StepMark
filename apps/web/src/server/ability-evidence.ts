@@ -1,8 +1,7 @@
 import {
   calculateAbilityEvidenceState,
   coreAbilityCodes,
-  type AbilityEvidenceState,
-  type CoreAbilityCode
+  type AbilityEvidenceState
 } from "@stepmark/core";
 import type { Prisma } from "@/generated/prisma/client";
 import { isReportedWorkRubric, REPORTED_WORK_RUBRICS } from "./work-evidence";
@@ -23,7 +22,6 @@ export type WorkEvidenceRow = {
   observedOn: Date | null;
 };
 
-const abilityCodes = new Set<string>(coreAbilityCodes);
 const assistance = new Set(["independent", "ai_assisted", "tool_assisted", "delegated", "unknown"]);
 const reviewStatuses = new Set(["provisional", "user_confirmed", "system_verified", "rejected"]);
 const difficulties = new Set(["easy", "moderate", "hard", "unknown"]);
@@ -34,7 +32,7 @@ const measurementSelect = {
   confidence: true, rubric: true, observedOn: true
 } satisfies Prisma.WorkEvidenceSelect;
 
-export const comparableAbilityWhere = {
+const comparableAbilityWhere = {
   reviewStatus: { in: ["system_verified", "user_confirmed"] }, independentContribution: true,
   assistanceLevel: { in: ["independent", "tool_assisted"] }, taskDifficulty: { in: ["easy", "moderate", "hard"] },
   behaviorLevel: { gte: 0, lte: 4 }, taskId: { not: null, notIn: [""] },
@@ -56,7 +54,7 @@ export async function readAbilityEvidenceStates(
   } satisfies Prisma.WorkEvidenceWhereInput;
   const [rows, provisional, assisted] = await Promise.all([
     db.workEvidence.findMany({ where: { ...view, ...comparableAbilityWhere }, select: measurementSelect,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 500 }),
+      orderBy: [{ observedOn: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }], take: 500 }),
     db.workEvidence.groupBy({ by: ["abilityCode", "domain"], where: { ...view, reviewStatus: "provisional" }, _count: { _all: true } }),
     db.workEvidence.groupBy({ by: ["abilityCode", "domain"], where: { ...view, assistanceLevel: { in: ["ai_assisted", "delegated"] } }, _count: { _all: true } })
   ]);
@@ -75,7 +73,7 @@ export function buildAbilityEvidenceStates(
     const evidence = rows.flatMap((row) => {
       if (isReportedWorkRubric(row.rubric)) return [];
       const code = row.abilityCode ?? row.domain;
-      if (code !== abilityCode || !abilityCodes.has(code)) return [];
+      if (code !== abilityCode) return [];
       return [
         {
           id: row.id,
@@ -104,7 +102,7 @@ export function buildAbilityEvidenceStates(
       ];
     });
     return calculateAbilityEvidenceState({
-      abilityCode: abilityCode as CoreAbilityCode,
+      abilityCode,
       evidence,
       nowMs
     });

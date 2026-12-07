@@ -322,6 +322,7 @@ fn study(
                 mean: 0.0,
                 variance: 1.0,
                 last_observation_at_ms: None,
+                state_at_ms: None,
             },
         )
         .map_err(|message| invalid("NUMERICAL_ERROR", message))?;
@@ -359,6 +360,7 @@ fn study(
             mean: 0.0,
             variance: 1.0,
             last_observation_at_ms: None,
+            state_at_ms: None,
         },
     )
     .map_err(|message| invalid("NUMERICAL_ERROR", message))?;
@@ -370,6 +372,7 @@ fn study(
             mean: 0.0,
             variance: 1.0,
             last_observation_at_ms: None,
+            state_at_ms: None,
         },
     )
     .map_err(|message| invalid("NUMERICAL_ERROR", message))?;
@@ -381,6 +384,7 @@ fn study(
             mean: 0.0,
             variance: 1.0,
             last_observation_at_ms: None,
+            state_at_ms: None,
         },
     )
     .map_err(|message| invalid("NUMERICAL_ERROR", message))?;
@@ -392,6 +396,7 @@ fn study(
             mean: 0.0,
             variance: 1.0,
             last_observation_at_ms: None,
+            state_at_ms: None,
         },
     )
     .map_err(|message| invalid("NUMERICAL_ERROR", message))?;
@@ -766,6 +771,7 @@ fn predict(payload: &CommonPayload) -> Result<Outcome, ModelError> {
             mean: 0.0,
             variance: 1.0,
             last_observation_at_ms: None,
+            state_at_ms: None,
         },
     )
     .map_err(|message| invalid("NUMERICAL_ERROR", message))?;

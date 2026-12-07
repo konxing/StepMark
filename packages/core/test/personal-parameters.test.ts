@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { updateAbilityLatentState } from "../src/ability-state-space.js";
-import { checkIdentifiability, partialPool } from "../src/personal-parameters.js";
+import { updateAbilityLatentState, type AbilityLatentState } from "../src/ability-state-space.js";
 
 const DAY = 86_400_000;
 const parameters = {
@@ -11,15 +10,20 @@ const parameters = {
   calibrated: true
 };
 
-test("silence increases ability uncertainty without lowering theta", () => {
-  const next = updateAbilityLatentState(
-    { mean: 1, variance: 0.2, lastObservationAtMs: 0 },
-    parameters,
-    null,
-    100 * DAY
-  );
-  assert.equal(next.mean, 1);
-  assert.ok(next.variance > 0.2);
+test("silent updates accumulate uncertainty once and leave the ability evidence time unchanged", () => {
+  const initial = { mean: 1, variance: 0.2, lastObservationAtMs: 0 };
+  const predict = (state: AbilityLatentState, day: number) =>
+    updateAbilityLatentState(state, parameters, null, day * DAY);
+  const direct = predict(initial, 20);
+  const stepped = predict(predict(predict(predict(initial, 5), 10), 15), 20);
+  assert.equal(direct.mean, 1);
+  assert.equal(stepped.mean, direct.mean);
+  assert.ok(Math.abs(direct.variance - (0.2 + 20 * parameters.q)) < 1e-12);
+  assert.ok(Math.abs(stepped.variance - direct.variance) < 1e-12);
+  assert.equal(stepped.lastObservationAtMs, 0);
+  assert.equal(stepped.stateAtMs, 20 * DAY);
+  const undatedPrior = { ...initial, lastObservationAtMs: null };
+  assert.deepEqual(predict(predict(undatedPrior, 5), 20), predict(undatedPrior, 20));
 });
 
 test("uncalibrated tasks never condition a user-facing latent ability", () => {
@@ -30,40 +34,21 @@ test("uncalibrated tasks never condition a user-facing latent ability", () => {
     2 * DAY
   );
   assert.equal(next.mean, 1);
+  assert.equal(next.lastObservationAtMs, 0);
   assert.equal(next.calibrated, false);
 });
 
-test("calibrated ordinal evidence updates the latent state", () => {
-  const next = updateAbilityLatentState(
-    { mean: 0, variance: 0.5, lastObservationAtMs: 0 },
-    parameters,
-    { atMs: DAY, level: 4 },
-    2 * DAY
-  );
+test("calibrated ordinal evidence updates the ability state at its occurrence time", () => {
+  const initial = { mean: 0, variance: 0.5, lastObservationAtMs: 0 };
+  const observation = { atMs: DAY, level: 4 } as const;
+  const atOccurrence = updateAbilityLatentState(initial, parameters, observation, DAY);
+  const next = updateAbilityLatentState(initial, parameters, observation, 2 * DAY);
   assert.ok(next.mean > 0);
+  assert.equal(next.mean, atOccurrence.mean);
+  assert.equal(next.variance, atOccurrence.variance + parameters.q);
+  assert.equal(next.lastObservationAtMs, DAY);
+  assert.equal(next.stateAtMs, 2 * DAY);
   assert.equal(next.calibrated, true);
-});
-
-test("partial pooling shrinks sparse subjects toward user and global priors", () => {
-  const globalPrior = { mean: 0, sd: 1 };
-  const user = [{ mean: 0.4, sd: 0.3, count: 20 }];
-  const sparse = partialPool(globalPrior, user, { mean: 2, sd: 2, count: 1 });
-  const strong = partialPool(globalPrior, user, { mean: 2, sd: 0.2, count: 30 });
-  assert.ok(sparse.mean < strong.mean);
-  assert.equal(sparse.source, "user");
-  assert.equal(strong.source, "subject");
-});
-
-test("no user data falls back to the global prior", () => {
-  const result = partialPool({ mean: -0.2, sd: 1.5 }, [], null);
-  assert.equal(result.mean, -0.2);
-  assert.equal(result.source, "global");
-});
-
-test("identifiability rejects boundary-only and tiny parameter sets", () => {
-  assert.equal(checkIdentifiability({ alpha: 0.1, beta: 0.08, rho: 0.12 }, 20), true);
-  assert.equal(checkIdentifiability({ alpha: 0, beta: 0, rho: 0 }, 20), false);
-  assert.equal(checkIdentifiability({ alpha: 0.1, beta: 0.08, rho: 0.12 }, 2), false);
 });
 
 test("three-level shrinkage increases personal influence with evidence", async () => {
@@ -109,6 +94,19 @@ test("no subject or user data falls back to the global layer", async () => {
   assert.equal(result.source, "global");
   assert.equal(result.weights.subject, 0);
   assert.ok(Math.abs(result.mean - 0.12) < 1e-9);
+});
+
+test("equally precise parameter estimates get equal weight despite different sample sizes", async () => {
+  const { resolveShrinkagePrior } = await import("../src/personal-parameters.js");
+  const result = resolveShrinkagePrior({
+    globalPrior: { mean: 0.3, sd: 0.15 },
+    userEstimates: [
+      { mean: 0.2, sd: 0.05, count: 15 },
+      { mean: 0.4, sd: 0.05, count: 60 }
+    ],
+    subjectEstimate: null
+  });
+  assert.ok(Math.abs(result.mean - 0.3) < 1e-12);
 });
 
 test("ability volatility study stays research-only and requires calibrated comparable evidence", async () => {

@@ -538,17 +538,17 @@ static SmStatus sm_batch_evaluate_rollout(
     if (interval.present && (!weakest.present || interval.low < weakest.low)) weakest = interval;
   }
 
-  double comparison_values[3];
-  for (size_t index = 0; index < evaluation->candidate_key_count; index++) {
-    comparison_values[index] =
-        sm_batch_rate(&evaluation->parameters, evaluation->candidate_keys[index]);
+  int identifiable = 0;
+  for (size_t index = 1; index < train_count; index++) {
+    if (train[index].level != train[0].level) {
+      identifiable = 1;
+      break;
+    }
   }
-  const int identifiable = sm_check_identifiability(
-      comparison_values, evaluation->candidate_key_count, batch->fit.evidence_count);
   int stable = 1;
   for (size_t index = 0; index < evaluation->candidate_key_count; index++) {
     const int key = evaluation->candidate_keys[index];
-    const double mean = sm_batch_rate(&evaluation->parameters, key);
+    const double mean = sm_batch_rate(&batch->fit.parameters, key);
     const double sd = batch->fit.posterior_sd[key];
     if (!(mean > 0.01 && mean < 0.99 && mean - 1.96 * sd > 0.0 &&
           mean + 1.96 * sd < 1.0)) {
@@ -572,7 +572,7 @@ static SmStatus sm_batch_evaluate_rollout(
     sm_decide_model_promotion(
         &evaluation->candidate, evaluation->baseline_present, evaluation->baselines,
         train_count + test_count, batch->fit.distinct_days + candidate_day_count,
-        test_count, evaluation->candidate_key_count, identifiable, stable, weakest,
+        candidate_day_count, evaluation->candidate_key_count, identifiable, stable, weakest,
         &evaluation->validation);
   }
   return SM_OK;
@@ -642,9 +642,17 @@ SmStatus sm_personal_fit_batch(
   }
 
   double first_test_day = INFINITY;
-  if (chronological_count > 1) {
-    const size_t split = (size_t)floor((double)chronological_count * 0.7);
-    first_test_day = floor((double)sorted[split].at_ms / SM_DAY_MS);
+  const size_t days = sm_batch_distinct_days(sorted, chronological_count);
+  if (days > 1) {
+    const size_t train_days = (size_t)fmax(1.0, floor((double)days * 0.7));
+    size_t day_index = 0;
+    for (size_t index = 1; index < chronological_count; index++) {
+      const int64_t day = sm_batch_day(sorted[index].at_ms);
+      if (day != sm_batch_day(sorted[index - 1].at_ms) && ++day_index == train_days) {
+        first_test_day = (double)day;
+        break;
+      }
+    }
   }
   const double tested_day = request->has_tested_through
       ? floor((double)request->tested_through / SM_DAY_MS) : -INFINITY;

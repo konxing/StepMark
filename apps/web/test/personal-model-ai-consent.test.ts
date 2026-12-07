@@ -19,7 +19,7 @@ function fakeUser(initial = {}) {
       findUnique: async () => ({ ...row }),
       update: async ({ data }: { data: Record<string, unknown> }) => {
         row = { ...row, ...data } as typeof row;
-        return { id: "user-1" };
+        return { ...row };
       }
     }
   };

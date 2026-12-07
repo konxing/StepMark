@@ -86,6 +86,37 @@ test("personal context prefers the selected practice and relevant goal under a c
   assert.equal(queries, 2);
 });
 
+test("authorized habit context uses only the owner's fresh personal shadow state", async () => {
+  const owner = randomUUID();
+  const habit = { id: randomUUID(), title: "晚间阅读" };
+  const evidenceThrough = new Date(Date.now() - 86_400_000);
+  let parameterSource = "active";
+  const db = {
+    habitEvent: { findMany: async () => [] },
+    predictionRecord: { fields: {}, findMany: async () => [] },
+    modelValidationRun: { findMany: async () => [] },
+    growthPractice: { findMany: async () => [] },
+    quantStateSnapshot: { findFirst: async ({ where }: { where: Record<string, unknown> }) => {
+      assert.equal(where.userId, owner);
+      assert.equal(where.subjectId, habit.id);
+      assert.equal(where.staleAt, null);
+      assert.deepEqual(where.modelVersion, { code: "habit-state-space-v1", version: "2" });
+      assert.ok((where.evidenceThrough as { gte: Date }).gte > new Date(Date.now() - 46 * 86_400_000));
+      return { state: { mean: 2.5, variance: 0.25, parameterSource }, evidenceThrough };
+    } }
+  } as unknown as PrismaClient;
+  const body: AssistantRequest = {
+    requestId: randomUUID(), localDate: "2026-12-04", consentToAI: true,
+    personalGrowthContext: "summary-v1", message: "晚间阅读该怎么开始？"
+  };
+  const summary = () => readAssistantPersonalContext(db, owner, body, [], [habit]);
+  assert.deepEqual((await summary())?.habits[0]?.personalInitiationEstimate, {
+    mean: 2.5, standardDeviation: 0.5, ratedThrough: evidenceThrough.toISOString().slice(0, 10)
+  });
+  parameterSource = "prior";
+  assert.equal((await summary())?.habits[0]?.personalInitiationEstimate, null);
+});
+
 test("assistant goal revisions are a draft until an owner confirms the exact version", {
   skip: !process.env.STEPMARK_ISOLATED_SCRATCH_ROOT
 }, async (t) => {

@@ -1,3 +1,6 @@
+import { dailyMeans, VALIDATION_DAY_MS } from "./model-validation";
+import { logLossForProbability } from "./ordinal";
+
 export type CompetitionPrediction = {
   atMs: number;
   actual: number;
@@ -28,26 +31,27 @@ export type CompetitionResult = {
   weights: { id: string; weight: number }[] | null;
   mixedLogLoss: number | null;
   incumbentLogLoss: number | null;
+  /** Compares weights on their selection window only. */
   improvesIncumbent: boolean;
   method: "fixed_weight_grid";
+  windowRole: "selection";
 };
 
 const LEVELS = 5;
 const DEFAULT_MIN_DAYS = 8;
 
-function normalized(row: CompetitionPrediction): number[] | null {
+function realizedProbability(row: CompetitionPrediction): number | null {
   if (
+    !Number.isFinite(row.atMs) ||
     row.probabilities.length !== LEVELS ||
     !Number.isInteger(row.actual) ||
     row.actual < 0 ||
-    row.actual >= LEVELS
-  ) {
+    row.actual >= LEVELS ||
+    row.probabilities.some((value) => !Number.isFinite(value) || value < 0)
+  )
     return null;
-  }
-  const values = row.probabilities.map((value) => Number(value));
-  const total = values.reduce((sum, value) => sum + value, 0);
-  if (total <= 0 || values.some((value) => !Number.isFinite(value) || value < 0)) return null;
-  return values.map((value) => value / total);
+  const total = row.probabilities.reduce((sum, value) => sum + value, 0);
+  return Number.isFinite(total) && total > 0 ? row.probabilities[row.actual]! / total : null;
 }
 
 function sameWindow(left: CompetitionCandidate, right: CompetitionCandidate): boolean {
@@ -58,28 +62,15 @@ function sameWindow(left: CompetitionCandidate, right: CompetitionCandidate): bo
   );
 }
 
-function mixtureLoss(rows: CompetitionPrediction[][], weights: number[]): number | null {
-  const days = rows[0]!.length;
-  let total = 0;
-  for (let day = 0; day < days; day++) {
-    const actual = rows[0]![day]!.actual;
-    let probability = 0;
-    for (let model = 0; model < rows.length; model++) {
-      const normalizedRow = normalized(rows[model]![day]!)!;
-      probability += weights[model]! * normalizedRow[actual]!;
-    }
-    if (!Number.isFinite(probability) || probability <= 0) return null;
-    total += -Math.log(probability);
-  }
-  return total / days;
+function averageLoss(targets: CompetitionPrediction[], probabilities: number[]): number {
+  const byDay = dailyMeans(targets, probabilities.map(logLossForProbability));
+  return byDay.reduce((sum, loss) => sum + loss, 0) / byDay.length;
 }
 
 /**
- * Fixed-weight model competition on a shared, already-realized window. Only
- * candidates that predict the same target days on the same scale are fused;
- * weights come from a small deterministic grid (one-hot plus equal mix), and a
- * mixture is only an improvement when it beats the incumbent on that window.
- * Learned weights and experiments belong to a later phase.
+ * Fixed-weight model competition on a shared, already-realized window.
+ * The grid consists of each single model and the equal mixture. Frozen weights
+ * need a later independent window before any claim of predictive improvement.
  */
 export function comparePredictionCandidates(
   candidates: CompetitionCandidate[],
@@ -96,64 +87,48 @@ export function comparePredictionCandidates(
     mixedLogLoss: null,
     incumbentLogLoss: null,
     improvesIncumbent: false,
-    method: "fixed_weight_grid"
+    method: "fixed_weight_grid",
+    windowRole: "selection"
   };
-  if (candidates.length === 0) {
-    return { ...base, reason: "insufficient_candidates" };
-  }
-  const days = candidates[0]!.predictions.length;
-  base.windowDays = days;
-  for (const candidate of candidates) {
-    if (candidate.predictions.length < minDays) {
-      return { ...base, reason: "insufficient_days" };
-    }
-    if (candidate.predictions.length !== days) {
-      return { ...base, reason: "window_mismatch" };
-    }
-    for (const row of candidate.predictions) {
-      if (!normalized(row)) return { ...base, reason: "invalid_probabilities" };
-    }
-  }
-  for (let index = 1; index < candidates.length; index++) {
-    if (!sameWindow(candidates[0]!, candidates[index]!)) {
-      return { ...base, reason: "window_mismatch" };
-    }
-  }
-  if (!candidates.some((candidate) => candidate.id === input.incumbentId)) {
-    return { ...base, reason: "incumbent_missing" };
-  }
-  if (candidates.length < 2) {
-    return { ...base, reason: "insufficient_candidates" };
+  const first = candidates[0];
+  if (!first) return { ...base, reason: "insufficient_candidates" };
+  if (candidates.slice(1).some((candidate) => !sameWindow(first, candidate))) {
+    return { ...base, reason: "window_mismatch" };
   }
 
-  const rows = candidates.map((candidate) => candidate.predictions.map((row) => normalized(row)!));
-  const actuals = candidates[0]!.predictions.map((row) => row.actual);
-  const withActuals = rows.map((probs) =>
-    probs.map((probabilities, day) => ({
-      atMs: candidates[0]!.predictions[day]!.atMs,
-      actual: actuals[day]!,
-      probabilities
-    }))
-  );
+  const probabilities: number[][] = [];
+  for (const candidate of candidates) {
+    const realized: number[] = [];
+    for (const row of candidate.predictions) {
+      const value = realizedProbability(row);
+      if (value === null) return { ...base, reason: "invalid_probabilities" };
+      realized.push(value);
+    }
+    probabilities.push(realized);
+  }
+  base.windowDays = new Set(
+    first.predictions.map((row) => Math.floor(row.atMs / VALIDATION_DAY_MS))
+  ).size;
+  if (base.windowDays < minDays) return { ...base, reason: "insufficient_days" };
+  const incumbent = candidates.findIndex((candidate) => candidate.id === input.incumbentId);
+  if (incumbent < 0) return { ...base, reason: "incumbent_missing" };
+  if (candidates.length < 2) return { ...base, reason: "insufficient_candidates" };
+
   const perModel = candidates.map((candidate, index) => ({
     id: candidate.id,
-    logLoss: mixtureLoss(withActuals.slice(index, index + 1), [1])!
+    logLoss: averageLoss(first.predictions, probabilities[index]!)
   }));
-  const incumbentLogLoss = perModel.find((row) => row.id === input.incumbentId)!.logLoss;
-
-  const grids: { weights: number[] }[] = candidates.map((_, index) => ({
-    weights: candidates.map((__, position) => (position === index ? 1 : 0))
-  }));
-  const equal = candidates.map(() => 1 / candidates.length);
-  grids.push({ weights: equal });
-
-  let best: { weights: number[]; loss: number } | null = null;
-  for (const grid of grids) {
-    const loss = mixtureLoss(withActuals, grid.weights);
-    if (loss === null) continue;
-    if (!best || loss < best.loss) best = { weights: grid.weights, loss };
+  const incumbentLogLoss = perModel[incumbent]!.logLoss;
+  let best = incumbent;
+  for (const [index, model] of perModel.entries()) {
+    if (model.logLoss < perModel[best]!.logLoss) best = index;
   }
-  if (!best) return { ...base, perModel, incumbentLogLoss, reason: "invalid_probabilities" };
+  const equalProbability = first.predictions.map(
+    (_, index) => probabilities.reduce((sum, rows) => sum + rows[index]!, 0) / candidates.length
+  );
+  const equalLoss = averageLoss(first.predictions, equalProbability);
+  const useEqual = equalLoss < perModel[best]!.logLoss;
+  const bestLoss = useEqual ? equalLoss : perModel[best]!.logLoss;
 
   return {
     ...base,
@@ -162,10 +137,10 @@ export function comparePredictionCandidates(
     perModel,
     weights: candidates.map((candidate, index) => ({
       id: candidate.id,
-      weight: best.weights[index]!
+      weight: useEqual ? 1 / candidates.length : index === best ? 1 : 0
     })),
-    mixedLogLoss: best.loss,
+    mixedLogLoss: bestLoss,
     incumbentLogLoss,
-    improvesIncumbent: best.loss < incumbentLogLoss - margin
+    improvesIncumbent: bestLoss < incumbentLogLoss - margin
   };
 }

@@ -19,20 +19,23 @@ const metrics = {
 const gate = {
   minObservations: 12,
   minDistinctDays: 8,
-  minHoldoutObservations: 4,
+  minHoldoutDays: 4,
   maxFreeParameters: 3
 };
 
-test("time split never places a later row in training", () => {
-  const rows = [1, 2, 3, 4, 5].map((atMs) => ({ atMs }));
+test("time split keeps dates together and counts dates instead of rows", () => {
+  const day = 86_400_000;
+  const rows = [day, 2 * day, 5 * day, 5 * day + 1, 4 * day, 5 * day + 2, 3 * day].map((atMs) => ({
+    atMs
+  }));
   const split = splitTimeSeries(rows, 0.6);
   assert.deepEqual(
     split.train.map((row) => row.atMs),
-    [1, 2, 3]
+    [day, 2 * day, 3 * day]
   );
   assert.deepEqual(
     split.test.map((row) => row.atMs),
-    [4, 5]
+    [4 * day, 5 * day, 5 * day + 1, 5 * day + 2]
   );
 });
 
@@ -75,7 +78,7 @@ test("insufficient data is inconclusive", () => {
     baselines: [{ name: "median", metrics: { ...metrics, ordinalLogLoss: 1 } }],
     observationCount: 5,
     distinctDays: 3,
-    holdoutCount: 2,
+    holdoutDays: 2,
     freeParameters: 2,
     gate,
     identifiable: true,
@@ -97,7 +100,7 @@ test("worse holdout performance rejects candidate", () => {
     baselines: [{ name: "median", metrics: { ...metrics, ordinalLogLoss: 0.7 } }],
     observationCount: 20,
     distinctDays: 12,
-    holdoutCount: 6,
+    holdoutDays: 6,
     freeParameters: 2,
     gate,
     identifiable: true,
@@ -113,7 +116,7 @@ test("unidentifiable or boundary-unstable parameters cannot adopt", () => {
     baselines: [{ name: "median", metrics: { ...metrics, ordinalLogLoss: 1 } }],
     observationCount: 20,
     distinctDays: 12,
-    holdoutCount: 6,
+    holdoutDays: 6,
     freeParameters: 2,
     gate,
     bootstrapImprovement: { low: 0.01, high: 0.2 }
@@ -137,7 +140,7 @@ test("candidate must beat the best baseline, not only the last observation", () 
     ],
     observationCount: 20,
     distinctDays: 12,
-    holdoutCount: 6,
+    holdoutDays: 6,
     freeParameters: 2,
     gate,
     identifiable: true,
@@ -153,7 +156,7 @@ test("supported improvement can adopt", () => {
     baselines: [{ name: "median", metrics: { ...metrics, ordinalLogLoss: 1 } }],
     observationCount: 20,
     distinctDays: 12,
-    holdoutCount: 6,
+    holdoutDays: 6,
     freeParameters: 2,
     gate,
     identifiable: true,

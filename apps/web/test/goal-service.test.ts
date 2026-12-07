@@ -227,7 +227,7 @@ test("plan updates preserve evidenced stages and expanded scope keeps finished w
     "assistant"
   );
   const basics = tx.state.stages.find((stage: any) => stage.stageKey === "basics");
-  await recordGoalProgress(tx, "user-1", {
+  const completion = await recordGoalProgress(tx, "user-1", {
     goalId: goal.id,
     stageId: basics.id,
     requestId: "550e8400-e29b-41d4-a716-446655440001",
@@ -238,6 +238,15 @@ test("plan updates preserve evidenced stages and expanded scope keeps finished w
     progressKind: "absolute",
     source: "assistant"
   });
+  await assert.rejects(
+    () => correctGoalEvidence(tx, "user-1", goal.id, completion.evidenceId, {
+      expectedRevision: 0,
+      progressValue: 2
+    }),
+    /GOAL_STAGE_RATIO_INVALID/
+  );
+  assert.equal(tx.state.evidence.length, 1);
+  assert.equal(tx.state.evidence[0].reviewStatus, "active");
   await assert.rejects(
     () =>
       updateGoalPlan(

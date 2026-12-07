@@ -10,7 +10,6 @@ import {
   assertProgressPair,
   lockOwnedGoal,
   manualDigest,
-  requireOwnedGoal,
   toEvidenceInput,
   toStageInput
 } from "./shared";
@@ -111,9 +110,18 @@ export async function recalculateGoal(tx: GoalTx, goalId: string): Promise<void>
   });
 }
 
+function assertStageProgressValue(
+  progressMode: string,
+  stageId: string | null | undefined,
+  progressValue: number | null | undefined
+) {
+  if (progressMode === "staged" && stageId && (progressValue ?? 0) > 1) {
+    throw new ApiError(400, "GOAL_STAGE_RATIO_INVALID");
+  }
+}
+
 export async function recordGoalProgress(tx: GoalTx, userId: string, input: GoalProgressRequest) {
-  await lockOwnedGoal(tx, userId, input.goalId);
-  const goal = await requireOwnedGoal(tx, userId, input.goalId);
+  const goal = await lockOwnedGoal(tx, userId, input.goalId);
   assertProgressPair(input.progressValue, input.progressKind);
 
   const existing = await tx.goalProgressEvidence.findFirst({
@@ -156,9 +164,7 @@ export async function recordGoalProgress(tx: GoalTx, userId: string, input: Goal
 
   if (input.kind === "stage_complete" && !input.stageId)
     throw new ApiError(400, "GOAL_STAGE_REQUIRED");
-  if (goal.progressMode === "staged" && input.stageId && (input.progressValue ?? 0) > 1) {
-    throw new ApiError(400, "GOAL_STAGE_RATIO_INVALID");
-  }
+  assertStageProgressValue(goal.progressMode, input.stageId, input.progressValue);
 
   const row = await tx.goalProgressEvidence.create({
     data: {
@@ -194,7 +200,7 @@ export async function correctGoalEvidence(
   patch: GoalEvidencePatchRequest,
   assistant?: { requestId: string; messageDigest: string; quote: string; modelId: string }
 ) {
-  await lockOwnedGoal(tx, userId, goalId);
+  const goal = await lockOwnedGoal(tx, userId, goalId);
   const row = await tx.goalProgressEvidence.findFirst({
     where: { id: evidenceId, userId, goalId }
   });
@@ -218,6 +224,7 @@ export async function correctGoalEvidence(
     return tx.goalProgressEvidence.findFirst({ where: { id: evidenceId } });
   }
 
+  assertStageProgressValue(goal.progressMode, row.stageId, progressValue);
   await tx.goalProgressEvidence.update({
     where: { id: evidenceId },
     data: { reviewStatus: "corrected", revision: { increment: 1 } }

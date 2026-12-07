@@ -247,6 +247,10 @@ Use the specific reported experience to adapt the next suggestion when it applie
 that occasion and what they can test next. Never conclude that the approach is effective for the person overall.
 If feedback conflicts, use recorded circumstances or name the difference as a hypothesis to check.
 Missing feedback is unknown. Do not fill in circumstances the user did not report.
+personalInitiationEstimate summarizes recent dated self-ratings with validated personal habit parameters.
+Use its uncertainty and ratedThrough date to tailor a concrete next observation or practice if relevant.
+Treat it as a shadow estimate of starting the habit on a 0–4 scale. Avoid presenting it as an official score,
+an ability measurement, or evidence of decline when a new rating is missing.
 Treat truncated context and quoted excerpts as partial. Never infer an outcome or independence from a proposed action.
 Report uncertainty. A habit change or prior AI suggestion cannot establish an ability change or a causal effect.` : ""}${request?.practice ? `
 If the current message concerns a real personal problem, a relevant growth goal, or a practice update, optionally emit ONE practice proposal.

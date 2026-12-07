@@ -168,6 +168,8 @@ async function main() {
     near(value, expectedDistribution[index], 1e-12, `predict distribution[${index}]`);
   }
   near(predict.output.mean, predictedState.mean, 1e-12, "predict mean");
+  near(predict.output.variance, predictedState.variance, 1e-12, "predict variance");
+  assert.equal(predict.output.lastObservationAtMs, predictedState.lastObservationAtMs);
   checks.push("volatility predict distribution matches the TypeScript state-space replay");
 
   // Frozen score arithmetic is checked directly.

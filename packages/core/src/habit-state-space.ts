@@ -1,10 +1,15 @@
 import { gradedResponseProbability } from "./ordinal";
+import { predictLatentVariance } from "./latent-state-time";
 
 export type HabitLatentState = {
   mean: number;
   variance: number;
   lastEvidenceAtMs: number | null;
+  /** Time represented by the variance. Older evidence-only inputs use lastEvidenceAtMs. */
+  stateAtMs?: number | null;
 };
+
+type TimedHabitState = HabitLatentState & { stateAtMs: number | null };
 
 export type HabitTransition = "none" | "reinforcement" | "decline" | "recovery";
 const transitionByRate = { alpha: "reinforcement", beta: "decline", rho: "recovery" } as const;
@@ -112,7 +117,8 @@ function validateState(state: HabitLatentState): void {
     !Number.isFinite(state.mean) ||
     !Number.isFinite(state.variance) ||
     state.variance < 0 ||
-    (state.lastEvidenceAtMs !== null && !Number.isFinite(state.lastEvidenceAtMs))
+    (state.lastEvidenceAtMs !== null && !Number.isFinite(state.lastEvidenceAtMs)) ||
+    (state.stateAtMs != null && !Number.isFinite(state.stateAtMs))
   ) {
     throw new RangeError("invalid habit latent state");
   }
@@ -128,8 +134,8 @@ function stepHabitState(
   state: HabitLatentState,
   parameters: HabitStateParameters,
   observation: HabitStateObservation,
-  nowMs: number
-): { state: HabitLatentState; logLikelihood: number } {
+  targetAtMs: number
+): { state: TimedHabitState; logLikelihood: number } {
   validateParameters(parameters);
   validateState(state);
   if (
@@ -141,8 +147,12 @@ function stepHabitState(
   ) {
     throw new RangeError("invalid habit observation");
   }
-  const elapsedDays =
-    state.lastEvidenceAtMs === null ? 0 : Math.max(0, (nowMs - state.lastEvidenceAtMs) / DAY);
+  const previousStateAtMs = state.stateAtMs ?? state.lastEvidenceAtMs;
+  const variance = predictLatentVariance(state.variance, parameters.q, previousStateAtMs, targetAtMs);
+  const hasObservation = observation.level !== undefined;
+  const hasEvidence = hasObservation || observation.transition !== "none";
+  const lastEvidenceAtMs = hasEvidence ? observation.atMs : state.lastEvidenceAtMs;
+  const stateAtMs = hasEvidence || previousStateAtMs !== null ? targetAtMs : null;
   let mean = state.mean;
   if (observation.transition === "reinforcement") {
     mean += parameters.alpha * (parameters.hMax - mean);
@@ -151,14 +161,10 @@ function stepHabitState(
   } else if (observation.transition === "recovery") {
     mean += parameters.rho * (parameters.hMax - mean);
   }
-  mean = Math.min(parameters.hMax, Math.max(parameters.hMin, mean));
-  const variance = state.variance + parameters.q * elapsedDays;
-  const hasObservation = observation.level !== undefined;
-  const lastEvidenceAtMs =
-    hasObservation || observation.transition !== "none" ? observation.atMs : state.lastEvidenceAtMs;
+  if (hasEvidence) mean = Math.min(parameters.hMax, Math.max(parameters.hMin, mean));
 
   if (!hasObservation) {
-    return { state: { mean, variance, lastEvidenceAtMs }, logLikelihood: 0 };
+    return { state: { mean, variance, lastEvidenceAtMs, stateAtMs }, logLikelihood: 0 };
   }
 
   const sd = Math.sqrt(Math.max(variance, 0.0025));
@@ -175,7 +181,7 @@ function stepHabitState(
     0
   );
   return {
-    state: { mean: posteriorMean, variance: posteriorVariance, lastEvidenceAtMs },
+    state: { mean: posteriorMean, variance: posteriorVariance, lastEvidenceAtMs, stateAtMs },
     logLikelihood: posteriorNormalizer
   };
 }
@@ -183,11 +189,18 @@ function stepHabitState(
 export function updateHabitLatentState(
   state: HabitLatentState,
   parameters: HabitStateParameters,
-  event: { atMs: number; transition: HabitTransition; level?: 0 | 1 | 2 | 3 | 4 },
+  event: HabitStateObservation,
   nowMs: number
-): HabitLatentState {
+): TimedHabitState {
   if (!Number.isFinite(nowMs) || nowMs < event.atMs) throw new RangeError("invalid update time");
-  return stepHabitState(state, parameters, event, nowMs).state;
+  const hasEvidence = event.level !== undefined || event.transition !== "none";
+  const updated = stepHabitState(state, parameters, event, hasEvidence ? event.atMs : nowMs).state;
+  if (!hasEvidence || event.atMs === nowMs) return updated;
+  return {
+    ...updated,
+    variance: predictLatentVariance(updated.variance, parameters.q, event.atMs, nowMs),
+    stateAtMs: nowMs
+  };
 }
 
 // A transition inferred from today's rating is available only after scoring that rating.
@@ -195,7 +208,7 @@ export function assimilateHabitRating(
   state: HabitLatentState,
   parameters: HabitStateParameters,
   row: HabitStateObservation
-): { state: HabitLatentState; logLikelihood: number } {
+): { state: TimedHabitState; logLikelihood: number } {
   const observation = stepHabitState(state, parameters, { ...row, transition: "none" }, row.atMs);
   const next = stepHabitState(
     observation.state,
@@ -318,25 +331,36 @@ export function fitHabitStateGrid(
     countsByDay.set(day, (countsByDay.get(day) ?? 0) + 1);
   }
   const grid = (key: HabitRateKey) => {
-    if (!fittedKeys.includes(key)) return [incumbent[key]];
+    if (!fittedKeys.includes(key)) return [{ value: incumbent[key], logWidth: 0 }];
     const base = [...new Set([0.02, 0.05, 0.1, 0.2, 0.35, prior[key], incumbent[key]])]
       .filter((value) => value > 0 && value < 1)
       .sort((a, b) => a - b);
-    if (!options.fineGrid) return base;
     // AI-requested fine search: add deterministic midpoints between coarse values.
-    const midpoints = base
-      .slice(0, -1)
-      .map((value, index) => Number(((value + base[index + 1]!) / 2).toFixed(3)));
-    return [...new Set([...base, ...midpoints])].sort((a, b) => a - b).slice(0, 14);
+    const midpoints = options.fineGrid
+      ? base
+          .slice(0, -1)
+          .map((value, index) => Number(((value + base[index + 1]!) / 2).toFixed(3)))
+          .filter((value) => value > base[0]! && value < base.at(-1)!)
+      : [];
+    const values = midpoints.length
+      ? [...new Set([...base, ...midpoints])].sort((a, b) => a - b)
+      : base;
+    // A grid point represents the cell bounded by adjacent midpoints.
+    return values.map((value, index) => {
+      const left = values[index - 1] ?? value;
+      const right = values[index + 1] ?? value;
+      return { value, logWidth: Math.log((right - left) / 2) };
+    });
   };
   const logit = (rate: number) => {
     const bounded = Math.min(0.98, Math.max(0.02, rate));
     return Math.log(bounded / (1 - bounded));
   };
-  for (const alpha of grid("alpha")) {
-    for (const beta of grid("beta")) {
-      for (const rho of grid("rho")) {
-        const parameters = { ...incumbent, alpha, beta, rho };
+  const [alphas, betas, rhos] = [grid("alpha"), grid("beta"), grid("rho")];
+  for (const alpha of alphas) {
+    for (const beta of betas) {
+      for (const rho of rhos) {
+        const parameters = { ...incumbent, alpha: alpha.value, beta: beta.value, rho: rho.value };
         let state: HabitLatentState = {
           mean: parameters.hMin + (parameters.hMax - parameters.hMin) * 0.25,
           variance: 0.5,
@@ -346,7 +370,7 @@ export function fitHabitStateGrid(
         // Treat each observation day as one unit of fitting evidence.
         let score = fittedKeys.reduce(
           (sum, key) => sum - 0.5 * ((logit(parameters[key]) - logit(prior[key])) / 1.25) ** 2,
-          0
+          alpha.logWidth + beta.logWidth + rho.logWidth
         );
         for (const row of sorted) {
           const step = assimilateHabitRating(state, parameters, row);

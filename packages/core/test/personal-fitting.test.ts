@@ -67,7 +67,8 @@ test("the split keeps all readings on a shared UTC day together", () => {
     transition: "none" as const
   }));
   const { window } = fitPersonalHabitModel(rows, prior);
-  assert.ok(Math.floor(window.trainThrough! / DAY) < Math.floor(window.testFrom! / DAY));
+  assert.equal(Math.floor(window.trainThrough! / DAY), 7);
+  assert.equal(Math.floor(window.testFrom! / DAY), 8);
 });
 
 test("future outcomes cannot change earlier one-step predictions", () => {

@@ -3,6 +3,7 @@ import { canonicalJsonText, sha256Text } from "../evidence-trace";
 import { HABIT_FITTER_CODE } from "../model-engines";
 import { ModelFitQueueFullError, withModelFitQueueBudget, type ModelFitQueueWriteDb } from "../model-fit-queue-budget";
 import { readWorkerConfig } from "../model-fit-worker-config";
+import { personalModelAiConsentSelect, projectPersonalModelAiConsent } from "../personal-model-ai-consent";
 import { isAbilityCode } from "../research/research-capabilities";
 import {
   ABILITY_CONTEXT_MODEL, LEARNING_DUAL_MODEL, HIERARCHICAL_HABIT_MODEL, RESEARCH_ABILITY_CODES,
@@ -68,13 +69,16 @@ export async function enqueueHabitFitCheck(
 ) {
   const owned = await db.habit.findFirst({
     where: { id: input.habitId, userId: input.userId, archivedAt: null },
-    select: { id: true }
+    select: { id: true, user: input.consentScope === undefined && { select: personalModelAiConsentSelect } }
   });
   if (!owned) return null;
+  const consentScope = input.consentScope === undefined
+    ? (projectPersonalModelAiConsent(owned.user).granted ? "persistent" : null)
+    : input.consentScope;
   const maxDepth = input.maxQueueDepth === undefined
     ? readWorkerConfig().maxQueueDepth
     : Math.max(1, Math.trunc(input.maxQueueDepth));
-  return withModelFitQueueBudget(db, maxDepth, (tx, full) => storeHabitFitEnqueue(tx, input, full));
+  return withModelFitQueueBudget(db, maxDepth, (tx, full) => storeHabitFitEnqueue(tx, { ...input, consentScope }, full));
 }
 
 async function storeHabitFitEnqueue(db: ModelFitQueueWriteDb, input: EnqueueHabitFitInput, full: boolean) {

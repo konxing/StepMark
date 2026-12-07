@@ -980,10 +980,9 @@ test("read projection distinguishes terminal process failures without relaxing o
   assert.deepEqual(await readLatestHabitAbilityResearch(db, readInput), { status: "pending" });
 });
 
-test("WorkEvidence mutations reopen only the affected B10 revisions and never serve their stale DONE results", async (t) => {
+test("only independent evidence mutations reopen B10 revisions", async (t) => {
   const user = await owner(t);
   const other = await owner(t);
-  const withoutHabit = await owner(t);
   const firstHabit = await habit(user.id);
   const secondHabit = await habit(user.id);
   const archivedHabit = await habit(user.id);
@@ -1029,7 +1028,7 @@ test("WorkEvidence mutations reopen only the affected B10 revisions and never se
     // separately by the existing B06 integration suite.
     await db.modelFitJob.updateMany({
       where: {
-        userId: { in: [user.id, other.id, withoutHabit.id] },
+        userId: { in: [user.id, other.id] },
         jobType: { not: "habit_ability_research" },
         status: { in: ["PENDING", "CLAIMED"] }
       },
@@ -1078,26 +1077,9 @@ test("WorkEvidence mutations reopen only the affected B10 revisions and never se
   );
   assert.equal(changed, 1);
 
-  const afterCreate = await storedJob(firstThinking.jobId);
-  assert.equal(afterCreate.status, "PENDING");
-  assert.equal(afterCreate.requestedRevision, 2);
-  assert.equal(afterCreate.result, null);
-  assert.equal(afterCreate.inputRevisionText, null);
-  assert.equal(afterCreate.evidenceRevisionHash, null);
-  assert.deepEqual(afterCreate.inputPayload, inputPayload);
-  const secondThinkingJob = await db.modelFitJob.findFirstOrThrow({
-    where: {
-      userId: user.id,
-      subjectId: secondHabit.id,
-      jobType: "habit_ability_research",
-      inputPayload: { path: ["abilityCode"], equals: "thinking" }
-    }
-  });
-  assert.equal(secondThinkingJob.status, "PENDING");
-  assert.equal(secondThinkingJob.requestedRevision, 1);
-  assert.deepEqual(secondThinkingJob.inputPayload, inputPayload);
+  assert.deepEqual(await storedJob(firstThinking.jobId), original);
   assert.equal(await db.modelFitJob.count({
-    where: { subjectId: archivedHabit.id, jobType: "habit_ability_research" }
+    where: { subjectId: { in: [secondHabit.id, archivedHabit.id] }, jobType: "habit_ability_research" }
   }), 0);
   assert.deepEqual(await storedJob(firstPrediction.jobId), originalPrediction);
   assert.deepEqual(await storedJob(foreignThinking.jobId), originalForeign);
@@ -1105,11 +1087,7 @@ test("WorkEvidence mutations reopen only the affected B10 revisions and never se
     userId: user.id,
     habitId: firstHabit.id,
     abilityCode: "thinking"
-  }), { status: "pending" });
-
-  await runWorker();
-  assert.equal((await storedJob(firstThinking.jobId)).status, "DONE");
-  assert.equal((await storedJob(secondThinkingJob.id)).status, "DONE");
+  }), originalRead);
 
   const evidencePath = `/api/v1/assistant/evidence?id=${evidenceTarget.id}`;
   const editEvidence = (body: Record<string, unknown>) => correctWorkEvidence(new NextRequest(`http://localhost:3000${evidencePath}`, {
@@ -1127,8 +1105,18 @@ test("WorkEvidence mutations reopen only the affected B10 revisions and never se
   assert.equal(withdrawn.revision, 1);
   assert.equal(withdrawn.behaviorLevel, evidenceTarget.behaviorLevel);
   const afterCorrection = await storedJob(firstThinking.jobId);
-  const secondAfterCorrection = await storedJob(secondThinkingJob.id);
-  for (const [job, revision] of [[afterCorrection, 3], [secondAfterCorrection, 2]] as const) {
+  const secondAfterCorrection = await db.modelFitJob.findFirstOrThrow({
+    where: {
+      userId: user.id,
+      subjectId: secondHabit.id,
+      jobType: "habit_ability_research",
+      inputPayload: { path: ["abilityCode"], equals: "thinking" }
+    }
+  });
+  assert.equal(await db.modelFitJob.count({
+    where: { subjectId: archivedHabit.id, jobType: "habit_ability_research" }
+  }), 0);
+  for (const [job, revision] of [[afterCorrection, 2], [secondAfterCorrection, 1]] as const) {
     assert.equal(job.status, "PENDING");
     assert.equal(job.requestedRevision, revision);
     assert.equal(job.result, null);
@@ -1146,7 +1134,7 @@ test("WorkEvidence mutations reopen only the affected B10 revisions and never se
   await runWorker();
   const correctedDone = await storedJob(firstThinking.jobId);
   assert.equal(correctedDone.status, "DONE", correctedDone.lastError ?? "corrected B10 Worker failed");
-  assert.equal(correctedDone.requestedRevision, 3);
+  assert.equal(correctedDone.requestedRevision, 2);
   assert.ok(correctedDone.evidenceRevisionHash);
   assert.notEqual(correctedDone.evidenceRevisionHash, originalHash);
   assert.equal(correctedDone.inputRevisionText?.includes(evidenceTarget.id), false);
@@ -1164,8 +1152,8 @@ test("WorkEvidence mutations reopen only the affected B10 revisions and never se
   }));
   assert.equal(removed.status, 200);
   const afterDeletion = await storedJob(firstThinking.jobId);
-  const secondAfterDeletion = await storedJob(secondThinkingJob.id);
-  for (const [job, revision] of [[afterDeletion, 4], [secondAfterDeletion, 3]] as const) {
+  const secondAfterDeletion = await storedJob(secondAfterCorrection.id);
+  for (const [job, revision] of [[afterDeletion, 3], [secondAfterDeletion, 2]] as const) {
     assert.equal(job.status, "PENDING");
     assert.equal(job.requestedRevision, revision);
     assert.equal(job.result, null);
@@ -1183,22 +1171,9 @@ test("WorkEvidence mutations reopen only the affected B10 revisions and never se
   await runWorker();
   const deletionDone = await storedJob(firstThinking.jobId);
   assert.equal(deletionDone.status, "DONE", deletionDone.lastError ?? "deletion B10 Worker failed");
-  assert.equal(deletionDone.requestedRevision, 4);
+  assert.equal(deletionDone.requestedRevision, 3);
   assert.notEqual(deletionDone.evidenceRevisionHash, correctedDone.evidenceRevisionHash);
   assert.equal(deletionDone.inputRevisionText?.includes(evidenceTarget.id), false);
   assert.equal(deletionDone.inputRevisionText?.includes(deletionTarget.id), false);
 
-  const noHabitAction = "我验证了两种不同的修复路径";
-  const noHabitOutcome = "结果发现第二条路径少一次失败";
-  const noHabitEvidence = groundedWorkEvidence(
-    [{ domain: "thinking", actionQuote: noHabitAction, outcomeQuote: noHabitOutcome }],
-    `${noHabitAction}。${noHabitOutcome}。`,
-    withoutHabit.id
-  );
-  assert.equal(await db.$transaction((tx) => saveAssistantWorkEvidence(
-    tx, withoutHabit.id, "2026-12-01", "b10-no-habit-test", noHabitEvidence
-  )), 1);
-  assert.equal(await db.modelFitJob.count({
-    where: { userId: withoutHabit.id, jobType: "habit_ability_research" }
-  }), 0);
 });

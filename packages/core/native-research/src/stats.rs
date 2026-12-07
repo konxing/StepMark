@@ -216,6 +216,7 @@ pub struct LatentState {
     pub mean: f64,
     pub variance: f64,
     pub last_observation_at_ms: Option<i64>,
+    pub state_at_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -269,31 +270,27 @@ pub fn update_latent_state(
             return Err("invalid ability observation".to_string());
         }
     }
-    let elapsed_days = match state.last_observation_at_ms {
+    let observed = observation.filter(|_| parameters.calibrated);
+    let update_at_ms = observed.map_or(now_ms, |(at_ms, _)| at_ms);
+    let elapsed_days = match state.state_at_ms {
         None => 0.0,
-        Some(last) => ((now_ms - last) as f64 / DAY_MS as f64).max(0.0),
+        Some(last) if update_at_ms < last => {
+            return Err("state updates must follow evidence chronology".to_string());
+        }
+        Some(last) => (update_at_ms - last) as f64 / DAY_MS as f64,
     };
     let predicted_variance = state.variance + parameters.q * elapsed_days;
-    let Some((at_ms, level)) = observation else {
+    let Some((at_ms, level)) = observed else {
         return Ok(UpdateResult {
             state: LatentState {
                 mean: state.mean,
                 variance: predicted_variance,
                 last_observation_at_ms: state.last_observation_at_ms,
+                state_at_ms: state.state_at_ms.map(|_| now_ms),
             },
             calibrated: false,
         });
     };
-    if !parameters.calibrated {
-        return Ok(UpdateResult {
-            state: LatentState {
-                mean: state.mean,
-                variance: predicted_variance,
-                last_observation_at_ms: Some(at_ms),
-            },
-            calibrated: false,
-        });
-    }
     let sd = predicted_variance.max(0.0025).sqrt();
     let grid: Vec<f64> = (0..81)
         .map(|index| -4.0 + (8.0 * index as f64) / 80.0)
@@ -339,8 +336,9 @@ pub fn update_latent_state(
     Ok(UpdateResult {
         state: LatentState {
             mean: posterior_mean,
-            variance: posterior_variance,
+            variance: posterior_variance + parameters.q * ((now_ms - at_ms) as f64 / DAY_MS as f64),
             last_observation_at_ms: Some(at_ms),
+            state_at_ms: Some(now_ms),
         },
         calibrated: true,
     })
@@ -375,7 +373,7 @@ mod tests {
     }
 
     #[test]
-    fn latent_update_moves_toward_observed_level() {
+    fn latent_updates_keep_prediction_and_observation_times_separate() {
         let parameters = StateParameters {
             q: 0.02,
             discrimination: 1.2,
@@ -386,11 +384,29 @@ mod tests {
             mean: 0.0,
             variance: 1.0,
             last_observation_at_ms: None,
+            state_at_ms: None,
         };
-        let update = update_latent_state(&state, &parameters, Some((DAY_MS, 4)), DAY_MS).unwrap();
+        let update = update_latent_state(&state, &parameters, Some((0, 4)), 0).unwrap();
         assert!(update.state.mean > 0.0);
         assert!(update.state.variance < 1.0);
         assert!(update.calibrated);
+        let direct = update_latent_state(&update.state, &parameters, None, 20 * DAY_MS)
+            .unwrap()
+            .state;
+        let mut stepped = update.state;
+        for day in [5, 10, 15, 20] {
+            stepped = update_latent_state(&stepped, &parameters, None, day * DAY_MS)
+                .unwrap()
+                .state;
+        }
+        assert_eq!(stepped.mean, update.state.mean);
+        assert!((stepped.variance - direct.variance).abs() < 1e-12);
+        assert_eq!(stepped.last_observation_at_ms, Some(0));
+        assert_eq!(stepped.state_at_ms, Some(20 * DAY_MS));
+        let late = update_latent_state(&state, &parameters, Some((0, 4)), 20 * DAY_MS)
+            .unwrap()
+            .state;
+        assert_eq!(late.variance, direct.variance);
     }
 
     #[test]

@@ -13,13 +13,13 @@ import {
 } from "./habit-state-space";
 import {
   blockBootstrap,
+  dailyMeans,
   decideModelPromotion,
   evaluateOrdinalForecast,
+  splitTimeSeries,
+  VALIDATION_DAY_MS as DAY,
   type ValidationMetrics
 } from "./model-validation";
-import { checkIdentifiability } from "./personal-parameters";
-
-const DAY = 86_400_000;
 
 function probabilities(theta: number, parameters: HabitStateParameters): number[] {
   return [0, 1, 2, 3, 4].map((level) =>
@@ -37,22 +37,16 @@ type StandardBaseline = "last" | "median" | "mean" | "ewma" | "incumbent";
 export type Baseline = StandardBaseline | "math";
 export type HabitRateProposal = Partial<Record<HabitRateKey, number>>;
 
-// v4 changed candidate semantics: at least 8 fresh holdout days, AI proposals only
-// when they differ from the incumbent, and a math baseline recorded alongside AI fits.
-export const PERSONAL_HABIT_FIT_VERSION = "sparse-ordinal-v4";
+export const PERSONAL_HABIT_FIT_VERSION = "sparse-ordinal-v5";
 
 function dailyLosses(
   rows: readonly { actual: number; probabilities: number[] }[],
   test: readonly HabitStateObservation[]
 ) {
-  const days = new Map<number, number[]>();
-  for (const [index, row] of rows.entries()) {
-    const day = Math.floor(test[index]!.atMs / DAY);
-    const losses = days.get(day) ?? [];
-    losses.push(orderedLogLoss(row.actual, row.probabilities));
-    days.set(day, losses);
-  }
-  return [...days.values()].map(meanLoss);
+  return dailyMeans(
+    test,
+    rows.map((row) => orderedLogLoss(row.actual, row.probabilities))
+  );
 }
 
 function meanLoss(values: readonly number[]) {
@@ -89,13 +83,12 @@ function splitHabitObservations(
   testedThrough: number | null | undefined
 ) {
   if (observations.length > 500) throw new RangeError("too many observations");
-  const sorted = chronologicalHabitRatings(observations.filter((row) => row.level !== undefined));
-  const firstTestDay =
-    sorted.length > 1 ? Math.floor(sorted[Math.floor(sorted.length * 0.7)]!.atMs / DAY) : Infinity;
-  const testedDay = testedThrough == null ? -Infinity : Math.floor(testedThrough / DAY);
-  const testStart = Math.max(firstTestDay, testedDay + 1) * DAY;
-  const train = sorted.filter((row) => row.atMs < testStart);
-  return { train, test: sorted.slice(train.length) };
+  const ratings = chronologicalHabitRatings(observations.filter((row) => row.level !== undefined));
+  const { train, test } = splitTimeSeries(ratings);
+  if (testedThrough == null) return { train, test };
+  const firstUnusedDay = Math.floor(testedThrough / DAY) + 1;
+  const consumed = test.filter((row) => row.atMs < firstUnusedDay * DAY);
+  return { train: [...train, ...consumed], test: test.slice(consumed.length) };
 }
 
 /** Timestamp-only cutoff for deciding which previously fitted priors were available. */
@@ -327,12 +320,11 @@ function evaluatePreparedFit(
     if (interval && (!weakestInterval || interval.low < weakestInterval.low))
       weakestInterval = interval;
   }
-  const identifiable = checkIdentifiability(
-    Object.fromEntries(comparisonKeys.map((key) => [key, parameters[key]])),
-    fit.evidenceCount
-  );
+  const identifiable =
+    new Set(train.map((row) => row.level)).size > 1 &&
+    comparisonKeys.every((key) => fit.fittedKeys.includes(key));
   const stableParameters = comparisonKeys.every((key) => {
-    const mean = parameters[key];
+    const mean = fit.parameters[key];
     const sd = fit.posteriorSd[key]!;
     return mean > 0.01 && mean < 0.99 && mean - 1.96 * sd > 0 && mean + 1.96 * sd < 1;
   });
@@ -343,12 +335,12 @@ function evaluatePreparedFit(
         baselines: scoredBaselines,
         observationCount: train.length + test.length,
         distinctDays: fit.distinctDays + candidateDays.length,
-        holdoutCount: test.length,
+        holdoutDays: candidateDays.length,
         freeParameters: comparisonKeys.length,
         gate: {
           minObservations: 12,
           minDistinctDays: 8,
-          minHoldoutObservations: 8,
+          minHoldoutDays: 8,
           maxFreeParameters: 3
         },
         identifiable,

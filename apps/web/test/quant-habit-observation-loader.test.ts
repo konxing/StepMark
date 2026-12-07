@@ -88,24 +88,26 @@ test("only consented, grounded, completed chat statements become chat-coded obse
   assert.ok(!JSON.stringify(sourced).includes("weekly"));
 });
 
-test("the chat query requires consent, completion, a grounded quote version and a completed event", async () => {
+test("source queries bound evidence by occurrence, and chat requires consent and grounding", async () => {
   const queries: any[] = [];
   const db: any = {
     habitReflection: {
       findMany: async (query: any) => {
-        if (query.where.aiStatus === "COMPLETED") {
-          queries.push(query);
-          return [];
-        }
+        queries.push(query);
         return [];
       }
     }
   };
   await loadSourcedHabitObservations(db as PrismaClient, userId, habitId, 500, nowMs);
-  const chat = queries[0];
+  const chat = queries.find((query) => query.where.aiStatus === "COMPLETED");
+  const standalone = queries.find((query) => query.where.eventId === null);
+  const linked = queries.find((query) => query.where.event?.is);
+  const cutoff = { lte: new Date(nowMs) };
   assert.equal(chat.where.aiConsent, true);
   assert.equal(chat.where.aiPromptVersion, "conversation-intent-v1");
-  assert.deepEqual(chat.where.event, { eligible: true, completed: true });
+  assert.deepEqual(chat.where.event, { eligible: true, completed: true, occurredAt: cutoff });
+  assert.deepEqual(linked.where.event.is.occurredAt, cutoff);
+  assert.deepEqual(standalone.where.observedAt, { ...cutoff, not: null });
 });
 
 test("the evidence manifest includes linked event identity and revision", async () => {

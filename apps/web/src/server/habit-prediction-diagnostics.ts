@@ -20,6 +20,19 @@ export type HabitPredictionDiagnostics = {
 };
 
 const MIN_EVALUABLE_DAYS = 8;
+type DailyLosses = Map<string, { sum: number; count: number }>;
+
+function addLoss(days: DailyLosses, day: string, loss: number) {
+  const previous = days.get(day);
+  days.set(day, { sum: (previous?.sum ?? 0) + loss, count: (previous?.count ?? 0) + 1 });
+}
+
+function meanDailyLoss(days: DailyLosses): number | null {
+  if (!days.size) return null;
+  let sum = 0;
+  for (const day of days.values()) sum += day.sum / day.count;
+  return sum / days.size;
+}
 
 /**
  * Read-only aggregation of settled forward predictions. Pending days are
@@ -71,24 +84,16 @@ export async function readHabitPredictionDiagnostics(
     {
       modelCode: string;
       parameterVersion: string;
-      scoredCount: number;
-      targetDays: Set<string>;
-      lossSum: number;
-      lossCount: number;
+      days: DailyLosses;
     }
   >();
-  let lossSum = 0;
-  let lossCount = 0;
-  const scoredDays = new Set<string>();
+  const scoredDays: DailyLosses = new Map();
   let lastScoredThrough: Date | null = null;
   for (const row of rows) {
+    const loss = row.ordinalLogLoss;
+    if (loss === null || !Number.isFinite(loss)) continue;
     const targetDay = row.targetThrough.toISOString().slice(0, 10);
-    scoredDays.add(targetDay);
-    const loss = Number(row.ordinalLogLoss);
-    if (Number.isFinite(loss)) {
-      lossSum += loss;
-      lossCount += 1;
-    }
+    addLoss(scoredDays, targetDay, loss);
     if (!lastScoredThrough || row.targetThrough > lastScoredThrough) {
       lastScoredThrough = row.targetThrough;
     }
@@ -96,31 +101,24 @@ export async function readHabitPredictionDiagnostics(
     const accumulator = accumulators.get(key) ?? {
       modelCode: row.modelCode,
       parameterVersion: row.parameterVersion,
-      scoredCount: 0,
-      targetDays: new Set<string>(),
-      lossSum: 0,
-      lossCount: 0
+      days: new Map()
     };
-    accumulator.targetDays.add(targetDay);
-    if (Number.isFinite(loss)) {
-      accumulator.lossSum += loss;
-      accumulator.lossCount += 1;
-    }
+    addLoss(accumulator.days, targetDay, loss);
     accumulators.set(key, accumulator);
   }
   for (const accumulator of accumulators.values()) {
     models.push({
       modelCode: accumulator.modelCode,
       parameterVersion: accumulator.parameterVersion,
-      scoredCount: accumulator.targetDays.size,
-      meanLogLoss: accumulator.lossCount > 0 ? accumulator.lossSum / accumulator.lossCount : null
+      scoredCount: accumulator.days.size,
+      meanLogLoss: meanDailyLoss(accumulator.days)
     });
   }
 
   return {
     scoredCount: scoredDays.size,
     pendingCount,
-    meanLogLoss: lossCount > 0 ? lossSum / lossCount : null,
+    meanLogLoss: meanDailyLoss(scoredDays),
     lastScoredThrough: lastScoredThrough?.toISOString() ?? null,
     evaluable: models.some((model) => model.scoredCount >= MIN_EVALUABLE_DAYS),
     models

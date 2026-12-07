@@ -35,6 +35,7 @@ const abilityCodes = ["thinking", "expression", "observation", "prediction"] as 
 type MeasurementBody = {
   abilities: { abilityCode: string; level: number | null; evidenceCount: number }[];
   abilityModelVersion: string;
+  abilityModelRevision: string;
   research?: {
     status: string;
     resultStatus?: string;
@@ -237,6 +238,7 @@ test("real Rust Worker persists four abilities and only the owner reads the proj
   const job = await runMeasurement(user.id);
   const body = await projection(user.id);
   assert.equal(body.abilityModelVersion, "ability-behavior-evidence-v1");
+  assert.equal(body.abilityModelRevision, "2");
   assert.equal(body.abilities.length, 4);
   assert.equal(body.research?.status, "ready");
   assert.equal(body.research?.resultStatus, "OK");
@@ -470,9 +472,8 @@ test("old/new rubrics, a new task, withdrawal and deletion reopen and replace re
   assert.equal(researchAbility(afterDeletion, "prediction").level, null);
 });
 
-test("work evidence creation enqueues measurement(all) and affected volatility in its transaction", async (t) => {
+test("a saved chat self-report does not enqueue ability measurement or volatility", async (t) => {
   const user = await owner(t);
-  const other = await owner(t);
   const action = "我比较了两种不同的工作流程";
   const outcome = "结果发现第二种流程少返工一次";
   const evidence = groundedWorkEvidence(
@@ -484,13 +485,8 @@ test("work evidence creation enqueues measurement(all) and affected volatility i
     saveAssistantWorkEvidence(tx, user.id, "2026-12-01", "fixture-only", evidence)
   );
   assert.equal(changed, 1);
-  const jobs = await db.modelFitJob.findMany({ where: { userId: user.id } });
-  assert.deepEqual(
-    jobs.map((job) => [job.subjectId, job.jobType]).sort(),
-    [["all", "ability_measurement"], ["thinking", "ability_research"]]
-  );
-  assert.ok(jobs.every((job) => job.status === "PENDING"));
-  assert.equal(await db.modelFitJob.count({ where: { userId: other.id } }), 0);
+  assert.equal(await db.workEvidence.count({ where: { userId: user.id } }), 1);
+  assert.equal(await db.modelFitJob.count({ where: { userId: user.id } }), 0);
 });
 
 test("the Worker rejects a measurement result that differs from its exact native response", async () => {

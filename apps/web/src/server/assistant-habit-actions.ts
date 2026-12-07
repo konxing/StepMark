@@ -116,19 +116,18 @@ async function recordOpportunity(
     };
   }
 
-  if (!existing) {
-    await tx.habitEvent.create({
-      data: {
-        habitId: habit.id,
-        opportunityKey,
-        eligible,
-        completed,
-        occurredAt: day === localDate ? new Date() : new Date(day + "T12:00:00.000Z"),
-        source: "assistant",
-        outcomeState: completed ? "DONE" : eligible ? "MISSED" : "NO_CUE"
-      }
-    });
-  }
+  const event = existing ?? await tx.habitEvent.create({
+    data: {
+      habitId: habit.id,
+      opportunityKey,
+      eligible,
+      completed,
+      occurredAt: day === localDate ? new Date() : new Date(day + "T12:00:00.000Z"),
+      source: "assistant",
+      outcomeState: completed ? "DONE" : eligible ? "MISSED" : "NO_CUE"
+    },
+    select: { id: true }
+  });
 
   const evidence = completed ? verifiedInitiationEvidence(command, message) : null;
   let change: AssistantHabitResult["change"] = existing
@@ -142,23 +141,15 @@ async function recordOpportunity(
         select: { id: true }
       })))
   ) {
-    const eventId =
-      existing?.id ||
-      (
-        await tx.habitEvent.findUniqueOrThrow({
-          where,
-          select: { id: true }
-        })
-      ).id;
     await tx.habitReflection.create({
       data: {
         habitId: habit.id,
-        eventId,
+        eventId: event.id,
         ...assistantReflectionData(message, model, evidence)
       }
     });
     change = { kind: "reflection_recorded", habitId: habit.id, habitTitle: habit.title };
-    await enqueueHabitFitCheck(tx, {
+    if (!command.requestRefit) await enqueueHabitFitCheck(tx, {
       userId,
       habitId: habit.id,
       source: "new_evidence",
@@ -222,7 +213,7 @@ async function recordReflection(
     select: { id: true }
   });
   if (linkedEventId && evidence) {
-    await enqueueHabitFitCheck(tx, {
+    if (!command.requestRefit) await enqueueHabitFitCheck(tx, {
       userId,
       habitId: habit.id,
       source: "new_evidence",
