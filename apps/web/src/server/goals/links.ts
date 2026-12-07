@@ -15,17 +15,17 @@ export async function addGoalLink(
   await lockOwnedGoal(tx, userId, goalId);
 
   if (targetType === "habit") {
-    const habit = await tx.habit?.findFirst({ where: { id: targetId, userId } });
+    const habit = await tx.habit.findFirst({ where: { id: targetId, userId } });
     if (!habit) throw new ApiError(404, "GOAL_LINK_TARGET_NOT_FOUND");
   }
 
   if (targetType === "work_evidence") {
-    const work = await tx.workEvidence?.findFirst({ where: { id: targetId, userId } });
+    const work = await tx.workEvidence.findFirst({ where: { id: targetId, userId } });
     if (!work) throw new ApiError(404, "GOAL_LINK_TARGET_NOT_FOUND");
   }
 
   if (targetType === "ability") {
-    const ability = await tx.abilityEstimate?.findFirst({ where: { id: targetId, userId } });
+    const ability = await tx.abilityEstimate.findFirst({ where: { id: targetId, userId } });
     if (!ability) throw new ApiError(404, "GOAL_LINK_TARGET_NOT_FOUND");
   }
 

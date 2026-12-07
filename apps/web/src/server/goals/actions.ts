@@ -45,7 +45,7 @@ async function resolveStageId(
   const stages = await tx.goalStage.findMany({
     where: { goalId: goal.id, planVersion: goal.planVersion }
   });
-  const stage = stages.find((item: any) => item.stageKey === stageKey);
+  const stage = stages.find((item) => item.stageKey === stageKey);
   if (!stage) {
     throw new ApiError(400, "GOAL_STAGE_MISMATCH");
   }

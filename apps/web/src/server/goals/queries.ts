@@ -1,14 +1,15 @@
+import type { GoalStatus, Prisma } from "@/generated/prisma/client";
 import { personalPlanningStats, stageProgress } from "@stepmark/core";
 import { titleGrounded, type OwnedGoal } from "../assistant-goal-command";
 import { requireOwnedGoal, toEvidenceInput, toStageInput } from "./shared";
-import type { GoalDelegate, GoalTx } from "./types";
+import type { GoalTx } from "./types";
 
 export async function listGoals(
-  db: { goal: GoalDelegate },
+  db: { goal: Pick<GoalTx["goal"], "findMany"> },
   userId: string,
-  options: { status?: string | undefined; offset: number }
+  options: { status?: GoalStatus | undefined; offset: number }
 ) {
-  const where: Record<string, unknown> = { userId };
+  const where: Prisma.GoalWhereInput = { userId };
   if (options.status) where.status = options.status;
 
   const rows = await db.goal.findMany({
@@ -24,7 +25,11 @@ export async function listGoals(
   };
 }
 
-export async function getGoalDetail(db: GoalTx, userId: string, goalId: string) {
+export async function getGoalDetail(
+  db: Pick<GoalTx, "goal" | "goalStage" | "goalProgressEvidence" | "goalPlanRevision">,
+  userId: string,
+  goalId: string
+) {
   const goal = await requireOwnedGoal(db, userId, goalId);
   const stages = await db.goalStage.findMany({
     where: { goalId, planVersion: goal.planVersion },
@@ -45,11 +50,7 @@ export async function getGoalDetail(db: GoalTx, userId: string, goalId: string) 
 }
 
 export async function listAssistantGoals(
-  db: {
-    goal: GoalDelegate;
-    goalProgressEvidence: GoalDelegate;
-    goalStage: GoalDelegate;
-  },
+  db: Pick<GoalTx, "goal" | "goalProgressEvidence" | "goalStage">,
   userId: string,
   topic?: { message: string; previousTurn?: string | undefined; goalId?: string | undefined }
 ): Promise<OwnedGoal[]> {
@@ -82,7 +83,7 @@ export async function listAssistantGoals(
         : rows.filter((g) => titleGrounded(g.title, topic.previousTurn ?? ""));
   const minimal = rows.map(({ id, title, status, revision }) => ({ id, title, status, revision }));
   if (!relevant.length) return minimal;
-  const goalIds = relevant.map((row: any) => row.id as string);
+  const goalIds = relevant.map((row) => row.id);
   const evidence = await db.goalProgressEvidence.findMany({
     where: { goalId: { in: goalIds }, reviewStatus: "active" },
     orderBy: { createdAt: "desc" },
@@ -101,16 +102,18 @@ export async function listAssistantGoals(
     }
   });
 
-  return relevant.map((row: any) => {
-    const goalEvidence = evidence.filter((item: any) => item.goalId === row.id).slice(0, 30);
+  return relevant.map((row) => {
+    const goalEvidence = evidence.filter((item) => item.goalId === row.id).slice(0, 30);
     const inputs = goalEvidence.map(toEvidenceInput);
     const activeStages = stages.filter(
       (stage) => stage.goalId === row.id && stage.planVersion === row.planVersion
     );
     const staged = stageProgress(activeStages.map(toStageInput), new Map());
     const openIssues = [
-      ...new Set(goalEvidence.map((item: any) => item.issueText?.trim()).filter(Boolean))
-    ].slice(0, 5) as string[];
+      ...new Set(goalEvidence.map((item) => item.issueText?.trim()).filter((issue): issue is string => Boolean(issue)))
+    ].slice(0, 5);
+    const progress = row.derivedProgress;
+    const snapshot = progress && typeof progress === "object" && !Array.isArray(progress) ? progress : null;
 
     return {
       id: row.id,
@@ -120,20 +123,16 @@ export async function listAssistantGoals(
       progressMode: row.progressMode,
       quantityUnit: row.quantityUnit,
       quantityTotal: row.quantityTotal,
-      percent: row.derivedProgress?.percent ?? null,
-      completed: row.derivedProgress?.completed ?? null,
+      percent: typeof snapshot?.percent === "number" ? snapshot.percent : null,
+      completed: typeof snapshot?.completed === "number" ? snapshot.completed : null,
       stages: activeStages.map(({ stageKey, title, status }) => ({ stageKey, title, status })),
       recentAmounts: goalEvidence
-        .filter((item) => item.progressValue != null && item.progressKind)
-        .slice(0, 5)
-        .map(({ id, revision, progressValue, progressKind }) => ({
-          id,
-          revision,
-          progressValue,
-          progressKind
-        })),
+        .flatMap(({ id, revision, progressValue, progressKind }) => progressValue != null && progressKind
+          ? [{ id, revision, progressValue, progressKind }]
+          : [])
+        .slice(0, 5),
       currentStage:
-        activeStages.find((stage: any) => stage.stageKey === staged.currentStageKey)?.title ?? null,
+        activeStages.find((stage) => stage.stageKey === staged.currentStageKey)?.title ?? null,
       openIssues,
       planningStats: personalPlanningStats(inputs)
     };

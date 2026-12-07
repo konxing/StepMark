@@ -65,7 +65,7 @@ export async function createGoal(
   });
 
   await recalculateGoal(tx, goal.id);
-  return tx.goal.findFirst({ where: { id: goal.id } });
+  return requireOwnedGoal(tx, userId, goal.id);
 }
 
 export async function updateGoalPlan(
@@ -86,21 +86,20 @@ export async function updateGoalPlan(
   }
 
   const allStages = await tx.goalStage.findMany({ where: { goalId } });
-  const current = allStages.filter((stage: any) => stage.planVersion === goal.planVersion);
-  const stageById = new Map(allStages.map((stage: any) => [stage.id, stage]));
+  const current = allStages.filter((stage) => stage.planVersion === goal.planVersion);
+  const stageById = new Map(allStages.map((stage) => [stage.id, stage]));
   const evidence = await tx.goalProgressEvidence.findMany({
     where: { goalId, reviewStatus: "active" }
   });
 
   const evidencedKeys = new Set(
     evidence
-      .filter((row: any) => row.stageId)
-      .map((row: any) => stageById.get(row.stageId)?.stageKey)
-      .filter(Boolean)
+      .map((row) => row.stageId ? stageById.get(row.stageId)?.stageKey : undefined)
+      .filter((key) => key !== undefined)
   );
   const nextKeys = new Set(stages.map((stage) => stage.stageKey));
   for (const key of evidencedKeys) {
-    if (!nextKeys.has(key as string)) {
+    if (!nextKeys.has(key)) {
       throw new ApiError(409, "GOAL_PLAN_REMOVES_EVIDENCED_STAGE");
     }
   }
@@ -133,7 +132,7 @@ export async function updateGoalPlan(
       reason,
       before: {
         planVersion: goal.planVersion,
-        stages: current.map((stage: any) => ({
+        stages: current.map((stage) => ({
           stageKey: stage.stageKey,
           title: stage.title,
           weight: stage.weight,
@@ -151,5 +150,5 @@ export async function updateGoalPlan(
   });
 
   await recalculateGoal(tx, goalId);
-  return tx.goal.findFirst({ where: { id: goalId } });
+  return requireOwnedGoal(tx, userId, goalId);
 }

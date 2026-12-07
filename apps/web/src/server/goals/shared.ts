@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { GoalProgressEvidence, GoalStage } from "@/generated/prisma/client";
 import type { GoalEvidenceInput, GoalStageInput } from "@stepmark/core";
 import { ApiError } from "../security";
 import type { GoalStageDraft, GoalTx } from "./types";
@@ -34,31 +35,32 @@ export function assertProgressPair(
   }
 }
 
-export function toEvidenceInput(row: any): GoalEvidenceInput {
+export function toEvidenceInput(row: Pick<GoalProgressEvidence,
+  "kind" | "progressValue" | "progressKind" | "understandingLevel" | "issueText" |
+  "reviewStatus" | "occurredAt" | "createdAt"
+>): GoalEvidenceInput {
   return {
     kind: row.kind,
-    progressValue: row.progressValue ?? null,
-    progressKind: row.progressKind ?? null,
-    understandingLevel: row.understandingLevel ?? null,
-    issueText: row.issueText ?? null,
-    reviewStatus: row.reviewStatus ?? "active",
-    createdAtMs:
-      row.occurredAt instanceof Date
-        ? row.occurredAt.getTime()
-        : (row.createdAtMs ?? (row.createdAt instanceof Date ? row.createdAt.getTime() : 0))
+    progressValue: row.progressValue,
+    progressKind: row.progressKind === "absolute" || row.progressKind === "delta" ? row.progressKind : null,
+    understandingLevel: row.understandingLevel,
+    issueText: row.issueText,
+    reviewStatus: row.reviewStatus === "active" || row.reviewStatus === "corrected" ? row.reviewStatus : "withdrawn",
+    createdAtMs: (row.occurredAt ?? row.createdAt).getTime()
   };
 }
 
-export function toStageInput(row: any): GoalStageInput {
+export function toStageInput(row: Pick<GoalStage, "stageKey" | "status" | "orderIndex"> &
+  Partial<Pick<GoalStage, "weight">>): GoalStageInput {
   return {
     stageKey: row.stageKey,
     status: row.status,
     weight: row.weight ?? null,
-    orderIndex: row.orderIndex ?? 0
+    orderIndex: row.orderIndex
   };
 }
 
-export async function requireOwnedGoal(tx: GoalTx, userId: string, goalId: string) {
+export async function requireOwnedGoal(tx: Pick<GoalTx, "goal">, userId: string, goalId: string) {
   const goal = await tx.goal.findFirst({ where: { id: goalId, userId } });
   if (!goal) {
     throw new ApiError(404, "GOAL_NOT_FOUND");

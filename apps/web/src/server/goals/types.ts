@@ -1,32 +1,9 @@
-/**
- * Transaction-scoped goal persistence types.
- *
- * Goal writes always run inside a Prisma transaction. The delegate surface is
- * intentionally structural so the same business logic can be exercised with
- * in-memory transaction fakes without opening a database connection.
- */
-export type GoalDelegate = {
-  findFirst(args: any): Promise<any>;
-  findMany(args: any): Promise<any[]>;
-  create(args: any): Promise<any>;
-  update(args: any): Promise<any>;
-  count?(args: any): Promise<number>;
-};
+import type { Prisma } from "@/generated/prisma/client";
 
-export type GoalTx = {
-  $queryRaw<T>(template: TemplateStringsArray, ...values: unknown[]): Promise<T>;
-  goal: GoalDelegate;
-  goalStage: GoalDelegate;
-  goalProgressEvidence: GoalDelegate;
-  goalPlanRevision: Pick<GoalDelegate, "create" | "findMany">;
-  goalLink: Pick<GoalDelegate, "findFirst" | "create"> & {
-    delete?(args: { where: Record<string, unknown> }): Promise<any>;
-  };
-  auditLog: Pick<GoalDelegate, "create">;
-  habit?: Pick<GoalDelegate, "findFirst">;
-  workEvidence?: Pick<GoalDelegate, "findFirst">;
-  abilityEstimate?: Pick<GoalDelegate, "findFirst">;
-};
+export type GoalTx = Pick<Prisma.TransactionClient,
+  "$queryRaw" | "goal" | "goalStage" | "goalProgressEvidence" | "goalPlanRevision" |
+  "goalLink" | "auditLog" | "habit" | "workEvidence" | "abilityEstimate"
+>;
 
 export type GoalStageDraft = {
   stageKey: string;

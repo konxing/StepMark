@@ -29,7 +29,7 @@ export async function recalculateGoal(tx: GoalTx, goalId: string): Promise<void>
   const stages = allStages
     .filter((stage) => stage.planVersion === goal.planVersion)
     .sort((a, b) => a.orderIndex - b.orderIndex);
-  const stageKeyById = new Map(allStages.map((stage: any) => [stage.id, stage.stageKey]));
+  const stageKeyById = new Map(allStages.map((stage) => [stage.id, stage.stageKey]));
   const ledger = await tx.goalProgressEvidence.findMany({
     where: { goalId },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }]
@@ -39,7 +39,7 @@ export async function recalculateGoal(tx: GoalTx, goalId: string): Promise<void>
   const originalOrder = new Map<string, number>();
   const observations = ledger
     .map((row, index) => {
-      const position = originalOrder.get(row.supersedesId) ?? index;
+      const position = (row.supersedesId ? originalOrder.get(row.supersedesId) : undefined) ?? index;
       originalOrder.set(row.id, position);
       return { row, position };
     })
@@ -87,7 +87,7 @@ export async function recalculateGoal(tx: GoalTx, goalId: string): Promise<void>
     evidenceByStage: byStage
   });
   const currentStage = summary.currentStageKey
-    ? stages.find((item: any) => item.stageKey === summary.currentStageKey)
+    ? stages.find((item) => item.stageKey === summary.currentStageKey)
     : undefined;
 
   await tx.goal.update({
@@ -155,7 +155,7 @@ export async function recordGoalProgress(tx: GoalTx, userId: string, input: Goal
     const stages = await tx.goalStage.findMany({ where: { goalId: input.goalId } });
     if (
       !stages.some(
-        (stage: any) => stage.id === input.stageId && stage.planVersion === goal.planVersion
+        (stage) => stage.id === input.stageId && stage.planVersion === goal.planVersion
       )
     ) {
       throw new ApiError(400, "GOAL_STAGE_MISMATCH");
@@ -216,12 +216,12 @@ export async function correctGoalEvidence(
   assertProgressPair(progressValue, progressKind);
 
   if (patch.withdraw) {
-    await tx.goalProgressEvidence.update({
+    const withdrawn = await tx.goalProgressEvidence.update({
       where: { id: evidenceId },
       data: { reviewStatus: "withdrawn", revision: { increment: 1 } }
     });
     await recalculateGoal(tx, row.goalId);
-    return tx.goalProgressEvidence.findFirst({ where: { id: evidenceId } });
+    return withdrawn;
   }
 
   assertStageProgressValue(goal.progressMode, row.stageId, progressValue);

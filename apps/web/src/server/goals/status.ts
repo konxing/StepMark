@@ -1,29 +1,23 @@
 import { randomUUID } from "node:crypto";
+import { goalStatusSchema } from "@stepmark/contracts";
 import { ApiError } from "../security";
 import { recalculateGoal } from "./progress";
 import { lockOwnedGoal, manualDigest, requireOwnedGoal } from "./shared";
 import type { GoalTx } from "./types";
 
-const GOAL_STATUSES = new Set([
-  "PENDING",
-  "ACTIVE",
-  "PAUSED",
-  "COMPLETED",
-  "CANCELLED",
-  "ARCHIVED"
-]);
-
 export async function changeGoalStatus(
   tx: GoalTx,
   userId: string,
   goalId: string,
-  status: string,
+  requestedStatus: string,
   source: string,
   quote = "状态变更"
 ) {
-  if (!GOAL_STATUSES.has(status)) {
+  const parsedStatus = goalStatusSchema.safeParse(requestedStatus);
+  if (!parsedStatus.success) {
     throw new ApiError(400, "GOAL_INVALID_STATUS");
   }
+  const status = parsedStatus.data;
 
   await lockOwnedGoal(tx, userId, goalId);
   const goal = await requireOwnedGoal(tx, userId, goalId);
@@ -61,5 +55,5 @@ export async function changeGoalStatus(
   });
 
   await recalculateGoal(tx, goalId);
-  return tx.goal.findFirst({ where: { id: goalId } });
+  return requireOwnedGoal(tx, userId, goalId);
 }
