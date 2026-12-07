@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { aiErrorMessage } from "@/lib/ai-errors";
 import WorkEvidencePanel from "./work-evidence-panel";
 import { useDictation } from "./use-dictation";
@@ -180,20 +181,33 @@ function rateLimitMessage(response: Response) {
     : "请求已达到限制，请稍后再试。";
 }
 
-const welcome: Bubble = {
-  id: "welcome",
-  role: "assistant",
-  text: "说说你做了什么、怎么做的、最后怎么样了。你也可以聊习惯或问我下一步怎么验证。"
-};
+const suggestions = [
+  { label: "弄清问题", text: "帮我梳理这个问题的事实、假设和待验证的地方：" },
+  { label: "推进一件事", text: "我想把这件事变成可执行的下一步：" },
+  { label: "回顾结果", text: "这是我做过的一件事，帮我从结果里找出下次可调整的地方：" }
+];
+const messageLink = /(https?:\/\/[^\s<>"'，。！？；：“”【】（）]+)/giu;
+
+function messageContent(text: string) {
+  return text.split(messageLink).map((part, index) => index % 2
+    ? <a key={index} href={part} target="_blank" rel="noreferrer">{part}</a>
+    : part);
+}
 
 const researchRequestKey = (owner: string) => `stepmark-assistant-research-request:${owner}`;
 
 export default function AssistantChatPanel({
+  visible,
+  evidenceHost,
+  onReturnToChat,
   onChanged
 }: {
+  visible: boolean;
+  evidenceHost: HTMLElement | null;
+  onReturnToChat: () => void;
   onChanged: (habitId: string | null) => Promise<void>;
 }) {
-  const [messages, setMessages] = useState<Bubble[]>([welcome]);
+  const [messages, setMessages] = useState<Bubble[]>([]);
   const [draft, setDraft] = useState("");
   const { start: startDictation, stop: stopDictation, cancel: cancelDictation, phase: dictationPhase,
     notice: dictationNotice, active: dictating } = useDictation(setDraft, 600);
@@ -210,14 +224,42 @@ export default function AssistantChatPanel({
   const researchAllowed = useRef(false);
   const researchGrantAt = useRef<string | undefined>(undefined);
   const owner = useRef<string | null>(null);
+  const lastOwner = useRef<string | null>(null);
+  const transcript = useRef<HTMLDivElement>(null);
+  const followsLatest = useRef(true);
+  const [canJumpToLatest, setCanJumpToLatest] = useState(false);
   const [consentUser, setConsentUser] = useState<string | null>(null);
   const [availability, setAvailability] = useState<Availability>("checking");
   const [statusCheck, setStatusCheck] = useState(0);
   const [evidenceRevision, setEvidenceRevision] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setChatNotice] = useState<{ text: string; tone: "info" | "success" | "warning" | "error" } | null>(null);
   const [retry, setRetry] = useState<PendingChatRequest | null>(null);
   const { consent, recordEvidence, researchConsent, personalGrowth } = preferences;
+
+  function setNotice(text: string, tone: NonNullable<typeof notice>["tone"] = "error") {
+    setChatNotice(text ? { text, tone } : null);
+  }
+
+  function goToLatest() {
+    followsLatest.current = true;
+    setCanJumpToLatest(false);
+    const scroll = transcript.current;
+    if (scroll) scroll.scrollTop = scroll.scrollHeight;
+  }
+
+  async function copyReply(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice("已复制回复。", "success");
+    } catch {
+      setNotice("请选中回复文字后复制。", "info");
+    }
+  }
+
+  useEffect(() => {
+    if (visible && followsLatest.current && messages.length) goToLatest();
+  }, [visible, messages, busy, practiceProposal, goalPlanProposal, researchDecision]);
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     const id = query.get("practice");
@@ -314,7 +356,7 @@ export default function AssistantChatPanel({
         JSON.stringify({ ...next, scope: "goals-v1", growthEvidenceScope: "history-v1" })
       );
     } catch {
-      setNotice("浏览器未能保存授权更改。当前页面已更新，重新进入时请确认开关状态。");
+      setNotice("浏览器未能保存授权更改。当前页面已更新，重新进入时请确认开关状态。", "warning");
     }
   }
 
@@ -388,7 +430,7 @@ export default function AssistantChatPanel({
     }
     if (current()) {
       stopResearchPolling();
-      setNotice("研究仍在后台进行，稍后重新进入页面可查看真实状态。");
+      setNotice("研究仍在后台进行，稍后重新进入页面可查看真实状态。", "info");
     }
   }
 
@@ -398,18 +440,23 @@ export default function AssistantChatPanel({
     activeRequest.current = null;
   }, []);
   useEffect(() => {
+    const previous = lastOwner.current;
+    lastOwner.current = consentUser;
+    if (previous === null) return;
     cancelDictation();
     stopResearchPolling();
     setResearchDecision(null);
     activeRequest.current?.abort();
     activeRequest.current = null;
-    setMessages([welcome]);
+    setMessages([]);
     setGoalPlanProposal(undefined);
     setRetry(null);
     setDraft("");
     setSelectedGoalId(undefined);
     setBusy(false);
     setResearchBusy(false);
+    followsLatest.current = true;
+    setCanJumpToLatest(false);
   }, [consentUser, cancelDictation]);
   useEffect(() => {
     if (!researchConsent) {
@@ -438,16 +485,18 @@ export default function AssistantChatPanel({
 
   useEffect(() => {
     function prefill(event: Event) {
-      const detail = (event as CustomEvent<{ id: string; text: string }>).detail;
-      if (!retry && !activeRequest.current && typeof detail?.text === "string" && typeof detail.id === "string") {
+      const detail = (event as CustomEvent<{ id: string; text: string; fromLink?: boolean }>).detail;
+      if (!retry && !activeRequest.current && typeof detail?.text === "string" &&
+          typeof detail.id === "string" && !(detail.fromLink && draft.trim())) {
         cancelDictation();
         setDraft(detail.text.trim().slice(0, 600));
         setSelectedGoalId(detail.id);
+        onReturnToChat();
       }
     }
     window.addEventListener("stepmark:discuss-goal", prefill);
     return () => window.removeEventListener("stepmark:discuss-goal", prefill);
-  }, [retry, cancelDictation]);
+  }, [retry, draft, cancelDictation, onReturnToChat]);
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -458,13 +507,14 @@ export default function AssistantChatPanel({
     const permissions = { userId: consentUser, ...preferences, researchGrantAt: researchGrantAt.current };
     const pending = retry ?? { body: freezeChatRequest({
       ...permissions, message, selectedGoalId, selectedPractice, growthEvidenceTarget,
-      history: messages.filter((item) => item.id !== "welcome").slice(-6)
+      history: messages.slice(-6)
         .map(({ role, text }) => ({ role, text: text.trim().slice(0, 300).trimEnd() }))
         .filter((item) => item.text)
     }), receiptOnly: false };
     const requestId = pending.body.requestId;
     setRetry(pending);
     setBusy(true);
+    goToLatest();
     setNotice("");
     setDraft(message);
     if (!retry) {
@@ -499,7 +549,7 @@ export default function AssistantChatPanel({
             !permitsOriginalRequest(pending, { ...permissions, researchGrantAt: researchGrantAt.current }) ||
             (pending.body.consentToResearch && !researchAllowed.current))) {
           setRetry({ ...pending, receiptOnly: true });
-          setNotice("原请求的保存状态未确认。可以继续查询原回执，或明确发起新请求。");
+          setNotice("原请求的保存状态未确认。可以继续查询原回执，或明确发起新请求。", "warning");
           return;
         }
       }
@@ -579,7 +629,7 @@ export default function AssistantChatPanel({
         try {
           await onChanged(data.change?.habitId ?? data.progress?.habitId ?? null);
         } catch {
-          if (current()) setNotice("记录已成功处理，但页面统计暂时刷新失败；请重新进入成长进度查看。");
+          if (current()) setNotice("记录已成功处理，但页面统计暂时刷新失败；请重新进入成长进度查看。", "warning");
         }
       }
     } catch (error) {
@@ -594,172 +644,380 @@ export default function AssistantChatPanel({
     }
   }
 
-  const canSend = Boolean(consentUser) && !busy && !dictating &&
+  const canSend =
+    Boolean(consentUser) &&
+    !busy &&
+    !dictating &&
     (retry !== null || (availability === "ready" && consent && draft.trim().length >= 2));
+  const consentControl = (
+    <label className="assistant-consent">
+      <input
+        type="checkbox"
+        checked={consent}
+        disabled={busy || !consentUser}
+        onChange={(event) => changePreferences({ ...preferences, consent: event.target.checked })}
+      />
+      <span>
+        允许向服务器配置的第三方 AI
+        服务商发送我提交的消息、最近对话、习惯名称，以及目标、阶段、困难和进展摘要。
+        本浏览器记住此账户的授权，可随时关闭。
+      </span>
+    </label>
+  );
+
   return (
-    <section className="dashboard-panel assistant-chat" aria-label="StepMark AI 对话">
-      <div className="assistant-chat-heading">
-        <div>
-          <h2><span className="assistant-icon"><WorkbenchIcon name="spark" /></span>AI 工作台</h2>
-          <p>提问、复盘，或记录一次真实的行动。</p>
-        </div>
-        <span className="assistant-chat-tag" role="status">
-          {availabilityLabels[availability]}
-        </span>
-      </div>
-      <div className="assistant-messages" data-empty={messages.length === 1 && messages[0]?.id === "welcome"}
-        role="log" aria-live="polite" aria-label="对话消息">
-        {messages.map((item) => (
-          <p
-            className={"assistant-bubble " + (item.role === "user" ? "assistant-bubble-user" : "")}
-            key={item.id}
-          >
-            {item.text}
-          </p>
-        ))}
-      </div>
-      {consent && consentUser && goalPlanProposal &&
-        <AssistantGoalPlanCard key={`${goalPlanProposal.goalId}:${goalPlanProposal.expectedRevision}`}
-          proposal={goalPlanProposal} onDismiss={() => setGoalPlanProposal(undefined)} onSaved={() => {
-            if (owner.current !== consentUser) return;
-            setGoalPlanProposal(undefined);
-            setNotice("新计划已保存。");
-            void onChanged(null).catch(() => setNotice("新计划已保存，请刷新工作台。"));
-          }} />}
-      {consent && consentUser && practiceProposal && <AssistantPracticeCard key={practiceProposal.id} proposal={practiceProposal}
-        ownerId={consentUser} onDismiss={() => setPracticeProposal(undefined)} onSaved={(reference, reply) => {
-          if (owner.current !== consentUser) return;
-          setPracticeProposal(undefined);
-          setSelectedPractice(reference);
-          setEvidenceRevision((value) => value + 1);
-          setMessages((items) => [...items, { id: crypto.randomUUID(), role: "assistant" as const, text: reply }].slice(-16));
-        }} />}
-      <form onSubmit={send} className="assistant-send-form">
-        <label htmlFor="assistant-message">向 AI 描述你的行动或提问</label>
-        <div className="assistant-compose">
-          <textarea
-            id="assistant-message"
-            value={draft}
-            disabled={busy || retry !== null}
-            readOnly={dictating}
-            onChange={(event) => setDraft(event.target.value)}
-            maxLength={600}
-            rows={2}
-            placeholder="输入你的问题，或用语音说一说…"
-          />
-          <div className="assistant-compose-actions">
-            <button type="button" className="assistant-dictation" aria-pressed={dictating}
-              aria-describedby="assistant-dictation-help" disabled={busy || retry !== null || !consentUser || dictationPhase === "stopping"}
-              onClick={() => dictating ? stopDictation() : startDictation(draft)}>
-              <WorkbenchIcon name={dictating ? "stop" : "mic"} />{dictating ? "停止" : "语音"}
-            </button>
-            <button type="submit" className="assistant-submit" disabled={!canSend}>
-              <WorkbenchIcon name="send" />{busy ? "处理中…" : retry ? "查看原请求" : "发送"}
-            </button>
-          </div>
-        </div>
-        <p id="assistant-dictation-help" className="assistant-dictation-help" role="status">
-          {dictationNotice || (dictationPhase === "listening" ? "正在听写，文字会实时显示。" :
-            dictationPhase === "starting" ? "等待浏览器打开麦克风…" : dictationPhase === "stopping" ? "正在整理最后一段…" :
-              "语音由浏览器识别服务处理，转写后可修改再发送。")}
-        </p>
-        {retry && !busy && <button type="button" className="text-button" onClick={() => {
-          setRetry(null);
-          setNotice("下一次发送会创建新请求。");
-        }}>发起新请求</button>}
-        {selectedPractice && !retry && <button type="button" className="text-button" disabled={busy}
-          onClick={() => setSelectedPractice(undefined)}>取消关联当前实践</button>}
-        {growthEvidenceTarget && !retry && <button type="button" className="text-button" disabled={busy}
-          onClick={() => setGrowthEvidenceTarget(undefined)}>取消关联已选证据</button>}
-        <label className="assistant-consent">
-          <input
-            type="checkbox"
-            checked={consent}
-            disabled={busy || !consentUser}
-            onChange={(event) =>
-              changePreferences({ ...preferences, consent: event.target.checked })
-            }
-          />
-          <span>
-            允许向服务器配置的第三方 AI
-            服务商发送我提交的消息、最近对话、习惯名称，以及目标、阶段、困难和进展摘要。本浏览器记住此账户的授权，可随时关闭。
-          </span>
-        </label>
-        {consent && (
-          <label className="assistant-consent">
-            <input
-              type="checkbox"
-              checked={recordEvidence}
-              disabled={busy}
-              onChange={(event) =>
-                changePreferences({ ...preferences, recordEvidence: event.target.checked })
-              }
-            />
-            <span>记录成长证据时，AI 会结合当前原话和少量已有记录区分新行为与历史补充。</span>
-          </label>
-        )}
-        {consent && <label className="assistant-consent">
-          <input type="checkbox" checked={personalGrowth} disabled={busy || !consentUser}
-            onChange={(event) => changePreferences({ ...preferences, personalGrowth: event.target.checked })} />
-          <span>允许 AI 使用本人相关的长期成长摘要和已核对反馈。</span>
-        </label>}
-        {consent && (
-          <label className="assistant-consent">
-            <input
-              type="checkbox"
-              checked={researchConsent}
-              disabled={busy || researchBusy || !consentUser}
-              onChange={(event) => void changeResearchConsent(event.target.checked)}
-            />
-            <span>
-              允许 AI 选择后台研究。记录成长证据时，也可从你主动提供的信息中提出待确认的情境。关闭会撤回授权并请求取消所属任务。
-            </span>
-          </label>
-        )}
-        {researchDecision && (
-          <div className="assistant-chat-help" aria-live="polite" aria-label="本次研究任务">
-            <p>本次研究 · 研究结论不会自动采用</p>
-            {researchDecision.outcomes.map((outcome, index) => (
-              <div key={outcome.jobId ?? `${outcome.capabilityRef}:${outcome.targetRef}:${index}`}>
-                <p>
-                  {outcome.capabilityRef} · {outcome.status === "queued"
-                    ? researchStatusLabels[outcome.jobStatus ?? "PENDING"] ?? "状态未知"
-                    : outcome.status === "rejected"
-                      ? "未排队"
-                      : outcome.status === "no_action"
-                        ? "无需后台研究"
-                        : outcome.status}
-                </p>
-                {outcome.modelVersion && <p>研究模型版本：{outcome.modelVersion}</p>}
-                {(outcome.errorCode || outcome.reason) && (
-                  <p>原因：{outcome.errorCode ?? outcome.reason}</p>
-                )}
-                {researchResultText(outcome.resultSummary) && (
-                  <p>{researchResultText(outcome.resultSummary)}</p>
+    <section className="assistant-chat" aria-label="StepMark AI 对话">
+      <div
+        className="assistant-transcript"
+        ref={transcript}
+        onScroll={(event) => {
+          if (!visible) return;
+          const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
+          followsLatest.current = scrollHeight - scrollTop - clientHeight <= 32;
+          setCanJumpToLatest(!followsLatest.current);
+        }}
+      >
+        <div className="assistant-transcript-content">
+          {availability !== "ready" && (
+            <div className="assistant-connection" data-state={availability}>
+              <p role="status">{availabilityLabels[availability]}</p>
+              {(availability === "unconfigured" || availability === "unavailable") && (
+                <div className="assistant-inline-actions">
+                  <button type="button" className="text-button" onClick={checkAvailability}>
+                    重新检查 AI 配置
+                  </button>
+                  <a href="#habit-records">使用手动管理</a>
+                </div>
+              )}
+            </div>
+          )}
+          {!consent && availability === "ready" && (
+            <section
+              className="assistant-first-consent"
+              aria-labelledby="assistant-consent-heading"
+            >
+              <h2 id="assistant-consent-heading">授权后使用 AI</h2>
+              {consentControl}
+            </section>
+          )}
+          {messages.length === 0 && availability === "ready" && consent && (
+            <section className="assistant-empty" aria-label="开始对话">
+              <span className="assistant-empty-icon">
+                <WorkbenchIcon name="spark" />
+              </span>
+              <h2>今天，想推进什么？</h2>
+              <p>从手头的问题出发，一起梳理事实和下一步。</p>
+              <div className="assistant-suggestions">
+                {suggestions.map(({ label, text }) => (
+                  <button
+                    type="button"
+                    className="text-button"
+                    key={label}
+                    disabled={dictating || busy}
+                    onClick={() => {
+                      setDraft((current) => (current.trim() ? current : text));
+                      document.getElementById("assistant-message")?.focus();
+                    }}
+                  >
+                    {label}
+                    <WorkbenchIcon name="arrow" />
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+          <div className="assistant-messages" role="log" aria-live="polite" aria-label="对话消息">
+            {messages.map((item) => (
+              <div
+                className={
+                  item.role === "user"
+                    ? "assistant-message assistant-message-user"
+                    : "assistant-message"
+                }
+                key={item.id}
+              >
+                <span className="visually-hidden">{item.role === "user" ? "你" : "AI"}</span>
+                <p className="assistant-bubble">{messageContent(item.text)}</p>
+                {item.role === "assistant" && (
+                  <button
+                    type="button"
+                    className="text-button assistant-copy"
+                    aria-label="复制回复"
+                    onClick={() => void copyReply(item.text)}
+                  >
+                    复制
+                  </button>
                 )}
               </div>
             ))}
           </div>
-        )}
-        {(availability === "unconfigured" || availability === "unavailable") && (
-          <p className="assistant-chat-help">
-            可以继续使用手动管理。{" "}
-            <button type="button" className="text-button" onClick={checkAvailability}>
-              重新检查 AI 配置
+          {busy && (
+            <p className="assistant-chat-help" role="status">
+              正在处理请求…
+            </p>
+          )}
+          {consent && consentUser && goalPlanProposal && (
+            <AssistantGoalPlanCard
+              key={`${goalPlanProposal.goalId}:${goalPlanProposal.expectedRevision}`}
+              proposal={goalPlanProposal}
+              onDismiss={() => setGoalPlanProposal(undefined)}
+              onSaved={() => {
+                if (owner.current !== consentUser) return;
+                setGoalPlanProposal(undefined);
+                setNotice("新计划已保存。", "success");
+                void onChanged(null).catch(() =>
+                  setNotice("新计划已保存，请刷新工作台。", "warning")
+                );
+              }}
+            />
+          )}
+          {consent && consentUser && practiceProposal && (
+            <AssistantPracticeCard
+              key={practiceProposal.id}
+              proposal={practiceProposal}
+              ownerId={consentUser}
+              onDismiss={() => setPracticeProposal(undefined)}
+              onSaved={(reference, reply) => {
+                if (owner.current !== consentUser) return;
+                setPracticeProposal(undefined);
+                setSelectedPractice(reference);
+                setEvidenceRevision((value) => value + 1);
+                setMessages((items) =>
+                  [
+                    ...items,
+                    { id: crypto.randomUUID(), role: "assistant" as const, text: reply }
+                  ].slice(-16)
+                );
+              }}
+            />
+          )}
+          {researchDecision && (
+            <details className="assistant-research" aria-label="本次研究任务">
+              <summary>
+                本次研究 · {hasActiveResearch(researchDecision) ? "后台处理中" : "查看结果"}
+              </summary>
+              <p>研究结果供进一步核对。</p>
+              {researchDecision.outcomes.map((outcome, index) => (
+                <div
+                  key={outcome.jobId ?? `${outcome.capabilityRef}:${outcome.targetRef}:${index}`}
+                >
+                  <p>
+                    {outcome.capabilityRef} ·{" "}
+                    {outcome.status === "queued"
+                      ? (researchStatusLabels[outcome.jobStatus ?? "PENDING"] ?? "状态未知")
+                      : outcome.status === "rejected"
+                        ? "未排队"
+                        : outcome.status === "no_action"
+                          ? "无需后台研究"
+                          : outcome.status}
+                  </p>
+                  {outcome.modelVersion && <p>研究模型版本：{outcome.modelVersion}</p>}
+                  {(outcome.errorCode || outcome.reason) && (
+                    <p>原因：{outcome.errorCode ?? outcome.reason}</p>
+                  )}
+                  {researchResultText(outcome.resultSummary) && (
+                    <p>{researchResultText(outcome.resultSummary)}</p>
+                  )}
+                </div>
+              ))}
+            </details>
+          )}
+        </div>
+      </div>
+
+      <div className="assistant-footer">
+        <form onSubmit={send} className="assistant-send-form">
+          {canJumpToLatest && (
+            <button className="text-button assistant-jump" type="button" onClick={goToLatest}>
+              回到最新消息
             </button>
-          </p>
+          )}
+          {notice && (
+            <p className="assistant-notice" data-tone={notice.tone} role="status">
+              {notice.text}
+            </p>
+          )}
+          {(selectedGoalId || selectedPractice || growthEvidenceTarget || retry) && !busy && (
+            <div className="assistant-inline-actions assistant-associations">
+              {retry ? (
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => {
+                    setRetry(null);
+                    setNotice("下一次发送会创建新请求。", "info");
+                  }}
+                >
+                  发起新请求
+                </button>
+              ) : (
+                <>
+                  {selectedGoalId && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => setSelectedGoalId(undefined)}
+                    >
+                      取消关联目标
+                    </button>
+                  )}
+                  {selectedPractice && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => setSelectedPractice(undefined)}
+                    >
+                      取消关联当前实践
+                    </button>
+                  )}
+                  {growthEvidenceTarget && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => setGrowthEvidenceTarget(undefined)}
+                    >
+                      取消关联已选证据
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+          <label htmlFor="assistant-message" className="visually-hidden">
+            向 AI 描述行动或提问
+          </label>
+          <div className="assistant-compose">
+            <textarea
+              id="assistant-message"
+              value={draft}
+              disabled={busy || retry !== null}
+              readOnly={dictating}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Enter" &&
+                  (event.ctrlKey || event.metaKey) &&
+                  !event.nativeEvent.isComposing &&
+                  event.keyCode !== 229
+                ) {
+                  event.preventDefault();
+                  event.currentTarget.form?.requestSubmit();
+                }
+              }}
+              maxLength={600}
+              rows={2}
+              placeholder="输入问题、行动或结果…"
+            />
+            <div className="assistant-compose-actions">
+              <button
+                type="button"
+                className="assistant-dictation"
+                aria-pressed={dictating}
+                aria-describedby="assistant-dictation-help"
+                disabled={busy || retry !== null || !consentUser || dictationPhase === "stopping"}
+                onClick={() => (dictating ? stopDictation() : startDictation(draft))}
+              >
+                <WorkbenchIcon name={dictating ? "stop" : "mic"} />
+                {dictating ? "停止" : "语音"}
+              </button>
+              <button type="submit" className="assistant-submit" disabled={!canSend}>
+                <WorkbenchIcon name="send" />
+                {busy ? "处理中…" : retry ? "查看原请求" : "发送"}
+              </button>
+            </div>
+          </div>
+          <div className="assistant-composer-meta">
+            <p id="assistant-dictation-help" className="assistant-dictation-help" role="status">
+              {dictationNotice ||
+                (dictationPhase === "listening"
+                  ? "正在听写，文字实时显示。"
+                  : dictationPhase === "starting"
+                    ? "等待浏览器打开麦克风…"
+                    : dictationPhase === "stopping"
+                      ? "正在整理最后一段…"
+                      : "语音由浏览器处理，发送前可编辑。")}
+            </p>
+            {consent && (
+              <details
+                className="assistant-permissions"
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && event.currentTarget.open) {
+                    event.currentTarget.open = false;
+                    event.currentTarget.querySelector("summary")?.focus();
+                  }
+                }}
+              >
+                <summary>管理授权</summary>
+                <div className="assistant-permissions-panel">
+                  <h2>对话授权</h2>
+                  {consentControl}
+                  <label className="assistant-consent">
+                    <input
+                      type="checkbox"
+                      checked={recordEvidence}
+                      disabled={busy}
+                      onChange={(event) =>
+                        changePreferences({ ...preferences, recordEvidence: event.target.checked })
+                      }
+                    />
+                    <span>
+                      记录成长证据时，AI 会结合当前原话和少量已有记录区分新行为与历史补充。
+                    </span>
+                  </label>
+                  <label className="assistant-consent">
+                    <input
+                      type="checkbox"
+                      checked={personalGrowth}
+                      disabled={busy || !consentUser}
+                      onChange={(event) =>
+                        changePreferences({ ...preferences, personalGrowth: event.target.checked })
+                      }
+                    />
+                    <span>允许 AI 使用本人相关的长期成长摘要和已核对反馈。</span>
+                  </label>
+                  <label className="assistant-consent">
+                    <input
+                      type="checkbox"
+                      checked={researchConsent}
+                      disabled={busy || researchBusy || !consentUser}
+                      onChange={(event) => void changeResearchConsent(event.target.checked)}
+                    />
+                    <span>
+                      允许 AI
+                      选择后台研究。记录成长证据时，也可从你主动提供的信息中提出待确认的情境。关闭会撤回授权并请求取消所属任务。
+                    </span>
+                  </label>
+                </div>
+              </details>
+            )}
+          </div>
+          {consent && (
+            <p className="assistant-permission-summary">
+              AI 已授权 · 成长证据：{recordEvidence ? "开" : "关"} · 长期摘要：
+              {personalGrowth ? "开" : "关"} · 研究：{researchConsent ? "开" : "关"}
+            </p>
+          )}
+        </form>
+      </div>
+
+      {evidenceHost &&
+        createPortal(
+          <WorkEvidencePanel
+            key={consentUser}
+            revision={evidenceRevision}
+            researchConsent={researchConsent}
+            userId={consentUser}
+            onUse={
+              consent && recordEvidence && !retry && !busy
+                ? (reference) => {
+                    setGrowthEvidenceTarget(reference);
+                    onReturnToChat();
+                  }
+                : undefined
+            }
+          />,
+          evidenceHost
         )}
-        {notice && (
-          <p className="assistant-error" role="status">
-            {notice}
-          </p>
-        )}
-      </form>
-      <WorkEvidencePanel key={consentUser} revision={evidenceRevision} researchConsent={researchConsent} userId={consentUser}
-        onUse={consent && recordEvidence && !retry && !busy ? (reference) => {
-          setGrowthEvidenceTarget(reference);
-          document.getElementById("assistant-message")?.focus();
-        } : undefined} />
     </section>
   );
 }

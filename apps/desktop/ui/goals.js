@@ -7,7 +7,8 @@ const GOAL_STATUS = {
   PAUSED: "暂缓",
   COMPLETED: "已完成",
   CANCELLED: "已取消",
-  ARCHIVED: "已归档"
+  ARCHIVED: "已归档",
+  SKIPPED: "已跳过"
 };
 
 function progressText(goal) {
@@ -21,7 +22,7 @@ function progressText(goal) {
     return `${derived.percent}% · ${detail}`;
   }
   if (derived.totalStages > 0) {
-    return `当前阶段 ${derived.currentStageKey ?? "待定"} · ${derived.completedStages}/${derived.totalStages} 阶段`;
+    return `已完成 ${derived.completedStages}/${derived.totalStages} 阶段`;
   }
   return derived.latestProgressAtMs != null ? "已有进展反馈，详见记录" : "尚无进展记录";
 }
@@ -48,6 +49,7 @@ function goalCard(invoke, reload, goal, current) {
 
   const details = document.createElement("details");
   const body = document.createElement("div");
+  body.setAttribute("role", "status");
   details.append(textElement("summary", "查看计划与进展"), body);
   let loaded = false;
   let loading = false;
@@ -58,37 +60,43 @@ function goalCard(invoke, reload, goal, current) {
     try {
       const detail = await invoke("get_goal_detail", { goalId: goal.id });
       if (!current()) return;
-      const rows = [];
+      const { goal: updated } = detail;
       const stages = (detail.stages ?? [])
-        .filter((stage) => stage.planVersion === detail.goal.planVersion)
+        .filter((stage) => stage.planVersion === updated.planVersion)
         .sort((a, b) => a.orderIndex - b.orderIndex);
-      for (const stage of stages) {
-        rows.push(
-          textElement(
-            "p",
-            `${stage.title} · ${stage.status === "COMPLETED" ? "已完成" : stage.status === "ACTIVE" ? "当前" : "未开始"}`
-          )
-        );
-        if (stage.content) rows.push(textElement("small", stage.content));
-        if (stage.completionCriterion)
-          rows.push(textElement("small", "验收：" + stage.completionCriterion));
+      const sections = [];
+      const section = (title, ...children) => {
+        const group = textElement("section", "", "goal-detail-group");
+        group.append(textElement("h4", title), ...children);
+        sections.push(group);
+      };
+      section("目标与完成标准", textElement("p", updated.description || updated.title),
+        textElement("p", updated.completionCriterion || "待补充完成标准"));
+      const activeStage = stages.find((stage) => stage.stageKey === updated.derivedProgress?.currentStageKey);
+      section("当前阶段与下一步", textElement("p", activeStage?.title || progressText(updated)),
+        textElement("p", updated.nextAction || "待记录下一步"));
+      const issues = updated.derivedProgress?.openIssues ?? [];
+      if (issues.length) sections.at(-1).append(textElement("small", "尚未解决：" + issues.join("；")));
+      if (stages.length) {
+        const list = document.createElement("ol");
+        for (const stage of stages) {
+          const item = textElement("li", `${stage.title} · ${GOAL_STATUS[stage.status] ?? stage.status}`);
+          if (stage.content) item.append(textElement("small", stage.content));
+          if (stage.completionCriterion) item.append(textElement("small", "验收：" + stage.completionCriterion));
+          list.append(item);
+        }
+        section("阶段列表", list);
       }
-      const issues = detail.goal?.derivedProgress?.openIssues ?? [];
-      if (issues.length) rows.push(textElement("p", "尚未解决：" + issues.join("；")));
       const recent = (detail.evidence ?? []).slice(0, 5);
-      for (const row of recent) {
-        rows.push(
-          textElement(
-            "small",
-            row.quote +
-              (row.reviewStatus !== "active"
-                ? "（已" + (row.reviewStatus === "withdrawn" ? "撤回" : "更正") + "）"
-                : "")
-          )
-        );
+      if (recent.length) {
+        const list = document.createElement("ul");
+        for (const row of recent) {
+          const suffix = row.reviewStatus !== "active" ? (row.reviewStatus === "withdrawn" ? "（已撤回）" : "（已更正）") : "";
+          list.append(textElement("li", row.quote + suffix));
+        }
+        section("最近证据", list);
       }
-      if (!rows.length) rows.push(textElement("p", "还没有进展记录。"));
-      body.replaceChildren(...rows);
+      body.replaceChildren(...sections);
       loaded = true;
     } catch {
       if (current()) body.replaceChildren(textElement("p", "暂时无法读取。可收起后重试，或在网页查看。"));
@@ -97,10 +105,22 @@ function goalCard(invoke, reload, goal, current) {
     }
   });
   details.className = "habit-detail";
-  card.append(details);
 
   const actions = document.createElement("div");
-  actions.className = "goal-actions";
+  actions.className = "actions";
+  const menu = document.createElement("details");
+  menu.className = "goal-menu";
+  const moreActions = textElement("summary", "更多操作", "quiet");
+  moreActions.setAttribute("aria-label", `更多操作：${goal.title ?? "未命名目标"}`);
+  const menuItems = document.createElement("div");
+  menuItems.className = "goal-menu-items";
+  menu.append(moreActions, menuItems);
+  menu.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !menu.open) return;
+    event.preventDefault();
+    menu.open = false;
+    moreActions.focus();
+  });
   let saving = false;
   async function change(target) {
     if (saving || !current()) return;
@@ -114,6 +134,7 @@ function goalCard(invoke, reload, goal, current) {
       });
       if (!current()) return;
       status("goal-status", "");
+      if (document.activeElement === moreActions) el("goal-refresh").focus();
       await reload();
     } catch (error) {
       if (current()) status("goal-status", String(error), true);
@@ -124,10 +145,14 @@ function goalCard(invoke, reload, goal, current) {
   const button = (label, target) => {
     const item = textElement("button", label, "quiet");
     item.type = "button";
-    item.addEventListener("click", () => void change(target));
+    item.addEventListener("click", () => {
+      menu.open = false;
+      moreActions.focus();
+      void change(target);
+    });
     return item;
   };
-  const discuss = textElement("button", "与 AI 讨论", "quiet");
+  const discuss = textElement("button", "在网页与 AI 讨论 ↗", "text-button");
   discuss.type = "button";
   discuss.addEventListener(
     "click",
@@ -137,19 +162,30 @@ function goalCard(invoke, reload, goal, current) {
       )
   );
   actions.append(discuss);
-  if (goal.status === "PENDING") actions.append(button("开始", "ACTIVE"));
-  if (goal.status === "ACTIVE") actions.append(button("暂停", "PAUSED"));
-  if (goal.status === "PAUSED") actions.append(button("恢复", "ACTIVE"));
+  if (goal.status === "PENDING") menuItems.append(button("开始", "ACTIVE"));
+  if (goal.status === "ACTIVE") menuItems.append(button("暂停", "PAUSED"));
+  if (goal.status === "PAUSED") menuItems.append(button("恢复", "ACTIVE"));
   if (goal.status === "ACTIVE" || goal.status === "PENDING")
-    actions.append(button("完成", "COMPLETED"));
-  if (goal.status !== "ARCHIVED") actions.append(button("归档", "ARCHIVED"));
-  if (actions.childElementCount) card.append(actions);
+    menuItems.append(button("完成", "COMPLETED"));
+  if (goal.status !== "ARCHIVED") menuItems.append(button("归档", "ARCHIVED"));
+  if (menuItems.childElementCount) actions.append(menu);
+  card.append(actions, details);
   return card;
 }
 
 export function initializeGoalsPanel(invoke) {
   let connected = false;
+  let selected = "habits";
   let pages = newGoalPages();
+
+  function selectGrowthView(view) {
+    selected = view;
+    const showGoals = connected && selected === "goals";
+    el("show-habits").setAttribute("aria-pressed", String(!showGoals));
+    el("show-goals").setAttribute("aria-pressed", String(showGoals));
+    el("habit-panel").hidden = showGoals;
+    el("goal-panel").hidden = !showGoals;
+  }
 
   async function reload() {
     if (!connected || !invoke) return;
@@ -184,7 +220,7 @@ export function initializeGoalsPanel(invoke) {
       inactiveContainer.replaceChildren(...inactive.map((goal) => goalCard(invoke, reload, goal, current)));
       el("goal-inactive-group").hidden = inactive.length === 0;
       el("goal-hint").textContent = items.length
-        ? "目标进展来自你的反馈；桌面端可查看计划与调整状态。"
+        ? (active.length === 0 ? "暂无进行中或待开始的目标。" : "")
         : "暂无目标。打开目标工作区即可创建目标或与 AI 规划。";
       status("goal-status", "");
     } catch (error) {
@@ -208,7 +244,8 @@ export function initializeGoalsPanel(invoke) {
     el("goal-inactive-group").hidden = true;
     el("goal-more").hidden = true;
     status("goal-status", "");
-    el("goal-panel").hidden = !connected;
+    el("growth-segments").hidden = !connected;
+    selectGrowthView(connected ? selected : "habits");
     if (connected) void reload();
   }
 
@@ -216,7 +253,14 @@ export function initializeGoalsPanel(invoke) {
     document.addEventListener("account-ready", (event) => setConnected(event.detail?.workspace === true));
     document.addEventListener("account-signed-out", () => setConnected(false));
     document.addEventListener("goals-changed", () => void reload());
+    document.addEventListener("pointerdown", (event) => {
+      for (const menu of document.querySelectorAll(".goal-menu[open]")) {
+        if (!menu.contains(event.target)) menu.open = false;
+      }
+    });
   }
+  el("show-habits").addEventListener("click", () => selectGrowthView("habits"));
+  el("show-goals").addEventListener("click", () => selectGrowthView("goals"));
   el("goal-refresh").addEventListener("click", () => void reload());
   el("goal-more").addEventListener("click", () => void more());
   el("goal-workspace").addEventListener(

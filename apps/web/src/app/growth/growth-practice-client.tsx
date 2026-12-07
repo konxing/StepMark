@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { AppPage } from "../app-page";
 import { growthPrompts, type GrowthPractice } from "@/lib/growth-practice";
 import PracticeEditor, { type PracticeSelection } from "./growth-practice-editor";
 import { growthPracticeErrorMessage, requestGrowthPractice } from "./growth-practice-api";
@@ -128,47 +128,9 @@ export default function GrowthPracticeClient() {
       : selection.practice.id + "-" + selection.practice.revision;
 
   return (
-    <main className={styles.shell}>
-      <header className={styles.header}>
-        <Link
-          href="/dashboard"
-          className="wordmark"
-          onClick={(event) => {
-            if (!mayLeave()) event.preventDefault();
-          }}
-        >
-          STEP<span>MARK</span>
-          <span className="brand-dot">.</span>
-        </Link>
-        <nav className={styles.nav} aria-label="自主实践导航">
-          <a href="#practice-history" className={styles.back}>
-            我的实践
-          </a>
-          <Link
-            href="/dashboard"
-            className={styles.back}
-            onClick={(event) => {
-              if (!mayLeave()) event.preventDefault();
-            }}
-          >
-            返回控制台
-          </Link>
-        </nav>
-      </header>
-      <section className={styles.hero} aria-labelledby="growth-title">
-        <div className={styles.heroInner}>
-          <h1 id="growth-title">自主实践</h1>
-          <p>
-            从一个你真正在意的问题出发。做一小步，用实际结果修正判断，再决定接下来学什么、做什么。
-          </p>
-          <ol className={styles.path}>
-            <li>发现问题</li>
-            <li>动手验证</li>
-            <li>记录证据</li>
-            <li>决定下一步</li>
-          </ol>
-        </div>
-      </section>
+    <AppPage mayLeave={mayLeave} toolbar={<a href="#practice-history">我的实践</a>}>
+      <h1>自主实践</h1>
+      <p className="app-page-description">安排一次小实践，记录真实结果，再决定下一步。</p>
       <div className={styles.workspace}>
         <section className={styles.main} ref={editor} tabIndex={-1} aria-label="实践记录编辑区">
           {notice && (
@@ -251,6 +213,6 @@ export default function GrowthPracticeClient() {
           </button>
         </aside>
       </div>
-    </main>
+    </AppPage>
   );
 }

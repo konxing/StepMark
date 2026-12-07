@@ -53,9 +53,9 @@ export function AssistantGoalPlanCard({ proposal, onSaved, onDismiss }: {
       </li>)}
     </ol>
     <div className="goal-actions">
-      <button type="button" disabled={busy} onClick={() => void applyPlan()}>确认新计划</button>
-      <button type="button" disabled={busy} onClick={onDismiss}>暂不调整</button>
+      <button type="button" className="assistant-submit" disabled={busy} onClick={() => void applyPlan()}>确认新计划</button>
+      <button type="button" className="text-button" disabled={busy} onClick={onDismiss}>暂不调整</button>
     </div>
-    {notice && <p role="status">{notice}</p>}
+    {notice && <p className="assistant-notice" data-tone="warning" role="status">{notice}</p>}
   </section>;
 }

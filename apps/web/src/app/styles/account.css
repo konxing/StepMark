@@ -1,106 +1,37 @@
 .account-shell {
-  max-width: 510px;
-  margin: 7vh auto;
-  padding: 35px 26px;
-  background: #fff;
-  border: 1px solid #e2e7df;
-  border-radius: 16px;
+  width: min(calc(100% - 2rem), 32rem);
+  margin: clamp(1rem, 7vh, 4rem) auto;
+  padding: clamp(1rem, 4vw, 2rem);
+  background: var(--surface);
+  border-radius: .875rem;
 }
 
-.account-shell h1 {
-  font-size: 32px;
-  margin: 46px 0 13px;
+.account-shell h1 { font-size: 1.75rem; font-weight: 600; margin: 1.5rem 0 .5rem; }
+.account-shell p, .account-form small, .habit-row small { color: var(--muted); }
+.account-shell a:not(.wordmark), .settings-group a { color: var(--accent); text-decoration: underline; text-underline-offset: .2em; }
+.account-form { display: grid; max-width: 29rem; gap: .625rem; }
+.account-form label { font-size: .875rem; font-weight: 500; }
+.account-form :is(input, textarea) { width: 100%; padding: .625rem .75rem; }
+.account-form textarea { min-height: 6rem; resize: vertical; }
+.account-form :is(button, .account-button), .account-button, .assess-button, .save-feeling {
+  padding: .5rem .875rem;
+  border: 1px solid transparent;
+  border-radius: .5625rem;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
-.account-shell p {
-  line-height: 1.7;
-  color: #677d6f;
-}
-
-.account-shell a:not(.wordmark) {
-  color: #397759;
-  text-decoration: underline;
-}
-
-.account-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.account-form label {
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.account-form input,
-.account-form textarea {
-  width: 100%;
-  min-height: 46px;
-  padding: 12px 13px;
-  border: 1px solid #bdcbbf;
-  border-radius: 8px;
-  background: white;
-  color: #183a2d;
-  font: inherit;
-}
-
-.account-form textarea {
-  min-height: 96px;
-  resize: vertical;
-}
-
-.account-form input:focus,
-.account-form textarea:focus {
-  outline: 2px solid #2f7856;
-  outline-offset: 2px;
-}
-
-/* Shared controls for account forms and habit actions. */
-.account-form button,
-.account-button,
-.habit-actions button:not(.text-button) {
-  border: 0;
-  border-radius: 7px;
-  background: #173a2c;
-  color: #fff;
-  padding: 13px 16px;
-  cursor: pointer;
-  font: inherit;
-}
-
-.account-form button:disabled,
-.habit-actions button:disabled {
-  cursor: not-allowed;
-  opacity: .5;
-}
-
-.account-form small,
-.habit-row small {
-  color: #70887b;
-  font-size: 12px;
-}
-
-.settings-divider {
-  border: 0;
-  border-top: 1px solid #e2e8df;
-  margin: 42px 0;
-}
-
-.account-form button.danger-action {
-  background: #a22b2b;
-}
-
-.account-form button.danger-action:disabled {
-  background: #b9bcb7;
-  color: #fff;
-}
-
-@media (max-width: 700px) {
-  .account-shell {
-    margin: 0;
-    border: 0;
-    border-radius: 0;
-    min-height: 100vh;
-  }
-}
+.account-form button.danger-action { justify-self: start; border-color: currentColor; background: var(--danger-soft); color: var(--danger); }
+.settings-groups { display: grid; gap: 1rem; margin-top: 1.25rem; }
+.settings-group { padding: clamp(1rem, 3vw, 1.5rem); border-radius: .875rem; background: var(--surface); }
+.settings-group h2 { margin: 0; font-size: 1.125rem; font-weight: 600; }
+.settings-group > p { color: var(--muted); margin: .5rem 0 .75rem; }
+.settings-group section { padding-top: 1rem; border-top: 1px solid var(--separator); }
+.settings-group section h2 { margin-bottom: .75rem; }
+.settings-fields { margin: .5rem 0 0; }
+.settings-fields > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .375rem 1rem; padding: .625rem 0; }
+.settings-fields > div + div { border-top: 1px solid var(--separator); }
+.settings-fields dt { color: var(--muted); }
+.settings-fields dd { margin: 0; }
+.settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.settings-danger h2 { color: var(--danger); }

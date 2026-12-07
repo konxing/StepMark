@@ -64,7 +64,11 @@ export async function POST(request: NextRequest, context: Context) {
 export async function GET(request: NextRequest, context: Context) {
   try {
     const principal = await principalFromRequest(request);
-    if (principal.kind === "WEB") requireSameOrigin(request);
+    // A same-origin browser GET omits Origin and supplies Fetch Metadata.
+    if (principal.kind === "WEB" &&
+        (request.headers.has("origin") || request.headers.get("sec-fetch-site") !== "same-origin")) {
+      requireSameOrigin(request);
+    }
     const { id } = await context.params;
     if (!z.uuid().safeParse(id).success) throw new ApiError(404, "NOT_FOUND");
     await enforceRateLimit("habit-model-fit-status", principal.userId, 120, 60 * 60 * 1000);

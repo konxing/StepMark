@@ -17,16 +17,31 @@ import MeasurementEvidencePanel from "./measurement-evidence-panel";
 import HabitAbilityResearchPanel from "./habit-ability-research-panel";
 import { WorkbenchIcon, type WorkbenchIconName } from "./workbench-icon";
 
-const navigation: { href: string; label: string; icon: WorkbenchIconName }[] = [
-  { href: "#workbench", label: "工作台", icon: "home" },
-  { href: "#assistant-records", label: "AI 工作台", icon: "spark" },
-  { href: "#habit-records", label: "习惯成长", icon: "leaf" },
-  { href: "#goals", label: "目标与计划", icon: "target" },
-  { href: "#assessment-records", label: "能力评估", icon: "bars" },
-  { href: "/practice", label: "独立练习", icon: "training" },
-  { href: "#work-evidence", label: "成长证据", icon: "record" },
-  { href: "/settings", label: "账户与设置", icon: "settings" }
+type WorkbenchView = "assistant" | "goals" | "habits" | "ability";
+
+const viewTitles: Record<WorkbenchView, string> = {
+  assistant: "AI 工作台",
+  goals: "目标与计划",
+  habits: "习惯成长",
+  ability: "能力与证据"
+};
+
+const navigation: { href: string; view?: WorkbenchView; label: string; icon: WorkbenchIconName }[] = [
+  { href: "#workbench", view: "assistant", label: viewTitles.assistant, icon: "spark" },
+  { href: "#goals", view: "goals", label: viewTitles.goals, icon: "target" },
+  { href: "#habit-records", view: "habits", label: viewTitles.habits, icon: "leaf" },
+  { href: "/growth", label: "自主实践", icon: "training" },
+  { href: "#ability", view: "ability", label: viewTitles.ability, icon: "bars" }
 ];
+
+function viewForHash(hash: string): WorkbenchView {
+  if (hash === "#goals" || /^#goal-[0-9a-f-]{36}$/i.test(hash)) return "goals";
+  if (hash === "#habit-records" || hash === "#habit-reviews" || hash === "#habit-progress")
+    return "habits";
+  if (hash === "#ability" || hash === "#assessment-records" || hash === "#work-evidence")
+    return "ability";
+  return "assistant";
+}
 
 type Habit = {
   id: string;
@@ -49,8 +64,17 @@ export default function DashboardClient({ email }: { email: string }) {
   const [showCorrections, setShowCorrections] = useState(false);
   const [dueReviews, setDueReviews] = useState<DueHabitReview[]>([]);
   const [totalDue, setTotalDue] = useState<number | null>(null);
-  const [activeSection, setActiveSection] = useState("#workbench");
-  const [todayLabel, setTodayLabel] = useState("");
+  const [sectionHash, setSectionHash] = useState("#workbench");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [visited, setVisited] = useState<Record<WorkbenchView, boolean>>({
+    assistant: true,
+    goals: false,
+    habits: false,
+    ability: false
+  });
+  const [focusComposer, setFocusComposer] = useState(0);
+  const [evidenceHost, setEvidenceHost] = useState<HTMLDivElement | null>(null);
+  const view = viewForHash(sectionHash);
   const [habitsLoaded, setHabitsLoaded] = useState(false);
   const [title, setTitle] = useState("");
   const [action, setAction] = useState("");
@@ -92,29 +116,48 @@ export default function DashboardClient({ email }: { email: string }) {
   }, []);
 
   useEffect(() => {
-    void load().catch(() => setMessage("读取失败，请检查数据库连接。"));
-  }, [load]);
-
-  const openAssessmentPanel = useCallback(() => {
-    const panel = assessmentPanel.current;
-    if (!panel) return;
-    panel.open = true;
-    setAssessmentVisited(true);
-  }, []);
+    if (visited.habits) void load().catch(() => setMessage("读取习惯失败，请稍后重试。"));
+  }, [load, visited.habits]);
 
   useEffect(() => {
-    function followAssessmentLink() {
-      setActiveSection(location.hash || "#workbench");
-      if (location.hash === "#assessment-records") openAssessmentPanel();
+    function followLink() {
+      setSectionHash(location.hash || "#workbench");
+      setMenuOpen(false);
     }
-    followAssessmentLink();
-    window.addEventListener("hashchange", followAssessmentLink);
-    return () => window.removeEventListener("hashchange", followAssessmentLink);
-  }, [openAssessmentPanel]);
+    followLink();
+    window.addEventListener("hashchange", followLink);
+    return () => window.removeEventListener("hashchange", followLink);
+  }, []);
 
   useEffect(() => {
-    setTodayLabel(new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long" }).format(new Date()));
+    setVisited((previous) => previous[view] ? previous : { ...previous, [view]: true });
+  }, [view]);
+
+  useEffect(() => {
+    if (sectionHash === "#assessment-records" && assessmentPanel.current) {
+      assessmentPanel.current.open = true;
+      setAssessmentVisited(true);
+    }
+    if (
+      (view === "habits" && (sectionHash !== "#habit-progress" || selected)) ||
+      (view === "ability" && (sectionHash !== "#work-evidence" || evidenceHost)) ||
+      sectionHash === "#goals"
+    ) {
+      const target = document.getElementById(sectionHash.slice(1));
+      if (sectionHash === "#work-evidence" && target instanceof HTMLDetailsElement) target.open = true;
+      target?.scrollIntoView({ block: "start" });
+    }
+  }, [sectionHash, view, evidenceHost, selected, detailRevision]);
+
+  const showComposer = useCallback(() => {
+    if (location.hash !== "#assistant-records") location.hash = "#assistant-records";
+    setSectionHash("#assistant-records");
+    setFocusComposer((value) => value + 1);
   }, []);
+
+  useEffect(() => {
+    if (focusComposer) document.getElementById("assistant-message")?.focus({ preventScroll: true });
+  }, [focusComposer]);
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -243,7 +286,7 @@ export default function DashboardClient({ email }: { email: string }) {
     }
   }
 
-  async function detail(id: string, eventId: string | null = null) {
+  async function detail(id: string, eventId: string | null = null, reveal = true) {
     const request = ++detailRequest.current;
     try {
       const [insightResponse, eventResponse] = await Promise.all([
@@ -263,9 +306,7 @@ export default function DashboardClient({ email }: { email: string }) {
       setDetailRevision((value) => value + 1);
       setShowCorrections(false);
       setCorrectionHistory(null);
-      requestAnimationFrame(() =>
-        document.getElementById("habit-progress")?.scrollIntoView({ block: "start" })
-      );
+      if (reveal && location.hash !== "#habit-progress") location.hash = "#habit-progress";
     } catch {
       if (request === detailRequest.current) setMessage("无法读取记录。");
     }
@@ -278,229 +319,285 @@ export default function DashboardClient({ email }: { email: string }) {
 
   return (
     <div className="workbench-shell">
-      <aside className="workbench-sidebar">
-        <a className="workbench-brand" href="/" aria-label="StepMark 首页">
-          <span className="workbench-brand-mark" aria-hidden="true" />StepMark
-        </a>
-        <nav aria-label="工作台导航">
-          {navigation.map(({ href, label, icon }) => (
-            <a href={href} key={href} aria-current={href === activeSection ? "location" : undefined}
-              onClick={href === "#assessment-records" ? openAssessmentPanel : undefined}>
-              <WorkbenchIcon name={icon} />{label}
-            </a>
-          ))}
-        </nav>
-      </aside>
-      <main className="dashboard-shell workbench-main" id="workbench">
-      <header className="dashboard-header">
-        <h1>工作台</h1>
-        <div className="workbench-account">
-          {todayLabel && <span className="workbench-date"><WorkbenchIcon name="calendar" />{todayLabel}</span>}
-          <span className="account-email" title={email}>{email}</span>
-          <button className="text-button" onClick={logout}>
-            退出
-          </button>
-        </div>
-      </header>
-      <section className="workbench-welcome" aria-labelledby="workbench-welcome-title">
-        <div>
-          <h2 id="workbench-welcome-title">今天，想推进什么？</h2>
-          <p>从手头的问题出发，和 AI 一起梳理事实、计划与下一步。</p>
-          <a href="#assistant-records" className="workbench-cta"
-            onClick={() => document.getElementById("assistant-message")?.focus({ preventScroll: true })}>
-            <WorkbenchIcon name="spark" />开始与 AI 对话<WorkbenchIcon name="arrow" />
-          </a>
-        </div>
-      </section>
-      <nav className="workbench-metrics" aria-label="成长概览">
-        <a href="#habit-records">
-          <span className="workbench-stat-icon"><WorkbenchIcon name="leaf" /></span>
-          <span><small>已记录的习惯</small><strong>{habitsLoaded ? habits.length : "—"}</strong></span>
-        </a>
-        <a href="#habit-records">
-          <span className="workbench-stat-icon"><WorkbenchIcon name="record" /></span>
-          <span><small>习惯事件记录</small><strong>{habitsLoaded ? habits.reduce((count, habit) => count + habit._count.events, 0) : "—"}</strong></span>
-        </a>
-        <a href="#habit-reviews">
-          <span className="workbench-stat-icon"><WorkbenchIcon name="clock" /></span>
-          <span><small>待复查的习惯</small><strong>{totalDue ?? "—"}</strong></span>
-        </a>
-        <a href="#assessment-records" onClick={openAssessmentPanel}>
-          <span className="workbench-stat-icon"><WorkbenchIcon name="bars" /></span>
-          <span><small>能力概览</small><strong className="workbench-stat-link">查看证据</strong></span>
-        </a>
-      </nav>
-      <div className="workbench-grid">
-        <div id="assistant-records">
-        <AssistantChatPanel
-          onChanged={async (id) => {
-            await load();
-            setGoalRevision((value) => value + 1);
-            if (id) await detail(id);
-          }}
-        />
-        </div>
-        <div className="workbench-overview">
-          <section className="dashboard-panel due-review-panel" id="habit-reviews">
-            <h2><WorkbenchIcon name="clock" />习惯复查</h2>
-            {totalDue === null ? <p>等待习惯复查信息。</p> : totalDue === 0 ? <p>目前没有待复查的习惯。</p> :
-              <div className="due-review-list">
-                {dueReviews.slice(0, 4).map((review) => (
-                  <button type="button" key={review.habitId} onClick={() => detail(review.habitId)}>
-                    <span>{review.title}</span>
-                    <small>{review.reviewReason === "recent_difficulty" ? "最近启动更费力" :
-                      review.reviewReason === "recent_misses" ? "复查触发情境与行动难度" : "看看现在是否仍然自然"}</small>
-                  </button>
-                ))}
-              </div>}
-            <a href="#habit-records" className="workbench-panel-link">查看习惯<WorkbenchIcon name="arrow" /></a>
-          </section>
-          <GoalPanel revision={goalRevision} />
-        </div>
-      </div>
-      <details
-        id="assessment-records"
-        className="dashboard-panel"
-        ref={assessmentPanel}
-        onToggle={(event) => {
-          if (event.currentTarget.open) setAssessmentVisited(true);
+      <aside
+        className="workbench-sidebar"
+        data-menu-open={menuOpen}
+        onKeyDown={(event) => {
+          if (menuOpen && event.key === "Escape") {
+            setMenuOpen(false);
+            event.currentTarget.querySelector<HTMLButtonElement>(".workbench-nav-toggle")?.focus();
+          }
         }}
       >
-        <summary><WorkbenchIcon name="bars" />能力评估与历史记录</summary>
-        {assessmentVisited && (
-          <>
-            <CapabilityCoachPanel
-              revision={detailRevision + trainingRevision}
-              onHabitCreated={async (id) => {
+        <div className="workbench-brandbar">
+          <a className="workbench-brand" href="#workbench" onClick={() => setMenuOpen(false)}>
+            <span className="workbench-brand-mark" aria-hidden="true">
+              <WorkbenchIcon name="steps" />
+            </span>
+            StepMark
+          </a>
+          <button
+            type="button"
+            className="workbench-nav-toggle text-button"
+            aria-expanded={menuOpen}
+            aria-controls="workbench-navigation"
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <WorkbenchIcon name="menu" />
+            菜单
+          </button>
+        </div>
+        <div className="workbench-navigation" id="workbench-navigation">
+          <nav aria-label="工作台导航">
+            {navigation.map(({ href, label, icon, view: linkView }) => (
+              <a
+                href={href}
+                key={href}
+                aria-current={linkView === view ? "location" : undefined}
+                onClick={() => setMenuOpen(false)}
+              >
+                <WorkbenchIcon name={icon} />
+                {label}
+              </a>
+            ))}
+          </nav>
+          <div className="workbench-sidebar-foot">
+            <nav aria-label="账户">
+              <a href="/settings">
+                <WorkbenchIcon name="settings" />
+                账户与设置
+              </a>
+            </nav>
+            <span className="workbench-account-email" title={email}>
+              {email}
+            </span>
+          </div>
+        </div>
+      </aside>
+      <main className="workbench-main" id="workbench">
+        <header className="workbench-toolbar">
+          <h1>{viewTitles[view]}</h1>
+          <button type="button" className="text-button" onClick={logout}>
+            退出
+          </button>
+        </header>
+        <div className="workbench-views">
+          <section
+            id="assistant-records"
+            className="workbench-view workbench-view-chat"
+            hidden={view !== "assistant"}
+          >
+            <AssistantChatPanel
+              visible={view === "assistant"}
+              evidenceHost={evidenceHost}
+              onReturnToChat={showComposer}
+              onChanged={async (id) => {
                 await load();
-                await detail(id);
+                setGoalRevision((value) => value + 1);
+                if (id) await detail(id, null, false);
               }}
-              onViewHabit={(id) => void detail(id)}
             />
-            <MeasurementEvidencePanel />
-            <HabitAbilityResearchPanel />
-          </>
-        )}
-      </details>
-      <button
-        type="button"
-        className="assistant-advanced-toggle"
-        onClick={() => setShowManual((x) => !x)}
-        aria-expanded={showManual}
-      >
-        {showManual ? "收起手动管理" : "展开手动管理与详细记录"}
-      </button>
-      <section
-        id="habit-records"
-        className={showManual ? "dashboard-grid" : "dashboard-grid dashboard-grid-single"}
-      >
-        {showManual && (
-          <article className="dashboard-panel">
-            <h2>手动建立习惯（备用入口）</h2>
-            <form className="account-form" onSubmit={create}>
-              <label htmlFor="habit-title">习惯名称</label>
-              <input
-                id="habit-title"
-                maxLength={180}
-                minLength={2}
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="例如：表达前先说结论"
-              />
-              <label htmlFor="habit-action">具体行动</label>
-              <textarea
-                id="habit-action"
-                maxLength={500}
-                minLength={2}
-                required
-                value={action}
-                onChange={(e) => setAction(e.target.value)}
-                placeholder="例如：先用一句话概括结论，再解释原因"
-              />
-              <label htmlFor="habit-cue">触发情境（选填）</label>
-              <input
-                id="habit-cue"
-                maxLength={250}
-                value={cue}
-                onChange={(e) => setCue(e.target.value)}
-                placeholder="例如：当我要解释技术问题时"
-              />
-              <button disabled={busy}>添加习惯</button>
-            </form>
-          </article>
-        )}
-        <article className="dashboard-panel">
-          <h2>已记录的习惯</h2>
-          {habits.length === 0 ? (
-            <p>还没有习惯，先创建一个可观察的行动。</p>
-          ) : (
-            <div className="habits-list">
-              {habits.map((h) => (
-                <div className="habit-row" key={h.id}>
-                  <h3>{h.title}</h3>
-                  <p>{h.action}</p>
-                  {h.cue && <small>情境：{h.cue}</small>}
-                  <div className="habit-actions habit-opportunity-actions">
-                    <button disabled={busy} onClick={() => recordOpportunity(h.id, "done")}>
-                      已执行
-                    </button>
-                    {showManual && (
-                      <button
-                        disabled={busy}
-                        className="text-button"
-                        onClick={() => recordOpportunity(h.id, "missed")}
-                      >
-                        有机会，没执行
-                      </button>
-                    )}
-                    {showManual && (
-                      <button
-                        disabled={busy}
-                        className="text-button"
-                        onClick={() => recordOpportunity(h.id, "no_cue")}
-                      >
-                        今天没机会
-                      </button>
-                    )}
-                    <button className="text-button" onClick={() => detail(h.id)}>
-                      成长进度
-                    </button>
-                  </div>
-                  <small>执行记录 {h._count.events} 条</small>
-                </div>
-              ))}
+          </section>
+          <section className="workbench-view" hidden={view !== "goals"}>
+            {(view === "goals" || visited.goals) && <GoalPanel revision={goalRevision} />}
+          </section>
+          <section className="workbench-view" hidden={view !== "ability"}>
+            <div className="workbench-section-actions" id="ability">
+              <a className="workbench-text-link" href="/practice">
+                <WorkbenchIcon name="training" />
+                独立练习
+                <WorkbenchIcon name="arrow" />
+              </a>
             </div>
-          )}
-        </article>
-      </section>
-      {selected && (
-        <HabitGrowthPanel
-          key={selected}
-          habitId={selected}
-          habitTitle={habits.find((habit) => habit.id === selected)?.title ?? "习惯"}
-          eventId={reflectionEventId}
-          revision={detailRevision}
-          onEvidenceChanged={() => setTrainingRevision((value) => value + 1)}
-        />
-      )}
-      {selected && insights && <HabitInsightsPanel insights={insights} />}
-      {selected && (
-        <HabitOpportunityHistory
-          events={events}
-          expanded={showCorrections}
-          correcting={correcting}
-          history={correctionHistory}
-          historyBusy={historyBusy}
-          onToggle={() => setShowCorrections((value) => !value)}
-          onCorrect={correctOpportunity}
-          onReadHistory={showCorrectionHistory}
-          onCloseHistory={() => setCorrectionHistory(null)}
-        />
-      )}
-      <p className="notice" role="status" aria-live="polite">
-        {message}
-      </p>
+            {(view === "ability" || visited.ability) && (
+              <>
+                <div ref={setEvidenceHost} />
+                <details
+                  id="assessment-records"
+                  className="dashboard-panel"
+                  ref={assessmentPanel}
+                  onToggle={(event) => {
+                    if (event.currentTarget.open) setAssessmentVisited(true);
+                  }}
+                >
+                  <summary>独立测量与评估</summary>
+                  {assessmentVisited && (
+                    <>
+                      <CapabilityCoachPanel
+                        revision={detailRevision + trainingRevision}
+                        onHabitCreated={async (id) => {
+                          await load();
+                          await detail(id);
+                        }}
+                        onViewHabit={(id) => void detail(id)}
+                      />
+                      <MeasurementEvidencePanel />
+                      <HabitAbilityResearchPanel />
+                    </>
+                  )}
+                </details>
+              </>
+            )}
+          </section>
+          <section className="workbench-view" hidden={view !== "habits"}>
+            <div className="workbench-section-actions" id="habit-records">
+              <a href="#habit-reviews" className="workbench-text-link">
+                <WorkbenchIcon name="clock" />
+                习惯复查{totalDue ? `（${totalDue}）` : ""}
+              </a>
+              <button
+                type="button"
+                className="text-button"
+                aria-expanded={showManual}
+                onClick={() => setShowManual((value) => !value)}
+              >
+                {showManual ? "收起手动管理" : "手动管理"}
+              </button>
+            </div>
+            <section
+              className={showManual ? "dashboard-grid" : "dashboard-grid dashboard-grid-single"}
+            >
+              {showManual && (
+                <article className="dashboard-panel">
+                  <h2>手动建立习惯（备用入口）</h2>
+                  <form className="account-form" onSubmit={create}>
+                    <label htmlFor="habit-title">习惯名称</label>
+                    <input
+                      id="habit-title"
+                      maxLength={180}
+                      minLength={2}
+                      required
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="例如：表达前先说结论"
+                    />
+                    <label htmlFor="habit-action">具体行动</label>
+                    <textarea
+                      id="habit-action"
+                      maxLength={500}
+                      minLength={2}
+                      required
+                      value={action}
+                      onChange={(e) => setAction(e.target.value)}
+                      placeholder="例如：先用一句话概括结论，再解释原因"
+                    />
+                    <label htmlFor="habit-cue">触发情境（选填）</label>
+                    <input
+                      id="habit-cue"
+                      maxLength={250}
+                      value={cue}
+                      onChange={(e) => setCue(e.target.value)}
+                      placeholder="例如：当我要解释技术问题时"
+                    />
+                    <button disabled={busy}>添加习惯</button>
+                  </form>
+                </article>
+              )}
+              <article className="dashboard-panel">
+                <h2>已记录的习惯</h2>
+                {!habitsLoaded ? (
+                  <p>正在读取习惯…</p>
+                ) : habits.length === 0 ? (
+                  <p>还没有习惯，先创建一个可观察的行动。</p>
+                ) : (
+                  <div className="habits-list">
+                    {habits.map((h) => (
+                      <div className="habit-row" key={h.id}>
+                        <h3>{h.title}</h3>
+                        <p>{h.action}</p>
+                        {h.cue && <small>情境：{h.cue}</small>}
+                        <div className="habit-actions habit-opportunity-actions">
+                          <button disabled={busy} onClick={() => recordOpportunity(h.id, "done")}>
+                            已执行
+                          </button>
+                          {showManual && (
+                            <button
+                              disabled={busy}
+                              className="text-button"
+                              onClick={() => recordOpportunity(h.id, "missed")}
+                            >
+                              有机会，没执行
+                            </button>
+                          )}
+                          {showManual && (
+                            <button
+                              disabled={busy}
+                              className="text-button"
+                              onClick={() => recordOpportunity(h.id, "no_cue")}
+                            >
+                              今天没机会
+                            </button>
+                          )}
+                          <button className="text-button" onClick={() => detail(h.id)}>
+                            成长进度
+                          </button>
+                        </div>
+                        <small>执行记录 {h._count.events} 条</small>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </article>
+            </section>
+            <section className="dashboard-panel due-review-panel" id="habit-reviews">
+              <h2>
+                <WorkbenchIcon name="clock" />
+                习惯复查
+              </h2>
+              {totalDue === null ? (
+                <p>等待习惯复查信息。</p>
+              ) : totalDue === 0 ? (
+                <p>目前没有待复查的习惯。</p>
+              ) : (
+                <div className="due-review-list">
+                  {dueReviews.slice(0, 4).map((review) => (
+                    <button
+                      type="button"
+                      key={review.habitId}
+                      onClick={() => detail(review.habitId)}
+                    >
+                      <span>{review.title}</span>
+                      <small>
+                        {review.reviewReason === "recent_difficulty"
+                          ? "最近启动更费力"
+                          : review.reviewReason === "recent_misses"
+                            ? "复查触发情境与行动难度"
+                            : "看看现在是否仍然自然"}
+                      </small>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+            {selected && (
+              <HabitGrowthPanel
+                key={selected}
+                habitId={selected}
+                habitTitle={habits.find((habit) => habit.id === selected)?.title ?? "习惯"}
+                eventId={reflectionEventId}
+                revision={detailRevision}
+                onEvidenceChanged={() => setTrainingRevision((value) => value + 1)}
+              />
+            )}
+            {selected && insights && <HabitInsightsPanel insights={insights} />}
+            {selected && (
+              <HabitOpportunityHistory
+                events={events}
+                expanded={showCorrections}
+                correcting={correcting}
+                history={correctionHistory}
+                historyBusy={historyBusy}
+                onToggle={() => setShowCorrections((value) => !value)}
+                onCorrect={correctOpportunity}
+                onReadHistory={showCorrectionHistory}
+                onCloseHistory={() => setCorrectionHistory(null)}
+              />
+            )}
+            <p className="notice" role="status" aria-live="polite">
+              {message}
+            </p>
+          </section>
+        </div>
       </main>
     </div>
   );

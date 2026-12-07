@@ -122,7 +122,7 @@ export default function MeasurementEvidencePanel() {
   }, [revision]);
   return (
     <section className="dashboard-panel" aria-label="个人能力测量证据">
-      <h2>能力测量 · 科学证据</h2>
+      <h2>能力测量与证据</h2>
       {data ? (
         <>
           <p>
@@ -179,8 +179,8 @@ export default function MeasurementEvidencePanel() {
             </div>
           )}
           {data.research && (
-            <section aria-label="研究估计（不替代正式等级）">
-              <h3>研究估计（不替代正式等级）</h3>
+            <details className="ability-research-detail">
+              <summary>研究估计</summary>
               {data.research.status === "ready" && data.research.output ? (
                 <div className="ability-evidence-grid">
                   {data.research.output.abilities.map((item) => (
@@ -212,11 +212,11 @@ export default function MeasurementEvidencePanel() {
               ) : (
                 <p>研究估计等待后台计算，正式行为等级不受影响。</p>
               )}
-            </section>
+            </details>
           )}
           {data.volatilityResearch && (
-            <section aria-label="能力波动研究（不替代正式等级）">
-              <h3>能力波动研究（不替代正式等级）</h3>
+            <details className="ability-research-detail">
+              <summary>能力波动研究</summary>
               <p className="progress-caveat">波动参数只描述既有证据序列，不是能力分数，也不改变正式评分。</p>
               <div className="ability-evidence-grid">
                 {data.volatilityResearch.map((item) => (
@@ -241,11 +241,11 @@ export default function MeasurementEvidencePanel() {
                   </article>
                 ))}
               </div>
-            </section>
+            </details>
           )}
           {data.contextResearch && (
-            <section aria-label="长期能力与短期情境研究">
-              <h3>长期能力与短期情境（研究）</h3>
+            <details className="ability-research-detail">
+              <summary>长期能力与短期情境研究</summary>
               <p className="progress-caveat">长期校准保持固定，短期情境只描述关联；不修改正式能力分，也不作因果或诊断结论。</p>
               {data.contextResearch.every((item) => item.research.status === "UNAVAILABLE") ? (
                 <p>这四项能力都没有能力校准或有效任务版本，因此不提供长期 theta 或短期情境预测。</p>
@@ -272,7 +272,7 @@ export default function MeasurementEvidencePanel() {
                   ))}
                 </div>
               )}
-            </section>
+            </details>
           )}
           <p>
             <a href="/assess">查看历史答题证据与解释</a>

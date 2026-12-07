@@ -22,15 +22,13 @@ function habitDetails(invoke, habitId) {
     body.replaceChildren(textElement("p", "正在读取养成进度…"));
     try {
       const score = await invoke("get_habit_progress", { habitId });
-      if (!Number.isFinite(score.progress)) {
-        body.replaceChildren(textElement("p", "暂时无法读取。可收起后重试，或在网页查看记录。"));
-        return;
-      }
+      const legacyProgress = Number.isFinite(score.progress)
+        ? `历史综合进度 ${score.progress.toFixed(1)} / 100 · ${habitStages[score.stage] ?? "待更新"}`
+        : "等待执行记录和本人自评";
       const detailsRows = [
         textElement(
           "p",
-          score.dynamics?.display?.lifecycle ??
-            `历史综合进度 ${score.progress.toFixed(1)} / 100 · ${habitStages[score.stage] ?? "待更新"}`,
+          score.dynamics?.display?.lifecycle ?? legacyProgress,
           "habit-score"
         ),
         textElement(
@@ -78,6 +76,14 @@ export function initializeAccountPanel(invoke) {
   let accountId = null;
   let signedIn = false;
 
+  function presentAccountError(error) {
+    const message = "暂时无法同步账号。检查网络与服务器连接后可重试。";
+    status("account-status", message, true);
+    status("habit-status", message, true);
+    el("account-error-detail").textContent = String(error);
+    el("account-diagnostics").hidden = false;
+  }
+
   function setAccountBusy(value) {
     accountBusy = value;
     for (const id of ["login", "habit-login", "logout", "refresh", "reauthorize"])
@@ -97,7 +103,7 @@ export function initializeAccountPanel(invoke) {
     el("logout").hidden = !connected;
     el("account-name").textContent = connected
       ? result?.user?.email || "已连接 StepMark 账号"
-      : "未连接。连接账号后可查看习惯记录。";
+      : "未连接";
     if (!connected) {
       el("habit-list").replaceChildren();
       el("list-hint").textContent = "连接 StepMark 账号后查看已记录的习惯。";
@@ -112,7 +118,7 @@ export function initializeAccountPanel(invoke) {
     const data = await invoke("get_habits");
     const habits = data.habits;
     el("list-hint").textContent = habits.length
-      ? "当前未归档习惯（最多显示 50 项）"
+      ? (habits.length === 50 ? "显示最多 50 项未归档习惯。" : "")
       : "当前没有未归档习惯。";
     const cards = habits.map((habit) => {
       const card = document.createElement("article");
@@ -133,6 +139,9 @@ export function initializeAccountPanel(invoke) {
     if (accountBusy) return;
     setAccountBusy(true);
     const pending = command === "sign_in" ? "请在系统浏览器完成登录和授权。" : "正在同步账号…";
+    el("account-diagnostics").hidden = true;
+    el("account-diagnostics").open = false;
+    el("account-error-detail").textContent = "";
     status("account-status", pending);
     status("habit-status", pending);
     try {
@@ -154,8 +163,7 @@ export function initializeAccountPanel(invoke) {
     } catch (error) {
       const current = await invoke("get_status").catch(() => null);
       if (current && !current.signedIn) showAccount(false);
-      status("account-status", String(error), true);
-      status("habit-status", String(error), true);
+      presentAccountError(error);
     } finally {
       setAccountBusy(false);
     }
@@ -175,8 +183,7 @@ export function initializeAccountPanel(invoke) {
         await readHabits();
       } else showAccount(false);
     } catch (error) {
-      status("account-status", String(error), true);
-      status("habit-status", String(error), true);
+      presentAccountError(error);
     } finally {
       setAccountBusy(false);
     }

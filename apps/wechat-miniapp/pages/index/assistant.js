@@ -122,7 +122,7 @@ function updatePreferences(page, preferences) {
   try {
     wx.setStorageSync(preferencesKey(userId), { ...next, scope: "goals-v1", growthEvidenceScope: "history-v1" });
   } catch {
-    page.setData({ chatStatus: "未能记住授权设置。当前页面已更新，重新进入时请确认开关状态。" });
+    page.setData({ chatStatusKind: "warning", chatStatus: "未能记住授权设置。当前页面已更新，重新进入时请确认开关状态。" });
   }
 }
 
@@ -139,15 +139,17 @@ const assistantHandlers = {
     this.workEvidenceRead = null;
     this.researchReceiptRequestId = null;
     this.researchGrantAt = undefined;
+    this.chatScrollTop = undefined;
+    this.chatReadingHistory = false;
     if (updatePage) this.setData({
-      chatPending: false, chatBusy: false, chatInput: "", selectedGoalId: "",
+      chatPending: false, chatBusy: false, chatInput: "", chatFocus: false, selectedGoalId: "",
       chatConsent: false, chatConsentUser: "", recordGrowthEvidence: false,
       researchConsent: false, researchBusy: false, researchDecision: null,
       personalGrowth: false, selectedPractice: null, practiceProposal: null, assistantPracticeBusy: false,
       goalPlanProposal: null, goalPlanBusy: false,
       workEvidenceItems: [], workEvidenceSummary: [], workEvidenceNext: null, workEvidenceBusy: false,
-      chatMessages: [{ id: "chat-welcome", role: "assistant", text: "说说你做了什么，或者有什么实际结果。" }],
-      chatBottomId: "chat-welcome"
+      chatMessages: [], chatBottomId: "", chatHasNewReply: false, chatStatus: "",
+      consentOpen: false, researchDetailsOpen: false
     });
   },
   async loadChatAvailability() {
@@ -234,7 +236,7 @@ const assistantHandlers = {
       this.setData({ assistantPracticeBusy: false, practiceProposal: null, chatStatus: "",
         selectedPractice: { id: result.practice.id, revision: result.practice.revision } });
     } catch (error) {
-      if (current()) this.setData({ chatStatus: error.message || "暂时无法确认实践已保存。" });
+      if (current()) this.setData({ chatStatusKind: "error", chatStatus: error.message || "暂时无法确认实践已保存。" });
     } finally { if (current()) this.setData({ assistantPracticeBusy: false }); }
   },
   async onResearchConsent(e) {
@@ -258,17 +260,34 @@ const assistantHandlers = {
       this.researchGrantAt = granted ? saved.grantedAt : undefined;
       updatePreferences(this, { researchConsent: granted });
     } catch (error) {
-      if (current()) this.setData({ chatStatus: error.message || "研究授权未能更新，请稍后重试。" });
+      if (current()) this.setData({ chatStatusKind: "error", chatStatus: error.message || "研究授权未能更新，请稍后重试。" });
     } finally {
       if (current()) this.setData({ researchBusy: false });
     }
   },
   appendChat(role, text) {
     const id = "chat-" + Date.now() + "-" + Math.floor(Math.random() * 1000000);
+    const follow = role === "user" || !this.chatReadingHistory;
+    if (role === "user") this.chatReadingHistory = false;
     this.setData({
       chatMessages: this.data.chatMessages.concat([{ id, role, text }]).slice(-14),
-      chatBottomId: id
+      chatHasNewReply: !follow,
+      ...(follow ? { chatBottomId: id } : {})
     });
+  },
+  onChatScroll({ detail: { scrollTop } }) {
+    if (scrollTop < this.chatScrollTop) this.chatReadingHistory = true;
+    this.chatScrollTop = scrollTop;
+  },
+  onChatReachedLatest() {
+    this.chatReadingHistory = false;
+    if (this.data.chatHasNewReply) this.setData({ chatHasNewReply: false });
+  },
+  scrollToLatestChat() {
+    const latest = this.data.chatMessages[this.data.chatMessages.length - 1];
+    if (!latest) return;
+    this.chatReadingHistory = false;
+    this.setData({ chatBottomId: latest.id, chatHasNewReply: false });
   },
   newRequestId() {
     // This is an idempotency identifier, never an authentication credential.
@@ -331,7 +350,7 @@ const assistantHandlers = {
     }
     if (current()) {
       this.stopResearchPolling();
-      this.setData({ chatStatus: "研究仍在后台进行，可在相关记录中查看结果。" });
+      this.setData({ chatStatusKind: "notice", chatStatus: "研究仍在后台进行，可在相关记录中查看结果。" });
     }
   },
   async sendChat() {
@@ -353,7 +372,6 @@ const assistantHandlers = {
     }
     if (!this.pendingChat) {
       const history = this.data.chatMessages
-          .filter((item) => item.id !== "chat-welcome")
           .slice(-6)
           .map(({ role, text }) => ({ role, text: text.trim().slice(0, 300).trimEnd() }))
           .filter((item) => item.text);
@@ -373,8 +391,10 @@ const assistantHandlers = {
     const started = (task) => { this.activeChatTask = task; };
     this.setData({
       chatBusy: true,
+      chatStatusKind: "notice",
       chatStatus: "正在理解并检查记录…",
       chatInput: message,
+      chatFocus: false,
       chatPending: true
     });
     if (!retry) this.appendChat("user", message);
@@ -392,7 +412,7 @@ const assistantHandlers = {
         result = recovered.receipt;
         if (!result && (recovered.receiptState !== "not_found" || !permitsOriginalRequest(pending, this.data, this.researchGrantAt))) {
           pending.receiptOnly = true;
-          this.setData({ chatStatus: "原请求的保存状态未确认。可以继续查询回执，或明确发起新请求。" });
+          this.setData({ chatStatusKind: "warning", chatStatus: "原请求的保存状态未确认。可以继续查询回执，或明确发起新请求。" });
           return;
         }
       }
@@ -460,7 +480,7 @@ const assistantHandlers = {
         this.resetAssistantSession();
         await this.loadChatAvailability();
         if (token === getAccessToken()) {
-          this.setData({ chatStatus: "登录账户已切换。请确认当前账户与授权后再发送。" });
+          this.setData({ chatStatusKind: "warning", chatStatus: "登录账户已切换。请确认当前账户与授权后再发送。" });
         }
         return;
       }
@@ -473,17 +493,18 @@ const assistantHandlers = {
         this.stopResearchPolling();
         this.setData({ researchDecision: null });
         updatePreferences(this, { researchConsent: false });
-        this.setData({ chatStatus: "研究授权已变化。重新确认后可发起新请求。" });
+        this.setData({ chatStatusKind: "warning", chatStatus: "研究授权已变化。重新确认后可发起新请求。" });
         return;
       }
       if (["ASSISTANT_REQUEST_ALREADY_ATTEMPTED", "ASSISTANT_RECEIPT_RECOVERY_REQUIRED", "ASSISTANT_REQUEST_ID_REUSED"].includes(e.code)) {
         pending.receiptOnly = true;
         this.setData({
+          chatStatusKind: "warning",
           chatStatus: "这条请求已尝试过。请通过原编号查看已有回执。"
         });
         return;
       }
-      this.setData({ chatStatus: e.message || "保存状态未确认，请查看原请求。" });
+      this.setData({ chatStatusKind: "error", chatStatus: e.message || "保存状态未确认，请查看原请求。" });
     } finally {
       if (this.activeChatAttempt === attempt) {
         this.activeChatAttempt = null;
@@ -495,7 +516,7 @@ const assistantHandlers = {
   startNewChatRequest() {
     if (this.data.chatBusy) return;
     this.pendingChat = null;
-    this.setData({ chatPending: false, chatStatus: "下一次发送会创建新请求。" });
+    this.setData({ chatPending: false, chatStatusKind: "notice", chatStatus: "下一次发送会创建新请求。" });
   },
   async toggleWorkEvidence() {
     const opened = !this.data.workEvidenceOpen;

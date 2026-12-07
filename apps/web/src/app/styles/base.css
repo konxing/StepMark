@@ -1,7 +1,8 @@
 :root {
-  font-family: Arial, "Noto Sans SC", "Microsoft YaHei", sans-serif;
-  color: #1c2724;
-  background: #f5f6f2;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  color: var(--text);
+  background: var(--page);
+  accent-color: var(--accent);
   font-synthesis: none;
 }
 
@@ -9,12 +10,11 @@
   box-sizing: border-box;
 }
 
-html {
-  scroll-behavior: smooth;
-}
-
 body {
   margin: 0;
+  font-size: .9375rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 a {
@@ -22,16 +22,57 @@ a {
   text-decoration: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
+button, input, textarea, select { font: inherit; }
+
+button, summary { cursor: pointer; }
+
+:where(button) {
+  min-height: 2.25rem;
+  padding: .375rem .75rem;
+  border: 1px solid var(--input-border);
+  border-radius: .5625rem;
+  color: var(--text);
+  background: var(--surface);
+}
+
+:where(button:disabled) { opacity: .55; cursor: default; }
+
+:where(input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="range"]), textarea, select) {
+  min-height: 2.375rem;
+  max-width: 100%;
+  padding: .375rem .625rem;
+  border: 1px solid var(--input-border);
+  border-radius: .5625rem;
+  color: var(--text);
+  background: var(--surface);
+}
+
+:where(input, textarea)::placeholder { color: var(--muted); opacity: 1; }
+
+:where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+progress { accent-color: var(--accent); }
+
+[hidden] { display: none !important; }
+
+@media (max-width: 42rem) {
+  body { font-size: 1rem; }
+  :where(button, input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="range"]), select) {
+    min-height: 2.75rem;
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0s !important; animation-duration: 0s !important; }
+}
+
 .wordmark {
-  font-size: 25px;
-  font-weight: 900;
-  letter-spacing: -1.4px;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -.05em;
 }
 
 .wordmark span:first-child {
@@ -39,16 +80,34 @@ a {
 }
 
 .brand-dot {
-  color: #519476;
+  color: var(--accent);
 }
 
 .eyebrow,
 .kicker {
-  font-size: 11px;
-  letter-spacing: 2.2px;
-  color: #59856b;
-  font-weight: 700;
+  font-size: .8125rem;
+  letter-spacing: .06em;
+  color: var(--muted);
+  font-weight: 600;
 }
+
+.app-page { width: min(100%, 74rem); margin-inline: auto; padding: 0 clamp(1rem, 4vw, 2rem) 3rem; }
+.app-page-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem 1rem;
+  min-height: 3.75rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--separator);
+}
+.app-page-bar a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.app-page-bar nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .75rem; }
+.app-page-bar nav a { gap: .375rem; color: var(--accent); font-size: .875rem; }
+.app-page h1 { margin: 0; font-size: 1.75rem; font-weight: 600; line-height: 1.25; }
+.app-page-description { color: var(--muted); margin: .5rem 0 1.5rem; }
+.app-page-narrow { width: min(100%, 53rem); }
 
 .visually-hidden {
   position: absolute;

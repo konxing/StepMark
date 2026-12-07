@@ -41,9 +41,10 @@ export default function AssistantPracticeCard({ proposal, ownerId, onSaved, onDi
     } finally { setBusy(false); }
   }
 
-  return <div className="assistant-chat-help" aria-label="对话实践建议">
+  return <section className="assistant-proposal" aria-label="对话实践建议">
     {action.op === "suggest" ? <>
-      <p>{growthPrompts[action.plan.dimension].label} · {action.plan.title}</p>
+      <h3>{action.plan.title}</h3>
+      <p>{growthPrompts[action.plan.dimension].label}</p>
       {edited ? <>
         <label>行动<textarea maxLength={500} disabled={!!pending} value={edited.nextAction}
           onChange={(e) => setEdited({ ...edited, nextAction: e.target.value })} /></label>
@@ -51,19 +52,23 @@ export default function AssistantPracticeCard({ proposal, ownerId, onSaved, onDi
           onChange={(e) => setEdited({ ...edited, successCriteria: e.target.value })} /></label>
       </> : <><p>{action.plan.nextAction}</p><p>{action.plan.successCriteria}</p></>}
       {action.plan.prediction && <p>预测事件 {action.plan.prediction.event} · {Math.round(action.plan.prediction.probability * 100)}% · 到期 {new Date(action.plan.prediction.deadline).toLocaleString()} · 核对 {action.plan.prediction.check}</p>}
-      <button type="button" disabled={busy} onClick={() => void confirm()}>{pending ? "查看回执并重试" : action.plan.prediction ? "确认签发" : "接受实践"}</button>
-      {!edited && !pending && <button type="button" className="text-button" onClick={() => setEdited(action.plan)}>先调整</button>}
+      <div className="assistant-inline-actions">
+        <button type="button" className="assistant-submit" disabled={busy} onClick={() => void confirm()}>{pending ? "查看回执并重试" : action.plan.prediction ? "确认签发" : "接受实践"}</button>
+        {!edited && !pending && <button type="button" className="text-button" onClick={() => setEdited(action.plan)}>先调整</button>}
+        <button type="button" className="text-button" disabled={busy} onClick={onDismiss}>暂不处理</button>
+      </div>
     </> : <>
-      <p>{action.predictionResolution ? `核对预测结果 · ${{
+      <h3>{action.predictionResolution ? `核对预测结果 · ${{
         occurred: "已发生", did_not_occur: "未发生", unknown: "无法确认"
-      }[action.predictionResolution.outcome]}` : "已有实践的反馈"}</p>
+      }[action.predictionResolution.outcome]}` : "已有实践的反馈"}</h3>
       <p>{action.predictionResolution?.evidence ?? action.quote}</p>
       {action.reflection && <p>AI 复盘建议 · {action.reflection}</p>}
-      <button type="button" disabled={busy} onClick={() => void confirm()}>{pending ? "查看回执并重试" : "确认保存"}</button>
-      {!action.predictionResolution && !pending && <button type="button" className="text-button" onClick={() => void confirm(true)}>保存并完成</button>}
+      <div className="assistant-inline-actions">
+        <button type="button" className="assistant-submit" disabled={busy} onClick={() => void confirm()}>{pending ? "查看回执并重试" : "确认保存"}</button>
+        {!action.predictionResolution && !pending && <button type="button" className="text-button" onClick={() => void confirm(true)}>保存并完成</button>}
+        <button type="button" className="text-button" disabled={busy} onClick={onDismiss}>暂不处理</button>
+      </div>
     </>}
-    <button type="button" className="text-button" disabled={busy} onClick={onDismiss}>忽略</button>
-    <details><summary>稍后处理</summary><p>这个建议留在当前对话中。</p></details>
-    {status && <p role="status">{status}</p>}
-  </div>;
+    {status && <p className="assistant-notice" data-tone="warning" role="status">{status}</p>}
+  </section>;
 }

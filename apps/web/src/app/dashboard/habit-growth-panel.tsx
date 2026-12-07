@@ -331,7 +331,7 @@ export default function HabitGrowthPanel({
   }
   return (
     <section id="habit-progress" className="dashboard-panel" aria-label="习惯养成进度">
-      <h2>{habitTitle} · 养成进度</h2>
+      <h2>{habitTitle} · 成长记录</h2>
       {result ? (
         <>
           {result.dynamics ? (
@@ -425,7 +425,8 @@ export default function HabitGrowthPanel({
             </>
           )}
           {result.research?.dual?.adoptionAllowed === false && (
-            <div className="progress-caveat" aria-label="双维习惯研究">
+            <details className="progress-caveat">
+              <summary>启动与执行研究</summary>
               <p>启动与执行分别估计；缺少证据的一维保持空缺。研究结果不会直接替换当前参数。</p>
               <p>
                 启动：{result.research.dual.dimensions.initiation?.status === "OK" ? "已估计" : "证据不足"}
@@ -435,7 +436,7 @@ export default function HabitGrowthPanel({
                 执行：{result.research.dual.dimensions.execution?.status === "OK" ? "已估计" : "证据不足"}
                 · {result.research.dual.dimensions.execution?.evidenceDays ?? 0} 个证据日
               </p>
-            </div>
+            </details>
           )}
           {result.recentExecution?.inconsistent && (
             <p className="review-prompt">

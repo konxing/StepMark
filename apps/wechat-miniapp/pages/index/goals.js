@@ -13,9 +13,9 @@ const GOAL_STATUS_TEXT = {
 function progressText(goal) {
   const derived = goal.derivedProgress;
   if (!derived) return "尚无进展记录";
-  if (derived.percent !== null) {
+  if (derived.percent != null) {
     const detail =
-      goal.progressMode === "quantity" && derived.completed !== null
+      goal.progressMode === "quantity" && derived.completed != null
         ? `已完成 ${derived.completed}`
         : `已完成 ${derived.completedStages}/${derived.totalStages} 阶段`;
     return `${derived.percent}% · ${detail}`;
@@ -89,6 +89,8 @@ const goalHandlers = {
         }));
       const current = {
         stages,
+        currentStage: stages.find((stage) => stage.id === detail.goal.currentStageId)?.title,
+        completionCriterion: detail.goal.completionCriterion,
         evidence: (detail.evidence || []).slice(0, 5),
         issues: (detail.goal?.derivedProgress?.openIssues || []).join("；")
       };
@@ -98,9 +100,29 @@ const goalHandlers = {
         this.setData({ goalStatus: error.message || "目标详情读取失败。" });
     }
   },
-  async changeGoalStatus(event) {
+  openGoalActions(event) {
     if (this.data.goalsBusy) return;
-    const { id, status, revision } = event.currentTarget.dataset;
+    const goal = this.data.goals.find(({ id }) => id === event.currentTarget.dataset.id);
+    if (!goal) return;
+    const choices = goal.status === "ACTIVE"
+      ? [["暂停", "PAUSED"], ["标记为完成", "COMPLETED"]]
+      : goal.status === "PENDING"
+        ? [["开始", "ACTIVE"], ["标记为完成", "COMPLETED"]]
+        : [["恢复", "ACTIVE"]];
+    choices.push(["归档", "ARCHIVED"]);
+    const token = getAccessToken();
+    const load = this.goalLoad;
+    wx.showActionSheet({
+      itemList: choices.map(([label]) => label),
+      success: ({ tapIndex }) => {
+        if (token !== getAccessToken() || load !== this.goalLoad) return;
+        const [, status] = choices[tapIndex];
+        void this.changeGoalStatus({ id: goal.id, status, revision: goal.revision });
+      }
+    });
+  },
+  async changeGoalStatus({ id, status, revision }) {
+    if (this.data.goalsBusy) return;
     if (!id || !status) return;
     const token = getAccessToken();
     const load = this.goalLoad;
@@ -145,15 +167,15 @@ const goalHandlers = {
     const attempt = {};
     this.goalPlanWrite = attempt;
     const current = () => this.goalPlanWrite === attempt && token === getAccessToken() && owner === this.data.chatConsentUser;
-    this.setData({ goalPlanBusy: true, chatStatus: "" });
+    this.setData({ goalPlanBusy: true, chatStatus: "", chatStatusKind: "notice" });
     try {
       const { goalId, expectedRevision, reason, stages } = proposal;
       await this.api("/api/v1/goals/" + encodeURIComponent(goalId) + "/plan", "PUT", { expectedRevision, reason, stages });
       if (!current()) return;
-      this.setData({ goalPlanProposal: null, chatStatus: "新计划已保存。" });
+      this.setData({ goalPlanProposal: null, chatStatus: "新计划已保存。", chatStatusKind: "success" });
       await this.loadGoals();
     } catch (error) {
-      if (current()) this.setData({ chatStatus: error.code === "GOAL_STALE" || error.code === "GOAL_PLAN_REMOVES_EVIDENCED_STAGE"
+      if (current()) this.setData({ chatStatusKind: "warning", chatStatus: error.code === "GOAL_STALE" || error.code === "GOAL_PLAN_REMOVES_EVIDENCED_STAGE"
         ? "目标的计划或已记录阶段发生变化，请刷新后核对。" : "计划保存未确认，请查看目标的当前计划版本。" });
     } finally {
       if (current()) {

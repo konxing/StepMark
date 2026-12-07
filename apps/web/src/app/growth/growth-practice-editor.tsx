@@ -221,7 +221,7 @@ export default function PracticeEditor({
     <article className={styles.editor} aria-labelledby="practice-editor-title">
       <div className={styles.editorHeading}>
         <h2 id="practice-editor-title">
-          {practice ? (complete ? practice.title : "继续实践") : "开启一次实践"}
+          {practice ? practice.title : "开启一次实践"}
         </h2>
         {practice && <span className={styles.state}>{complete ? "已复盘" : "进行中"}</span>}
       </div>

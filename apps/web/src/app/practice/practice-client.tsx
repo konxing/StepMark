@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useState} from "react";
+import { AppPage } from "../app-page";
 type SkillCode="conditional"|"evidence"|"quantitative";
 type PracticeTask={id:string;skillCode:SkillCode;prompt:string;
   options:{key:string;label:string}[];hint:string;bankVersion:string};
@@ -57,13 +58,9 @@ export default function PracticeClient(){
   }catch{setMessage("网络异常，未能确认保存；请刷新后查看下一题。");}
   finally{setBusy(false);}
  }
- return <main className="account-shell assess-shell">
-  <a className="wordmark" href="/">STEP<span>MARK</span><span className="brand-dot">.</span></a>
-  <div className="assess-top"><a href="/dashboard">← 我的成长控制台</a>
-   {data?.lastFormCode && <a href="/assess">查看历史测验</a>}</div>
-  <div className="kicker">PRACTICE · TRAINING ONLY</div>
+ return <AppPage narrow toolbar={data?.lastFormCode && <a href="/assess">历史测验</a>}>
   <h1>推理专项训练</h1>
-  <p>可直接选题型练习，提交后查看解析。已有历史测验时，可参考之前答错较多的题型。</p>
+  <p className="app-page-description">选择题型，提交后查看解析。有历史测验时可参考此前答错较多的题型。</p>
   {data?.lastFormCode &&
    <p className="progress-caveat">推荐依据：{data?.lastFormCode} 的错误题型分布。每类只有 2 道测验题，
     因此这里只是一个训练起点，不是能力诊断。</p>}
@@ -114,5 +111,5 @@ export default function PracticeClient(){
   <p role="status" aria-live="polite">{message}</p>
   <p className="progress-caveat">系统采用可调整的间隔复习策略（1/3/7/14/28 天）；
    显示的正确次数不代表能力提升。近期统计窗口最多 300 条，每天按 UTC 日期防重复提交。</p>
- </main>;
+ </AppPage>;
 }

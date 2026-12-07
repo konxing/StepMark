@@ -1,39 +1,50 @@
 <template name="goal-detail">
   <view wx:if="{{detail}}" class="goal-detail">
+    <view wx:if="{{detail.completionCriterion}}" class="reflection-item">
+      <text class="field-title">完成标准</text>
+      <text>{{detail.completionCriterion}}</text>
+    </view>
+    <view wx:if="{{detail.currentStage}}" class="reflection-item">
+      <text class="field-title">当前阶段</text>
+      <text>{{detail.currentStage}}</text>
+    </view>
+    <view wx:if="{{detail.stages.length}}" class="field-title">阶段</view>
     <view wx:for="{{detail.stages}}" wx:key="id" class="reflection-item">
-      <text class="meta">{{item.title}} · {{item.statusText}}</text>
+      <text>{{item.title}} · {{item.statusText}}</text>
       <text wx:if="{{item.content}}" class="meta">{{item.content}}</text>
       <text wx:if="{{item.completionCriterion}}" class="meta">验收：{{item.completionCriterion}}</text>
     </view>
     <view wx:if="{{detail.issues.length > 0}}" class="meta">
       尚未解决：{{detail.issues}}
     </view>
+    <view wx:if="{{detail.evidence.length}}" class="field-title">最近证据</view>
     <view wx:for="{{detail.evidence}}" wx:key="id" class="reflection-item">
       <text class="meta">{{item.quote}}{{item.reviewStatus !== 'active' ? '（已' + (item.reviewStatus === 'withdrawn' ? '撤回' : '更正') + '）' : ''}}</text>
     </view>
   </view>
 </template>
 <view class="page">
-  <view class="heading"><view class="brand-mark" aria-hidden="true"></view>StepMark</view>
-  <view class="mobile-hero">
-    <view class="hero">今天，想推进什么？</view>
-    <view class="description">从手头的问题出发，和 AI 一起梳理事实、计划与下一步。</view>
+  <view wx:if="{{!authenticated}}" class="connection">
+    <view class="page-title">连接 StepMark</view>
+    <view class="note" aria-live="polite">{{status}}</view>
+    <button disabled="{{loading}}" bindtap="bootstrap" class="primary">{{loading ? '连接中…' : '连接我的账户'}}</button>
   </view>
-  <view wx:if="{{!authenticated}}" class="note" aria-live="polite">{{status}}</view>
-  <button wx:if="{{!authenticated}}" disabled="{{loading}}" bindtap="bootstrap" class="primary">连接我的账户</button>
   <block wx:if="{{authenticated}}">
     <view class="mobile-shortcuts" aria-label="工作台导航">
-      <button data-section="chat" bindtap="jumpToSection"><image src="/icons/spark.svg" mode="aspectFit" aria-hidden="true" />AI 工作台</button>
-      <button data-section="habits" bindtap="jumpToSection"><image src="/icons/leaf.svg" mode="aspectFit" aria-hidden="true" />习惯成长</button>
-      <button data-section="goals" bindtap="jumpToSection"><image src="/icons/target.svg" mode="aspectFit" aria-hidden="true" />目标与计划</button>
-      <button data-section="practice" bindtap="jumpToSection"><image src="/icons/training.svg" mode="aspectFit" aria-hidden="true" />专项训练</button>
+      <button data-section="habits" bindtap="jumpToSection"><view class="icon-wrap"><image src="/icons/leaf.svg" mode="aspectFit" aria-hidden="true" /></view>习惯成长</button>
+      <button data-section="goals" bindtap="jumpToSection"><view class="icon-wrap"><image src="/icons/target.svg" mode="aspectFit" aria-hidden="true" /></view>目标与计划</button>
+      <button data-section="practice" bindtap="jumpToSection"><view class="icon-wrap"><image src="/icons/training.svg" mode="aspectFit" aria-hidden="true" /></view>专项训练</button>
     </view>
-    <view class="chat-card" id="section-chat">
-      <view class="chat-title"><image src="/icons/spark.svg" mode="aspectFit" aria-hidden="true" />AI 工作台</view>
-      <view class="chat-description">提问、复盘，或记录一次真实的行动。</view>
-      <view class="chat-hint" aria-live="polite">
+    <view class="chat-workspace" id="section-chat">
+      <view class="chat-toolbar">
+        <view class="chat-title">
+          <view class="icon-wrap"><image src="/icons/spark.svg" mode="aspectFit" aria-hidden="true" /></view>
+          <view class="page-title">AI 工作台</view>
+        </view>
+        <view wx:if="{{chatAvailability == 'ready'}}" class="chat-available">AI 可用</view>
+      </view>
+      <view wx:if="{{chatAvailability != 'ready'}}" class="chat-hint" aria-live="polite">
         <text wx:if="{{chatAvailability == 'checking'}}">正在检查 AI 配置</text>
-        <text wx:elif="{{chatAvailability == 'ready'}}">AI 服务已配置</text>
         <text wx:elif="{{chatAvailability == 'unconfigured'}}">AI 服务未配置，可以继续使用手动管理。</text>
         <text wx:else>暂时无法读取 AI 配置，可以继续使用手动管理。</text>
       </view>
@@ -42,20 +53,41 @@
         class="progress-button"
         bindtap="loadChatAvailability"
       >重新检查 AI 配置</button>
-      <scroll-view class="chat-feed" scroll-y="true" scroll-into-view="{{chatBottomId}}" enable-flex="true">
+      <view wx:if="{{!chatConsent}}" class="consent-settings">
+        <view class="chat-consent">
+          <view class="consent-label">
+            <text class="field-title">允许向 AI 发送内容</text>
+            <text class="meta">向服务器配置的第三方 AI 服务商发送你提交的消息、最近对话、习惯名称以及目标、阶段、困难和进展摘要。本设备记住此账户的授权，可随时关闭。</text>
+          </view>
+          <switch checked="{{chatConsent}}" disabled="{{chatBusy || !chatConsentUser}}" color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}"
+            aria-label="允许向 AI 发送内容" bindchange="onChatConsent"/>
+        </view>
+      </view>
+      <view wx:if="{{!chatMessages.length && chatConsent && chatAvailability == 'ready'}}" class="chat-start">
+        <view class="start-title">今天，想推进什么？</view>
+        <text class="meta">从手头的问题出发，也可以复盘一次真实行动。</text>
+        <view wx:if="{{!chatInput}}" class="conversation-starters">
+          <button wx:for="{{chatStarters}}" wx:key="label" data-prompt="{{item.prompt}}" bindtap="chooseChatStarter">{{item.label}}</button>
+        </view>
+      </view>
+      <scroll-view wx:if="{{chatMessages.length}}" class="chat-feed" scroll-y="true" scroll-into-view="{{chatBottomId}}"
+        lower-threshold="32" bindscroll="onChatScroll" bindscrolltolower="onChatReachedLatest">
         <view wx:for="{{chatMessages}}" wx:key="id" id="{{item.id}}"
           class="chat-bubble {{item.role == 'user' ? 'chat-mine' : 'chat-ai'}}">
           <text selectable="true">{{item.text}}</text>
         </view>
       </scroll-view>
+      <button wx:if="{{chatHasNewReply}}" class="progress-button" bindtap="scrollToLatestChat">查看最新消息</button>
       <view class="chat-compose">
         <textarea value="{{chatInput}}" maxlength="600" auto-height="true" disabled="{{chatBusy || chatPending || voiceActive}}"
-          class="chat-textarea" bindinput="onChatInput"
+          class="chat-textarea" focus="{{chatFocus}}" bindinput="onChatInput" bindblur="onChatBlur"
+          cursor-spacing="84" adjust-position="true" show-confirm-bar="false"
+          placeholder-class="input-placeholder" aria-label="输入给 AI 的消息"
           placeholder="输入你的问题，或用语音说一说…"/>
         <view class="chat-compose-actions">
           <button class="chat-dictation {{voiceActive ? 'voice-active' : ''}}" bindtap="toggleDictation"
             disabled="{{chatBusy || chatPending || !chatConsentUser || voiceStopping}}">
-            <image src="/icons/mic.svg" mode="aspectFit" aria-hidden="true" />{{voiceActive ? '停止' : '语音'}}
+            <view class="icon-wrap"><image src="/icons/mic.svg" mode="aspectFit" aria-hidden="true" /></view>{{voiceActive ? '停止' : '语音'}}
           </button>
           <button
           disabled="{{chatBusy || voiceActive || !chatConsentUser || (!chatPending && (!chatInput || !chatConsent || chatAvailability != 'ready'))}}"
@@ -67,7 +99,8 @@
         </view>
       </view>
       <view class="voice-status" aria-live="polite">{{voiceStatus}}</view>
-      <view wx:if="{{chatConsent && goalPlanProposal}}" class="goal-card">
+      <text wx:if="{{chatStatus}}" class="chat-status status-{{chatStatusKind}}" aria-live="polite">{{chatStatus}}</text>
+      <view wx:if="{{chatConsent && goalPlanProposal}}" class="proposal">
         <view class="goal-title">{{goalPlanProposal.title}} · 调整草稿</view>
         <text class="meta">{{goalPlanProposal.reason}}</text>
         <view wx:for="{{goalPlanProposal.stages}}" wx:key="stageKey" class="reflection-item">
@@ -80,53 +113,81 @@
           <text wx:if="{{item.weight != null}}" class="meta">阶段权重 {{item.weight}}</text>
         </view>
         <view class="opportunity-row">
-          <button disabled="{{goalPlanBusy}}" bindtap="confirmGoalPlan">确认新计划</button>
+          <button class="primary" disabled="{{goalPlanBusy}}" bindtap="confirmGoalPlan">确认新计划</button>
           <button disabled="{{goalPlanBusy}}" bindtap="dismissGoalPlan">暂不调整</button>
         </view>
       </view>
       <button wx:if="{{chatPending && !chatBusy}}" class="progress-button" bindtap="startNewChatRequest">发起新请求</button>
       <button wx:if="{{selectedPractice && !chatBusy}}" class="progress-button" bindtap="clearPracticeSelection">取消关联当前实践</button>
-      <view wx:if="{{chatConsent && practiceProposal}}" class="chat-status">
-        <text wx:if="{{practiceProposal.action.op == 'suggest'}}">{{practiceProposal.action.plan.title}} · {{practiceProposal.action.plan.nextAction}} · {{practiceProposal.action.plan.successCriteria}}</text>
+      <view wx:if="{{chatConsent && practiceProposal}}" class="proposal">
+        <view class="goal-title">{{practiceProposal.action.op == 'suggest' ? practiceProposal.action.plan.title : '确认实践反馈'}}</view>
+        <block wx:if="{{practiceProposal.action.op == 'suggest'}}">
+          <text>{{practiceProposal.action.plan.nextAction}}</text>
+          <text class="meta">完成标准 {{practiceProposal.action.plan.successCriteria}}</text>
+        </block>
         <text wx:else>{{practiceProposal.action.quote}}</text>
-        <text wx:if="{{practiceProposal.predictionText}}">{{practiceProposal.predictionText}}</text>
-        <button class="progress-button" disabled="{{assistantPracticeBusy}}" bindtap="confirmPracticeProposal">{{practiceProposal.action.op == 'suggest' ? (practiceProposal.action.plan.prediction ? '确认签发' : '接受实践') : '保存反馈或查询回执'}}</button>
-        <button wx:if="{{practiceProposal.action.op == 'feedback' && !practiceProposal.action.predictionResolution}}" class="progress-button" disabled="{{assistantPracticeBusy}}" data-complete="yes" bindtap="confirmPracticeProposal">保存并完成</button>
-        <button class="progress-button" disabled="{{assistantPracticeBusy}}" bindtap="dismissPracticeProposal">忽略</button>
-      </view>
-      <view class="chat-consent">
-        <switch
-          checked="{{chatConsent}}"
-          disabled="{{chatBusy || !chatConsentUser}}"
-          color="#317655"
-          aria-label="允许发送消息给 AI"
-          bindchange="onChatConsent"
-        />
-        <text>允许向服务器配置的第三方 AI 服务商发送我提交的消息、最近对话、习惯名称，以及目标、阶段、困难和进展摘要。本设备记住此账户的授权，可随时关闭。</text>
-      </view>
-      <text wx:if="{{chatStatus}}" class="chat-status">{{chatStatus}}</text>
-      <view wx:if="{{chatConsent}}" class="chat-consent">
-        <switch checked="{{recordGrowthEvidence}}" disabled="{{chatBusy}}" color="#317655" bindchange="onGrowthEvidenceConsent"/>
-        <text>记录成长证据时，AI 会结合当前原话和少量已有记录区分新行为与历史补充。</text>
-      </view>
-      <view wx:if="{{chatConsent}}" class="chat-consent">
-        <switch checked="{{personalGrowth}}" disabled="{{chatBusy || !chatConsentUser}}" color="#317655" bindchange="onPersonalGrowthConsent"/>
-        <text>允许 AI 使用本人相关的长期成长摘要和已核对反馈。</text>
-      </view>
-      <view wx:if="{{chatConsent}}" class="chat-consent">
-        <switch checked="{{researchConsent}}" disabled="{{chatBusy || researchBusy || !chatConsentUser}}" color="#317655" bindchange="onResearchConsent"/>
-        <text>允许 AI 选择后台研究。记录成长证据时，也可从你主动提供的信息中提出待确认的情境。关闭会撤回授权并请求取消所属任务。</text>
-      </view>
-      <view wx:if="{{researchDecision}}" class="chat-status" aria-live="polite">
-        <text>本次研究 · 不自动采用研究结论</text>
-        <view wx:for="{{researchDecision.outcomes}}" wx:key="jobId">
-          <text>{{item.capabilityRef}} · {{item.statusText}}</text>
-          <text wx:if="{{item.modelVersion}}" class="meta">研究模型版本 {{item.modelVersion}}</text>
-          <text wx:if="{{item.errorCode}}" class="meta">原因：{{item.errorCode}}</text>
-          <text wx:if="{{item.resultText}}">{{item.resultText}}</text>
+        <text wx:if="{{practiceProposal.predictionText}}" class="proposal-prediction">{{practiceProposal.predictionText}}</text>
+        <view class="opportunity-row">
+          <button class="primary" disabled="{{assistantPracticeBusy}}" bindtap="confirmPracticeProposal">{{practiceProposal.action.op == 'suggest' ? (practiceProposal.action.plan.prediction ? '确认签发' : '接受实践') : '保存反馈或查询回执'}}</button>
+          <button wx:if="{{practiceProposal.action.op == 'feedback' && !practiceProposal.action.predictionResolution}}" disabled="{{assistantPracticeBusy}}" data-complete="yes" bindtap="confirmPracticeProposal">保存并完成</button>
+          <button disabled="{{assistantPracticeBusy}}" bindtap="dismissPracticeProposal">暂不处理</button>
         </view>
       </view>
-      <button class="progress-button" bindtap="toggleWorkEvidence">{{workEvidenceOpen ? '收起成长证据' : '查看成长证据'}}</button>
+      <view wx:if="{{chatConsent}}" class="authorization">
+        <view class="authorization-summary">
+          <text class="meta">AI 已授权 · 证据{{recordGrowthEvidence ? '开' : '关'}} · 摘要{{personalGrowth ? '开' : '关'}} · 研究{{researchConsent ? '开' : '关'}}</text>
+          <button class="text-button" bindtap="toggleConsent" aria-expanded="{{consentOpen}}">{{consentOpen ? '收起授权' : '管理授权'}}</button>
+        </view>
+        <view wx:if="{{consentOpen}}" class="consent-settings">
+          <view class="chat-consent">
+            <view class="consent-label">
+              <text class="field-title">允许向 AI 发送内容</text>
+              <text class="meta">发送当前内容与相关对话、习惯和目标摘要。本设备按账户记住设置。</text>
+            </view>
+            <switch checked="{{chatConsent}}" disabled="{{chatBusy || !chatConsentUser}}" color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}"
+              aria-label="允许向 AI 发送内容" bindchange="onChatConsent"/>
+          </view>
+          <view class="chat-consent">
+            <view class="consent-label">
+              <text class="field-title">记录成长证据</text>
+              <text class="meta">AI 结合当前原话和少量已有记录区分新行为与历史补充。</text>
+            </view>
+            <switch checked="{{recordGrowthEvidence}}" disabled="{{chatBusy}}" color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}"
+              aria-label="记录成长证据" bindchange="onGrowthEvidenceConsent"/>
+          </view>
+          <view class="chat-consent">
+            <view class="consent-label">
+              <text class="field-title">使用长期成长摘要</text>
+              <text class="meta">允许 AI 使用与你相关的长期成长摘要和已核对反馈。</text>
+            </view>
+            <switch checked="{{personalGrowth}}" disabled="{{chatBusy || !chatConsentUser}}" color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}"
+              aria-label="使用长期成长摘要" bindchange="onPersonalGrowthConsent"/>
+          </view>
+          <view class="chat-consent">
+            <view class="consent-label">
+              <text class="field-title">允许后台研究</text>
+              <text class="meta">AI 可选择后台研究，并从你主动提供的信息中提出待确认情境。关闭会撤回授权并请求取消所属任务。</text>
+            </view>
+            <switch checked="{{researchConsent}}" disabled="{{chatBusy || researchBusy || !chatConsentUser}}" color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}"
+              aria-label="允许后台研究" bindchange="onResearchConsent"/>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{researchDecision}}" class="research-receipt" aria-live="polite">
+        <view class="field-title">本次研究</view>
+        <text class="meta">结果用于研究参考，不自动采用。</text>
+        <view wx:for="{{researchDecision.outcomes}}" wx:key="jobId" class="reflection-item">
+          <text>{{item.statusText}}</text>
+          <text wx:if="{{item.resultText}}" class="meta">{{item.resultText}}</text>
+          <block wx:if="{{researchDetailsOpen}}">
+            <text class="meta">{{item.capabilityRef}}</text>
+            <text wx:if="{{item.modelVersion}}" class="meta">研究模型版本 {{item.modelVersion}}</text>
+            <text wx:if="{{item.errorCode}}" class="meta">原因 {{item.errorCode}}</text>
+          </block>
+        </view>
+        <button class="text-button" bindtap="toggleResearchDetails" aria-expanded="{{researchDetailsOpen}}">{{researchDetailsOpen ? '收起研究详情' : '研究详情'}}</button>
+      </view>
+      <button class="text-button evidence-toggle" bindtap="toggleWorkEvidence" aria-expanded="{{workEvidenceOpen}}">{{workEvidenceOpen ? '收起成长证据' : '查看成长证据'}}</button>
       <view wx:if="{{workEvidenceOpen}}">
         <text class="meta">统计覆盖近 30 个本地报告日。同一天可记录多次实际行为。</text>
         <view wx:for="{{workEvidenceSummary}}" wx:key="domain" class="reflection-item">
@@ -137,7 +198,7 @@
           <view><text selectable="true">{{item.actionQuote}}</text></view>
           <view wx:if="{{item.outcomeQuote}}">{{item.outcomeQuote}}</view>
           <text wx:if="{{item.outcomeNeedsReview}}" class="meta">这条旧记录的结果关联待核对。沿用这句行动原话，接着描述实际结果，可更新统计。</text>
-          <button class="progress-button" data-id="{{item.id}}" disabled="{{workEvidenceBusy}}" bindtap="deleteWorkEvidence">删除这条证据</button>
+          <button class="text-button destructive" data-id="{{item.id}}" disabled="{{workEvidenceBusy}}" bindtap="deleteWorkEvidence">删除这条证据</button>
           <text class="meta">{{item.observedDay ? '发生于 ' + item.observedDay : (item.proposedTiming ? '可能发生于 ' + item.proposedTiming.day + '，待确认' : '发生日期未知')}}</text>
           <view wx:if="{{researchConsent && item.contextCandidate}}">
             <text class="meta">{{item.contextText}} · {{item.contextCandidate.status == 'confirmed' ? '情境已确认' : '情境待确认'}}。暂不满足研究条件，正式评分未变化。</text>
@@ -152,8 +213,9 @@
 
     <view class="goal-section" id="section-goals">
       <view class="section-title">目标与计划</view>
-      <text class="meta">对 AI 说"我想……，帮我记下来"即可建立目标。百分比只来自你的进展反馈。</text>
-      <view wx:if="{{goals.length === 0 && inactiveGoals.length === 0 && !goalsBusy && !goalStatus}}" class="meta">暂无目标。</view>
+      <view wx:if="{{goals.length === 0 && inactiveGoals.length === 0 && !goalsBusy && !goalStatus}}" class="empty">
+        暂无目标。可以在对话中说出目标，请 AI 记下来。
+      </view>
       <view wx:for="{{goals}}" wx:key="id" class="goal-card">
         <view class="goal-card-heading">
           <text class="goal-title">{{item.title}}</text>
@@ -161,26 +223,19 @@
         </view>
         <text class="meta">{{item.progressText}}</text>
         <progress wx:if="{{item.derivedProgress && item.derivedProgress.percent != null}}" percent="{{item.derivedProgress.percent}}"
-          activeColor="#34a57a" backgroundColor="#e8f5ef" stroke-width="3" border-radius="20" />
+          activeColor="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}" backgroundColor="{{darkTheme ? '#3A3A40' : '#D2D2D7'}}"
+          stroke-width="4" border-radius="2" />
         <text wx:if="{{item.nextAction}}" class="meta">下一步：{{item.nextAction}}</text>
         <template is="goal-detail" data="{{detail: goalDetailOpen[item.id]}}" />
-        <view class="opportunity-row">
-          <button data-id="{{item.id}}" data-title="{{item.title}}" bindtap="discussGoal">与 AI 讨论</button>
-          <button data-id="{{item.id}}" bindtap="toggleGoalDetail">
+        <view class="goal-actions">
+          <button class="secondary" data-id="{{item.id}}" data-title="{{item.title}}" bindtap="discussGoal">与 AI 讨论</button>
+          <button class="text-button" data-id="{{item.id}}" bindtap="toggleGoalDetail" aria-expanded="{{!!goalDetailOpen[item.id]}}">
             {{goalDetailOpen[item.id] ? '收起详情' : '详情'}}
           </button>
-          <button wx:if="{{item.status === 'ACTIVE'}}" data-id="{{item.id}}" data-status="PAUSED"
-            data-revision="{{item.revision}}" disabled="{{goalsBusy}}" bindtap="changeGoalStatus">暂停</button>
-          <button wx:if="{{item.status === 'PAUSED' || item.status === 'PENDING'}}" data-id="{{item.id}}" data-status="ACTIVE"
-            data-revision="{{item.revision}}" disabled="{{goalsBusy}}" bindtap="changeGoalStatus">{{item.status === 'PENDING' ? '开始' : '恢复'}}</button>
-          <button wx:if="{{item.status === 'ACTIVE' || item.status === 'PENDING'}}" data-id="{{item.id}}"
-            data-status="COMPLETED" data-revision="{{item.revision}}" disabled="{{goalsBusy}}"
-            bindtap="changeGoalStatus">完成</button>
-          <button data-id="{{item.id}}" data-status="ARCHIVED" data-revision="{{item.revision}}"
-            disabled="{{goalsBusy}}" bindtap="changeGoalStatus">归档</button>
+          <button class="text-button" data-id="{{item.id}}" disabled="{{goalsBusy}}" bindtap="openGoalActions">更多</button>
         </view>
       </view>
-      <view wx:if="{{inactiveGoals.length > 0}}" class="section-title">
+      <view wx:if="{{inactiveGoals.length > 0}}" class="subsection-title">
         已完成、取消与归档（{{inactiveGoals.length}}）
       </view>
       <view wx:for="{{inactiveGoals}}" wx:key="id" class="goal-card goal-card-inactive">
@@ -189,16 +244,16 @@
           <text class="goal-status">{{item.statusText}}</text>
         </view>
         <text class="meta">{{item.progressText}}</text>
-        <button data-id="{{item.id}}" bindtap="toggleGoalDetail">{{goalDetailOpen[item.id] ? '收起详情' : '详情'}}</button>
+        <button class="text-button" data-id="{{item.id}}" bindtap="toggleGoalDetail" aria-expanded="{{!!goalDetailOpen[item.id]}}">{{goalDetailOpen[item.id] ? '收起详情' : '详情'}}</button>
         <template is="goal-detail" data="{{detail: goalDetailOpen[item.id]}}" />
       </view>
       <button wx:if="{{goalsBusy || goalsNextOffset != null}}" class="progress-button"
         disabled="{{goalsBusy}}" bindtap="moreGoals">{{goalsBusy ? '正在读取…' : '加载更多目标'}}</button>
-      <button class="progress-button" disabled="{{goalsBusy}}" bindtap="loadGoals">从第一页刷新</button>
-      <text wx:if="{{goalStatus}}" class="meta" role="status">{{goalStatus}}</text>
+      <button class="text-button" disabled="{{goalsBusy}}" bindtap="loadGoals">刷新目标列表</button>
+      <text wx:if="{{goalStatus}}" class="meta goal-list-status" role="status">{{goalStatus}}</text>
     </view>
 
-    <button class="advanced-toggle" bindtap="toggleAdvanced">
+    <button class="advanced-toggle" bindtap="toggleAdvanced" aria-expanded="{{showAdvanced}}">
       {{showAdvanced ? '收起手动与专项功能' : '展开手动管理与专项训练'}}
     </button>
 
@@ -219,6 +274,7 @@
       <view wx:if="{{practiceOpen}}" class="practice-card">
         <view class="practice-tabs">
           <button wx:for="{{practiceDomains}}" wx:key="code" data-skill="{{item.code}}"
+            class="{{practiceSkill == item.code ? 'secondary' : ''}}"
             disabled="{{practiceBusy}}" bindtap="changePracticeSkill">
             {{item.label}}{{practiceRecommended == item.code ? ' · 推荐' : ''}}
           </button>
@@ -230,6 +286,7 @@
             <label wx:for="{{practiceItem.options}}" wx:for-item="choice" wx:key="key"
               class="practice-choice">
               <radio value="{{choice.key}}" checked="{{practiceSelected == choice.key}}"
+                color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}"
                 disabled="{{practiceBusy || practiceFeedback != null}}"/>
               <text>{{choice.key}}. {{choice.label}}</text>
             </label>
@@ -254,12 +311,12 @@
         <text class="small-note">复习间隔属于可调整的产品策略，不代表个人能力概率。</text>
       </view>
     </block>
-    <view class="section-title" id="section-habits">我的习惯</view>
+    <view class="section-title" id="section-habits">习惯成长</view>
     <view wx:if="{{modules.length===0}}" class="empty">还没有习惯，创建一个可观察的微型行动吧。</view>
     <view class="cards">
       <view wx:for="{{modules}}" wx:key="id" class="card">
         <text class="title">{{item.title}}</text>
-        <text class="meta">{{item.action}}</text>
+        <text>{{item.action}}</text>
         <text wx:if="{{item.cue}}" class="meta">触发情境：{{item.cue}}</text>
         <text class="meta">已记录天数：{{item._count.events}}</text>
         <button wx:if="{{showAdvanced}}" class="primary" data-id="{{item.id}}" data-kind="done" disabled="{{creating}}" bindtap="record">今天已执行</button>
@@ -267,7 +324,7 @@
           <button data-id="{{item.id}}" data-kind="missed" disabled="{{creating}}" bindtap="record">有机会，没执行</button>
           <button data-id="{{item.id}}" data-kind="no_cue" disabled="{{creating}}" bindtap="record">今天没机会</button>
         </view>
-        <button class="progress-button" data-id="{{item.id}}" bindtap="openProgress">查看习惯进度</button>
+        <button class="text-button" data-id="{{item.id}}" bindtap="openProgress">查看进度与反馈</button>
       </view>
     </view>
     <view wx:if="{{selectedHabitId && progress}}" class="progress-card">
@@ -317,9 +374,10 @@
           <view class="picker-control">{{feelIndex == -1 ? '选择最接近的感受' : feelingOptions[feelIndex]}}</view>
         </picker>
         <textarea maxlength="600" class="feedback-note" value="{{feedbackNote}}" bindinput="updateFeelingNote"
-          placeholder="例如：这次看到提示就自然开始了，没有思考。"></textarea>
+          placeholder-class="input-placeholder" placeholder="例如：这次看到提示就自然开始了，没有思考。"></textarea>
         <view class="ai-consent-row">
-          <switch checked="{{aiConsent}}" disabled="{{!feedbackNote}}" bindchange="setAiConsent" color="#347856"/>
+          <switch checked="{{aiConsent}}" disabled="{{!feedbackNote}}" bindchange="setAiConsent"
+            aria-label="同意将当前文字发送给 AI 服务商分析" color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}"/>
           <text>同意将当前文字发送给 AI 服务商分析（默认关闭）</text>
         </view>
         <button class="primary" disabled="{{creating || (!feedbackNote && feelIndex == -1)}}" bindtap="saveReflection">保存感受</button>
@@ -340,7 +398,7 @@
           <view class="reflection-actions">
             <button wx:if="{{item.aiConsent}}" data-id="{{item.id}}" data-action="revoke"
               disabled="{{creating}}" bindtap="controlReflection">撤回 AI 授权</button>
-            <button data-id="{{item.id}}" data-action="delete"
+            <button class="destructive" data-id="{{item.id}}" data-action="delete"
               disabled="{{creating}}" bindtap="controlReflection">删除感受</button>
           </view>
         </view>
@@ -350,9 +408,9 @@
     <block wx:if="{{showAdvanced}}">
       <view class="section-title">手动添加习惯（备用）</view>
       <view class="form">
-        <input maxlength="180" value="{{title}}" bindinput="updateTitle" placeholder="习惯名称"/>
-        <textarea maxlength="500" value="{{action}}" bindinput="updateAction" placeholder="具体行动"/>
-        <input maxlength="250" value="{{cue}}" bindinput="updateCue" placeholder="触发情境（选填）"/>
+        <input maxlength="180" value="{{title}}" bindinput="updateTitle" placeholder-class="input-placeholder" placeholder="习惯名称"/>
+        <textarea maxlength="500" value="{{action}}" bindinput="updateAction" placeholder-class="input-placeholder" placeholder="具体行动"/>
+        <input maxlength="250" value="{{cue}}" bindinput="updateCue" placeholder-class="input-placeholder" placeholder="触发情境（选填）"/>
         <button class="primary" disabled="{{creating}}" bindtap="createHabit">保存习惯</button>
       </view>
     </block>

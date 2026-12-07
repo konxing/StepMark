@@ -21,6 +21,7 @@ const logic = readdirSync(pageDir)
 let page;
 runInNewContext(readFileSync(entry, "utf8"), {
   require: createRequire(entry),
+  get wx() { return globalThis.wx; },
   Page(definition) {
     page = definition;
   }
@@ -99,6 +100,29 @@ test("small-phone layout has width constraints and bottom safe-area protection",
   assert.match(wxss, /\.chat-textarea\s*\{[^}]*min-width:\s*0/s);
   assert.match(wxss, /\.chat-bubble\s*\{[^}]*overflow-wrap:/s);
   assert.ok(app.pages.includes("pages/index/index"));
+});
+
+test("training shortcut scrolls after the closed section renders", (t) => {
+  const previousWx = globalThis.wx;
+  const scrolls = [];
+  globalThis.wx = { pageScrollTo: ({ selector }) => scrolls.push(selector) };
+  t.after(() => { globalThis.wx = previousWx; });
+  let rendered;
+  const client = {
+    ...page,
+    data: { ...page.data, showAdvanced: false },
+    setData(change, callback) {
+      Object.assign(this.data, change);
+      rendered = callback;
+    }
+  };
+  const tap = { currentTarget: { dataset: { section: "practice" } } };
+  client.jumpToSection(tap);
+  assert.equal(client.data.showAdvanced, true);
+  assert.deepEqual(scrolls, []);
+  rendered();
+  client.jumpToSection(tap);
+  assert.deepEqual(scrolls, ["#section-practice", "#section-practice"]);
 });
 
 test("WeChat shows the evolving speech draft, without sending or updating a switched account", (t) => {
@@ -428,7 +452,7 @@ test("goal paging keeps the cursor on failure and fences late reads after refres
   assert.equal(secondPageReads, 2);
   assert.equal(view.data.goals.length, 51);
   assert.equal(view.data.goalsNextOffset, null);
-  await view.changeGoalStatus({ currentTarget: { dataset: { id: source[0].id, status: "PAUSED", revision: 0 } } });
+  await view.changeGoalStatus({ id: source[0].id, status: "PAUSED", revision: 0 });
   assert.equal(view.data.goalsNextOffset, 50);
   delayed = true;
   const previousPage = view.moreGoals();

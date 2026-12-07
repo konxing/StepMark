@@ -82,6 +82,9 @@ test("workbench starters guide the user's own task and preserve drafts and follo
     append(...children) {
       this.children.push(...children);
     }
+    prepend(...children) {
+      this.children.unshift(...children);
+    }
     replaceChildren(...children) {
       this.children = children;
     }
@@ -189,7 +192,11 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   }
   await import(new URL("ui/app.js", root));
   await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(nodes.get("consent-required").hidden, false);
   nodes.get("ai-consent").checked = true;
+  nodes.get("ai-consent").events.change();
+  assert.equal(nodes.get("consent-required").hidden, true);
+  assert.match(nodes.get("consent-summary").textContent, /AI 已授权.+成长证据：关.+长期摘要：关.+研究：关/);
   nodes.get("research-consent").checked = true;
   await nodes.get("research-consent").events.change();
   const input = nodes.get("question");

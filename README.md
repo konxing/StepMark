@@ -20,7 +20,7 @@ Windows 向导可粘贴服务商提供的 HTTPS 基础地址或完整 Chat Compl
 
 Web、Windows 和微信小程序采用统一的浅绿配色、线性图标与按钮状态。AI 工作台的语音入口会在识别过程中更新输入框，停止后可核对或编辑草稿。Web 依赖浏览器的语音识别服务，Windows 使用系统中文听写，微信需要启用同声传译插件。
 
-目标调整先显示待确认的新阶段计划。允许使用长期成长摘要时，助手优先读取明确选中的目标、实践及相关反馈。操作方式、授权和验收结果见 [工作台与语音输入](docs/engineering/V371_WORKBENCH_UI.md) 和 [V3.7.1 核心闭环审计](docs/engineering/V371_CORE_LOOP_AUDIT.md)。
+目标调整先显示待确认的新阶段计划。允许使用长期成长摘要时，助手优先读取明确选中的目标、实践及相关反馈。查看 [三端工作台与验收截图](docs/validation/apple-hig-ui/README.md)、[语音运行条件](docs/engineering/V371_WORKBENCH_UI.md#语音入口与运行) 和 [V3.7.1 核心闭环审计](docs/engineering/V371_CORE_LOOP_AUDIT.md)。
 
 ## V3.7.0 对话与个体化成长
 

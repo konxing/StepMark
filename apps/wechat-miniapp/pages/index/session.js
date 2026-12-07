@@ -94,10 +94,8 @@ const sessionHandlers = {
       workEvidenceSummary: [],
       workEvidenceItems: [],
       workEvidenceNext: null,
-      chatMessages: [
-        { id: "chat-welcome", role: "assistant", text: "登录后，我可以帮你记录行动与感受。" }
-      ],
-      chatBottomId: "chat-welcome",
+      chatMessages: [],
+      chatBottomId: "",
       chatStatus: "",
       auditEventId: "",
       auditRows: [],

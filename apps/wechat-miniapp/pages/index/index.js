@@ -14,15 +14,16 @@ Page({
     loading: false,
     authenticated: false,
     showAdvanced: false,
+    darkTheme: false,
 
-    chatMessages: [
-      {
-        id: "chat-welcome",
-        role: "assistant",
-        text: "说说你做了什么、怎么做的、结果怎么样。你也可以跟我聊习惯。"
-      }
+    chatMessages: [],
+    chatStarters: [
+      { label: "弄清问题", prompt: "帮我弄清一个问题：" },
+      { label: "推进一件事", prompt: "帮我把这件事拆成一个可做的下一步：" },
+      { label: "回顾结果", prompt: "帮我梳理这次行动、结果和下一步：" }
     ],
     chatInput: "",
+    chatFocus: false,
     chatBusy: false,
     chatConsent: false,
     researchConsent: false,
@@ -31,6 +32,9 @@ Page({
     chatConsentUser: "",
     chatAvailability: "checking",
     chatStatus: "",
+    chatStatusKind: "notice",
+    consentOpen: false,
+    researchDetailsOpen: false,
     recordGrowthEvidence: false,
     personalGrowth: false, selectedPractice: null, practiceProposal: null, assistantPracticeBusy: false,
     goalPlanProposal: null, goalPlanBusy: false,
@@ -40,7 +44,8 @@ Page({
     workEvidenceSummary: [],
     workEvidenceItems: [],
     workEvidenceNext: null,
-    chatBottomId: "chat-welcome",
+    chatBottomId: "",
+    chatHasNewReply: false,
     chatPending: false,
     voiceActive: false,
     voiceStopping: false,
@@ -95,6 +100,9 @@ Page({
   ...dictationHandlers,
 
   onLoad() {
+    this.themeChanged = ({ theme }) => this.setData({ darkTheme: theme === "dark" });
+    this.themeChanged({ theme: wx.getAppBaseInfo?.().theme ?? wx.getSystemInfoSync().theme });
+    wx.onThemeChange?.(this.themeChanged);
     this.bootstrap();
   },
   onShow() {
@@ -116,16 +124,32 @@ Page({
     this.stopResearchPolling();
   },
   onUnload() {
+    wx.offThemeChange?.(this.themeChanged);
     this.resetAssistantSession(false);
     this.goalLoad = null;
   },
   toggleAdvanced() {
     this.setData({ showAdvanced: !this.data.showAdvanced });
   },
+  toggleConsent() {
+    this.setData({ consentOpen: !this.data.consentOpen });
+  },
+  toggleResearchDetails() {
+    this.setData({ researchDetailsOpen: !this.data.researchDetailsOpen });
+  },
+  chooseChatStarter(event) {
+    if (this.data.chatInput || this.data.chatBusy || this.data.chatPending || this.data.voiceActive) return;
+    this.setData({ chatInput: event.currentTarget.dataset.prompt, chatFocus: true });
+  },
+  onChatBlur() {
+    this.setData({ chatFocus: false });
+  },
   jumpToSection(event) {
     const section = event.currentTarget.dataset.section;
-    if (["chat", "goals", "practice", "habits"].includes(section)) {
-      wx.pageScrollTo({ selector: "#section-" + section, duration: 220 });
-    }
+    if (!["goals", "practice", "habits"].includes(section)) return;
+    const scroll = () => wx.pageScrollTo({ selector: "#section-" + section, duration: 180 });
+    if (section === "practice" && !this.data.showAdvanced) {
+      this.setData({ showAdvanced: true }, scroll);
+    } else scroll();
   }
 });

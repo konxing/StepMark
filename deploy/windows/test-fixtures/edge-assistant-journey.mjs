@@ -137,7 +137,7 @@ export async function verifyWebAssistantInEdge({ origin, cookie, message, goalId
       await waitUntil(() => evaluate("Boolean((" + input + ")?.checked && !(" + input + ").disabled)"), label + " saved");
     };
     await enable(platformLabels.chat);
-    await waitUntil(() => evaluate("document.querySelector('.workbench-metrics strong')?.textContent !== '—'"), "workbench metrics");
+    await waitUntil(() => evaluate("Boolean(document.querySelector('.assistant-empty h2') && document.querySelector('.assistant-dictation'))"), "authorized workbench");
     await capture("web-workbench.png");
 
     // This checks the composer against the SpeechRecognition event contract without a microphone.
@@ -168,7 +168,13 @@ export async function verifyWebAssistantInEdge({ origin, cookie, message, goalId
     await evaluate("document.querySelector('.assistant-dictation').click()");
     await waitUntil(() => evaluate(visibleDraft + " === '我先确认文件编码 再核对读取方式。'"), "final speech draft");
     assert.equal(await evaluate("document.querySelector('#assistant-message').readOnly"), false);
-    assert.equal(await evaluate("document.querySelectorAll('.assistant-bubble-user').length"), 0);
+    assert.equal(await evaluate("document.querySelectorAll('.assistant-message-user').length"), 0);
+
+    await evaluate("document.querySelector('a[href=\"#goals\"]').click()");
+    await waitUntil(() => evaluate("document.querySelector('.workbench-toolbar h1')?.textContent === '目标与计划'"), "goals view");
+    await evaluate("document.querySelector('nav[aria-label=\"工作台导航\"] a[href=\"#workbench\"]').click()");
+    await waitUntil(() => evaluate("!document.querySelector('#assistant-records').hidden"), "return to chat");
+    assert.equal(await evaluate(visibleDraft), "我先确认文件编码 再核对读取方式。");
 
     await metrics(390, 844, true);
     await evaluate("window.scrollTo({top:0,behavior:'instant'})");
@@ -176,7 +182,9 @@ export async function verifyWebAssistantInEdge({ origin, cookie, message, goalId
     await capture("web-mobile.png");
     await metrics(1360, 920);
 
+    await evaluate("document.querySelector('.assistant-permissions > summary').click()");
     await enable(platformLabels.research);
+    await evaluate("document.querySelector('.assistant-permissions > summary').click()");
     await evaluate("window.dispatchEvent(new CustomEvent('stepmark:discuss-goal',{detail:" +
       JSON.stringify({ id: goalId, text: message }) + "}))");
     const submit = "document.querySelector('.assistant-send-form button[type=submit]')";

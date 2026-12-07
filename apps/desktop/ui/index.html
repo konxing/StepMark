@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
     <title>StepMark</title>
     <link rel="stylesheet" href="./style.css" />
     <script type="module" src="./app.js"></script>
@@ -35,114 +35,130 @@
       <main class="content">
         <section id="view-workspace" class="workspace" aria-labelledby="workspace-title">
           <header class="topline">
-            <h1 id="workspace-title">工作台</h1>
-            <button id="new-problem" type="button" class="quiet" hidden>新问题</button>
+            <h1 id="workspace-title">AI 工作台</h1>
+            <div class="actions">
+              <button id="latest-turn" type="button" class="quiet" hidden>查看最新回复</button>
+              <button id="new-problem" type="button" class="quiet" hidden>新问题</button>
+            </div>
           </header>
           <div class="work-area">
-            <div id="welcome" class="welcome">
-              <div class="welcome-intro">
+            <div id="chat-scroll" class="chat-scroll" role="region" aria-label="对话区域" tabindex="0">
+              <div id="welcome" class="welcome reading-width">
                 <h2>今天，想推进什么？</h2>
-                <p>从手头的问题出发，和 AI 一起梳理事实、计划与下一步。</p>
+                <p>从手头的事情出发，和 AI 一起理清情况，找出下一步。</p>
+                <div class="examples" aria-label="从哪里开始">
+                  <button type="button" data-starter="说一说遇到的问题，以及你已经观察到了什么。">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg>
+                    <span><strong>弄清问题</strong><small>梳理事实、假设和待验证的地方</small></span>
+                  </button>
+                  <button type="button" data-starter="描述你想做成什么、现在做到哪里了，以及希望我帮你推进的部分。">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 17h5v-5h5V7h6m-4-4 4 4-4 4"/></svg>
+                    <span><strong>推进一件事</strong><small>把想法变成可执行的下一步</small></span>
+                  </button>
+                  <button type="button" data-starter="说说原本想达到什么、实际发生了什么，以及你想从结果里弄清什么。">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6v5h5M4.5 10A7.5 7.5 0 1 1 5 16m7-7v4l3 2"/></svg>
+                    <span><strong>回顾结果</strong><small>找出下次可以改进的地方</small></span>
+                  </button>
+                </div>
               </div>
-              <div class="examples" aria-label="从哪里开始">
-                <button type="button" data-starter="说一说遇到的问题，以及你已经观察到了什么。">
-                  <strong>弄清问题</strong><span>梳理事实、假设和待验证的地方</span>
-                </button>
-                <button
-                  type="button"
-                  data-starter="描述你想做成什么、现在做到哪里了，以及希望我帮你推进的部分。"
-                >
-                  <strong>推进一件事</strong><span>把想法变成可执行的下一步</span>
-                </button>
-                <button
-                  type="button"
-                  data-starter="说说原本想达到什么、实际发生了什么，以及你想从结果里弄清什么。"
-                >
-                  <strong>回顾结果</strong><span>从实际结果里找出下次可改的地方</span>
-                </button>
-              </div>
+              <div id="conversation" class="conversation reading-width" aria-label="工作记录" hidden></div>
             </div>
-            <div id="conversation" class="conversation" aria-label="工作记录" hidden></div>
-            <form id="composer" class="composer">
-              <label for="question" id="composer-label">你的问题</label>
-              <textarea
-                id="question"
-                name="question"
-                maxlength="600"
-                rows="3"
-                placeholder="例如，遇到了什么现象？你希望产出什么？"
-                required
-              ></textarea>
-              <div class="dictation-row">
-                <button id="dictation" type="button" class="quiet dictation-button" aria-pressed="false" aria-describedby="dictation-status">
-                  <svg aria-hidden="true" viewBox="0 0 24 24">
-                    <rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-4 0h8"/>
-                  </svg>
-                  <span id="dictation-label">语音</span>
-                </button>
-                <small id="dictation-status" role="status"></small>
-              </div>
-              <label for="ai-consent">
-                <input id="ai-consent" type="checkbox" />
-                允许将当前问题和最近对话发送给当前 StepMark 账号配置的 AI 服务。
-              </label>
-              <label for="record-growth-evidence">
-                <input id="record-growth-evidence" type="checkbox" />
-                本次记录成长证据，使用相关原话和少量已有记录判断是新行动还是补充。
-              </label>
-              <label for="research-consent">
-                <input id="research-consent" type="checkbox" disabled />
-                允许 AI 选择后台研究。记录成长证据时，可从你主动提供的信息中提出待确认的研究情境。
-              </label>
-              <label for="personal-growth-consent">
-                <input id="personal-growth-consent" type="checkbox" />
-                允许 AI 使用本人相关的长期成长摘要和已核对反馈。
-              </label>
-              <button id="growth-practices" type="button" class="quiet">管理成长实践</button>
-              <button id="clear-practice" type="button" class="quiet" hidden>取消关联当前实践</button>
-              <div class="composer-actions">
-                <span id="composer-help">撤回研究会请求取消所属任务。</span>
-                <button id="new-assistant-request" type="button" class="quiet" hidden>发起新请求</button>
-                <button id="send" type="submit" class="primary">交给 AI</button>
-              </div>
-              <div id="ai-unavailable" class="inline-notice" hidden>
-                <span id="ai-unavailable-copy">连接 StepMark 账号并确认 AI 授权后即可开始。</span>
-                <button id="open-connection" type="button" class="quiet">连接设置</button>
-              </div>
-              <div id="research-receipt" class="inline-notice" role="status" aria-live="polite" hidden></div>
-              <p id="work-status" class="status-line" role="status" aria-live="polite"></p>
-            </form>
+            <div class="composer-dock">
+              <form id="composer" class="composer reading-width">
+                <div id="ai-unavailable" class="inline-notice" hidden>
+                  <span id="ai-unavailable-copy">连接 StepMark 账号即可开始。</span>
+                  <button id="open-connection" type="button" class="primary">连接设置</button>
+                </div>
+                <div id="consent-required" class="inline-notice" hidden>
+                  <label id="ai-consent-choice" class="consent-choice" for="ai-consent">
+                    <input id="ai-consent" type="checkbox" />
+                    <span><strong>授权 AI 处理对话</strong><small>允许将当前问题和最近对话发送给当前 StepMark 账号配置的 AI 服务。</small></span>
+                  </label>
+                </div>
+                <div class="entry-field">
+                  <label for="question" id="composer-label">你的问题</label>
+                  <textarea id="question" name="question" maxlength="600" rows="2" placeholder="说说你希望解决什么，或希望得到什么成果。" required></textarea>
+                  <div class="composer-actions">
+                    <button id="dictation" type="button" class="quiet dictation-button" aria-pressed="false" aria-describedby="dictation-status">
+                      <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-4 0h8"/></svg>
+                      <span id="dictation-label">语音</span>
+                    </button>
+                    <small id="dictation-status" role="status"></small>
+                    <button id="new-assistant-request" type="button" class="quiet" hidden>发起新请求</button>
+                    <button id="send" type="submit" class="primary" aria-keyshortcuts="Control+Enter">交给 AI</button>
+                  </div>
+                </div>
+                <div class="composer-options">
+                  <p id="consent-summary" class="subtle" aria-live="polite"></p>
+                  <details id="consent-controls" class="consent-controls" hidden>
+                    <summary>管理授权</summary>
+                    <div id="consent-choices" class="consent-choices">
+                      <label class="consent-choice" for="record-growth-evidence">
+                        <input id="record-growth-evidence" type="checkbox" />
+                        <span><strong>本次记录成长证据</strong><small>使用相关原话和少量已有记录，判断这是新行动还是补充。</small></span>
+                      </label>
+                      <label class="consent-choice" for="personal-growth-consent">
+                        <input id="personal-growth-consent" type="checkbox" />
+                        <span><strong>使用长期成长摘要</strong><small>允许 AI 使用与你有关的长期成长摘要和已核对反馈。</small></span>
+                      </label>
+                      <label class="consent-choice" for="research-consent">
+                        <input id="research-consent" type="checkbox" disabled />
+                        <span><strong>允许后台研究</strong><small>AI 可选择后台研究。在记录成长证据时，AI 可根据你主动提供的信息提出待确认的情境。撤回授权会请求取消所属任务。</small></span>
+                      </label>
+                    </div>
+                  </details>
+                  <button id="growth-practices" type="button" class="text-button">在网页管理成长实践 <span aria-hidden="true">↗</span></button>
+                  <button id="clear-practice" type="button" class="text-button" hidden>取消关联当前实践</button>
+                </div>
+                <details id="research-details" class="research-details" hidden>
+                  <summary><span id="research-summary" aria-live="polite"></span></summary>
+                  <p id="research-receipt" class="subtle"></p>
+                </details>
+                <p id="work-status" class="status-line" role="status" aria-live="polite"></p>
+              </form>
+            </div>
           </div>
         </section>
 
         <section id="view-habits" class="secondary-view" aria-labelledby="habits-title" hidden>
           <header class="topline">
             <h1 id="habits-title">习惯成长</h1>
-            <button id="refresh" type="button" class="quiet" hidden>刷新</button>
+            <div id="growth-segments" class="segments" role="group" aria-label="习惯成长分区" hidden>
+              <button id="show-habits" aria-pressed="true" aria-controls="habit-panel" type="button">习惯</button>
+              <button id="show-goals" aria-pressed="false" aria-controls="goal-panel" type="button">目标</button>
+            </div>
           </header>
-          <div class="panel">
-            <p id="list-hint">连接 StepMark 账号后查看已记录的习惯。</p>
-            <div id="habit-list" class="habit-list"></div>
-            <p id="habit-status" class="status-line" role="status"></p>
-            <button id="habit-login" type="button" class="primary">连接 StepMark 账号</button>
-            <button id="open-assessments" type="button" class="quiet" hidden>
-              打开网页练习
-            </button>
-          </div>
-          <div id="goal-panel" class="panel" hidden>
-            <header class="panel-heading">
-              <h2>目标与计划</h2>
-              <button id="goal-refresh" type="button" class="quiet">刷新</button>
-            </header>
-            <p id="goal-hint"></p>
-              <button id="goal-workspace" type="button" class="quiet">打开目标工作区</button>
-            <div id="goal-list" class="habit-list"></div>
-            <details id="goal-inactive-group" hidden>
-              <summary>已完成、取消与归档</summary>
-              <div id="goal-list-inactive" class="habit-list"></div>
-            </details>
-            <p id="goal-status" class="status-line" role="status"></p>
-            <button id="goal-more" type="button" class="quiet" hidden>加载更多目标</button>
+          <div class="view-body reading-width">
+            <section id="habit-panel" aria-labelledby="habit-list-title">
+              <header class="panel-heading">
+                <h2 id="habit-list-title">我的习惯</h2>
+                <div class="actions">
+                  <button id="open-assessments" type="button" class="text-button" hidden>在网页打开独立练习 <span aria-hidden="true">↗</span></button>
+                  <button id="refresh" type="button" class="quiet" hidden>刷新</button>
+                </div>
+              </header>
+              <p id="list-hint" class="subtle">连接 StepMark 账号后查看已记录的习惯。</p>
+              <div id="habit-list" class="habit-list"></div>
+              <p id="habit-status" class="status-line" role="status"></p>
+              <button id="habit-login" type="button" class="primary">连接 StepMark 账号</button>
+            </section>
+            <section id="goal-panel" aria-labelledby="goal-list-title" hidden>
+              <header class="panel-heading">
+                <h2 id="goal-list-title">目标与计划</h2>
+                <div class="actions">
+                  <button id="goal-refresh" type="button" class="quiet">刷新</button>
+                  <button id="goal-workspace" type="button" class="primary">在网页管理目标 <span aria-hidden="true">↗</span></button>
+                </div>
+              </header>
+              <p id="goal-hint" class="subtle"></p>
+              <div id="goal-list" class="habit-list"></div>
+              <details id="goal-inactive-group" class="inactive-goals" hidden>
+                <summary>已完成、取消与归档</summary>
+                <div id="goal-list-inactive" class="habit-list"></div>
+              </details>
+              <p id="goal-status" class="status-line" role="status"></p>
+              <button id="goal-more" type="button" class="quiet" hidden>加载更多目标</button>
+            </section>
           </div>
         </section>
 
@@ -155,27 +171,37 @@
           <header class="topline">
             <h1 id="connections-title">连接设置</h1>
           </header>
-          <div class="connection-panels">
-            <section class="panel" aria-labelledby="ai-title">
-              <div class="panel-heading">
-                <h2 id="ai-title">StepMark AI</h2>
-                <span id="provider-label" class="subtle"></span>
-              </div>
-              <p>对话通过当前账号的 StepMark API 处理，模型和密钥仅由服务器管理。本机不保存第三方模型密钥。</p>
-              <p id="key-status" class="status-line" role="status" aria-live="polite"></p>
-            </section>
-            <section class="panel" aria-labelledby="account-title">
-              <div class="panel-heading">
-                <h2 id="account-title">StepMark 账号</h2>
-                <span id="api-label" class="subtle"></span>
-              </div>
-              <p id="account-name">未连接。连接账号后可查看习惯记录。</p>
+          <div class="view-body settings reading-width">
+            <section class="settings-group" aria-labelledby="account-title">
+              <h2 id="account-title">StepMark 账号</h2>
+              <dl class="settings-fields">
+                <div><dt>当前账号</dt><dd id="account-name">未连接</dd></div>
+                <div><dt>连接地址</dt><dd id="api-label">—</dd></div>
+              </dl>
               <div class="actions">
                 <button id="login" type="button" class="primary">在浏览器登录</button>
                 <button id="reauthorize" type="button" class="primary" hidden>重新授权桌面工作台</button>
                 <button id="logout" type="button" class="quiet" hidden>注销</button>
               </div>
               <p id="account-status" class="status-line" role="status"></p>
+              <details id="account-diagnostics" class="diagnostics" hidden><summary>账号诊断详情</summary><p id="account-error-detail"></p></details>
+            </section>
+            <section class="settings-group" aria-labelledby="ai-title">
+              <div class="panel-heading">
+                <h2 id="ai-title">StepMark AI</h2>
+                <button id="retry-ai" type="button" class="quiet">检查连接</button>
+              </div>
+              <dl class="settings-fields">
+                <div><dt>连接状态</dt><dd id="provider-label">未连接账号</dd></div>
+              </dl>
+              <p class="subtle">对话通过当前账号的 StepMark API 处理。模型和密钥由服务器管理。</p>
+              <p id="key-status" class="status-line" role="status" aria-live="polite"></p>
+              <details id="provider-diagnostics" class="diagnostics" hidden><summary>AI 连接诊断详情</summary><p id="provider-error-detail"></p></details>
+            </section>
+            <section class="settings-group" aria-labelledby="privacy-title">
+              <h2 id="privacy-title">授权与成长数据</h2>
+              <p class="subtle">对话授权、成长证据、长期摘要和后台研究可分别设置。成长实践可在网页查看和管理。</p>
+              <button id="open-authorizations" type="button" class="quiet">管理授权</button>
             </section>
           </div>
         </section>

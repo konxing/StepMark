@@ -59,7 +59,7 @@ function progressText(goal: GoalSummaryRow): string {
     return `${derived.percent}% · ${detail}`;
   }
   if (derived.totalStages > 0)
-    return `当前阶段 ${derived.currentStageKey ?? "待定"} · ${derived.completedStages}/${derived.totalStages} 阶段`;
+    return `${derived.completedStages}/${derived.totalStages} 阶段已完成`;
   return derived.latestProgressAtMs != null ? "已有进展反馈，详见记录" : "尚无进展记录";
 }
 
@@ -79,6 +79,8 @@ export default function GoalPanel({ revision }: { revision: number }) {
   const listRequest = useRef(0);
   const detailRequest = useRef(0);
   const detailGoalId = useRef<string | null>(null);
+  const detailHeading = useRef<HTMLHeadingElement>(null);
+  const detailTrigger = useRef<HTMLButtonElement>(null);
 
   const load = useCallback(async (offset = 0) => {
     const request = ++listRequest.current;
@@ -94,7 +96,7 @@ export default function GoalPanel({ revision }: { revision: number }) {
     setNextOffset(data.nextOffset);
   }, []);
 
-  const openDetail = useCallback(async (goalId: string, discussAfterLoad = false) => {
+  const openDetail = useCallback(async (goalId: string, discussAfterLoad = false, focusDetail = false) => {
     detailGoalId.current = goalId;
     const request = ++detailRequest.current;
     try {
@@ -105,7 +107,8 @@ export default function GoalPanel({ revision }: { revision: number }) {
       const data = (await response.json()) as GoalDetail;
       if (request !== detailRequest.current) return;
       setDetail(data);
-      if (discussAfterLoad) discuss(data.goal);
+      if (discussAfterLoad) discuss(data.goal, true);
+      if (focusDetail) requestAnimationFrame(() => detailHeading.current?.focus());
     } catch {
       if (request === detailRequest.current) setMessage("目标详情读取失败。");
     }
@@ -152,13 +155,12 @@ export default function GoalPanel({ revision }: { revision: number }) {
     }
   }
 
-  function discuss(goal: GoalSummaryRow) {
+  function discuss(goal: GoalSummaryRow, fromLink = false) {
     window.dispatchEvent(
       new CustomEvent("stepmark:discuss-goal", {
-        detail: { id: goal.id, text: `聊聊我的目标「${goal.title}」：现在的进展和下一步。` }
+        detail: { id: goal.id, text: `聊聊我的目标「${goal.title}」：现在的进展和下一步。`, fromLink }
       })
     );
-    document.getElementById("assistant-message")?.focus();
   }
 
   const active = goals.filter(
@@ -172,10 +174,7 @@ export default function GoalPanel({ revision }: { revision: number }) {
   return (
     <section id="goals" className="dashboard-panel goal-panel" aria-label="目标与计划">
       <div className="goal-panel-heading">
-        <div>
-          <h2><WorkbenchIcon name="target" />目标与计划</h2>
-          <p>告诉 AI 你想做什么，它会记录、规划并跟进。百分比只来自你报告的进展。</p>
-        </div>
+        <h2><WorkbenchIcon name="target" />目标列表</h2>
         <button
           type="button"
           className="text-button"
@@ -195,6 +194,8 @@ export default function GoalPanel({ revision }: { revision: number }) {
           {message}
         </p>
       )}
+      <div className={detail ? "goal-columns goal-columns-selected" : "goal-columns"}>
+      <div className="goal-overview">
       <div className="goal-list">
         {active.length === 0 && (
           <p className="goal-empty">还没有目标。对 AI 说“我想……，帮我记下来”即可开始。</p>
@@ -207,19 +208,35 @@ export default function GoalPanel({ revision }: { revision: number }) {
                 {STATUS_LABELS[goal.status] ?? goal.status}
               </span>
             </header>
+            {goal.nextAction && <p className="goal-next">下一步 · {goal.nextAction}</p>}
             <p>{progressText(goal)}</p>
             {goal.derivedProgress?.percent != null &&
               <progress className="workbench-progress" value={goal.derivedProgress.percent} max={100}
                 aria-label={`${goal.title}进度`} />}
-            <small>{latestText(goal)}</small>
-            {goal.nextAction && <small>下一步：{goal.nextAction}</small>}
+            {goal.derivedProgress?.latestProgressAtMs != null && <small>{latestText(goal)}</small>}
             <div className="goal-actions">
-              <button type="button" onClick={() => discuss(goal)}>
-                与 AI 讨论
+              <button type="button" className="goal-open" aria-expanded={detail?.goal.id === goal.id}
+                onClick={(event) => {
+                  detailTrigger.current = event.currentTarget;
+                  void openDetail(goal.id, false, true);
+                }}>
+                查看详情
               </button>
-              <button type="button" onClick={() => void openDetail(goal.id)}>
-                详情
-              </button>
+              <button type="button" className="text-button" onClick={() => discuss(goal)}>与 AI 讨论</button>
+              <details className="goal-more" onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+              }} onKeyDown={(event) => {
+                if (event.key !== "Escape") return;
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector("summary")?.focus();
+              }}>
+              <summary aria-label={`管理目标 ${goal.title}`}>更多</summary>
+              <div className="goal-menu" onClick={(event) => {
+                if (!(event.target instanceof HTMLButtonElement)) return;
+                const menu = event.currentTarget.parentElement as HTMLDetailsElement;
+                menu.open = false;
+                menu.querySelector("summary")?.focus();
+              }}>
               {goal.status === "ACTIVE" && (
                 <button
                   type="button"
@@ -256,6 +273,8 @@ export default function GoalPanel({ revision }: { revision: number }) {
                   归档
                 </button>
               )}
+              </div>
+              </details>
             </div>
           </article>
         ))}
@@ -284,7 +303,10 @@ export default function GoalPanel({ revision }: { revision: number }) {
                 </header>
                 <p>{progressText(goal)}</p>
                 <div className="goal-actions">
-                  <button type="button" onClick={() => void openDetail(goal.id)}>
+                  <button type="button" onClick={(event) => {
+                    detailTrigger.current = event.currentTarget;
+                    void openDetail(goal.id, false, true);
+                  }}>
                     详情
                   </button>
                 </div>
@@ -293,10 +315,11 @@ export default function GoalPanel({ revision }: { revision: number }) {
           </div>
         </details>
       )}
+      </div>
       {detail && (
         <section className="goal-detail" aria-label="目标详情">
           <header>
-            <h3>{detail.goal.title}</h3>
+            <h3 ref={detailHeading} tabIndex={-1}>{detail.goal.title}</h3>
             <button
               type="button"
               className="text-button"
@@ -304,6 +327,7 @@ export default function GoalPanel({ revision }: { revision: number }) {
                 detailRequest.current++;
                 detailGoalId.current = null;
                 setDetail(null);
+                detailTrigger.current?.focus();
               }}
             >
               收起
@@ -311,6 +335,9 @@ export default function GoalPanel({ revision }: { revision: number }) {
           </header>
           {detail.goal.description && <p>{detail.goal.description}</p>}
           {detail.goal.completionCriterion && <p>完成标准：{detail.goal.completionCriterion}</p>}
+          <p>{progressText(detail.goal)}</p>
+          {detail.goal.nextAction && <p className="goal-next">下一步 · {detail.goal.nextAction}</p>}
+          <button type="button" className="text-button" onClick={() => discuss(detail.goal)}>与 AI 讨论</button>
           <GoalEditor
             key={detail.goal.id + ":" + detail.goal.revision}
             goal={detail.goal}
@@ -322,6 +349,7 @@ export default function GoalPanel({ revision }: { revision: number }) {
           {detail.goal.derivedProgress?.openIssues.length ? (
             <p>尚未解决：{detail.goal.derivedProgress.openIssues.join("；")}</p>
           ) : null}
+          {detail.stages.some((stage) => stage.planVersion === detail.goal.planVersion) && <h4>计划阶段</h4>}
           <ol className="goal-stage-list">
             {detail.stages
               .filter((stage) => stage.planVersion === detail.goal.planVersion)
@@ -354,6 +382,7 @@ export default function GoalPanel({ revision }: { revision: number }) {
           </ul>
         </section>
       )}
+      </div>
     </section>
   );
 }
