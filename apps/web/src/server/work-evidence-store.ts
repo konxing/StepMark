@@ -1,6 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { abilityGrowthRubricVersion } from "@stepmark/core";
-import { assistantMessageDigest } from "./assistant-command";
+import { assistantMessageDigest, observationDay, type SafeAssistantCommand } from "./assistant-command";
 import { canonicalJsonText } from "./evidence-trace";
 import { isReportedWorkRubric, WORK_EVIDENCE_RUBRIC, type groundedWorkEvidence } from "./work-evidence";
 import { enqueueAbilityEvidenceResearch, enqueueHabitAbilityResearch } from "./model-fit/enqueue";
@@ -12,8 +12,40 @@ import type { GroundedGrowthChange, GroundedGrowthPlan } from "./work-evidence-p
 import { readPersonalModelAiConsent } from "./personal-model-ai-consent";
 import { ApiError } from "./security";
 import { enqueueAbilityGrowthUpdates } from "./ability-growth-enqueue";
-import { saveDerivedAbilityReview, type GroundedAbilityReview } from "./ability-assessment";
-import { readOwnerPracticeAbilityCodes } from "./habit-training-evidence";
+import { naturalAbilityCodesForSource, naturalAbilitySourceSelect } from "./ability-assessment";
+import { readHabitAbilityLinks, readOwnerPracticeAbilityCodes } from "./habit-training-evidence";
+import { cancelNaturalAbilityAssessments, enqueueNaturalAbilityAssessment } from "./ability-assessment-enqueue";
+import { lockGrowthEvidenceOwner } from "./work-evidence-lock";
+import { workEvidenceAssessmentRevision } from "./work-evidence-assessment-revision";
+
+export { lockGrowthEvidenceOwner } from "./work-evidence-lock";
+
+const reviewSourceSelect = { ...naturalAbilitySourceSelect, assistanceLevel: true, independentContribution: true,
+  taskDifficulty: true, timePrecision: true } satisfies Prisma.WorkEvidenceSelect;
+type ReviewSource = Prisma.WorkEvidenceGetPayload<{ select: typeof reviewSourceSelect }>;
+
+function assessmentMaterial(row: ReviewSource) {
+  const metadata = readGrowthMetadata(row.context);
+  const clock = metadata?.assessmentClock ?? metadata?.timing;
+  return canonicalJsonText([row.actionQuote, row.outcomeQuote, row.observedOn?.toISOString() ?? null,
+    row.timePrecision, row.assistanceLevel, row.independentContribution, row.taskDifficulty, row.taskId,
+    row.reviewStatus === "rejected", metadata?.materials ?? [], metadata?.assessmentAttribution ?? null,
+    metadata?.assessmentHabit ?? null, clock?.timeZone ?? null, clock?.timezoneOffsetMinutes ?? null]);
+}
+
+async function scheduleNaturalAssessment(tx: Prisma.TransactionClient, userId: string, row: ReviewSource,
+  source: "new_evidence" | "correction") {
+  if (!row.observedOn || row.reviewStatus === "rejected") {
+    await cancelNaturalAbilityAssessments(tx, { userId, evidenceId: row.id });
+    return false;
+  }
+  const metadata = readGrowthMetadata(row.context);
+  const habitId = metadata?.assessmentHabit?.id;
+  const links = habitId ? await readHabitAbilityLinks(tx, userId, habitId) : [];
+  await enqueueNaturalAbilityAssessment(tx, { userId, evidenceId: row.id, revision: workEvidenceAssessmentRevision(row), source,
+    abilityCodes: [...new Set([...naturalAbilityCodesForSource(row.domain), ...links.map(({ abilityCode }) => abilityCode)])] });
+  return true;
+}
 
 export async function saveAssistantWorkEvidence(
   tx: Prisma.TransactionClient,
@@ -53,12 +85,6 @@ export async function saveAssistantWorkEvidence(
   return changed;
 }
 
-export async function lockGrowthEvidenceOwner(
-  tx: Pick<Prisma.TransactionClient, "$queryRaw">, userId: string
-): Promise<void> {
-  await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId}::uuid FOR NO KEY UPDATE`;
-}
-
 export async function reviseWorkEvidence(
   tx: Prisma.TransactionClient,
   input: {
@@ -66,8 +92,11 @@ export async function reviseWorkEvidence(
     data: Prisma.WorkEvidenceUpdateManyMutationInput; audit: Prisma.InputJsonObject;
   }
 ): Promise<boolean> {
+  const where = { id: input.id, userId: input.userId };
+  const previous = await tx.workEvidence.findFirst({ where: { ...where, revision: input.revision }, select: reviewSourceSelect });
+  if (!previous) return false;
   const changed = await tx.workEvidence.updateMany({
-    where: { id: input.id, userId: input.userId, revision: input.revision },
+    where: { ...where, revision: input.revision },
     data: { ...input.data, revision: { increment: 1 } }
   });
   if (changed.count !== 1) return false;
@@ -75,7 +104,19 @@ export async function reviseWorkEvidence(
     userId: input.userId, action: input.action, subject: input.id,
     details: { ...input.audit, revision: input.revision + 1 }
   } });
-  await refreshDerivedAbilitySources(tx, input.userId, input.id, input.revision);
+  if (isReportedWorkRubric(previous.rubric)) {
+    const updated = await tx.workEvidence.findFirstOrThrow({ where, select: reviewSourceSelect });
+    const previousAssessment = workEvidenceAssessmentRevision(previous);
+    const materialChanged = assessmentMaterial(previous) !== assessmentMaterial(updated);
+    const assessmentRevision = materialChanged ? null : previousAssessment;
+    if (updated.assessmentRevision !== assessmentRevision) {
+      await tx.workEvidence.updateMany({ where: { ...where, revision: updated.revision }, data: { assessmentRevision } });
+    }
+    if (materialChanged) {
+      await refreshDerivedAbilitySources(tx, input.userId, input.id, previousAssessment);
+      await scheduleNaturalAssessment(tx, input.userId, { ...updated, assessmentRevision }, "correction");
+    }
+  }
   return true;
 }
 
@@ -133,30 +174,29 @@ export type GrowthEvidenceReceipt = {
   entries: GrowthEvidenceEntry[];
   reviewRecorded?: boolean;
   reviewUnavailable?: boolean;
+  reviewPending?: boolean;
 };
 export type GrowthEvidenceExecution = GroundedGrowthPlan & {
   fence: string;
   contextGrantAt?: number;
   olderCandidates?: { id: string; revision: number }[];
-  review?: GroundedAbilityReview;
-  reviewUnavailable?: boolean;
   clock?: { timeZone?: string | undefined; timezoneOffsetMinutes?: number | undefined };
 };
-const reviewSourceSelect = {
-  id: true, revision: true, reportDay: true, taskId: true, observedOn: true, domain: true, actionQuote: true, outcomeQuote: true
-} satisfies Prisma.WorkEvidenceSelect;
-type ReviewSource = Prisma.WorkEvidenceGetPayload<{ select: typeof reviewSourceSelect }>;
 
 function evidenceMetadata(
-  proposal: GroundedGrowthChange, previous: GrowthMetadata | null, grantAt: number | undefined
+  proposal: GroundedGrowthChange, previous: GrowthMetadata | null, grantAt: number | undefined,
+  oldOutcome: string | null, replacesAction: boolean
 ): GrowthMetadata {
   const metadata: GrowthMetadata = previous ? { ...previous } : { format: "assistant-growth-v1" };
   if (proposal.timing) metadata.timing = proposal.timing;
-  if (proposal.materialQuotes?.length) {
-    const prior = proposal.op === "correct" ? [] : metadata.materials ?? [];
-    metadata.materials = [...new Set([...prior, ...proposal.materialQuotes])].slice(-6);
-  } else if (proposal.op === "correct" && ("actionQuote" in proposal || "outcomeQuote" in proposal)) {
-    delete metadata.materials;
+  if (proposal.materialQuotes?.length || proposal.op === "correct") {
+    const replacesMaterials = proposal.op === "correct" &&
+      (replacesAction || (proposal.outcomeQuote === undefined && Boolean(proposal.materialQuotes?.length)));
+    const removesOutcome = proposal.op === "correct" && proposal.outcomeQuote !== undefined && proposal.outcomeQuote !== oldOutcome;
+    const prior = replacesMaterials ? [] : (metadata.materials ?? []).filter((quote) => !removesOutcome || !oldOutcome || !quote.includes(oldOutcome));
+    const material = [...new Set([...prior, ...(proposal.materialQuotes ?? [])])].slice(0, 12);
+    if (material.length) metadata.materials = material;
+    else delete metadata.materials;
   }
   if (proposal.context && grantAt !== undefined &&
       (metadata.context?.grantAtMs !== grantAt ||
@@ -175,7 +215,8 @@ function observedDay(timing: GrowthMetadata["timing"]): Date | undefined {
 
 export async function applyAssistantGrowthEvidence(
   tx: Prisma.TransactionClient,
-  input: { userId: string; requestId: string; reportDay: string; model: string; plan: GrowthEvidenceExecution; signal?: AbortSignal }
+  input: { userId: string; requestId: string; reportDay: string; model: string; plan: GrowthEvidenceExecution;
+    command?: SafeAssistantCommand; signal?: AbortSignal }
 ): Promise<GrowthEvidenceReceipt> {
   const { userId, requestId, reportDay, plan } = input;
   const receipt: GrowthEvidenceReceipt = {
@@ -194,11 +235,19 @@ export async function applyAssistantGrowthEvidence(
     ? plan.contextGrantAt : undefined;
   const modelId = input.model.slice(0, 100);
   let needsConfirmation = plan.needsConfirmation;
-  const reviewSources = new Map<number, ReviewSource>();
-  for (const [index, change] of plan.changes.entries()) {
+  const { command } = input;
+  const practiceTarget = command?.intent === "record_opportunity" && command.status === "done" && command.target && command.when
+    ? { id: command.target.id, day: observationDay(reportDay, command.when) } : null;
+  const clock = {
+    ...(plan.clock?.timeZone === undefined ? {} : { timeZone: plan.clock.timeZone }),
+    ...(plan.clock?.timezoneOffsetMinutes === undefined ? {} : { timezoneOffsetMinutes: plan.clock.timezoneOffsetMinutes })
+  };
+  for (const change of plan.changes) {
     if (change.op === "create") {
-      const metadata = evidenceMetadata(change, null, grantAt);
+      const metadata = evidenceMetadata(change, null, grantAt, null, false);
       const observedOn = observedDay(metadata.timing);
+      if (Object.keys(clock).length) metadata.assessmentClock = clock;
+      if (practiceTarget && observedOn?.toISOString().slice(0, 10) === practiceTarget.day) metadata.assessmentHabit = practiceTarget;
       const row = await tx.workEvidence.create({
         data: {
           userId, reportDay, modelId, domain: change.domain, rubric: WORK_EVIDENCE_RUBRIC,
@@ -212,7 +261,7 @@ export async function applyAssistantGrowthEvidence(
         },
         select: reviewSourceSelect
       });
-      reviewSources.set(index, row);
+      if (await scheduleNaturalAssessment(tx, userId, row, "new_evidence")) receipt.reviewPending = true;
       receipt.entries.push({ id: row.id, revision: row.revision, ...projectGrowthMetadata(metadata, grantAt) });
       continue;
     }
@@ -230,7 +279,8 @@ export async function applyAssistantGrowthEvidence(
       needsConfirmation = true;
       continue;
     }
-    const metadata = evidenceMetadata(change, previous, grantAt);
+    const metadata = evidenceMetadata(change, previous, grantAt, row.outcomeQuote,
+      change.actionQuote !== undefined && change.actionQuote !== row.actionQuote);
     const data: Prisma.WorkEvidenceUpdateManyMutationInput = {};
     if (change.actionQuote !== undefined && change.actionQuote !== row.actionQuote) data.actionQuote = change.actionQuote;
     if (change.outcomeQuote !== undefined && change.outcomeQuote !== row.outcomeQuote) {
@@ -247,14 +297,14 @@ export async function applyAssistantGrowthEvidence(
         (row.observedOn === null || change.op === "correct")) {
       data.observedOn = observedOn;
       data.timePrecision = "day";
+      if (Object.keys(clock).length) metadata.assessmentClock = clock;
     }
+    const eventDate = (data.observedOn instanceof Date ? data.observedOn : row.observedOn)?.toISOString().slice(0, 10);
+    if (practiceTarget && eventDate === practiceTarget.day) metadata.assessmentHabit = practiceTarget;
     if (canonicalJsonText(metadata) !== canonicalJsonText(previous ?? { format: "assistant-growth-v1" })) {
       data.context = metadata;
     }
-    if (!Object.keys(data).length) {
-      reviewSources.set(index, row);
-      continue;
-    }
+    if (!Object.keys(data).length) continue;
     const applied = await reviseWorkEvidence(tx, {
       userId, id: change.evidenceId, revision: change.expectedRevision,
       data, action: `work_evidence.${change.op}`,
@@ -267,21 +317,9 @@ export async function applyAssistantGrowthEvidence(
     receipt.entries.push({
       id: change.evidenceId, revision: change.expectedRevision + 1, ...projectGrowthMetadata(metadata, grantAt)
     });
-    if (plan.review) {
-      const updatedSource = await tx.workEvidence.findFirstOrThrow({
-        where: { id: row.id, userId }, select: reviewSourceSelect
-      });
-      reviewSources.set(index, updatedSource);
-    }
+    const updated = await tx.workEvidence.findFirstOrThrow({ where: { id: row.id, userId }, select: reviewSourceSelect });
+    if (workEvidenceAssessmentRevision(updated) !== workEvidenceAssessmentRevision(row) && updated.observedOn) receipt.reviewPending = true;
   }
-  if (plan.review && reviewSources.size) {
-    const { abilityCodes, reviewRecorded } = await saveDerivedAbilityReview(tx, {
-      userId, sources: reviewSources, review: plan.review, ...(plan.clock ? { clock: plan.clock } : {})
-    });
-    if (abilityCodes.length) await enqueueAbilityGrowthUpdates(tx, { userId, abilityCodes, source: "new_evidence" });
-    if (reviewRecorded) receipt.reviewRecorded = true;
-  }
-  if (plan.reviewUnavailable && reviewSources.size) receipt.reviewUnavailable = true;
   receipt.status = needsConfirmation ? "needs_confirmation" : receipt.entries.length || receipt.reviewRecorded ? "saved" : receipt.status;
   return receipt;
 }

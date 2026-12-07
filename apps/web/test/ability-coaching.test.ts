@@ -88,7 +88,7 @@ async function overview(token: string): Promise<CoachingOverview> {
   return response.json();
 }
 
-test("coaching starts only after an owner's verified first form and hides partial or legacy scores", async (t) => {
+test("coaching is available without a verified first form and hides partial or legacy scores", async (t) => {
   const db = getDb();
   const [owner, outsider] = await Promise.all([account(t), account(t)]);
   const tasks = await formTasks("logic-a-v1");
@@ -99,7 +99,7 @@ test("coaching starts only after an owner's verified first form and hides partia
   assert.equal(initial.baseline.status, "ready");
   assert.equal(initial.retest.status, "locked");
   assert.equal(initial.retest.availableAt, null);
-  assert.equal(initial.canCoach, false);
+  assert.equal(initial.canCoach, true);
   assert.equal(initial.recommendedFocus, null);
 
   await db.assessmentAttempt.create({ data: attempt(owner.userId, tasks[0]!, firstAttempt, true) });
@@ -108,13 +108,13 @@ test("coaching starts only after an owner's verified first form and hides partia
   assert.equal(partial.baseline.correct, null);
   assert.equal(partial.baseline.completedAt, null);
   assert.equal(partial.baseline.skills.every((skill) => skill.correct === null), true);
-  assert.equal(partial.canCoach, false);
+  assert.equal(partial.canCoach, true);
   assert.equal(partial.rawDifferencePoints, null);
   assert.equal((await overview(outsider.token)).baseline.status, "ready");
 
-  const blockedDraft = await POST(request("POST", owner.token, { focus, consentToAI: false }));
-  assert.equal(blockedDraft.status, 409);
-  assert.deepEqual(await blockedDraft.json(), { error: { code: "VERIFIED_BASELINE_REQUIRED" } });
+  const draft = await POST(request("POST", owner.token, { focus, consentToAI: false }));
+  assert.equal(draft.status, 200);
+  assert.equal((await draft.json()).source, "built_in");
 
   await db.assessmentAttempt.createMany({
     data: tasks.slice(1).map((task) => attempt(owner.userId, task, firstAttempt, true, false))
@@ -126,15 +126,17 @@ test("coaching starts only after an owner's verified first form and hides partia
   assert.equal(legacy.baseline.completedAt, null);
   assert.equal(legacy.baseline.skills.every((skill) => skill.correct === null), true);
   assert.equal(Object.hasOwn(legacy.baseline, "reviews"), false);
-  assert.equal(legacy.canCoach, false);
+  assert.equal(legacy.canCoach, true);
   assert.equal(legacy.recommendedFocus, null);
   assert.equal(legacy.retest.status, "locked");
   assert.equal(legacy.retest.availableAt, new Date(firstAttempt.getTime() + 7 * day).toISOString());
 
-  const blockedSave = await PUT(request("PUT", owner.token, habitInput));
-  assert.equal(blockedSave.status, 409);
-  assert.deepEqual(await blockedSave.json(), { error: { code: "VERIFIED_BASELINE_REQUIRED" } });
-  assert.equal(await db.habit.count({ where: { userId: owner.userId } }), 0);
+  const save = await PUT(request("PUT", owner.token, habitInput));
+  assert.equal(save.status, 200);
+  const { habit } = await save.json();
+  assert.equal(await db.habit.count({ where: { userId: owner.userId } }), 1);
+  assert.deepEqual(await db.habitAssociation.findMany({ where: { habitId: habit.id }, select: { constructCode: true } }),
+    [{ constructCode: "ability.thinking" }]);
 });
 
 test("coaching drafts send only consented, verified, selected skill evidence and fall back safely", async (t) => {
@@ -187,7 +189,8 @@ test("coaching drafts send only consented, verified, selected skill evidence and
       example: "Invented example"
     },
     { ...modelDraft, minutes: 1 },
-    { ...modelDraft, focus: "conditional" }
+    { ...modelDraft, focus: "conditional" },
+    modelDraft
   ];
   const outbound: { url: string; authorization: string | null; redirect: RequestRedirect | undefined; body: string }[] = [];
   t.mock.method(globalThis, "fetch", async (url: URL | RequestInfo, init?: RequestInit) => {
@@ -217,7 +220,7 @@ test("coaching drafts send only consented, verified, selected skill evidence and
   const builtIn = await fallback.json();
   assert.equal(builtIn.source, "built_in");
   assert.equal(builtIn.draft.focus, focus);
-  assert.match(builtIn.draft.reason, /1\/2/);
+  assert.match(builtIn.draft.reason, /论证与证据/);
   assert.equal(outbound.length, 0);
 
   process.env.AI_ASSISTANT_PROVIDER = "openai";
@@ -237,7 +240,6 @@ test("coaching drafts send only consented, verified, selected skill evidence and
   assert.equal(staleConsent.status, 409);
   assert.deepEqual(await staleConsent.json(), { error: { code: "ASSISTANT_CONSENT_ACCOUNT_CHANGED" } });
   assert.deepEqual(await (await draft(false)).json(), builtIn);
-  assert.equal((await POST(request("POST", outsider.token, { focus, consentToAI: true }))).status, 409);
   assert.equal((await POST(request("POST", owner.token, { focus, consentToAI: true, note: privateNote }))).status, 400);
   assert.equal(outbound.length, 0);
 
@@ -253,14 +255,17 @@ test("coaching drafts send only consented, verified, selected skill evidence and
     assert.deepEqual(await invalid.json(), builtIn);
   }
   assert.equal(outbound.length, 3);
-  for (const { url, authorization, redirect, body } of outbound) {
+  assert.equal((await POST(request("POST", outsider.token, { focus, consentToAI: true }))).status, 200);
+  assert.equal(outbound.length, 4);
+  for (const [index, { url, authorization, redirect, body }] of outbound.entries()) {
     assert.equal(url, "https://api.openai.com/v1/chat/completions");
     assert.equal(authorization, "Bearer fake-coaching-test-only");
     assert.equal(redirect, "error");
     const payload = JSON.parse(body);
     assert.equal(payload.model, "coaching-test-model");
     assert.deepEqual(payload.messages.map((message: { role: string }) => message.role), ["system", "user"]);
-    assert.deepEqual(JSON.parse(payload.messages[1].content), { focus, skill: "论证与证据", correct: 1, total: 2 });
+    const verifiedCount = index < 3 ? { correct: 1, total: 2 } : { correct: null, total: null };
+    assert.deepEqual(JSON.parse(payload.messages[1].content), { focus, skill: "论证与证据", ...verifiedCount });
     assert.equal(body.includes(owner.userId) || body.includes(outsider.userId) || body.includes(privateNote), false);
   }
   assert.equal(await db.habit.count({ where: { userId: owner.userId } }), 1);
@@ -291,7 +296,9 @@ test("concurrent coaching saves link one owner's habit and report opportunities 
   assert.equal(await db.habit.count({ where: { userId: owner.userId } }), 1);
 
   const associationKey = { habitId, constructCode: "reasoning.logic" };
-  assert.equal(await db.habitAssociation.count({ where: { habitId } }), 1);
+  const links = await db.habitAssociation.findMany({ where: { habitId }, orderBy: { constructCode: "asc" },
+    select: { constructCode: true } });
+  assert.deepEqual(links, [{ constructCode: "ability.thinking" }, { constructCode: "reasoning.logic" }]);
   const originalLink = await db.habitAssociation.findUniqueOrThrow({
     where: { habitId_constructCode: associationKey }
   });

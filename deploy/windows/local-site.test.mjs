@@ -306,7 +306,7 @@ test("local production startup, login, AI research, feedback, revocation and des
     assert.ok(practiceHtml.includes("<h1>推理专项训练</h1>"),"independent practice must render without assessment history");
     phase="GET ability coaching snapshot";
     const coaching=await fetch(origin+"/api/v1/ability-coaching",{headers:{cookie}});
-    assert.equal((await expectJson(coaching,200)).canCoach,false);
+    assert.equal((await expectJson(coaching,200)).canCoach,true);
     phase="desktop authorization";
     const verifier=randomBytes(32).toString("base64url");
     const state=randomBytes(32).toString("base64url");

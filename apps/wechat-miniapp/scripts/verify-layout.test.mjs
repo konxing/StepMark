@@ -156,7 +156,8 @@ test("home and detail share ability values while visibility and reads follow the
       evidence: [{ id: "evidence", label: "准确性", observedOn: "2026-12-01", rubric: "natural", level: 3 }]
     }),
     ability("observation", { level: 4 }),
-    ability("prediction"),
+    ability("prediction", { coverage: { observed: 0, required: 5, labels: [], missingLabels: ["概率估计", "预测准确性", "校准程度"] },
+      validation: { targetCount: 28, practicePairs: 10, decision: "candidate" } }),
     ability("creativity")
   ] };
   const calls = [];
@@ -210,6 +211,9 @@ test("home and detail share ability values while visibility and reads follow the
   assert.equal(detail.data.rows[1].pendingPractice, "0.04");
   assert.equal(detail.data.rows[1].lastChange, "源材料更正后重新估计");
   assert.equal(detail.data.rows[1].evidence[0].level, 3);
+  assert.equal(detail.data.rows[3].unavailableForecast, "预测准确性、校准程度");
+  assert.equal(detail.data.rows[3].uncovered, "概率估计");
+  assert.match(detail.data.rows[3].validation, /候选参数，尚未用于正式评分/);
   detail.onHide();
   assert.equal(detail.data.rows, null);
 

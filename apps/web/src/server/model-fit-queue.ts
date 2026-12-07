@@ -6,6 +6,8 @@ import { runModelFitBatch } from "./model-fit/scheduler";
 import { registerResearchJobHandlers } from "./research/research-runner";
 import { createHabitAnnotationHandler, HABIT_NOTE_JOB } from "./habit-reflection-jobs";
 import { ABILITY_GROWTH_JOB, abilityGrowthJobHandler } from "./ability-growth-state";
+import { NATURAL_ABILITY_ASSESSMENT_JOB } from "./ability-assessment-enqueue";
+import { createNaturalAbilityAssessmentHandler } from "./ability-assessment-jobs";
 
 // Compatibility entry point for existing workers and integrations.
 export { enqueueHabitDriftChecks, type DriftEvaluation } from "./habit-model-fit-drift";
@@ -26,6 +28,7 @@ type ProcessJobsOptions = SchedulerOptions & {
   runResearch?: ResearchRunner;
   habitFitRuntime?: HabitFitRuntime;
   habitAnnotation?: Parameters<typeof createHabitAnnotationHandler>[0];
+  naturalAbilityAssessment?: Parameters<typeof createNaturalAbilityAssessmentHandler>[0];
 };
 
 export async function processModelFitJobs(db: PrismaClient, options: ProcessJobsOptions = {}): Promise<ProcessJobsSummary> {
@@ -34,6 +37,7 @@ export async function processModelFitJobs(db: PrismaClient, options: ProcessJobs
     ...HABIT_FIT_JOB_TYPES.map((jobType) => [jobType, personal] as const),
     [HABIT_NOTE_JOB, createHabitAnnotationHandler(options.habitAnnotation)],
     [ABILITY_GROWTH_JOB, abilityGrowthJobHandler],
+    [NATURAL_ABILITY_ASSESSMENT_JOB, createNaturalAbilityAssessmentHandler(options.naturalAbilityAssessment)],
     ...registerResearchJobHandlers(options.runResearch)
   ]);
   return runModelFitBatch(db, handlers, options);

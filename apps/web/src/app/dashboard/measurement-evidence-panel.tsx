@@ -29,6 +29,9 @@ function AbilityDetails({ item, onViewHabit, comparisonKey, onCompare }: {
 }) {
   const track = item.overallScore === null ? item.displayedTrack : null;
   const pendingPractice = item.overallScore === null ? track?.pendingPractice : item.pendingPractice;
+  const unavailableForecast: string[] = item.abilityCode === "prediction"
+    ? item.coverage.missingLabels.filter((label) => label === "预测准确性" || label === "校准程度") : [];
+  const awaitingEvidence = item.coverage.missingLabels.filter((label) => !unavailableForecast.includes(label));
 
   return (
     <article className="ability-evidence-card">
@@ -38,7 +41,8 @@ function AbilityDetails({ item, onViewHabit, comparisonKey, onCompare }: {
       {track && <small>综合分尚在形成</small>}
       {item.scope && <small>范围 {item.scope.label}</small>}
       {item.coverage.labels.length > 0 && <small>已覆盖 {item.coverage.labels.join("、")}</small>}
-      {item.coverage.missingLabels.length > 0 && <small>待覆盖 {item.coverage.missingLabels.join("、")}</small>}
+      {awaitingEvidence.length > 0 && <small>待覆盖 {awaitingEvidence.join("、")}</small>}
+      {unavailableForecast.length > 0 && <small>{unavailableForecast.join("、")}暂未评分，尚无可核验的事前预测和独立结算来源。</small>}
       <small>{item.independentTaskCount} 个独立任务 · {item.observedDayCount} 个表现日</small>
       {item.lastPerformanceAt && <small>最近表现 {item.lastPerformanceAt.slice(0, 10)}</small>}
       {pendingPractice != null && <small>待表现验证的习惯贡献 {pendingPractice.toFixed(2)} 分</small>}
@@ -104,10 +108,10 @@ function AbilityDetails({ item, onViewHabit, comparisonKey, onCompare }: {
           <summary>本人后续表现核验</summary>
           <p>{item.validation.targetCount} 个表现日 · {item.validation.practicePairs} 组可比较的练习和后续表现</p>
           <p>{item.validation.decision === "insufficient" ? "材料仍在积累。"
-            : item.validation.decision === "candidate" ? "发现预测误差更低的候选参数，待核对。"
+            : item.validation.decision === "candidate" ? "留后比较形成了候选参数，尚未用于正式评分。"
             : "现有材料未显示加入练习预测后有明确改善。"}</p>
           {item.validation.noPracticeMae !== null && item.validation.practiceMae !== null && (
-            <small>后续表现平均绝对误差（分） · 仅表现 {item.validation.noPracticeMae.toFixed(2)} · 加入练习 {item.validation.practiceMae.toFixed(2)}</small>
+            <small>后续表现平均绝对误差（分） · 仅表现 {item.validation.noPracticeMae.toFixed(2)} · 工程初值下的练习预测 {item.validation.practiceMae.toFixed(2)}</small>
           )}
         </details>
       )}

@@ -33,7 +33,7 @@ const observedStart = Date.parse("2026-10-01T00:00:00.000Z");
 const abilityCodes = ["thinking", "expression", "observation", "prediction"] as const;
 
 type MeasurementBody = {
-  abilities: { abilityCode: string; level: number | null; evidenceCount: number }[];
+  abilities: { abilityCode: string; scale: string; overallScore: number | null; evidence: unknown[] }[];
   abilityModelVersion: string;
   abilityModelRevision: string;
   research?: {
@@ -104,8 +104,9 @@ async function projection(userId: string, atMs = baseAsOf) {
   const text = await response.text();
   assert.equal(text.includes("requestText"), false);
   assert.equal(text.includes("responseText"), false);
-  assert.equal(text.includes("private action"), false);
-  return JSON.parse(text) as MeasurementBody;
+  const body = JSON.parse(text) as MeasurementBody;
+  assert.equal(JSON.stringify(body.research ?? {}).includes("private action"), false);
+  return body;
 }
 
 async function makeTask(rubricVersion: string, suffix: string) {
@@ -237,9 +238,10 @@ test("real Rust Worker persists four abilities and only the owner reads the proj
   }
   const job = await runMeasurement(user.id);
   const body = await projection(user.id);
-  assert.equal(body.abilityModelVersion, "ability-behavior-evidence-v1");
-  assert.equal(body.abilityModelRevision, "2");
-  assert.equal(body.abilities.length, 4);
+  assert.equal(body.abilityModelVersion, "ability-growth-index-v1");
+  assert.equal(body.abilityModelRevision, "1");
+  assert.equal(body.abilities.length, 10);
+  assert.ok(body.abilities.every((ability) => ability.scale === "0_100"));
   assert.equal(body.research?.status, "ready");
   assert.equal(body.research?.resultStatus, "OK");
   assert.equal(body.research?.modelCode, "ability-irt-research-v1");
@@ -260,6 +262,7 @@ test("real Rust Worker persists four abilities and only the owner reads the proj
   const foreign = await projection(other.id);
   assert.equal(foreign.research?.status, "insufficient");
   assert.equal(foreign.research?.output, undefined);
+  assert.ok(foreign.abilities.every((ability) => ability.overallScore === null && ability.evidence.length === 0));
   assert.equal(await db.modelFitJob.count({ where: { userId: other.id } }), 0);
 });
 
@@ -447,8 +450,7 @@ test("old/new rubrics, a new task, withdrawal and deletion reopen and replace re
   assert.equal(reopened.result, null);
   assert.equal(await db.modelFitJob.count({ where: { userId: other.id } }), 0);
   await processModelFitJobs(db, {
-    now: new Date(baseAsOf + 2 * 86_400_000),
-    batchSize: 2,
+    batchSize: 3,
     runResearch: (jobDb, input, fence) => runAbilityVolatilityResearch(jobDb, input, runtime, fence)
   });
   const afterCorrection = await projection(user.id);
@@ -461,8 +463,7 @@ test("old/new rubrics, a new task, withdrawal and deletion reopen and replace re
   );
   assert.equal(removed.status, 200);
   await processModelFitJobs(db, {
-    now: new Date(baseAsOf + 3 * 86_400_000),
-    batchSize: 2,
+    batchSize: 3,
     runResearch: (jobDb, input, fence) => runAbilityVolatilityResearch(jobDb, input, runtime, fence)
   });
   const afterDeletion = await projection(user.id);

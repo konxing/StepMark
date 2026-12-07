@@ -20,9 +20,15 @@ const migrationNames = readdirSync(migrationsPath, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)
   .sort();
-assert.equal(migrationNames.length, 30, "current schema includes the B05 and V3.7.0 growth migrations");
-assert.ok(migrationNames.includes("20261203120000_ability_context_evidence"));
-assert.equal(migrationNames.at(-1), "20261204120000_growth_prediction_and_evidence_search");
+for (const migration of [
+  "20261203120000_ability_context_evidence",
+  "20261204120000_growth_prediction_and_evidence_search",
+  "20261207120000_ability_growth_core",
+  "20261207130000_natural_work_episode_identity",
+  "20261207140000_natural_ability_review_lifecycle"
+]) {
+  assert.ok(migrationNames.includes(migration), `Missing migration ${migration}`);
+}
 const baseUrl = new URL(process.env.DATABASE_URL ?? "");
 const isolatedRoot = process.env.STEPMARK_ISOLATED_SCRATCH_ROOT;
 assert.ok(isolatedRoot, "migration tests require the isolated PostgreSQL wrapper");

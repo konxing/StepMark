@@ -30,6 +30,7 @@
       <view wx:if="{{expanded === item.abilityCode}}">
         <text wx:if="{{item.covered}}" class="meta">已覆盖 {{item.covered}}</text>
         <text wx:if="{{item.uncovered}}" class="meta">待覆盖 {{item.uncovered}}</text>
+        <text wx:if="{{item.unavailableForecast}}" class="meta">{{item.unavailableForecast}}暂未评分，尚无可核验的事前预测和独立结算来源。</text>
         <text class="meta">{{item.counts}}</text>
         <text wx:if="{{item.pendingPractice}}" class="meta">待表现验证的习惯贡献 {{item.pendingPractice}} 分</text>
         <text wx:if="{{item.lastChange}}" class="meta">最近变化 {{item.lastChange}}</text>

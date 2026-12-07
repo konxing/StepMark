@@ -18,6 +18,8 @@ import { lockGrowthEvidenceOwner, refreshDerivedAbilitySources, refreshIndepende
 import { confirmGrowthContext, projectGrowthMetadata, readGrowthMetadata } from "@/server/work-evidence-context";
 import { readPersonalModelAiConsent } from "@/server/personal-model-ai-consent";
 import { readDerivedAssessmentContext } from "@/server/ability-assessment";
+import { cancelNaturalAbilityAssessments } from "@/server/ability-assessment-enqueue";
+import { workEvidenceAssessmentRevision } from "@/server/work-evidence-assessment-revision";
 
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "private, no-store" };
@@ -116,9 +118,9 @@ export async function GET(request: NextRequest) {
     }));
     const sourceIds = [...new Set(pageItems.flatMap(({ assessment }) => assessment?.sourceRefs.map(({ evidenceId }) => evidenceId) ?? []))];
     const sources = sourceIds.length ? await db.workEvidence.findMany({
-      where: { userId, id: { in: sourceIds }, reviewStatus: { not: "rejected" } }, select: { id: true, revision: true }
+      where: { userId, id: { in: sourceIds }, reviewStatus: { not: "rejected" } }, select: { id: true, revision: true, assessmentRevision: true }
     }) : [];
-    const current = new Map(sources.map(({ id, revision }) => [id, revision]));
+    const current = new Map(sources.map((source) => [source.id, workEvidenceAssessmentRevision(source)]));
     const page = pageItems.map(({ assessment, ...item }) => ({
       ...item,
       ...(assessment ? { assessment: { ...assessment, active: item.reviewStatus === "ai_reviewed" &&
@@ -215,19 +217,29 @@ export async function PATCH(request: NextRequest) {
       if (input.observedOn && input.observedOn > previous.reportDay)
         throw new ApiError(400, "ACTION_AFTER_REPORT");
       const data: Prisma.WorkEvidenceUpdateManyMutationInput = {};
+      const metadata = readGrowthMetadata(previous.context) ?? (isReportedWorkRubric(previous.rubric)
+        ? { format: "assistant-growth-v1" as const } : null);
+      let changedMetadata = false;
       if (input.outcomeQuote !== undefined) {
         data.outcomeQuote = input.outcomeQuote;
         data.stage = input.outcomeQuote === null ? 1 : 2;
+        if (metadata?.materials && previous.outcomeQuote && input.outcomeQuote !== previous.outcomeQuote) {
+          const withdrawn = previous.outcomeQuote;
+          metadata.materials = metadata.materials.filter((quote) => !quote.includes(withdrawn));
+          changedMetadata = true;
+        }
       }
       if (input.abilityCode !== undefined) data.abilityCode = input.abilityCode;
       if (input.taskId !== undefined) data.taskId = input.taskId;
       if (input.observedOn !== undefined) {
         data.observedOn = input.observedOn ? new Date(input.observedOn + "T00:00:00Z") : null;
         data.timePrecision = input.observedOn ? "day" : "unknown";
-        const metadata = readGrowthMetadata(previous.context);
         if (metadata?.timing) {
-          const { timing: _proposal, ...confirmed } = metadata;
-          data.context = confirmed;
+          const { timeZone, timezoneOffsetMinutes } = metadata.timing;
+          metadata.assessmentClock ??= { ...(timeZone === undefined ? {} : { timeZone }),
+            ...(timezoneOffsetMinutes === undefined ? {} : { timezoneOffsetMinutes }) };
+          delete metadata.timing;
+          changedMetadata = true;
         }
       }
       if (input.subdimension !== undefined) data.subdimension = input.subdimension;
@@ -235,11 +247,20 @@ export async function PATCH(request: NextRequest) {
       if (input.assistanceLevel !== undefined) data.assistanceLevel = input.assistanceLevel;
       if (input.independentContribution !== undefined)
         data.independentContribution = input.independentContribution;
+      if (metadata && (input.assistanceLevel !== undefined || input.independentContribution !== undefined)) {
+        metadata.assessmentAttribution = {
+          ...metadata.assessmentAttribution,
+          ...(input.assistanceLevel === undefined ? {} : { assistance: input.assistanceLevel }),
+          ...(input.independentContribution === undefined ? {} : { contribution: input.independentContribution })
+        };
+        changedMetadata = true;
+      }
       if (input.taskDifficulty !== undefined) data.taskDifficulty = input.taskDifficulty;
       if (input.reviewStatus !== undefined) data.reviewStatus = input.reviewStatus;
       if (input.confidence !== undefined) data.confidence = input.confidence;
       if (input.timePrecision !== undefined && input.observedOn === undefined)
         data.timePrecision = input.timePrecision;
+      if (changedMetadata && metadata) data.context = metadata;
       const { context: _privateContext, ...previousFields } = previous;
       const changed = await reviseWorkEvidence(tx, {
         userId: principal.userId, id: id.data, revision: input.expectedRevision,
@@ -276,13 +297,16 @@ export async function DELETE(request: NextRequest) {
       await lockGrowthEvidenceOwner(tx, principal.userId);
       const existing = await tx.workEvidence.findFirst({
         where: { id: id.data, userId: principal.userId },
-        select: { abilityCode: true, domain: true, rubric: true, revision: true }
+        select: { abilityCode: true, domain: true, rubric: true, revision: true, assessmentRevision: true }
       });
       const result = await tx.workEvidence.deleteMany({
         where: { id: id.data, userId: principal.userId }
       });
       if (!result.count) throw new ApiError(404, "NOT_FOUND");
-      if (existing) await refreshDerivedAbilitySources(tx, principal.userId, id.data, existing.revision);
+      if (existing && isReportedWorkRubric(existing.rubric)) {
+        await cancelNaturalAbilityAssessments(tx, { userId: principal.userId, evidenceId: id.data });
+        await refreshDerivedAbilitySources(tx, principal.userId, id.data, workEvidenceAssessmentRevision(existing));
+      }
       if (existing && !isReportedWorkRubric(existing.rubric)) {
         await refreshIndependentAbilityEvidence(tx, principal.userId, [existing.abilityCode ?? existing.domain]);
       }

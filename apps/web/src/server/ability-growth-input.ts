@@ -5,6 +5,8 @@ import { dateKey, growthLocalDate, type GrowthClock } from "./ability-growth-dat
 import { canonicalJsonText, sha256Text } from "./evidence-trace";
 import { readAbilityPracticeSources } from "./habit-training-evidence";
 import { REPORTED_WORK_RUBRICS } from "./work-evidence";
+import { naturalWorkEpisodeKey } from "./work-evidence-identity";
+import { workEvidenceAssessmentRevision } from "./work-evidence-assessment-revision";
 
 export type AbilityGrowthInputDb = Pick<Prisma.TransactionClient,
   "workEvidence" | "habit" | "habitEvent" | "habitAssociation" | "habitReflection" | "auditLog">;
@@ -36,12 +38,12 @@ export async function readGrowthInputs(db: AbilityGrowthInputDb, userId: string,
   const revisedLegacyIds = rows.filter((row) => row.revision > 0 && !derivations.get(row.id)).map((row) => row.id);
   const [sources, revisions] = await Promise.all([
     refs.length ? db.workEvidence.findMany({ where: { userId, id: { in: refs }, reviewStatus: { not: "rejected" }, createdAt: { lte: asOf } },
-      select: { id: true, revision: true } }) : [],
+      select: { id: true, revision: true, assessmentRevision: true, taskId: true } }) : [],
     revisedLegacyIds.length ? db.auditLog.findMany({ where: { userId, subject: { in: revisedLegacyIds },
       createdAt: { lte: asOf }, action: { startsWith: "work_evidence." } },
       orderBy: { createdAt: "asc" }, select: { subject: true, createdAt: true, details: true } }) : []
   ]);
-  const revisionsBySource = new Map(sources.map(({ id, revision }) => [id, revision]));
+  const sourceById = new Map(sources.map((source) => [source.id, source]));
   const revisedAt = new Map(revisions.flatMap(({ subject, createdAt, details }) => {
     const revision = details && typeof details === "object" && !Array.isArray(details) ? details.revision : null;
     return typeof revision === "number" ? [[`${subject}:${revision}`, createdAt.getTime()] as const] : [];
@@ -56,7 +58,10 @@ export async function readGrowthInputs(db: AbilityGrowthInputDb, userId: string,
     const context = derivations.get(row.id);
     if (row.rubric === abilityGrowthRubricVersion || row.reviewStatus === "ai_reviewed") {
       if (!context || context.rubricVersion !== row.rubric || !context.sourceRefs.length ||
-        context.sourceRefs.some(({ evidenceId, revision }) => revisionsBySource.get(evidenceId) !== revision)) continue;
+        context.sourceRefs.some(({ evidenceId, revision }) => {
+          const source = sourceById.get(evidenceId);
+          return !source || workEvidenceAssessmentRevision(source) !== revision;
+        })) continue;
     }
     const subdimension = !context && abilityCode === "thinking" && row.subdimension === "logic" ? "logical_reasoning" : row.subdimension;
     const dimension = abilityCatalog[abilityCode].subdimensions.find(({ code, label }) =>
@@ -66,8 +71,10 @@ export async function readGrowthInputs(db: AbilityGrowthInputDb, userId: string,
       ...(context?.timezoneOffsetMinutes === undefined ? {} : { timezoneOffsetMinutes: context.timezoneOffsetMinutes }) };
     const localDate = dateKey(row.observedOn);
     if ((context && context.occurredLocalDate !== localDate) || localDate > growthLocalDate(asOf, clock)) continue;
+    const source = context?.sourceRefs.length === 1 ? sourceById.get(context.sourceRefs[0]!.evidenceId) : undefined;
+    const taskId = source ? naturalWorkEpisodeKey(source) : row.taskId;
     observations.push({
-      id: row.id, revision: row.revision, episodeKey: context?.episodeKey ?? row.taskId, taskId: row.taskId,
+      id: row.id, revision: row.revision, episodeKey: source ? taskId : context?.episodeKey ?? taskId, taskId,
       localDate, rubricVersion: row.rubric, subdimension: dimension.code,
       level: row.behaviorLevel as 0 | 1 | 2 | 3 | 4, difficulty: row.taskDifficulty, assistance: row.assistanceLevel,
       referenceScope: context?.referenceScope ?? "legacy", evidenceTier: context?.evidenceTier ?? "inspectable_artifact",

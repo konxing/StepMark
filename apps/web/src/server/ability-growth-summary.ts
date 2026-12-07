@@ -4,6 +4,7 @@ import type { AbilityScoreSummary } from "@/app/dashboard/use-ability-evidence";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { z } from "zod";
 import { ABILITY_GROWTH_DEFERRED, ABILITY_GROWTH_JOB, ABILITY_GROWTH_VERSION } from "./ability-growth-enqueue";
+import { NATURAL_ABILITY_ASSESSMENT_DEFERRED, NATURAL_ABILITY_ASSESSMENT_JOB, NATURAL_ABILITY_ASSESSMENT_MODEL } from "./ability-assessment-enqueue";
 import { dateKey, growthLocalDate } from "./ability-growth-date";
 import { readGrowthSnapshot } from "./ability-growth-snapshot";
 import { abilityLinksFromAssociations, readAbilityPracticeSources } from "./habit-training-evidence";
@@ -12,6 +13,7 @@ const modelWhere = { code: abilityGrowthModelCode, version: ABILITY_GROWTH_VERSI
 const assistanceLabels: Record<string, string> = { independent: "独立完成", tool_assisted: "工具辅助", ai_assisted: "AI 协作" };
 const difficultyLabels: Record<string, string> = { easy: "基础任务", moderate: "常规任务", hard: "高要求任务" };
 const mae = z.object({ mae: z.number() });
+const reviewTargets = z.object({ abilityCodes: z.array(z.enum(abilityCodes)) });
 const validationMetrics = z.object({ mode: z.literal("within_user"), inputRevisionHash: z.string(), comparisonKey: z.string().nullable(), targetCount: z.number(),
   practicePairs: z.number(), supported: z.boolean(),
   holdout: z.object({ legacyMedian: mae, noPractice: mae, engineeringPrior: mae }).nullable() });
@@ -33,7 +35,7 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
 } = {}): Promise<AbilityScoreSummary[]> {
   return db.$transaction(async (tx) => {
     const model = await tx.modelVersion.findUnique({ where: { code_version: modelWhere }, select: { id: true } });
-    const [rows, jobs] = await Promise.all([
+    const [rows, jobs, activeReviews] = await Promise.all([
       model ? tx.$queryRaw<{ subjectId: string; state: Prisma.JsonValue }[]>`
         SELECT DISTINCT ON ("subjectId") "subjectId", "state" FROM "QuantStateSnapshot"
         WHERE "userId" = ${userId}::uuid AND "subjectType" = 'ability' AND "modelVersionId" = ${model.id}::uuid
@@ -42,10 +44,14 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
       tx.modelFitJob.findMany({ where: { userId, subjectType: "ability", jobType: ABILITY_GROWTH_JOB,
         modelCode: abilityGrowthModelCode, subjectId: { in: [...abilityCodes] },
         dedupeKey: { startsWith: `ability-growth:${ABILITY_GROWTH_VERSION}:` } },
-        select: { subjectId: true, status: true, requestedRevision: true, lastError: true, requestSource: true } })
+        select: { subjectId: true, status: true, requestedRevision: true, lastError: true, requestSource: true } }),
+      tx.modelFitJob.findMany({ where: { userId, jobType: NATURAL_ABILITY_ASSESSMENT_JOB, modelCode: NATURAL_ABILITY_ASSESSMENT_MODEL,
+        cancelRequestedAt: null, OR: [{ status: { in: ["PENDING", "CLAIMED"] } },
+          { status: "SKIPPED", lastError: NATURAL_ABILITY_ASSESSMENT_DEFERRED }] }, select: { inputPayload: true } })
     ]);
     const byCode = new Map(rows.map(({ subjectId, state }) => [subjectId, readGrowthSnapshot(state)]));
     const jobsByCode = new Map(jobs.map((job) => [job.subjectId, job]));
+    const awaitingReview = new Set(activeReviews.flatMap(({ inputPayload }) => reviewTargets.safeParse(inputPayload).data?.abilityCodes ?? []));
     const recentIds = options.details ? rows.flatMap(({ subjectId }) => {
       const job = jobsByCode.get(subjectId);
       return job && job.status !== "DONE" ? [] : byCode.get(subjectId)?.recentEvidence.map(({ id }) => id) ?? [];
@@ -83,8 +89,8 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
       }]);
       const scope = summary.displayScope ? scopeDetails(abilityCode, summary.displayScope) : null;
       const job = jobsByCode.get(abilityCode);
-      const updating = job !== undefined && (job.status === "PENDING" || job.status === "CLAIMED" ||
-        (job.status === "SKIPPED" && job.lastError === ABILITY_GROWTH_DEFERRED));
+      const updating = awaitingReview.has(abilityCode) || (job !== undefined && (job.status === "PENDING" || job.status === "CLAIMED" ||
+        (job.status === "SKIPPED" && job.lastError === ABILITY_GROWTH_DEFERRED)));
       const visibleEvidence = snapshot?.recentEvidence.flatMap(({ id, key, revision }) => {
         const row = evidenceById.get(id);
         if (!row?.observedOn || row.revision !== revision || row.behaviorLevel === null) return [];

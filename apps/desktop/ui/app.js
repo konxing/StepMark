@@ -477,7 +477,9 @@ function presentGrowthReceipt(turn, result) {
   if (result.growthEvidence?.status === "needs_confirmation") {
     turn.append(textElement("p", "部分信息待确认。可以补充发生日期或说明是哪一次行动。", "receipt receipt-review"));
   }
-  if (result.growthEvidence?.reviewUnavailable) {
+  if (result.growthEvidence?.reviewPending) {
+    turn.append(textElement("p", "材料已保存，能力评价已排队。", "receipt receipt-review"));
+  } else if (result.growthEvidence?.reviewUnavailable) {
     turn.append(textElement("p", "材料已保存，能力评价暂未完成。", "receipt receipt-review"));
   }
   if (!researchConsent) return;

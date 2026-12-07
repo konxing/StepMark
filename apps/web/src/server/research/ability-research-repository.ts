@@ -1,6 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { abilityGrowthRubricVersion } from "@stepmark/core";
 import { readDerivedAssessmentContext } from "../ability-assessment";
+import { workEvidenceAssessmentRevision } from "../work-evidence-assessment-revision";
 import { REPORTED_WORK_RUBRICS } from "../work-evidence";
 import type { EvidenceDto } from "@stepmark/core/ai-native";
 import { canonicalJsonText, sha256Text } from "../evidence-trace";
@@ -170,9 +171,9 @@ export async function readAbilityEvidenceSnapshot(
   const sourceIds = [...new Set(derivations.flatMap(({ refs }) => refs.map(({ evidenceId }) => evidenceId)))];
   const sources = sourceIds.length ? await db.workEvidence.findMany({
     where: { id: { in: sourceIds }, userId: input.userId, reviewStatus: { not: "rejected" }, createdAt: { lte: asOf } },
-    select: { id: true, revision: true }
+    select: { id: true, revision: true, assessmentRevision: true }
   }) : [];
-  const revisionById = new Map(sources.map(({ id, revision }) => [id, revision]));
+  const revisionById = new Map(sources.map((row) => [row.id, workEvidenceAssessmentRevision(row)]));
   const activeDerivations = derivations.filter(({ refs }) =>
     refs.every(({ evidenceId, revision }) => revision === revisionById.get(evidenceId)));
   const byId = new Map([...primary, ...auxiliary, ...activeDerivations.map(({ row }) => row)].map((row) => [row.id, row]));

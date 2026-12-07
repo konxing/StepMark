@@ -121,6 +121,18 @@
     "20261204120000_growth_prediction_and_evidence_search": {
       "sqlSha256": "a21baffc4a337c9392e5626e79d63812edc5c491805adb6f5db5e260be258452",
       "schemaSha256": "81c5b025d66a4d42af85daa63c67b414d71997e04c5f9beb461500a66c0c93cc"
+    },
+    "20261207120000_ability_growth_core": {
+      "sqlSha256": "7d484693cdeda171672931f037ebafba2820aacaa09d7eaeefa7173613c7395b",
+      "schemaSha256": "b29bd84e2fcf293c4d63a9ec3121b63bd39a2d5fffaa0c5922d69c34c7a98125"
+    },
+    "20261207130000_natural_work_episode_identity": {
+      "sqlSha256": "a00673a2f2e40a1e9a3d686b7ed1e0f4c14fe1754ab1f739717662fbf6316700",
+      "schemaSha256": "b29bd84e2fcf293c4d63a9ec3121b63bd39a2d5fffaa0c5922d69c34c7a98125"
+    },
+    "20261207140000_natural_ability_review_lifecycle": {
+      "sqlSha256": "db675f35551022793afe60084035b99c96abb73a8d283aaae37bb695860467c6",
+      "schemaSha256": "768e6b4fac410086bc08b04b1fc16bc1658d8c7b4ee01a96cd97de5786485d6f"
     }
   }
 }

@@ -49,12 +49,15 @@ function displayAbilityDetails(items) {
     const track = item.overallScore === null ? item.displayedTrack : null;
     const pendingPractice = item.overallScore === null ? track?.pendingPractice : item.pendingPractice;
     const delta = item.delta.comparable ? item.delta.value : null;
+    const unavailableForecast = item.abilityCode === "prediction"
+      ? item.coverage.missingLabels.filter((label) => label === "预测准确性" || label === "校准程度") : [];
     return {
       ...view,
       detailScoreText: formatScore(item.overallScore ?? track?.score ?? null, 2),
       coverageText: `已覆盖 ${item.coverage.observed}/${item.coverage.required} 项`,
       covered: item.coverage.labels.join("、"),
-      uncovered: item.coverage.missingLabels.join("、"),
+      uncovered: item.coverage.missingLabels.filter((label) => !unavailableForecast.includes(label)).join("、"),
+      unavailableForecast: unavailableForecast.join("、"),
       comparison: item.scope?.label ?? "",
       counts: `${item.independentTaskCount} 个独立任务 · ${item.observedDayCount} 个表现日`,
       lastPerformanceAt: item.lastPerformanceAt?.slice(0, 10) ?? "",
@@ -64,7 +67,7 @@ function displayAbilityDetails(items) {
       modelVersion: item.model.version,
       rubricVersion: item.scope?.rubricVersion ?? "",
       validation: item.validation ? `${item.validation.targetCount} 个表现日 · ${item.validation.practicePairs} 组可比较的练习和后续表现 · ${item.validation.decision === "insufficient"
-        ? "材料仍在积累" : item.validation.decision === "candidate" ? "发现待核对的候选参数" : "未观察到明确改善"}` : "",
+        ? "材料仍在积累" : item.validation.decision === "candidate" ? "留后比较形成了候选参数，尚未用于正式评分" : "未观察到明确改善"}` : "",
       tracks: item.tracks.map((entry) => ({
         ...entry,
         scoreText: formatScore(entry.score, 2),

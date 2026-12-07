@@ -6,6 +6,9 @@ import { QUANT_MODELS } from "../quant-models";
 import { ensureModelVersion } from "../quant-snapshots";
 
 const practiceGains = [0, 0.05, 0.10, 0.20] as const;
+const minimumSpanDays = 56;
+// One daily target at each end is needed to span the required number of days.
+const comparisonTargetLimit = minimumSpanDays + 1;
 const median = (values: number[]) => {
   const ordered = [...values].sort((a, b) => a - b);
   const middle = Math.floor(values.length / 2);
@@ -33,7 +36,7 @@ export function assessWithinUserGrowth(abilityCode: AbilityCode, input: GrowthIn
   const targets: Target[] = [];
   const byObservation = new Map(input.observations.map((row) => [row.id, row]));
   if (track) for (const target of daily.filter((day) => day.key === track.key &&
-    (previousHoldoutThrough === null || day.localDate > previousHoldoutThrough)).slice(-56)) {
+    (previousHoldoutThrough === null || day.localDate > previousHoldoutThrough)).slice(-comparisonTargetLimit)) {
     const dates = target.rows.map((row) => byObservation.get(row.id)?.availableAtMs);
     if (!dates.every((date): date is number => typeof date === "number")) continue;
     const cutoff = dayCutoff(target.localDate);
@@ -64,7 +67,7 @@ export function assessWithinUserGrowth(abilityCode: AbilityCode, input: GrowthIn
   const last = targets.at(-1)?.day ?? null;
   const span = first && last ? (Date.parse(last) - Date.parse(first)) / 86_400_000 : 0;
   const practicePairs = eligible.filter(({ estimates }) => estimates[0] !== estimates[3]).length;
-  const ready = eligible.length >= 24 && span >= 56 && practicePairs >= 8;
+  const ready = eligible.length >= 24 && span >= minimumSpanDays && practicePairs >= 8;
   const train = ready ? availableSelection : [];
   const test = ready ? reserved : [];
   const candidates = ready ? practiceGains.map((gain, index) => ({ gain, index,

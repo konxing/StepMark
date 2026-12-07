@@ -446,7 +446,8 @@ const assistantHandlers = {
           ? "已关联原行为，本次没有重复记录。" : `本次保存或更新了 ${result.workEvidenceAdded} 条成长证据。`
       );
       if (result.growthEvidence?.status === "needs_confirmation") lines.push("部分信息待确认，可补充发生日期或对应的行为。");
-      if (result.growthEvidence?.reviewUnavailable) lines.push("材料已保存，能力评价暂未完成。");
+      if (result.growthEvidence?.reviewPending) lines.push("材料已保存，能力评价已排队。");
+      else if (result.growthEvidence?.reviewUnavailable) lines.push("材料已保存，能力评价暂未完成。");
       if (researchVisible && result.growthEvidence?.entries?.some((entry) => entry.contextCandidate?.status === "pending")) {
         lines.push("情境待确认，可在成长证据中查看。");
       }

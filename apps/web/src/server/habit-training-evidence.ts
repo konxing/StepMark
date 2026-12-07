@@ -5,6 +5,8 @@ import { enqueueAbilityGrowthUpdates } from "./ability-growth-enqueue";
 import { getDb } from "./db";
 import { ApiError } from "./security";
 import { canonicalJsonText } from "./evidence-trace";
+import { workEvidenceAssessmentRevision } from "./work-evidence-assessment-revision";
+import { naturalWorkEpisodeKey } from "./work-evidence-identity";
 
 export const logicTrainingConstruct = "reasoning.logic";
 
@@ -173,12 +175,12 @@ export async function readAbilityPracticeSources(db: PracticeReader, userId: str
   const sources = await db.workEvidence.findMany({
     where: { userId, id: { in: [...new Set(parsed.map(({ activity }) => activity.sourceRef.evidenceId))] },
       reviewStatus: { not: "rejected" } },
-    select: { id: true, revision: true, observedOn: true }
+    select: { id: true, revision: true, assessmentRevision: true, observedOn: true, taskId: true }
   });
   const sourceById = new Map(sources.map((row) => [row.id, row]));
   return parsed.flatMap(({ activity, id, habitId: rowHabitId, revision, habit }) => {
     const source = sourceById.get(activity.sourceRef.evidenceId);
-    if (source?.revision !== activity.sourceRef.revision ||
+    if (!source || workEvidenceAssessmentRevision(source) !== activity.sourceRef.revision ||
         source.observedOn?.toISOString().slice(0, 10) !== activity.localDate) return [];
     const targets = abilityLinksFromAssociations(habit.associations).flatMap((link) => {
       if (!activity.targets.some((target) => target.constructCode === link.constructCode &&
@@ -190,7 +192,7 @@ export async function readAbilityPracticeSources(db: PracticeReader, userId: str
       }];
     });
     if (!targets.length) return [];
-    return [{ id, revision, localDate: activity.localDate, episodeKey: activity.episodeKey,
+    return [{ id, revision, localDate: activity.localDate, episodeKey: naturalWorkEpisodeKey(source),
       habitId: rowHabitId, availableAtMs: Date.parse(activity.availableAt), dose: 1, quality: activity.quality,
       targets, sourceRef: activity.sourceRef, associationRevisions: activity.targets,
       action: activity.action, feedback: activity.feedback, habitTitle: habit.title,

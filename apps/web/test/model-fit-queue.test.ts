@@ -11,6 +11,11 @@ import {
   processModelFitJobs
 } from "../src/server/model-fit-queue";
 import { createResearchRunner } from "../src/server/research/research-runner";
+import { admitDeferredNaturalAbilityAssessments, enqueueNaturalAbilityAssessment,
+  NATURAL_ABILITY_ASSESSMENT_DEFERRED, NATURAL_ABILITY_ASSESSMENT_JOB } from "../src/server/ability-assessment-enqueue";
+import { readNaturalAbilityAssessmentInput, type GroundedAbilityReview } from "../src/server/ability-assessment";
+import { reviseWorkEvidence } from "../src/server/work-evidence-store";
+import { readWorkerConfig } from "../src/server/model-fit-worker-config";
 
 const userId = "00000000-0000-4000-8000-000000000001";
 const otherUserId = "00000000-0000-4000-8000-000000000009";
@@ -117,6 +122,8 @@ function jobStore(initial: Partial<JobRow>[] = []) {
       findFirst: async ({ where }: any) => where.userId === otherUserId ? null : { id: where.id }
     },
     modelFitJob: {
+      findUnique: async ({ where }: any) => jobs.find((row) => matches(row, where)) ?? null,
+      findMany: async ({ where, take }: any) => jobs.filter((row) => matches(row, where)).slice(0, take),
       findFirst: async ({ where }: any) => {
         const rows = jobs
           .filter((row) => matches(row, where))
@@ -158,12 +165,147 @@ function jobStore(initial: Partial<JobRow>[] = []) {
         rows.forEach((row) => apply(row, data));
         return { count: rows.length };
       },
+      async update({ where, data }: any) {
+        const job = jobs.find((row) => matches(row, where));
+        assert.ok(job);
+        apply(job, data);
+        return job;
+      },
+      async upsert({ where, create, update }: any) {
+        const job = jobs.find((row) => matches(row, where));
+        if (job) {
+          apply(job, update);
+          return job;
+        }
+        await this.createMany({ data: create, skipDuplicates: true });
+        return jobs.at(-1);
+      },
       count: async ({ where }: any) => jobs.filter((row) => matches(row, where)).length
     }
   };
   db.$transaction = async (callback: (tx: any) => unknown) => callback(db);
   return { db: db as PrismaClient, jobs };
 }
+
+test("natural ability review retries durable material once and rejects a source changed during review", async () => {
+  const { db, jobs } = jobStore();
+  const start = new Date();
+  const evidenceId = "00000000-0000-4000-8000-000000000035";
+  const source = { id: evidenceId, userId, revision: 0, assessmentRevision: null, taskId: null,
+    observedOn: new Date("2026-11-29"), reportDay: "2026-11-30", domain: "thinking", outcomeQuote: null,
+    actionQuote: "我独立分析了故障和设备约束。", context: { format: "assistant-growth-v1", materials: ["我对照了两份日志来排除供电故障。"] } };
+  const writes: object[] = [];
+  Object.assign(db, { workEvidence: {
+    findFirst: async ({ where }: any) => {
+      assert.equal(where.id, evidenceId);
+      assert.equal(where.userId, userId);
+      return { ...source };
+    },
+    createMany: async ({ data }: any) => {
+      writes.push(...data);
+      return { count: data.length };
+    }
+  }, habitEvent: { findFirst: async () => null } });
+
+  const initial = { userId, evidenceId, revision: 0, abilityCodes: ["thinking"] };
+  await enqueueNaturalAbilityAssessment(db, initial);
+  await enqueueNaturalAbilityAssessment(db, initial);
+  assert.equal(jobs.length, 1);
+  const review: GroundedAbilityReview = { modelId: "fixture", practice: null, assessments: [{
+    sourceIndex: 0, abilityCode: "thinking", subdimension: "hypothesis_testing", referenceScope: "problem_solving",
+    taskContext: "troubleshooting", level: 3, difficulty: "moderate", assistance: "independent", evidenceTier: "traceable_process",
+    contribution: source.context.materials[0]!, assistanceEvidence: source.actionQuote,
+    support: [{ excerpt: source.context.materials[0]!, criterion: "排除假设" }], limitations: []
+  }] };
+  let requests = 0;
+  const process = (at: Date) => processModelFitJobs(db, { now: at, batchSize: 1,
+    naturalAbilityAssessment: async (_db, input, { beforeSend }) => {
+      await beforeSend?.();
+      assert.deepEqual(input.materials, source.context.materials);
+      requests++;
+      if (requests === 1) return null;
+      if (requests === 3) source.revision++;
+      return review;
+    } });
+
+  await process(start);
+  assert.equal(jobs[0]!.status, "PENDING");
+  assert.equal(jobs[0]!.lastError, "ABILITY_ASSESSMENT_PROVIDER_UNAVAILABLE");
+  assert.equal(writes.length, 0);
+  // A metadata-only edit advances the owner edit revision while the pending task keeps its material revision.
+  source.revision++;
+  Object.assign(source, { assessmentRevision: 0 });
+  await process(new Date(start.getTime() + 31_000));
+  assert.equal(jobs[0]!.status, "DONE");
+  assert.deepEqual(jobs[0]!.result, { reviewRecorded: true });
+  assert.equal(writes.length, 1);
+  assert.equal(jobs.filter((row) => row.subjectType === "ability" && row.subjectId === "thinking").length, 1);
+
+  await enqueueNaturalAbilityAssessment(db, initial);
+  assert.equal(jobs.filter((row) => row.jobType === NATURAL_ABILITY_ASSESSMENT_JOB).length, 1);
+  jobs.find((row) => row.subjectType === "ability")!.status = "DONE";
+  source.revision++;
+  source.assessmentRevision = null;
+  await enqueueNaturalAbilityAssessment(db, { ...initial, revision: source.revision, source: "correction" });
+  await process(new Date(start.getTime() + 32_000));
+  assert.equal(jobs.at(-1)?.status, "CANCELLED");
+  assert.equal(writes.length, 1);
+});
+
+test("a full queue preserves natural review work and admits it once capacity returns", async () => {
+  const maxDepth = readWorkerConfig().maxQueueDepth;
+  const { db, jobs } = jobStore(Array.from({ length: maxDepth }, () => ({})));
+  await enqueueNaturalAbilityAssessment(db, { userId, evidenceId: "00000000-0000-4000-8000-000000000036", revision: 0 });
+  assert.equal(jobs.at(-1)?.lastError, NATURAL_ABILITY_ASSESSMENT_DEFERRED);
+  assert.equal(await admitDeferredNaturalAbilityAssessments(db, maxDepth), 0);
+  jobs[0]!.status = "DONE";
+  assert.equal(await admitDeferredNaturalAbilityAssessments(db, maxDepth), 1);
+  assert.equal(jobs.at(-1)?.status, "PENDING");
+  assert.equal(jobs.at(-1)?.lastError, null);
+});
+
+test("context confirmation keeps the material revision, while result edits queue the full saved material", async () => {
+  const { db, jobs } = jobStore();
+  const id = "00000000-0000-4000-8000-000000000037";
+  const material = "我逐项核查了两份交付清单，发现阀门型号不一致。";
+  const context = { format: "assistant-growth-v1", materials: [material] };
+  const row = { id, userId, revision: 0, assessmentRevision: null, taskId: null,
+    observedOn: new Date("2026-11-29"), reportDay: "2026-11-30", domain: "observation", outcomeQuote: null,
+    actionQuote: "我独立核对了交付清单。", rubric: "reported-action-v2", reviewStatus: "provisional", timePrecision: "day",
+    assistanceLevel: "unknown", independentContribution: false, taskDifficulty: "unknown", context };
+  Object.assign(db, { workEvidence: {
+    findFirst: async ({ where }: any) => where.id === id && where.userId === userId ? { ...row } : null,
+    findFirstOrThrow: async () => ({ ...row }),
+    findMany: async () => [],
+    updateMany: async ({ where, data }: any) => {
+      if (where.id !== id || where.userId !== userId || where.revision !== row.revision) return { count: 0 };
+      const { revision, ...fields } = data;
+      Object.assign(row, fields);
+      row.revision += revision?.increment ?? 0;
+      return { count: 1 };
+    }
+  }, auditLog: { create: async () => ({ id }) }, habitEvent: { findMany: async () => [], findFirst: async () => null } });
+  const source = { userId, evidenceId: id, revision: 0 };
+  const before = await readNaturalAbilityAssessmentInput(db, source);
+  await reviseWorkEvidence(db, { userId, id, revision: 0, action: "work_evidence.context_confirm",
+    data: { context: { ...context, context: { status: "confirmed", quote: "当时精神体力不错。",
+      values: { energy: 0.8 }, grantAtMs: 0, reportedAtMs: 0, confirmedAtMs: 1 } } }, audit: {} });
+  assert.equal(row.revision, 1);
+  assert.deepEqual(await readNaturalAbilityAssessmentInput(db, source), before);
+  assert.equal(jobs.length, 0);
+
+  const outcomeQuote = "对方核对了型号并更正交付清单。";
+  await reviseWorkEvidence(db, { userId, id, revision: 1, action: "work_evidence.enrich", data: { outcomeQuote, stage: 2 }, audit: {} });
+  assert.equal(await readNaturalAbilityAssessmentInput(db, source), null);
+  const recheck = await readNaturalAbilityAssessmentInput(db, { ...source, revision: 2 });
+  assert.deepEqual(recheck?.materials, [material]);
+  assert.equal(recheck?.source.outcomeQuote, outcomeQuote);
+  assert.equal(jobs[0]?.requestedRevision, 2);
+
+  await reviseWorkEvidence(db, { userId, id, revision: 2, action: "work_evidence.correct", data: { reviewStatus: "rejected" }, audit: {} });
+  assert.equal(await readNaturalAbilityAssessmentInput(db, { ...source, revision: 2 }), null);
+  assert.equal(jobs[0]?.status, "CANCELLED");
+});
 
 test("dedupe keys merge trigger sources per habit, model family and UTC day", () => {
   assert.equal(

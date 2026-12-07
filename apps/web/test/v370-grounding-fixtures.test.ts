@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import { abilityGrowthRubricVersion, groupAbilityGrowthPractices, replayAbilityGrowth, summarizeAbilityGrowth,
+  type AbilityGrowthObservation, type AbilityGrowthPractice } from "@stepmark/core";
 import { groundAssistantPractice } from "../src/server/assistant-practice";
+import { naturalWorkEpisodeKey } from "../src/server/work-evidence-identity";
 import { groundGrowthPlan, type GrowthCandidate, type GrowthReport } from "../src/server/work-evidence-proposal";
 
 // Labels describe the intended observation and permissions, independently of
@@ -63,4 +66,42 @@ test("chat practice planning and feedback require the correct consent and user s
   assert.equal(groundAssistantPractice(candidate, question), null);
   assert.equal(groundAssistantPractice(candidate, "今天天气不错。", { candidates: [], selectionChanged: false }), null);
   assert.equal(groundAssistantPractice(candidate, question, { candidates: [], selectionChanged: false })?.action.op, "suggest");
+});
+
+test("dated repetitions count separately and a later report of one episode stays linked", () => {
+  const actionQuote = "我独立逐项检查了日志并比较两个解释";
+  const dates = ["2026-12-01", "2026-12-02", "2026-12-03"];
+  const sources = dates.map((observedOn, index) => ({
+    id: `00000000-0000-4000-8000-00000000000${index + 1}`, taskId: null, observedOn, actionQuote
+  }));
+  const dimension = { subdimension: "hypothesis_testing", difficulty: "moderate", assistance: "independent",
+    rubricVersion: abilityGrowthRubricVersion, referenceScope: "problem_solving" } as const;
+  const observations: AbilityGrowthObservation[] = sources.map((source) => ({
+    ...dimension, id: source.id, taskId: naturalWorkEpisodeKey(source), episodeKey: naturalWorkEpisodeKey(source),
+    localDate: source.observedOn, level: 3, evidenceTier: "inspectable_artifact", reviewStatus: "ai_reviewed",
+    independentContribution: true, taskContext: "日志排查"
+  }));
+  const original = sources[0]!;
+  const current = { ...original, revision: 1, reportDay: "2026-12-04", outcomeRecorded: false,
+    domain: "thinking", createdAt: "2026-12-01T08:00:00Z", modelId: "fixture", source: "user_report" } as const;
+  const reference = { evidenceId: original.id, expectedRevision: current.revision, anchorQuote: "十二月一日那次排查" };
+  const message = `${reference.anchorQuote}。结果排除了配置问题。`;
+  const plan = groundGrowthPlan([{ op: "enrich", ...reference, outcomeQuote: "结果排除了配置问题" }],
+    message, { reportDay: current.reportDay }, [current], false);
+  assert.deepEqual(plan.changes, [{ op: "enrich", evidenceId: original.id, expectedRevision: 1, outcomeQuote: "结果排除了配置问题" }]);
+  assert.equal(groundGrowthPlan([{ op: "duplicate", ...reference }], message, { reportDay: current.reportDay }, [current], false).duplicate, true);
+
+  const linked = { ...observations[0]!, id: "updated-assessment", taskId: naturalWorkEpisodeKey(current),
+    episodeKey: naturalWorkEpisodeKey(current), revision: 1 };
+  const throughDate = current.reportDay;
+  const practices: AbilityGrowthPractice[] = sources.map((source) => ({
+    episodeKey: naturalWorkEpisodeKey(source), localDate: source.observedOn, habitId: "log-review", dose: 1,
+    quality: "reviewed_revision", targets: [{ ...dimension, abilityCode: "thinking", weight: 1 }]
+  }));
+  const practiceRetelling = { ...practices[0]!, habitId: "related-habit" };
+  assert.equal(groupAbilityGrowthPractices("thinking", [...practices, practiceRetelling], throughDate).length, 3);
+  const state = replayAbilityGrowth({ abilityCode: "thinking", observations: [...observations, linked], practices, throughDate });
+  const summary = summarizeAbilityGrowth(state, throughDate);
+  assert.equal(summary.independentTaskCount, 3);
+  assert.equal(summary.displayedTrack?.score, 75);
 });

@@ -150,7 +150,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
 
       if (args.growthEvidence) {
         result.growthEvidence = await applyAssistantGrowthEvidence(tx, {
-          userId, requestId, reportDay: localDate, model, plan: args.growthEvidence, ...(args.signal ? { signal: args.signal } : {})
+          userId, requestId, reportDay: localDate, model, command, plan: args.growthEvidence, ...(args.signal ? { signal: args.signal } : {})
         });
         result.workEvidenceAdded = result.growthEvidence.entries.length;
         if (!result.workEvidenceAdded && !result.change && !result.progress) result.reply = noWriteReply || fallback;

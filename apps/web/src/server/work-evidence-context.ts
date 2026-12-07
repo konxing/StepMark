@@ -30,7 +30,14 @@ const metadataSchema = z.strictObject({
   format: z.literal("assistant-growth-v1"),
   timing: savedTiming.optional(),
   context: savedContext.optional(),
-  materials: z.array(excerpt).max(6).optional(),
+  materials: z.array(excerpt).max(12).optional(),
+  assessmentHabit: z.strictObject({ id: z.uuid(), day: z.iso.date() }).optional(),
+  assessmentClock: z.strictObject({ timeZone: z.string().max(80).optional(),
+    timezoneOffsetMinutes: z.int().min(-840).max(840).optional() }).optional(),
+  assessmentAttribution: z.strictObject({
+    assistance: z.enum(["independent", "tool_assisted", "ai_assisted", "delegated", "unknown"]).optional(),
+    contribution: z.boolean().optional()
+  }).optional(),
   practice: z.strictObject({ id: z.uuid(), source: z.literal("self_report"),
     assistance: z.enum(["unknown", "independent_claimed", "ai_assisted", "tool_assisted", "delegated"]) }).optional()
 });
