@@ -21,6 +21,7 @@ public partial class MainWindow
     private bool ShareAiChanges => shareAiChanges ??
         !AiSuffixes.Any(suffix => !string.IsNullOrWhiteSpace(config!.Get($"AI_HABIT_{suffix}")));
     private AiFields assistantFields = null!, habitFields = null!;
+    private readonly Dictionary<string, Action> refreshAiStatus = new(2);
     private TextBlock? aiResult;
 
     private void ResetAi() { assistantAi = new(0); habitAi = new(0); shareAiChanges = null; }
@@ -32,12 +33,12 @@ public partial class MainWindow
         var current = config!;
         var workbench = Card(PageBody);
         workbench.Children.Add(Paragraph("工作台 AI", strong: true));
-        workbench.Children.Add(Paragraph("已保存  ·  " + ReadAiStatus(current, "assistant")));
+        workbench.Children.Add(AiStatusLabel("assistant", "已保存"));
         assistantFields = ProviderFields(workbench, "工作台", assistantAi);
 
         var habits = Card(PageBody);
         habits.Children.Add(Paragraph("习惯分析 AI", strong: true));
-        habits.Children.Add(Paragraph("已保存  ·  " + ReadAiStatus(current, "habit")));
+        habits.Children.Add(AiStatusLabel("habit", "已保存"));
         var share = Checkbox(habits, "将工作台的修改同时应用到习惯分析", ShareAiChanges);
         var habitPanel = new StackPanel { Visibility = ShareAiChanges ? Visibility.Collapsed : Visibility.Visible };
         habitFields = ProviderFields(habitPanel, "习惯分析", habitAi);
@@ -145,6 +146,15 @@ public partial class MainWindow
         return updates;
     }
 
+    private TextBlock AiStatusLabel(string purpose, string label)
+    {
+        var text = Paragraph("");
+        void Refresh() => text.Text = label + "  ·  " + ReadAiStatus(config!, purpose);
+        refreshAiStatus[purpose] = Refresh;
+        Refresh();
+        return text;
+    }
+
     private string ReadAiStatus(Configuration current, string purpose)
     {
         var prefix = SavedAiPrefix(current, purpose);
@@ -153,10 +163,18 @@ public partial class MainWindow
         if (SavedAiEndpointIssue(current, purpose) is { } issue) return DescribeAiError(issue);
         if (provider.Length == 0 && current.Get("DEEPSEEK_API_KEY").Length > 0) provider = "deepseek";
         if (provider.Length == 0) return "未配置";
-        var fingerprint = AiFingerprint(current, purpose);
-        if (fingerprint is not null && state?.Get("ai-" + purpose) is { State: StepState.Verified, Fingerprint: var saved } verified && fingerprint == saved)
-            return $"{provider} · JSON 已验证 · {verified.Time.ToLocalTime():yyyy-MM-dd HH:mm}";
-        return provider == "disabled" ? "已关闭" : $"{provider} · 已配置，待验证";
+        if (AiFingerprint(current, purpose) is { } fingerprint)
+        {
+            var id = "ai-" + purpose;
+            var record = state?.Get(id);
+            if (record?.Fingerprint != fingerprint) record = state?.Get(id + "-draft");
+            if (record is { } && record.Fingerprint == fingerprint)
+            {
+                if (record.State == StepState.Verified) return $"{provider} · 连接测试 JSON 已验证 · {record.Time.ToLocalTime():yyyy-MM-dd HH:mm}";
+                if (record.State == StepState.Failed) return $"{provider} · 最近一次连接测试失败 · {record.Time.ToLocalTime():yyyy-MM-dd HH:mm}";
+            }
+        }
+        return $"{provider} · 已配置，待验证";
     }
 
     private static string SavedAiPrefix(Configuration current, string purpose) =>
@@ -185,6 +203,23 @@ public partial class MainWindow
         if (values.All(string.IsNullOrWhiteSpace) || (values[0] == "deepseek" && string.IsNullOrWhiteSpace(values[1])))
             values[1] = Read("DEEPSEEK_API_KEY");
         return Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(key), JsonSerializer.SerializeToUtf8Bytes(values)));
+    }
+
+    private async Task RecordAiTestResultAsync(Configuration current, string purpose, IReadOnlyDictionary<string, string?> stagedChanges,
+        StepState status, string code)
+    {
+        if (AiFingerprint(current, purpose, stagedChanges) is not { } fingerprint) return;
+        var records = state!;
+        var id = "ai-" + purpose;
+        var draftId = id + "-draft";
+        var draft = records.Get(draftId);
+        var savedFingerprint = AiFingerprint(current, purpose);
+        // Reuse the matching slot. Keep the result for saved settings when testing a different draft.
+        if (records.Get(id)?.Fingerprint != fingerprint &&
+            (draft?.Fingerprint == fingerprint || (fingerprint != savedFingerprint && draft?.Fingerprint != savedFingerprint)))
+            id = draftId;
+        await records.RecordAsync(id, status, code, fingerprint);
+        foreach (var refresh in refreshAiStatus.Values) refresh();
     }
 
     private Task TestAiClickAsync(string purpose, bool useForm)
@@ -217,8 +252,10 @@ public partial class MainWindow
             if (MessageBox.Show(this, "将向目标服务商发送一次短合成请求，可能产生少量费用。继续？", "确认测试 AI 连接",
                     MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
 
-            if (aiResult is not null) aiResult.Text = "正在发送一条连接测试。";
             using var installerLock = state!.Acquire();
+            if (!current.DestinationMatches()) throw new SetupFailure("CONFIG_CHANGED", "配置在检查期间已更改。请重新检查。");
+            state = installation.State;
+            if (aiResult is not null) aiResult.Text = "正在发送一条连接测试。";
             object? staged = settings is null ? null : new
             {
                 provider = settings.Provider, key = settings.Key, model = settings.Model,
@@ -235,14 +272,15 @@ public partial class MainWindow
                 if (aiResult is not null) aiResult.Text = FormatAiDiagnostic(data, purpose);
                 if (result.ExitCode == 0 && status == "verified")
                 {
-                    var fingerprint = AiFingerprint(current, purpose, stagedChanges);
-                    if (fingerprint is not null) await state.RecordAsync("ai-" + purpose, StepState.Verified, "AI_VERIFIED", fingerprint);
+                    await RecordAiTestResultAsync(current, purpose, stagedChanges, StepState.Verified, "AI_VERIFIED");
                     ShowSuccess("连接成功，服务商已返回合格的结构化 JSON。");
                     Report("ai-" + purpose, "AI_VERIFIED", "Verified");
                     return;
                 }
+                var failureCode = SafeAiDiagnosticCode(code);
+                await RecordAiTestResultAsync(current, purpose, stagedChanges, StepState.Failed, failureCode);
                 Feedback.Text = DescribeAiError(code);
-                Report("ai-" + purpose, SafeAiDiagnosticCode(code), "Failed");
+                Report("ai-" + purpose, failureCode, "Failed");
             }
             catch (JsonException)
             {

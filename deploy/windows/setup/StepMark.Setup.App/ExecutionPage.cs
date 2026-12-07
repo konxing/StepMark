@@ -305,8 +305,8 @@ public partial class MainWindow
         ActionRow(actions, ("打开本机网页", () => serviceReady ? OpenGuideAsync("http://127.0.0.1:8080/") : ExplainAsync("请先启动服务，等待 Web 和 Worker 就绪。")),
             ("打开客户端", OpenClientAsync));
         var ai = Card(PageBody);
-        ai.Children.Add(Paragraph("AI 工作台  ·  " + ReadAiStatus(config, "assistant")));
-        ai.Children.Add(Paragraph("习惯分析  ·  " + ReadAiStatus(config, "habit")));
+        ai.Children.Add(AiStatusLabel("assistant", "AI 工作台"));
+        ai.Children.Add(AiStatusLabel("habit", "习惯分析"));
         aiResult = Paragraph("");
         ai.Children.Add(aiResult);
         ActionRow(ai, ("测试工作台连接", () => TestAiClickAsync("assistant", useForm: false)),

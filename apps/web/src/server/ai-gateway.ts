@@ -206,6 +206,7 @@ export async function callAiJson(config:AiProviderConfig,args:{
   timeoutMs:number;maxTokens:number;maxResponseBytes:number;
   disableThinking?:boolean;
   verifyCompletion?:boolean;
+  responseSchema?:{name:string;schema:Record<string,unknown>};
   signal?:AbortSignal;
   admission?:AiAdmission | undefined;
   beforeSend?: (() => Promise<void>) | undefined;
@@ -232,9 +233,13 @@ export async function callAiJson(config:AiProviderConfig,args:{
     args.admission?.markSent(args.timeoutMs);
     calls = 1;
     const headers={"Authorization":"Bearer "+config.key,"Content-Type":"application/json"};
+    const responseFormat=args.responseSchema&&style==="qwen"&&config.model==="qwen4-max"&&
+      ["maas.qianwenaiapi.com","token-plan.maas.qianwenaiapi.com"].includes(url.hostname)
+      ? {type:"json_schema",json_schema:{...args.responseSchema,strict:true}}
+      : {type:"json_object"};
     const body=JSON.stringify({model:config.model,
       ...requestParameters(style,config.model,args.maxTokens,args.disableThinking,args.verifyCompletion),
-      response_format:{type:"json_object"},messages:args.messages});
+      response_format:responseFormat,messages:args.messages});
     const response=await (style==="custom"?requestCustomAi(url,body,headers,controller.signal):fetch(url.href,{
       method:"POST",cache:"no-store",redirect:"error",signal:controller.signal,
       headers,body

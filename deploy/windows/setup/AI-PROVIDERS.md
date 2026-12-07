@@ -27,6 +27,8 @@
 
 向导和服务管理器等待主动确认后才测试真实连接。探测只向所选服务商发送一次合成输入，响应需正常结束并精确通过 JSON 校验。收到 HTTP 成功响应后，诊断会继续校验 JSON。付费测试使用 StepMark 已有的前台并发与每日用量额度，要求本机配置中的数据库已迁移。编辑服务商、地址、模型或密钥后需重新测试。
 
+千问 AI 平台的 `qwen4-max` 连接测试会随请求发送 JSON Schema，并在收到响应后校验字段。
+
 部署维护人员可运行 `npm.cmd run check:ai --workspace @stepmark/web` 检查已存配置，或在明确接受可能收费后追加 `-- --test --plain`。加上 `--purpose=habit` 可检查习惯分析配置。
 
 Setup 调用 `node --import tsx apps/web/scripts/check-ai.ts --status --stdin` 或显式的 `--test --stdin`。向 stdin 写入含 `purpose` 和可选 `config` 的 UTF-8 JSON，然后关闭管道。配置字段为 `provider`、`key`、`model`、`endpoint`、`allowedHost`。省略 `config` 或传入 `null` 时使用已保存配置。

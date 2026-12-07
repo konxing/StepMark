@@ -126,6 +126,7 @@ test("bounded AI gateway parses JSON, denies redirects and oversized replies",as
     const qwenBody=JSON.parse(String(calls[2]?.body));
     assert.equal(qwenBody.max_completion_tokens,50);
     assert.equal(qwenBody.max_tokens,undefined);
+    assert.deepEqual(qwenBody.response_format,{type:"json_object"});
     globalThis.fetch=async()=>new Response("x".repeat(120),{status:200});
     await assert.rejects(()=>callAiJson(cfg,{messages,timeoutMs:1000,maxTokens:50,
       maxResponseBytes:100}),/AI_RESPONSE_TOO_LARGE/);
@@ -222,7 +223,14 @@ test("diagnostic validates one synthetic, admitted request per selected provider
       assert.equal(init?.redirect,"error");
       const body=JSON.parse(String(init?.body));
       assert.equal(body.model,model);
-      assert.deepEqual(body.response_format,{type:"json_object"});
+      if(model==="qwen4-max"){
+        assert.deepEqual(body.response_format,{
+          type:"json_schema",json_schema:{name:"stepmark_connection",strict:true,schema:{
+            $schema:"http://json-schema.org/draft-07/schema#",type:"object",
+            properties:{ok:{type:"boolean",const:true}},required:["ok"],additionalProperties:false
+          }}
+        });
+      }else assert.deepEqual(body.response_format,{type:"json_object"});
       assert.deepEqual(body.messages.map((entry:{role:string})=>entry.role),["system","user"]);
       assert.equal(body.messages[1].content,'Return this JSON object: {"ok":true}');
       assert.deepEqual(Object.fromEntries(Object.keys(parameters).map(name=>[name,body[name]])),parameters);
@@ -241,6 +249,16 @@ test("diagnostic validates one synthetic, admitted request per selected provider
       assert.equal(completion.mock.callCount(),1);
     }finally{completion.mock.restore();}
   }
+});
+
+test("Qwen Token Plan connection still rejects JSON that violates the requested schema",async(t)=>{
+  const completion=t.mock.method(globalThis,"fetch",async()=>
+    Response.json({choices:[{finish_reason:"stop",message:{content:'{"ok":"true"}'}}]}));
+  await assert.rejects(()=>verifyAiConnection({
+    key:"fixture-qwen",model:"qwen4-max",
+    url:"https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1/chat/completions"
+  },{markSent(){}}),/^Error: AI_RESPONSE_UNEXPECTED_JSON$/);
+  assert.equal(completion.mock.callCount(),1);
 });
 
 test("HTTP success does not verify unfinished or invalid synthetic replies",async(t)=>{
