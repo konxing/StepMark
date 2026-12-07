@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { parseAssistantProposalPayload } from "../src/server/assistant-provider.ts";
 import { executeGoalAction } from "../src/server/goal-service.ts";
 import { authorizeGoalAction } from "../src/server/assistant-goal-command.ts";
+import { derivedProgress, makeMockTx } from "./fixtures/goal-transaction.ts";
 
 const command = {
   intent: "chat",
@@ -68,143 +69,6 @@ test("valid goalAction payloads are parsed and invalid ones are rejected", () =>
     /ASSISTANT_INVALID_PLAN/
   );
 });
-
-function makeMockTx() {
-  const state = {
-    goals: [] as any[],
-    stages: [] as any[],
-    evidence: [] as any[],
-    revisions: [] as any[],
-    links: [] as any[],
-    audits: [] as any[],
-    seq: 0
-  };
-  const id = () => `550e8400-e29b-41d4-a716-${String(++state.seq).padStart(12, "0").slice(0, 12)}`;
-  const match = (row: any, where: any) =>
-    Object.entries(where).every(([key, value]: [string, any]) => {
-      if (value && typeof value === "object" && "notIn" in value)
-        return !value.notIn.includes(row[key]);
-      if (value && typeof value === "object" && "in" in value) return value.in.includes(row[key]);
-      return row[key] === value;
-    });
-  return {
-    state,
-    async $queryRaw(_template: TemplateStringsArray, goalId: string, userId: string) {
-      return state.goals.filter((goal) => goal.id === goalId && goal.userId === userId);
-    },
-    goal: {
-      async findFirst(args: any) {
-        return state.goals.find((row) => match(row, args.where)) ?? null;
-      },
-      async findMany(args: any) {
-        return state.goals.filter((row) => match(row, args.where));
-      },
-      async create(args: any) {
-        const row = {
-          id: id(),
-          planVersion: 1,
-          revision: 0,
-          status: "PENDING",
-          derivedProgress: null,
-          currentStageId: null,
-          nextAction: null,
-          archivedAt: null,
-          ...args.data
-        };
-        state.goals.push(row);
-        return row;
-      },
-      async update(args: any) {
-        const row = state.goals.find((goal) => goal.id === args.where.id);
-        const plain = Object.fromEntries(
-          Object.entries(args.data).filter(
-            ([, v]: [string, any]) => !(v && typeof v === "object" && "increment" in v)
-          )
-        );
-        Object.assign(row, plain);
-        if (args.data.revision?.increment) row.revision += 1;
-        if (args.data.planVersion?.increment) row.planVersion += 1;
-        return row;
-      }
-    },
-    goalStage: {
-      async findMany(args: any) {
-        return state.stages.filter((row) => match(row, args.where));
-      },
-      async create(args: any) {
-        const row = { id: id(), revision: 0, status: "PENDING", ...args.data };
-        state.stages.push(row);
-        return row;
-      },
-      async update(args: any) {
-        const row = state.stages.find((stage) => stage.id === args.where.id);
-        Object.assign(
-          row,
-          Object.fromEntries(
-            Object.entries(args.data).filter(
-              ([, v]: [string, any]) => !(v && typeof v === "object" && "increment" in v)
-            )
-          )
-        );
-        if (args.data.revision?.increment) row.revision += 1;
-        return row;
-      }
-    },
-    goalProgressEvidence: {
-      async findFirst(args: any) {
-        return state.evidence.find((row) => match(row, args.where)) ?? null;
-      },
-      async findMany(args: any) {
-        return state.evidence.filter((row) => match(row, args.where));
-      },
-      async create(args: any) {
-        const row = { id: id(), revision: 0, reviewStatus: "active", ...args.data };
-        state.evidence.push(row);
-        return row;
-      },
-      async update(args: any) {
-        const row = state.evidence.find((item) => item.id === args.where.id);
-        Object.assign(
-          row,
-          Object.fromEntries(
-            Object.entries(args.data).filter(
-              ([, v]: [string, any]) => !(v && typeof v === "object" && "increment" in v)
-            )
-          )
-        );
-        if (args.data.revision?.increment) row.revision += 1;
-        return row;
-      }
-    },
-    goalPlanRevision: {
-      async create(args: any) {
-        const row = { id: id(), ...args.data };
-        state.revisions.push(row);
-        return row;
-      },
-      async findMany(args: any) {
-        return state.revisions.filter((row) => match(row, args.where));
-      }
-    },
-    goalLink: {
-      async findFirst(args: any) {
-        return state.links.find((row) => match(row, args.where)) ?? null;
-      },
-      async create(args: any) {
-        const row = { id: id(), ...args.data };
-        state.links.push(row);
-        return row;
-      }
-    },
-    auditLog: {
-      async create(args: any) {
-        const row = { id: id(), ...args.data };
-        state.audits.push(row);
-        return row;
-      }
-    }
-  } as any;
-}
 
 function goalAction(fields: Record<string, unknown>) {
   return {
@@ -356,8 +220,10 @@ test("assistant stageKey resolves to the current stage before evidence is saved"
     }),
     model: "deepseek-flash"
   });
-  assert.equal(tx.state.evidence[0].stageId, tx.state.stages[0].id);
-  assert.equal(tx.state.goals[0].derivedProgress.completedStages, 1);
+  const [stage] = tx.state.stages;
+  assert.ok(stage);
+  assert.equal(tx.state.evidence[0]?.stageId, stage.id);
+  assert.equal(derivedProgress(tx.state.goals[0]).completedStages, 1);
 });
 
 test("assistant authorization output feeds execution end to end", async () => {
@@ -400,5 +266,5 @@ test("assistant authorization output feeds execution end to end", async () => {
     action: safe,
     model: "deepseek-flash"
   });
-  assert.equal(tx.state.goals[0].derivedProgress.percent, 42);
+  assert.equal(derivedProgress(tx.state.goals[0]).percent, 42);
 });
