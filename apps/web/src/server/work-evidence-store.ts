@@ -7,7 +7,7 @@ import { enqueueAbilityEvidenceResearch, enqueueHabitAbilityResearch } from "./m
 import { HABIT_ABILITY_CODES } from "./research/habit-ability-research-repository";
 import { invalidateSubjectSnapshots, markSubjectParametersPendingRefit } from "./quant-snapshots";
 import { growthEvidenceFence, readGrowthEvidencePool, sameGrowthEvidenceReferences } from "./work-evidence-candidates";
-import { projectGrowthMetadata, readGrowthMetadata, type GrowthMetadata } from "./work-evidence-context";
+import { projectGrowthMetadata, readGrowthAssessmentAttribution, readGrowthMetadata, type GrowthMetadata } from "./work-evidence-context";
 import type { GroundedGrowthChange, GroundedGrowthPlan } from "./work-evidence-proposal";
 import { readPersonalModelAiConsent } from "./personal-model-ai-consent";
 import { ApiError } from "./security";
@@ -29,17 +29,18 @@ function assessmentMaterial(row: ReviewSource) {
   const clock = metadata?.assessmentClock ?? metadata?.timing;
   return canonicalJsonText([row.actionQuote, row.outcomeQuote, row.observedOn?.toISOString() ?? null,
     row.timePrecision, row.assistanceLevel, row.independentContribution, row.taskDifficulty, row.taskId,
-    row.reviewStatus === "rejected", metadata?.materials ?? [], metadata?.assessmentAttribution ?? null,
+    row.reviewStatus === "rejected", metadata?.materials ?? [], readGrowthAssessmentAttribution(metadata),
     metadata?.assessmentHabit ?? null, clock?.timeZone ?? null, clock?.timezoneOffsetMinutes ?? null]);
 }
 
 async function scheduleNaturalAssessment(tx: Prisma.TransactionClient, userId: string, row: ReviewSource,
   source: "new_evidence" | "correction") {
-  if (!row.observedOn || row.reviewStatus === "rejected") {
+  const metadata = readGrowthMetadata(row.context);
+  const attribution = readGrowthAssessmentAttribution(metadata);
+  if (!row.observedOn || row.reviewStatus === "rejected" || attribution.contribution === false || attribution.assistance === "delegated") {
     await cancelNaturalAbilityAssessments(tx, { userId, evidenceId: row.id });
     return false;
   }
-  const metadata = readGrowthMetadata(row.context);
   const habitId = metadata?.assessmentHabit?.id;
   const links = habitId ? await readHabitAbilityLinks(tx, userId, habitId) : [];
   await enqueueNaturalAbilityAssessment(tx, { userId, evidenceId: row.id, revision: workEvidenceAssessmentRevision(row), source,

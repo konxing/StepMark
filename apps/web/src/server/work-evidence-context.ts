@@ -46,6 +46,20 @@ export type GrowthTiming = z.infer<typeof savedTiming>;
 export type ContextProposal = z.infer<typeof contextProposalSchema>;
 export type GrowthMetadata = z.infer<typeof metadataSchema>;
 
+export function normalizePracticeAssessmentAssistance(assistance: NonNullable<GrowthMetadata["practice"]>["assistance"] | undefined) {
+  if (assistance === "unknown") return undefined;
+  return assistance === "independent_claimed" ? "independent" : assistance;
+}
+
+export function readGrowthAssessmentAttribution(metadata: GrowthMetadata | null) {
+  const attribution = metadata?.assessmentAttribution;
+  return {
+    // An explicit correction to unknown also supersedes the older practice feedback.
+    assistance: attribution?.assistance ?? normalizePracticeAssessmentAssistance(metadata?.practice?.assistance) ?? null,
+    contribution: attribution?.contribution ?? null
+  };
+}
+
 export function retainStatedContextValues(candidate: ContextProposal, message = candidate.quote): ContextProposal | null {
   const values: ContextProposal["values"] = {};
   const quotes: NonNullable<ContextProposal["quotes"]> = {};

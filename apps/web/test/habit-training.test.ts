@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {test} from "node:test";
 import {NextRequest} from "next/server";
+import {abilityCodes} from "@stepmark/core";
 import {getDb} from "../src/server/db";
 import {hashPassword,issueSession,SESSION_COOKIE} from "../src/server/security";
 import {taskContentDigest} from "../src/server/assessment-integrity";
@@ -26,7 +27,13 @@ test("linked practice lists only the completed opportunities between the person'
       headers:{cookie:SESSION_COOKIE+"="+token,origin,"Content-Type":"application/json"},
       ...(target===undefined?{}:{body:JSON.stringify({target})})
     });
-    assert.deepEqual(await (await GET(req(ownerToken),context)).json(),{target:null});
+    const initial=await GET(req(ownerToken),context);
+    assert.equal(initial.status,200);
+    const {target,abilityLinks,recentPractices,abilityTargets}=await initial.json();
+    assert.equal(target,null);
+    assert.deepEqual(abilityLinks,[]);
+    assert.deepEqual(recentPractices,[]);
+    assert.deepEqual(abilityTargets.map(({abilityCode}:{abilityCode:string})=>abilityCode),[...abilityCodes]);
     assert.equal((await PUT(req(otherToken,"reasoning.logic"),context)).status,404);
     assert.equal((await PUT(req(ownerToken,"reasoning.logic"),context)).status,200);
     const current=Date.now(),day=86400000;

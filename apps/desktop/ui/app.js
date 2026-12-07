@@ -554,6 +554,7 @@ function presentPractice(turn, proposal) {
       if (!result?.practice?.id) throw new Error("未确认实践保存结果。");
       selectedPractice = { id: result.practice.id, revision: result.practice.revision };
       card.replaceChildren(textElement("p", result.analysis));
+      if (result.practice.workEvidenceChanged === true) abilitySummary.invalidate();
       syncProvider();
     } catch (error) {
       if (isCurrent()) {

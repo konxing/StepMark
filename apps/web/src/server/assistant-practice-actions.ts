@@ -8,7 +8,7 @@ import { createPracticeRow, currentPractice, readPracticePrediction, revisePract
 import { growthLimits } from "@/lib/growth-practice";
 import { ApiError, hashToken, SESSION_COOKIE, type Principal } from "./security";
 import { isReportedWorkRubric } from "./work-evidence";
-import { readGrowthMetadata } from "./work-evidence-context";
+import { normalizePracticeAssessmentAssistance, readGrowthAssessmentAttribution, readGrowthMetadata, type GrowthMetadata } from "./work-evidence-context";
 import { lockGrowthEvidenceOwner, reviseWorkEvidence } from "./work-evidence-store";
 import { isAssistantResearchAuthorized } from "./research/assistant-research-authorization";
 
@@ -38,7 +38,7 @@ export async function findPracticeFeedbackEvidence(db: Pick<Prisma.TransactionCl
 }
 
 async function linkEvidence(tx: Prisma.TransactionClient, userId: string, practiceId: string, proof: PracticeProof) {
-  if (!proof.evidence) return;
+  if (!proof.evidence) return false;
   const { id, revision } = proof.evidence;
   const row = await tx.workEvidence.findFirst({ where: { id, userId, revision, reviewStatus: { not: "rejected" } },
     select: { rubric: true, context: true } });
@@ -47,11 +47,16 @@ async function linkEvidence(tx: Prisma.TransactionClient, userId: string, practi
   if ((row.context !== null && !context) || (context?.practice && context.practice.id !== practiceId)) {
     throw new ApiError(409, "PRACTICE_EVIDENCE_ALREADY_LINKED");
   }
-  if (context?.practice) return;
+  const assistance = normalizePracticeAssessmentAssistance(proof.assistance);
+  if (context?.practice && (assistance === undefined ||
+    (context.practice.assistance === proof.assistance && context.assessmentAttribution?.assistance === assistance))) return false;
+  const metadata: GrowthMetadata = { ...context, format: "assistant-growth-v1",
+    practice: { id: practiceId, source: "self_report", assistance: proof.assistance } };
+  if (assistance !== undefined) metadata.assessmentAttribution = { ...metadata.assessmentAttribution, assistance };
   const changed = await reviseWorkEvidence(tx, { userId, id, revision, action: "work_evidence.practice_link",
-    data: { context: { ...context, format: "assistant-growth-v1", practice: { id: practiceId, source: "self_report", assistance: proof.assistance } } },
-    audit: { practiceId, source: "user_confirmed" } });
+    data: { context: metadata }, audit: { practiceId, source: "user_confirmed", assistance: proof.assistance } });
   if (!changed) throw new ApiError(409, "PRACTICE_EVIDENCE_CHANGED");
+  return assistance !== undefined && readGrowthAssessmentAttribution(context).assistance !== assistance;
 }
 
 export async function confirmAssistantPractice(db: PrismaClient, principal: Principal, session: string,
@@ -83,6 +88,7 @@ export async function confirmAssistantPractice(db: PrismaClient, principal: Prin
     }
     const { action } = proof;
     let saved;
+    let workEvidenceChanged = false;
     let status: "accepted" | "feedback" | "completed" | "settled";
     if (action.op === "suggest") {
       if (input.complete) throw new ApiError(400, "PRACTICE_CONFIRM_INVALID");
@@ -93,7 +99,7 @@ export async function confirmAssistantPractice(db: PrismaClient, principal: Prin
       if (input.editedPlan) throw new ApiError(400, "PRACTICE_CONFIRM_INVALID");
       const scope = { id: action.practice.id, userId };
       const current = await currentPractice(tx, scope, action.practice.revision);
-      await linkEvidence(tx, userId, scope.id, proof);
+      workEvidenceChanged = await linkEvidence(tx, userId, scope.id, proof);
       if (action.predictionResolution) {
         saved = await settlePracticePrediction(tx, scope, current.revision, action.predictionResolution);
         status = "settled";
@@ -116,7 +122,8 @@ export async function confirmAssistantPractice(db: PrismaClient, principal: Prin
     const forecast = readPracticePrediction(saved.prediction);
     const result = { reply: replies[status], change: null, progress: null,
       practice: { id: saved.id, revision: saved.revision, status, dimension: saved.dimension,
-        source: "self_report", assistance: proof.assistance, ...(forecast?.resolution ? {
+        source: "self_report", assistance: proof.assistance, ...(workEvidenceChanged ? { workEvidenceChanged } : {}),
+        ...(forecast?.resolution ? {
           predictionOutcome: forecast.resolution.outcome, brier: forecast.resolution.brier
         } : {}) } } satisfies Prisma.InputJsonObject;
     await tx.assistantAction.create({ data: { userId, requestId, messageDigest: digest, intent: "practice_confirm", result } });

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import type { PrismaClient } from "../src/generated/prisma/client";
 import {
   enqueueHabitFitCheck,
@@ -13,9 +14,13 @@ import {
 import { createResearchRunner } from "../src/server/research/research-runner";
 import { admitDeferredNaturalAbilityAssessments, enqueueNaturalAbilityAssessment,
   NATURAL_ABILITY_ASSESSMENT_DEFERRED, NATURAL_ABILITY_ASSESSMENT_JOB } from "../src/server/ability-assessment-enqueue";
-import { readNaturalAbilityAssessmentInput, type GroundedAbilityReview } from "../src/server/ability-assessment";
+import { naturalAbilityCodesForSource, readNaturalAbilityAssessmentInput, type GroundedAbilityReview } from "../src/server/ability-assessment";
 import { reviseWorkEvidence } from "../src/server/work-evidence-store";
 import { readWorkerConfig } from "../src/server/model-fit-worker-config";
+import { confirmAssistantPractice } from "../src/server/assistant-practice-actions";
+import { issuePracticeProof, type PracticeProof } from "../src/server/assistant-practice";
+import { readGrowthAssessmentAttribution, type GrowthMetadata } from "../src/server/work-evidence-context";
+import { workEvidenceAssessmentRevision } from "../src/server/work-evidence-assessment-revision";
 
 const userId = "00000000-0000-4000-8000-000000000001";
 const otherUserId = "00000000-0000-4000-8000-000000000009";
@@ -305,6 +310,116 @@ test("context confirmation keeps the material revision, while result edits queue
   await reviseWorkEvidence(db, { userId, id, revision: 2, action: "work_evidence.correct", data: { reviewStatus: "rejected" }, audit: {} });
   assert.equal(await readNaturalAbilityAssessmentInput(db, { ...source, revision: 2 }), null);
   assert.equal(jobs[0]?.status, "CANCELLED");
+});
+
+test("same-source practice confirmation changes the assessment only for a new explicit attribution", async (t) => {
+  const secret = process.env.AI_ASSISTANT_DIGEST_SECRET;
+  process.env.AI_ASSISTANT_DIGEST_SECRET = "practice-assessment-fixture-secret";
+  t.after(() => {
+    if (secret === undefined) delete process.env.AI_ASSISTANT_DIGEST_SECRET;
+    else process.env.AI_ASSISTANT_DIGEST_SECRET = secret;
+  });
+  const { db, jobs } = jobStore();
+  const evidenceId = "00000000-0000-4000-8000-000000000038";
+  const practice = { id: "00000000-0000-4000-8000-000000000039", revision: 0, dimension: "thinking",
+    completedAt: null, prediction: null, evidence: "" };
+  const context: GrowthMetadata = { format: "assistant-growth-v1", assessmentAttribution: { assistance: "independent" } };
+  const source = { id: evidenceId, userId, revision: 0, assessmentRevision: null, observedOn: new Date("2026-11-29"),
+    reportDay: "2026-11-30", actionQuote: "我对比了两种故障解释。", outcomeQuote: null, taskId: null, domain: "thinking",
+    reviewStatus: "provisional", rubric: "reported-action-v2", timePrecision: "day", assistanceLevel: "unknown",
+    independentContribution: false, taskDifficulty: "unknown", context };
+  const independentGrade = { abilityCode: "thinking", sourceRef: { evidenceId, revision: 0 } };
+  Object.assign(db, {
+    session: { findFirst: async () => ({ id: "session" }) },
+    assistantAction: { findUnique: async () => null, create: async () => ({}) },
+    auditLog: { create: async () => ({}) },
+    growthPractice: {
+      findFirst: async () => ({ ...practice }),
+      updateManyAndReturn: async ({ data }: any) => {
+        const { revision, ...fields } = data;
+        Object.assign(practice, fields);
+        practice.revision += revision.increment;
+        return [{ ...practice }];
+      }
+    },
+    workEvidence: {
+      findFirst: async ({ where }: any) => where.id === evidenceId && where.userId === userId &&
+        (where.revision === undefined || where.revision === source.revision) ? { ...source } : null,
+      findFirstOrThrow: async () => ({ ...source }),
+      findMany: async ({ where }: any) => where.context?.array_contains?.[0].revision === independentGrade.sourceRef.revision
+        ? [independentGrade] : [],
+      updateMany: async ({ where, data }: any) => {
+        if (where.id !== evidenceId || where.userId !== userId || where.revision !== source.revision) return { count: 0 };
+        const { revision, ...fields } = data;
+        Object.assign(source, fields);
+        source.revision += revision?.increment ?? 0;
+        return { count: 1 };
+      }
+    },
+    habitEvent: { findMany: async () => [], findFirst: async () => null }
+  });
+  const session = "practice-test-session";
+  const feedback = async (assistance: PracticeProof["assistance"]) => {
+    const confirmation = issuePracticeProof({ assistance,
+      action: { op: "feedback", practice: { id: practice.id, revision: practice.revision }, quote: "完成了交付复盘。" }
+    }, userId, session, { id: evidenceId, revision: source.revision });
+    return confirmAssistantPractice(db, { userId, kind: "WEB", email: null }, session, {
+      confirmPractice: true, requestId: confirmation.id, consentToAI: true, consentUserId: userId, proof: confirmation.proof
+    }, new AbortController().signal);
+  };
+
+  const ordinary = await feedback("unknown") as { practice: { workEvidenceChanged?: boolean } };
+  assert.equal(ordinary.practice.workEvidenceChanged, undefined);
+  assert.equal(source.revision, 1);
+  assert.equal(workEvidenceAssessmentRevision(source), independentGrade.sourceRef.revision);
+  assert.equal(jobs.length, 0);
+
+  const delegated = await feedback("delegated") as { practice: { workEvidenceChanged: boolean } };
+  assert.equal(delegated.practice.workEvidenceChanged, true);
+  assert.equal(source.revision, 2);
+  assert.equal(source.context.assessmentAttribution?.assistance, "delegated");
+  assert.notEqual(workEvidenceAssessmentRevision(source), independentGrade.sourceRef.revision);
+  assert.equal(await readNaturalAbilityAssessmentInput(db, { userId, evidenceId, revision: 2 }), null);
+  assert.deepEqual(jobs.map(({ jobType, subjectId }) => [jobType, subjectId]), [["ability_state_update", "thinking"]]);
+
+  const legacy = { ...source.context, assessmentAttribution: { assistance: "unknown" } } satisfies GrowthMetadata;
+  assert.equal(readGrowthAssessmentAttribution({ format: legacy.format, practice: legacy.practice! }).assistance, "delegated");
+  assert.equal(readGrowthAssessmentAttribution(legacy).assistance, "unknown");
+});
+
+test("legacy result enrichment without an unavailable flag targets the current material revision", async () => {
+  const { db, jobs } = jobStore(Array.from({ length: readWorkerConfig().maxQueueDepth }, () => ({})));
+  const evidenceId = "00000000-0000-4000-8000-000000000037";
+  const audit = { action: "work_evidence.enrich", subject: evidenceId, userId,
+    details: { source: "assistant", revision: 1, fields: ["outcomeQuote", "stage"] } };
+  const receipt = { growthEvidence: { entries: [{ id: evidenceId, revision: 1 }] } };
+  const oldGradeRef = { evidenceId, revision: 0 };
+  const source = { id: evidenceId, userId, revision: 2, assessmentRevision: 1,
+    taskId: null, observedOn: new Date("2026-11-29"), reportDay: "2026-11-29", domain: "thinking",
+    actionQuote: "我独立查验了旧日志。", outcomeQuote: "核验结论后来被负责人采用。",
+    context: { format: "assistant-growth-v1", materials: ["我比较了两个排查结果，排除了线路故障。"] } };
+  Object.assign(db, { workEvidence: { findFirst: async () => source }, habitEvent: { findFirst: async () => null } });
+  assert.equal(await readNaturalAbilityAssessmentInput(db, { userId, ...oldGradeRef }), null);
+  const current = await readNaturalAbilityAssessmentInput(db, { userId, evidenceId, revision: audit.details.revision });
+  assert.ok(current);
+  assert.deepEqual(current.materials, source.context.materials);
+  assert.equal(current.source.outcomeQuote, source.outcomeQuote);
+  assert.equal("reviewUnavailable" in receipt.growthEvidence, false);
+
+  const migration = readFileSync(new URL("../prisma/migrations/20261207150000_natural_ability_review_recovery/migration.sql", import.meta.url), "utf8");
+  assert.ok(migration.includes(`enrichment.action = '${audit.action}'`));
+  assert.ok(migration.includes(`enrichment.details->'fields' @> '["${audit.details.fields[0]}"]'::jsonb`));
+  assert.match(migration, /COALESCE\(source\."assessmentRevision", source\.revision\)::text = enrichment\.details->>'revision'/u);
+  assert.match(migration, /old_grade\."context"#>'\{sourceRefs,0,revision\}' < to_jsonb\(source\.material_revision\)/u);
+  assert.match(migration, /NOT EXISTS\s*\(\s*SELECT 1 FROM "WorkEvidence" AS current_grade/u);
+  assert.doesNotMatch(migration, /reviewUnavailable/u);
+  await enqueueNaturalAbilityAssessment(db, { userId, evidenceId, revision: current.source.revision, source: "correction",
+    abilityCodes: naturalAbilityCodesForSource(source.domain) });
+  const deferred = jobs.at(-1)!;
+  assert.equal(deferred.dedupeKey, `natural-ability-review-v1:${userId}:${evidenceId}:1`);
+  assert.equal(deferred.lastError, NATURAL_ABILITY_ASSESSMENT_DEFERRED);
+  assert.ok(migration.includes(`'SKIPPED', 'correction', source.material_revision, '${deferred.lastError}'`));
+  assert.match(migration, /ON CONFLICT \("dedupeKey"\) DO NOTHING/u);
 });
 
 test("dedupe keys merge trigger sources per habit, model family and UTC day", () => {

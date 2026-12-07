@@ -235,6 +235,7 @@ const assistantHandlers = {
       this.practiceAttempt = null;
       this.setData({ assistantPracticeBusy: false, practiceProposal: null, chatStatus: "",
         selectedPractice: { id: result.practice.id, revision: result.practice.revision } });
+      if (result.practice.workEvidenceChanged === true) void this.noteAbilityEvidenceChange();
     } catch (error) {
       if (current()) this.setData({ chatStatusKind: "error", chatStatus: error.message || "暂时无法确认实践已保存。" });
     } finally { if (current()) this.setData({ assistantPracticeBusy: false }); }

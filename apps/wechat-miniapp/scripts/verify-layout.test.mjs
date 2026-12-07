@@ -264,15 +264,17 @@ test("practice confirmation recovers the frozen owner receipt without another PO
   const proposal = { id: "750b92ba-4386-45c4-9962-cf1a88400348", proof: "controlled-proof", action: { op: "feedback" } };
   const reference = { id: "c99d5d0f-96cf-4158-b0b7-59e93fee59c3", revision: 2 };
   const requests = [];
+  let evidenceRefreshes = 0;
   const client = {
     ...page,
     data: { ...structuredClone(page.data), authenticated: true, chatConsent: true, chatConsentUser: "owner",
       practiceProposal: proposal, practiceBusy: true },
     setData(update) { Object.assign(this.data, update); },
+    noteAbilityEvidenceChange() { evidenceRefreshes++; },
     async api(path, method, body) {
       requests.push({ path, method, body });
       if (method === "POST") throw new Error("网络响应丢失");
-      return { userId: "owner", receipt: { practice: reference, reply: "实践反馈已保存" } };
+      return { userId: "owner", receipt: { practice: { ...reference, workEvidenceChanged: true }, reply: "实践反馈已保存" } };
     }
   };
   try {
@@ -284,6 +286,7 @@ test("practice confirmation recovers the frozen owner receipt without another PO
     assert.deepEqual(requests.map(({ method }) => method), ["POST", "GET"]);
     assert.match(requests[1].path, new RegExp(proposal.id, "u"));
     assert.deepEqual(client.data.selectedPractice, reference);
+    assert.equal(evidenceRefreshes, 1);
     assert.equal(client.data.practiceProposal, null);
     assert.equal(client.data.practiceBusy, true, "the independent training operation remains in progress");
   } finally {

@@ -133,6 +133,14 @@
     "20261207140000_natural_ability_review_lifecycle": {
       "sqlSha256": "db675f35551022793afe60084035b99c96abb73a8d283aaae37bb695860467c6",
       "schemaSha256": "768e6b4fac410086bc08b04b1fc16bc1658d8c7b4ee01a96cd97de5786485d6f"
+    },
+    "20261207143000_recover_practice_assessment_attribution": {
+      "sqlSha256": "a1b6420fd06ed3d889c8e1aa8a5b73a3b23c8c23e1e1d85265cadd6a2f422df5",
+      "schemaSha256": "768e6b4fac410086bc08b04b1fc16bc1658d8c7b4ee01a96cd97de5786485d6f"
+    },
+    "20261207150000_natural_ability_review_recovery": {
+      "sqlSha256": "052609a39e47133f2c5271eae808e2b46ce1ae12bb9630d144d32de468e7792d",
+      "schemaSha256": "768e6b4fac410086bc08b04b1fc16bc1658d8c7b4ee01a96cd97de5786485d6f"
     }
   }
 }

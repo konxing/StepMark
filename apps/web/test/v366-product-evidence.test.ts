@@ -228,25 +228,55 @@ test("assistant evidence distinguishes occurrences and fences corrections indepe
     else process.env.AI_ASSISTANT_DIGEST_SECRET = before;
   });
   type Row = { id: string; userId: string; revision: number; createdAt: Date; digest: string; context: unknown } & Record<string, unknown>;
+  type EvidenceWhere = { userId: string; id: string; revision?: number };
+  type ReviewJob = Pick<Prisma.ModelFitJobUncheckedCreateInput, "dedupeKey" | "userId" | "subjectId" | "requestedRevision" | "status">;
   const rows: Row[] = [];
   const audits: unknown[] = [];
+  const reviews = new Map<string, ReviewJob>();
+  const findEvidence = ({ userId, id, revision }: EvidenceWhere) => rows.find((row) =>
+    row.userId === userId && row.id === id && (revision === undefined || row.revision === revision));
   const db = {
     $queryRaw: async () => [],
+    $executeRaw: async () => 0,
     workEvidence: {
-      findMany: async ({ where }: { where: { userId: string } }) => rows.filter((row) => row.userId === where.userId).slice().reverse(),
-      findFirst: async ({ where }: { where: { userId: string; id: string } }) =>
-        rows.find((row) => row.userId === where.userId && row.id === where.id),
+      findMany: async ({ where }: { where: { userId: string; rubric?: string | { in: string[] } } }) =>
+        rows.filter((row) => row.userId === where.userId &&
+          (typeof where.rubric === "string" ? row.rubric === where.rubric :
+            !where.rubric || where.rubric.in.includes(row.rubric as string))).reverse(),
+      findFirst: async ({ where }: { where: EvidenceWhere }) => {
+        const row = findEvidence(where);
+        return row ? { ...row } : null;
+      },
+      findFirstOrThrow: async ({ where }: { where: EvidenceWhere }) => {
+        const row = findEvidence(where);
+        assert.ok(row, "expected the saved source to exist for its owner");
+        return { ...row };
+      },
       create: async ({ data }: { data: Row }) => {
         assert.ok(!rows.some((row) => row.userId === data.userId && row.digest === data.digest));
-        const row = { ...data, id: randomUUID(), revision: 0, createdAt: new Date(), reviewStatus: "provisional", abilityCode: null };
+        const row = { assessmentRevision: null, taskId: null, assistanceLevel: "unknown", independentContribution: false,
+          taskDifficulty: "unknown", ...data, id: randomUUID(), revision: 0, createdAt: new Date(),
+          reviewStatus: "provisional", abilityCode: null };
         rows.push(row);
-        return { id: row.id, revision: row.revision };
+        return { ...row };
       },
-      updateMany: async ({ where, data }: { where: { id: string; userId: string; revision: number }; data: Row }) => {
-        const row = rows.find((item) => item.id === where.id && item.userId === where.userId && item.revision === where.revision);
+      updateMany: async ({ where, data }: { where: EvidenceWhere; data: Prisma.WorkEvidenceUpdateManyMutationInput }) => {
+        const row = findEvidence(where);
         if (!row) return { count: 0 };
-        Object.assign(row, data, { revision: where.revision + 1 });
+        const nextRevision = typeof data.revision === "object" ? row.revision + (data.revision.increment ?? 0) :
+          data.revision ?? row.revision;
+        Object.assign(row, data, { revision: nextRevision });
         return { count: 1 };
+      }
+    },
+    habitEvent: { findMany: async () => [] },
+    modelFitJob: {
+      findUnique: async ({ where }: { where: { dedupeKey: string } }) => reviews.get(where.dedupeKey) ?? null,
+      count: async () => reviews.size,
+      updateMany: async () => ({ count: 0 }),
+      upsert: async ({ create }: { create: ReviewJob }) => {
+        reviews.set(create.dedupeKey, create);
+        return create;
       }
     },
     user: { findUnique: async () => ({ personalModelAiConsentAt: new Date(grantAt), personalModelAiConsentRevokedAt: null }) },
@@ -287,6 +317,8 @@ test("assistant evidence distinguishes occurrences and fences corrections indepe
   assert.equal(stale.status, "needs_confirmation");
   assert.equal(rows[0]?.outcomeQuote, outcomeQuote);
   assert.equal((await run(other, "昨天那次核对，实际遗漏三项。", [{ op: "correct", ...reference, outcomeQuote: "实际遗漏三项" }])).entries.length, 0);
+  assert.deepEqual([...reviews.values()].map(({ userId, subjectId, requestedRevision }) => [userId, subjectId, requestedRevision]),
+    [[owner, id, 0], [owner, id, 1]]);
 
   await run(owner, "今天" + actionQuote, [{ ...create, timing: timing("2026-12-03", "今天") }]);
   await run(owner, "今天第二轮" + actionQuote, [{ ...create, timing: timing("2026-12-03", "今天") }]);

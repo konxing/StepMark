@@ -11,7 +11,7 @@ import {
   readHabitAbilityLinks, readHabitPracticeContext, readOwnerPracticeAbilityCodes, type HabitPracticeContext
 } from "./habit-training-evidence";
 import { canGroundWorkEvidence, REPORTED_WORK_RUBRICS } from "./work-evidence";
-import { readGrowthMetadata } from "./work-evidence-context";
+import { readGrowthAssessmentAttribution, readGrowthMetadata } from "./work-evidence-context";
 import { workEvidenceAssessmentRevision } from "./work-evidence-assessment-revision";
 import { naturalWorkEpisodeKey } from "./work-evidence-identity";
 
@@ -142,9 +142,9 @@ export async function readNaturalAbilityAssessmentInput(
   const occursOn = row.observedOn.toISOString().slice(0, 10);
   if (occursOn > row.reportDay) return null;
   const metadata = readGrowthMetadata(row.context);
-  const attribution = metadata?.assessmentAttribution;
+  const attribution = readGrowthAssessmentAttribution(metadata);
   const statedDifficulty = difficulty.safeParse(row.taskDifficulty).data ?? null;
-  if (attribution?.contribution === false || attribution?.assistance === "delegated") return null;
+  if (attribution.contribution === false || attribution.assistance === "delegated") return null;
   const materials = (metadata?.materials ?? []).filter(canGroundWorkEvidence);
   const actionQuote = canGroundWorkEvidence(row.actionQuote) ? row.actionQuote : "";
   const outcomeQuote = row.outcomeQuote && canGroundWorkEvidence(row.outcomeQuote) ? row.outcomeQuote : null;
@@ -164,7 +164,7 @@ export async function readNaturalAbilityAssessmentInput(
   if (timeZone !== undefined) clock.timeZone = timeZone;
   if (timezoneOffsetMinutes !== undefined) clock.timezoneOffsetMinutes = timezoneOffsetMinutes;
   return { userId, source: { id: row.id, revision, taskId: row.taskId, observedOn: row.observedOn, reportDay: row.reportDay,
-    domain: row.domain, actionQuote, outcomeQuote }, occursOn, materials, statedAssistance: attribution?.assistance ?? null,
+    domain: row.domain, actionQuote, outcomeQuote }, occursOn, materials, statedAssistance: attribution.assistance,
     statedDifficulty, practice, clock };
 }
 

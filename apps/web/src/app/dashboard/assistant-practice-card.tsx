@@ -4,7 +4,7 @@ import type { AssistantPracticeConfirmation, AssistantPracticeProposal, Practice
 
 export default function AssistantPracticeCard({ proposal, ownerId, onSaved, onDismiss }: {
   proposal: AssistantPracticeProposal; ownerId: string;
-  onSaved: (reference: PracticeReference, reply: string) => void; onDismiss: () => void;
+  onSaved: (reference: PracticeReference, reply: string, workEvidenceChanged: boolean) => void; onDismiss: () => void;
 }) {
   const action = proposal.action;
   const [edited, setEdited] = useState<PracticePlanDraft | null>(null);
@@ -35,7 +35,8 @@ export default function AssistantPracticeCard({ proposal, ownerId, onSaved, onDi
         result = await response.json();
       }
       if (!result.practice || typeof result.reply !== "string") throw new Error("暂时无法确认保存结果。");
-      onSaved(result.practice, result.reply);
+      const { id, revision, workEvidenceChanged } = result.practice;
+      onSaved({ id, revision }, result.reply, workEvidenceChanged === true);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "暂时无法确认保存结果。");
     } finally { setBusy(false); }

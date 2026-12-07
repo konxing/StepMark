@@ -788,11 +788,12 @@ export default function AssistantChatPanel({
               proposal={practiceProposal}
               ownerId={consentUser}
               onDismiss={() => setPracticeProposal(undefined)}
-              onSaved={(reference, reply) => {
+              onSaved={(reference, reply, workEvidenceChanged) => {
                 if (owner.current !== consentUser) return;
                 setPracticeProposal(undefined);
                 setSelectedPractice(reference);
                 setEvidenceRevision((value) => value + 1);
+                if (workEvidenceChanged) window.dispatchEvent(new Event("stepmark-work-evidence-changed"));
                 setMessages((items) =>
                   [
                     ...items,
