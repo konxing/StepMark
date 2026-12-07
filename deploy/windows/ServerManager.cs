@@ -66,6 +66,7 @@ internal sealed class ServerManager : Form
     private bool busy;
     private bool workerFailed;
     private bool workerReady;
+    private bool runningPublicMode;
     private string startError = "launcher-failed";
     private bool localCheck;
     private bool portOccupied;
@@ -125,9 +126,7 @@ internal sealed class ServerManager : Form
         choose.Click += delegate { ChooseRoot(); };
         start.Click += async delegate { await RunAction(StartSite); };
         stop.Click += async delegate { await RunAction(async () => { await StopSite(); }); };
-        restart.Click += async delegate {
-            await RunAction(async () => { if (await StopSite()) await StartSite(); });
-        };
+        restart.Click += async delegate { await RunAction(RestartSite); };
         testAi.Click += async delegate { await CheckAi(); };
         probe.Click += async delegate {
             probe.Enabled = false;
@@ -397,7 +396,29 @@ internal sealed class ServerManager : Form
         }
     }
 
-    private async Task<bool> StartSite()
+    private async Task<bool?> SelectSiteMode(string node)
+    {
+        if (handoff.Start || handoff.Public) return handoff.Public;
+        var configuredMode = await ReadSiteMode(node);
+        if (configuredMode == "local") return false;
+        if (configuredMode == null) { Log("无法识别所选目录的启动模式，请检查安装配置。"); return null; }
+        if (OwnsSite() && runningPublicMode) return true;
+        return MessageBox.Show(this, "所选目录已配置为 stepmark.xin 公网回源。以公网回源模式启动？",
+            "启动 StepMark", MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.OK
+            ? true : (bool?)null;
+    }
+
+    private async Task RestartSite()
+    {
+        var node = ResolveNode();
+        if (node == null) { Log("找不到 Node.js，请运行安装向导修复环境。"); return; }
+        bool? mode = await SelectSiteMode(node);
+        if (mode.HasValue && await StopSite()) await StartSite(mode);
+    }
+
+    private Task<bool> StartSite() { return StartSite(null); }
+
+    private async Task<bool> StartSite(bool? confirmedMode)
     {
         if (OwnsSite()) return false;
         if (!IsProject(root.Text)) {
@@ -417,17 +438,9 @@ internal sealed class ServerManager : Form
         }
         string node = ResolveNode();
         if (node == null) { startError = "node-missing"; Log("找不到 Node.js，请运行安装向导修复环境。"); return false; }
-        bool publicMode = handoff.Public;
-        if (!handoff.Start && !publicMode) {
-            string configuredMode = await ReadSiteMode(node);
-            if (configuredMode == null) { Log("无法识别所选目录的启动模式，请检查安装配置。"); return false; }
-            if (configuredMode == "public") {
-                publicMode = MessageBox.Show(this, "所选目录已配置为 stepmark.xin 公网回源。以公网回源模式启动？",
-                    "启动 StepMark", MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.OK;
-                if (!publicMode) return false;
-            }
-        }
-        var startInfo = new ProcessStartInfo(node, Launcher + (publicMode ? " --public" : "")) {
+        bool? publicMode = confirmedMode ?? await SelectSiteMode(node);
+        if (!publicMode.HasValue) return false;
+        var startInfo = new ProcessStartInfo(node, Launcher + (publicMode.Value ? " --public" : "")) {
             WorkingDirectory = root.Text, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
@@ -481,6 +494,7 @@ internal sealed class ServerManager : Form
             workerStatus.Text = "后台 Worker\n未启动";
             throw;
         }
+        runningPublicMode = publicMode.Value;
         Log("已请求启动统一服务；Worker 将在 Job Object 首条有效采样后启动。");
         return true;
     }

@@ -26,8 +26,9 @@ test("standalone manager confirms configured public mode and the launcher still 
   assert.equal(requiresPublicMode({STEPMARK_INGRESS_MODE:"windows-loopback"}),true);
   const manager=read("ServerManager.cs"),launcher=read("start-site.mjs");
   assert.match(manager,/await ReadSiteMode\(node\)/u);
-  assert.match(manager,/if \(!publicMode\) return false/u);
-  assert.match(manager,/publicMode \? " --public" : ""/u);
+  assert.match(manager,/if \(!publicMode\.HasValue\) return false/u);
+  assert.match(manager,/publicMode\.Value \? " --public" : ""/u);
+  assert.match(manager,/if \(mode\.HasValue && await StopSite\(\)\) await StartSite\(mode\)/u);
   assert.match(launcher,/if\(localOnly&&requiresPublicMode\(process.env\)\)/u);
 });
 
