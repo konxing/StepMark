@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde_json::{json, Map, Value};
 
 use crate::protocol::{
@@ -48,6 +50,27 @@ pub struct EvidenceRow {
     pub fact_key: Option<String>,
     pub local_date: Option<String>,
     pub deleted: Option<bool>,
+}
+
+/// Callers scope the evidence identity first, then apply their eligibility rules
+/// to these versions. An ineligible current version must not revive an older row.
+pub fn latest_available_evidence<'a>(
+    rows: impl IntoIterator<Item = &'a EvidenceRow>,
+    as_of_ms: i64,
+) -> (impl Iterator<Item = &'a EvidenceRow>, usize) {
+    let mut latest: HashMap<&str, &EvidenceRow> = HashMap::new();
+    let mut future = 0;
+    for row in rows {
+        if row.available_at_ms > as_of_ms || row.occurred_at_ms > as_of_ms {
+            future += 1;
+            continue;
+        }
+        let current = latest.entry(&row.evidence_id).or_insert(row);
+        if row.revision > current.revision {
+            *current = row;
+        }
+    }
+    (latest.into_values(), future)
 }
 
 pub const EVIDENCE_FIELDS: &[&str] = &[

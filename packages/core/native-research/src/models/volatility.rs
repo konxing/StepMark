@@ -4,7 +4,7 @@ use serde_json::{json, Map, Value};
 
 use crate::models::common::{
     budget_exceeded, finite_or_null, insufficient, invalid,
-    parse_evidence_array, parse_parameter_object, parse_prediction, parse_label, parse_target,
+    latest_available_evidence, parse_evidence_array, parse_parameter_object, parse_prediction, parse_label, parse_target,
     score_predictions, score_report_json, EvidenceRow, DAY_MS,
 };
 use crate::protocol::{
@@ -126,29 +126,28 @@ fn dedupe_and_filter(
     participant_key: &str,
     series_key: &str,
 ) -> Result<(Vec<CalibratedObservation>, Value), ModelError> {
-    let mut latest: HashMap<String, EvidenceRow> = HashMap::new();
     let mut wrong_series = 0_usize;
-    let mut future = 0_usize;
     let mut assisted = 0_usize;
     let mut unconfirmed = 0_usize;
     let mut non_ordinal = 0_usize;
     let mut missing = 0_usize;
     let mut deleted = 0_usize;
-    for row in rows {
-        if row.participant_key != participant_key || row.series_key != series_key {
+    let scoped = rows.iter().filter(|row| {
+        let matches = row.participant_key == participant_key && row.series_key == series_key;
+        if !matches {
             wrong_series += 1;
-            continue;
         }
-        if row.scale != "ordinal_0_4" {
-            non_ordinal += 1;
-            continue;
-        }
+        matches
+    });
+    let (latest, future) = latest_available_evidence(scoped, as_of_ms);
+    let mut observations = Vec::new();
+    for row in latest {
         if row.deleted == Some(true) {
             deleted += 1;
             continue;
         }
-        if row.available_at_ms > as_of_ms {
-            future += 1;
+        if row.scale != "ordinal_0_4" {
+            non_ordinal += 1;
             continue;
         }
         if matches!(
@@ -165,27 +164,16 @@ fn dedupe_and_filter(
             unconfirmed += 1;
             continue;
         }
-        if row.value.is_none() {
+        let Some(value) = row.value else {
             missing += 1;
             continue;
-        }
-        match latest.get(&row.evidence_id) {
-            Some(previous) if previous.revision >= row.revision => {}
-            _ => {
-                latest.insert(row.evidence_id.clone(), row);
-            }
-        }
+        };
+        observations.push(CalibratedObservation {
+            id: row.evidence_id.clone(),
+            at_ms: row.occurred_at_ms,
+            level: value as usize,
+        });
     }
-    let mut observations: Vec<CalibratedObservation> = latest
-        .into_values()
-        .filter_map(|row| {
-            row.value.map(|value| CalibratedObservation {
-                id: row.evidence_id,
-                at_ms: row.occurred_at_ms,
-                level: value as usize,
-            })
-        })
-        .collect();
     observations.sort_by(|a, b| a.at_ms.cmp(&b.at_ms).then_with(|| a.id.cmp(&b.id)));
     let diagnostics = json!({
         "rowsWrongSeries": wrong_series,
@@ -931,6 +919,25 @@ mod tests {
             "parameters": {"q": 0.02, "discrimination": 1.2, "thresholds": [-1.5, -0.5, 0.5, 1.5], "calibrated": true},
             "qCandidates": [0.0005, 0.001, 0.01, 0.02, 0.04, 0.08, 0.16]
         })
+    }
+
+    #[test]
+    fn selects_the_latest_available_revision_before_checking_eligibility() {
+        let original = observations(1)[0].clone();
+        for (change, value) in [
+            ("deleted", json!(true)),
+            ("reviewStatus", json!("rejected")),
+            ("assistance", json!("ai_assisted")),
+        ] {
+            let mut later = original.clone();
+            later["revision"] = json!(2);
+            later["availableAtMs"] = json!(3 * DAY_MS);
+            later[change] = value;
+            let rows = parse_evidence_array(&json!([later, original]), "observations").unwrap();
+            let project = |as_of| dedupe_and_filter(rows.clone(), as_of, "p1", "ability.thinking").unwrap().0;
+            assert_eq!(project(2 * DAY_MS).len(), 1, "future {change}");
+            assert!(project(3 * DAY_MS).is_empty(), "current {change}");
+        }
     }
 
     #[test]

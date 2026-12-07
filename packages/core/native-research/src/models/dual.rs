@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use serde_json::{json, Map, Value};
 
 use crate::models::common::{
-    budget_exceeded, finite_or_null, insufficient, invalid, parse_evidence_array,
+    budget_exceeded, finite_or_null, insufficient, invalid, latest_available_evidence, parse_evidence_array,
     parse_level_thresholds, parse_label, parse_prediction, parse_target, score_predictions,
     score_report_json, EvidenceRow, DAY_MS,
 };
@@ -146,28 +146,51 @@ fn date_key(row: &EvidenceRow) -> String {
         .unwrap_or_else(|| (row.occurred_at_ms.div_euclid(DAY_MS)).to_string())
 }
 
+fn validate_ratings(rows: &[EvidenceRow], participant_key: &str, series_key: &str) -> Result<(), ModelError> {
+    for row in rows {
+        if row.participant_key != participant_key || row.series_key != series_key {
+            return Err(invalid(
+                "SERIES_MISMATCH",
+                "ratings must share the declared participantKey and seriesKey",
+            ));
+        }
+        if row.scale != "ordinal_0_4" {
+            return Err(invalid("SCALE_MISMATCH", "habit ratings must use ordinal_0_4"));
+        }
+        if !DIMENSIONS.contains(&row.target.as_str()) {
+            return Err(invalid(
+                "UNKNOWN_DIMENSION",
+                "ratings target must be initiation or execution",
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn dimension_days(
     rows: &[EvidenceRow],
     dimension: &str,
     as_of_ms: i64,
 ) -> (Vec<(i64, usize)>, Value) {
-    let mut latest: HashMap<String, &EvidenceRow> = HashMap::new();
+    let mut latest_by_day: HashMap<String, &EvidenceRow> = HashMap::new();
     let mut wrong_target = 0;
     let mut non_self_report = 0;
     let mut missing = 0;
     let mut deleted = 0;
-    let mut future = 0;
-    for row in rows {
-        if row.target != dimension {
+    let scoped = rows.iter().filter(|row| {
+        let matches = row.target == dimension;
+        if !matches {
             wrong_target += 1;
-            continue;
         }
+        matches
+    });
+    let (latest, future) = latest_available_evidence(scoped, as_of_ms);
+    for row in latest {
         if row.deleted == Some(true) {
             deleted += 1;
             continue;
         }
-        if row.available_at_ms > as_of_ms {
-            future += 1;
+        if row.review_status.as_deref() == Some("rejected") {
             continue;
         }
         if row.source != "self_report" {
@@ -179,7 +202,7 @@ fn dimension_days(
             continue;
         }
         let key = date_key(row);
-        let replace = match latest.get(&key) {
+        let replace = match latest_by_day.get(&key) {
             None => true,
             Some(previous) => {
                 row.occurred_at_ms > previous.occurred_at_ms
@@ -188,10 +211,10 @@ fn dimension_days(
             }
         };
         if replace {
-            latest.insert(key, row);
+            latest_by_day.insert(key, row);
         }
     }
-    let mut days: Vec<(i64, usize)> = latest
+    let mut days: Vec<(i64, usize)> = latest_by_day
         .into_values()
         .map(|row| (row.occurred_at_ms.div_euclid(DAY_MS), row.value.unwrap_or(0.0) as usize))
         .collect();
@@ -388,23 +411,7 @@ fn select(payload: &CommonPayload) -> Result<Outcome, ModelError> {
             "ratings exceed maxObservations",
         ));
     }
-    for row in &rows {
-        if row.participant_key != participant_key || row.series_key != series_key {
-            return Err(invalid(
-                "SERIES_MISMATCH",
-                "ratings must share the declared participantKey and seriesKey",
-            ));
-        }
-        if row.scale != "ordinal_0_4" {
-            return Err(invalid("SCALE_MISMATCH", "habit ratings must use ordinal_0_4"));
-        }
-        if !DIMENSIONS.contains(&row.target.as_str()) {
-            return Err(invalid(
-                "UNKNOWN_DIMENSION",
-                "ratings target must be initiation or execution",
-            ));
-        }
-    }
+    validate_ratings(&rows, &participant_key, &series_key)?;
     let mut rates: Vec<f64> = match map.get("rateCandidates") {
         None | Some(Value::Null) => DEFAULT_RATES.to_vec(),
         Some(raw) => {
@@ -556,6 +563,7 @@ fn predict(payload: &CommonPayload) -> Result<Outcome, ModelError> {
             "ratings exceed maxObservations",
         ));
     }
+    validate_ratings(&rows, &participant_key, &series_key)?;
     let locked_map = require_object(
         map.get("locked")
             .ok_or_else(|| invalid("INVALID_INPUT", "locked is required"))?,
@@ -766,4 +774,29 @@ fn score(payload: &CommonPayload) -> Result<Outcome, ModelError> {
 #[allow(dead_code)]
 fn _unused_insufficient(reason: &str) -> ModelError {
     insufficient("DIMENSION_INSUFFICIENT", reason)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rejected_revision_withdraws_one_dimension_at_its_availability_cutoff() {
+        let mut base = json!({
+            "participantKey": "p1", "seriesKey": "habit", "evidenceId": "same-rating",
+            "revision": 1, "occurredAtMs": DAY_MS, "availableAtMs": DAY_MS,
+            "source": "self_report", "target": "initiation", "scale": "ordinal_0_4", "value": 3
+        });
+        let mut revision = base.clone();
+        revision["revision"] = json!(2);
+        revision["availableAtMs"] = json!(2 * DAY_MS);
+        revision["reviewStatus"] = json!("rejected");
+        let initiation = base.clone();
+        base["target"] = json!("execution");
+        let rows = parse_evidence_array(&json!([base, revision, initiation]), "ratings").unwrap();
+
+        assert_eq!(dimension_days(&rows, "initiation", DAY_MS).0, vec![(1, 3)]);
+        assert!(dimension_days(&rows, "initiation", 2 * DAY_MS).0.is_empty());
+        assert_eq!(dimension_days(&rows, "execution", 2 * DAY_MS).0, vec![(1, 3)]);
+    }
 }
