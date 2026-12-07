@@ -220,7 +220,7 @@ export async function POST(request: NextRequest) {
           expectedRevision: allowedGoal.expectedRevision, reason: allowedGoal.planReason, stages: allowedGoal.stages
         });
         if (goal && draft.success && goal.stages?.every((stage) => stage.status !== "COMPLETED" ||
-          draft.data.stages.some(({ stageKey }) => stage.stageKey === stage.stageKey)) !== false) {
+          draft.data.stages.some(({ stageKey }) => stage.stageKey === stageKey)) !== false) {
           goalPlanProposal = { goalId: goal.id, title: goal.title, ...draft.data };
         }
       }

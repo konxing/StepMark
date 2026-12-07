@@ -150,20 +150,26 @@ test("assistant goal revisions are a draft until an owner confirms the exact ver
     process.env[name] = value;
     t.after(() => { if (previous === undefined) delete process.env[name]; else process.env[name] = previous; });
   }
+  let proposedStages = [replacement];
   const fetchStub = t.mock.method(globalThis, "fetch", async () => Response.json({
     choices: [{ message: { content: JSON.stringify({ ...command, reply: "已记录另一个任务。先缩小实验范围。",
       goalAction: { op: "update_plan", goalId: goal.id, expectedRevision: before.revision,
-        stages: [initialStage, replacement], planReason: "可用时间减少" }
+        stages: proposedStages, planReason: "可用时间减少" }
     }) } }]
   }));
   const request = (path: string, method: string, body: object, auth = token) => new NextRequest("http://localhost:3000" + path, {
     method, headers: { authorization: "Bearer " + auth, "content-type": "application/json" }, body: JSON.stringify(body)
   });
-  const response = await postAssistant(request("/api/v1/assistant", "POST", {
+  const draft = () => postAssistant(request("/api/v1/assistant", "POST", {
     requestId: randomUUID(), message: "请调整编译原理复习计划，这周可用时间减少。",
     includeGoalContext: true, selectedGoalId: goal.id, consentToAI: true, consentUserId: owner,
     localDate: new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai" }).format(new Date())
   }));
+  const incomplete = await draft();
+  assert.equal(incomplete.status, 200);
+  assert.equal((await incomplete.json()).goalPlanProposal, undefined);
+  proposedStages = [initialStage, replacement];
+  const response = await draft();
   assert.equal(response.status, 200);
   const { goalPlanProposal, goal: mutation, reply } = await response.json();
   assert.equal(reply, "先缩小实验范围。");
@@ -179,5 +185,5 @@ test("assistant goal revisions are a draft until an owner confirms the exact ver
   const after = await db.goal.findUniqueOrThrow({ where: { id: goal.id } });
   assert.equal(after.planVersion, before.planVersion + 1);
   assert.equal((await db.goalProgressEvidence.findUniqueOrThrow({ where: { id: evidence.evidenceId } })).stageId, initialRow.id);
-  assert.equal(fetchStub.mock.callCount(), 1);
+  assert.equal(fetchStub.mock.callCount(), 2);
 });
