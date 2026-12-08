@@ -8,6 +8,7 @@ import { habitSelfRatingEvidence } from "../src/server/habit-service";
 import { projectLanguageCodedReflection } from "../src/server/chat-automaticity";
 import { groundGrowthPlan, statedAiAssistance } from "../src/server/work-evidence-proposal";
 import { canonicalContributionFromSupport } from "../src/server/ability-assessment";
+import { makeMockTx } from "./fixtures/goal-transaction";
 
 const habit = { id: "00000000-0000-4000-8000-000000000040", title: "多假设思考" };
 const command = { intent: "create_habit", habitId: null, title: "多假设思考",
@@ -45,6 +46,65 @@ test("a background save receipt does not hide the one visible proposal and its l
     { role: "assistant", text: "名称：每日反思\n具体行为：睡前记录一条发现" }]).intent, "clarify");
   assert.equal(authorizeAssistantCommand(command, "好", [], [...history,
     { role: "user", text: "换个话题吧" }, { role: "assistant", text: "当然可以" }]).intent, "clarify");
+});
+
+test("accepted habit goal stages stay literal, complete and ordered through goal creation", async () => {
+  const stages = [
+    { stageKey: "separate", title: "先分开", content: "只把事实和猜测各列一栏，不要求结论", completionCriterion: "把事实和猜测各列一栏" },
+    { stageKey: "support", title: "再标支持", content: "标出哪些猜测有事实支撑、哪些没有", completionCriterion: "标出哪些猜测有事实支撑", dependsOn: ["separate"] },
+    { stageKey: "decide", title: "再决定是否表态", content: "记录“暂不判断”或“改变初始倾向”的情况", completionCriterion: "记录“暂不判断”或“改变初始倾向”的情况", dependsOn: ["support"] }
+  ];
+  const plan = { abilityCode: "thinking", subdimension: "logical_reasoning", referenceScope: "problem_solving",
+    minimumAction: "写一条事实和一条猜测", mechanism: "把判断推迟到信息整理之后", frequency: "遇到问题时做一次",
+    feedback: "每周回看两栏内容", adjustment: "只保留最关键三条", goalTitle: "提升判断质量", stages };
+  const proposal = `成长目标：提升判断质量\n成长路径（阶段）：\n${stages.map((stage, index) => `${index + 1}. ${stage.title}：${stage.content}`).join("\n")}\n每阶段积累实际练习再推进。\n名称：${command.title}\n具体行为：${command.action}\n触发情境：${command.cue}`;
+  const history = [{ role: "assistant" as const, text: proposal }];
+  const authorize = (habitPlan: unknown, source = history) => authorizeAssistantCommand({ ...command, habitPlan }, "好，就按这个来。", [], source);
+  const accepted = authorize(plan);
+  assert.equal(accepted.intent, "create_habit");
+  assert.equal(accepted.habitPlan?.stages?.[0]?.weight, undefined);
+  for (const stages of [undefined, [], plan.stages.slice(0, 2), [...plan.stages].reverse(),
+    [{ ...plan.stages[0]!, completionCriterion: "坚持七天就完成" }, ...plan.stages.slice(1)],
+    [{ ...plan.stages[0]!, weight: 1 }, ...plan.stages.slice(1)]]) {
+    assert.equal(authorize({ ...plan, stages }).intent, "clarify");
+  }
+  assert.equal(authorize(plan, [{ role: "assistant", text: proposal.replace("成长路径（阶段）：", "学习路线：").replaceAll("1.", "一、").replaceAll("2.", "二、").replaceAll("3.", "三、") }]).intent, "create_habit");
+  assert.equal(authorizeAssistantCommand({ ...command, habitPlan: plan }, "先别保存。", [], history).intent, "clarify");
+
+  const goals = makeMockTx();
+  let ownedHabit: { id: string; userId: string; title: string; action: string; archivedAt: null } | null = null;
+  const associations: Record<string, unknown>[] = [];
+  const tx = { ...goals, $executeRaw: async () => 0,
+    habit: {
+      findFirst: async ({ where }: { where: { userId: string } }) => { assert.equal(where.userId, "owner"); return ownedHabit; },
+      count: async () => ownedHabit ? 1 : 0,
+      create: async ({ data }: { data: { userId: string; title: string; action: string } }) =>
+        (ownedHabit = { id: habit.id, ...data, archivedAt: null })
+    },
+    construct: { findUnique: async () => ({ code: "ability.thinking" }) },
+    habitAssociation: {
+      findMany: async () => associations,
+      findUniqueOrThrow: async () => associations[0],
+      upsert: async ({ create }: { create: Record<string, unknown> }) => {
+        const row = { ...create, revision: 0, updatedAt: new Date() }; associations.splice(0, associations.length, row); return row;
+      },
+      update: async ({ data }: { data: Record<string, unknown> }) => Object.assign(associations[0]!, data)
+    },
+    modelFitJob: { count: async () => 0, updateMany: async () => ({ count: 0 }), upsert: async () => ({}) }
+  } as unknown as Prisma.TransactionClient;
+  const args = { tx, userId: "owner", command: accepted, message: "好，就按这个来。", localDate: "2026-12-09", model: "fixture" };
+  assert.equal((await executeAssistantHabitAction(args))?.change?.kind, "habit_created");
+  assert.equal(goals.state.goals[0]?.progressMode, "staged");
+  assert.deepEqual(goals.state.stages.map(stage => stage.title), stages.map(stage => stage.title));
+  assert.deepEqual(goals.state.stages.map(stage => stage.completionCriterion), stages.map(stage => stage.completionCriterion));
+  assert.equal(goals.state.links[0]?.targetId, habit.id);
+  assert.equal(goals.state.revisions.length, 1);
+  goals.state.stages[0]!.status = "COMPLETED";
+  await executeAssistantHabitAction(args);
+  assert.equal(goals.state.goals.length, 1);
+  assert.equal(goals.state.stages.length, 3);
+  assert.equal(goals.state.stages[0]?.status, "COMPLETED");
+  assert.equal(goals.state.revisions.length, 1);
 });
 
 test("morning and afternoon are independent opportunities and a repeat report keeps the same key", () => {

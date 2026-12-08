@@ -101,7 +101,8 @@ async function createHabit({ tx, userId, command }: HabitAction): Promise<Assist
         feedback: plan.feedback, adjustment: plan.adjustment } } } });
     const previousGoal = await tx.goal.findFirst({ where: { userId, title: plan.goalTitle, archivedAt: null,
       status: { notIn: ["COMPLETED", "CANCELLED", "ARCHIVED"] } }, select: { id: true, title: true } });
-    const goal = previousGoal ?? await createGoal(tx, userId, { title: plan.goalTitle, goalType: "learning", progressMode: "open",
+    const goal = previousGoal ?? await createGoal(tx, userId, { title: plan.goalTitle, goalType: "learning",
+      progressMode: plan.stages?.length ? "staged" : "open", stages: plan.stages ?? [],
       status: "ACTIVE", description: plan.mechanism, completionCriterion: plan.feedback }, "assistant");
     if (!await tx.goalLink.findFirst({ where: { goalId: goal.id, targetType: "habit", targetId: created.id } })) {
       await tx.goalLink.create({ data: { goalId: goal.id, targetType: "habit", targetId: created.id, role: "supports" } });

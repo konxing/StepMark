@@ -112,22 +112,26 @@ export function readDisplayedHabitProposal(history: AssistantHistory,
 
 function habitGoalStagesMatchSource(plan: NonNullable<ParsedAssistantCommand["habitPlan"]>, source: string) {
   const plain = source.replace(/\*\*/gu, "");
-  const heading = /逐步推进(?:方式)?\s*[:：]/u.exec(plain);
-  const listed: string[] = [];
-  if (heading) {
-    for (const line of plain.slice(heading.index + heading[0].length).split(/\r?\n/u)) {
-      if (!line.trim()) continue;
-      const item = /^\s*\d+[.、]\s*(.+)$/u.exec(line);
-      if (!item) break;
-      listed.push(item[1]!);
-    }
+  const blocks: string[][] = [];
+  let block: string[] = [];
+  for (const line of plain.split(/\r?\n/u)) {
+    if (!line.trim()) continue;
+    if (/^\s*(?:\d+[.、)）]|[一二三四五六七八九十]+[、.]|第[一二三四五六七八九十\d]+阶段[:：、]?)\s*\S/u.test(line)) {
+      block.push(line.trim());
+    } else if (block.length) { blocks.push(block); block = []; }
   }
+  if (block.length) blocks.push(block);
   const stages = plan.stages ?? [];
-  if (listed.length && listed.length !== stages.length) return false;
+  const matchingBlocks = stages.length ? blocks.filter(lines =>
+    stages.every(stage => lines.some(line => line.includes(stage.title)))) : [];
+  if (matchingBlocks.length > 1) return false;
+  const listed = matchingBlocks[0] ?? (stages.length && blocks.length === 1 ? blocks[0] : undefined);
+  if (listed && listed.length !== stages.length) return false;
+  if (!stages.length && blocks.length === 1 && /阶段/u.test(plain)) return false;
   const previous = new Set<string>();
   let lastPosition = -1;
   return stages.every((stage, index) => {
-    const scope = listed[index] ?? plain;
+    const scope = listed?.[index] ?? plain;
     const position = plain.indexOf(stage.title, lastPosition + 1);
     if (position < 0 || previous.has(stage.stageKey) ||
         ![stage.title, stage.content, stage.objective, stage.completionCriterion]

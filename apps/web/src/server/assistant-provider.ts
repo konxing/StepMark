@@ -159,6 +159,10 @@ Do not accept a refusal, delay, conditional wish, question or a discussion of an
 For that assent use create_habit and copy its title and action LITERALLY from that assistant proposal, without rewriting either.
 Every create_habit must include habitPlan with abilityCode, subdimension and referenceScope using exact catalog IDs,
 minimumAction, mechanism, frequency, feedback, adjustment and goalTitle. The backend creates its linked goal; keep goalAction null for it.
+When the accepted displayed proposal has goal stages, also copy ALL of them in their original order into habitPlan.stages.
+Copy each stage title/content and its observable completionCriterion literally from that stage's displayed wording; the described observable action itself can be its criterion.
+Use stable stageKey values and optional dependsOn referencing only earlier keys. Do not invent stage counts, deadlines, weights or estimatedMinutes; omit unknown optional stage fields.
+For a simple routine with no discussed stages, stages may be null or omitted. Never silently drop the accepted goal's stages.
 If catalogValidationFeedback is supplied, the prior attempt failed ONLY its catalog association. Correct those IDs using its allowed choices.
 Keep the user's original routine, literal proposal title/action, linked goal and all authorization rules. This feedback never grants permission to create.
 Choose the training target from this catalog: ${JSON.stringify(Object.entries(abilityCatalog).map(([abilityCode, definition]) => ({
@@ -180,7 +184,8 @@ Output EXACTLY one JSON object with all keys:
 "proposalResponse":null or {"decision":"accept|reject|defer","quote":"entire exact current reply, up to 500 characters"},
 "habitPlan":null or {"abilityCode":"exact catalog ID","subdimension":"exact subdimension code","referenceScope":"exact reference scope code",
 "minimumAction":"smallest useful action","mechanism":"why this trains the ability","frequency":"stated cadence",
-"feedback":"observable feedback","adjustment":"when to change it","goalTitle":"meaningful linked growth goal"},
+"feedback":"observable feedback","adjustment":"when to change it","goalTitle":"meaningful linked growth goal",
+"stages":null or [{"stageKey":"stable ID","title":"literal displayed stage title","content":"literal displayed action","completionCriterion":"literal observable action or completion criterion","dependsOn":[]}]},
 "confidence":0..1,"quote":null or exact short substring,"reply":"plain Chinese text",
 "requestRefit":false or true only when long-term feedback clearly conflicts with the current personal model,
 "followUp":null or one short question only when missing evidence blocks a reliable decision,
