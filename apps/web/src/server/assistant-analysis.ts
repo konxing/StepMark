@@ -33,8 +33,8 @@ import { groundAssistantPractice, issuePracticeProof, prepareAssistantPractice }
 import { findPracticeFeedbackEvidence } from "@/server/assistant-practice-actions";
 import { readAssistantPersonalContext } from "@/server/assistant-personal-context";
 import { readConversationContext } from "./assistant-conversation-history";
-import { readAssistantHabitEventContext } from "./assistant-habit-event-context";
-import { PendingHabitCreation, readPendingHabitCreationContext, waitForPendingHabitCreation } from "./assistant-conversation-dependency";
+import { groundConversationReflectionEvent, readAssistantHabitEventContext } from "./assistant-habit-event-context";
+import { PendingHabitCreation, readPendingHabitCreationContext, recoverHabitCreationHistory, waitForPendingHabitCreation } from "./assistant-conversation-dependency";
 
 import type { AssistantRequest } from "./assistant-request";
 import type { PrismaClient } from "@/generated/prisma/client";
@@ -51,7 +51,7 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
     const habits = await listOwnHabits(ownerId);
     // Queued conversations already carry their foreground-time snapshot. Legacy
     // requests can resolve complete originals without reading future turns.
-    const history = body.responseMode === "conversation" ? body.history ?? []
+    const history = body.responseMode === "conversation" ? await recoverHabitCreationHistory(db, ownerId, body, habits)
       : body.history?.length || body.historyRefs?.length
         ? await readConversationContext(db, ownerId, body.history, body.historyRefs,
             { asOf: contextAt, excludeRequestId: body.requestId }) : [];
@@ -111,7 +111,7 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
         }, assistantProviderConfig().model);
       });
       await waitForPendingHabitCreation(db, ownerId, contextualBody, proposal.plan, habits);
-      const allowed = authorizeAssistantCommand(proposal.plan, body.message, habits, history);
+      const allowed = groundConversationReflectionEvent(authorizeAssistantCommand(proposal.plan, body.message, habits, history), habitEvents);
       if (body.responseMode === "conversation" && proposal.plan.intent === "create_habit" &&
           allowed.intent === "clarify" && !requestsHabitCreation(body.message, proposal.plan, history)) {
         // The foreground already delivered the advice. A rejected attempt to

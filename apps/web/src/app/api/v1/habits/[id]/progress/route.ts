@@ -3,18 +3,19 @@ import { z } from "zod";
 import { calculateHabitProgress } from "@stepmark/core";
 import { getDb } from "@/server/db";
 import {
-  habitSelfRatingEvidence,
   readHabitOpportunityCounts,
   recentHabitSelfRatings
 } from "@/server/habit-service";
 import { readChatAutomaticity } from "@/server/chat-automaticity";
+import { habitEstimateStageLabel, readHabitEstimateEvidence } from "@/server/habit-estimate-evidence";
 import { buildHabitDynamics } from "@/server/habit-dynamics";
 import { QUANT_MODELS } from "@/server/quant-models";
 import { ApiError, errorResponse, principalFromRequest } from "@/server/security";
 import { legacyHabitSourceIds, usableHabitSourceValue } from "@/server/habit-source-policy";
 export const runtime = "nodejs";
 /**
- * Owner scoping is mandatory. 120 recent direct ratings evaluated, 12 distinct days retained; no LLM call
+ * Owner scoping is mandatory. Direct and grounded conversation evidence are read separately,
+ * with 12 distinct days retained; no LLM call
  * is made in a latency-sensitive GET. Repetition count alone has a low progress cap.
  */
 export async function GET(request: NextRequest, ctx: { params: Promise<{ id: string }> }) {
@@ -28,7 +29,8 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
       select: { id: true, reviewEnabled: true }
     });
     if (!habit) throw new ApiError(404, "NOT_FOUND");
-    const [counts, reflections, aiAnnotationCount, chatAutomaticity, events, legacyHabits] = await Promise.all([
+    const nowMs = Date.now();
+    const [counts, reflections, aiAnnotationCount, chatAutomaticity, events, legacyHabits, estimateEvidence] = await Promise.all([
       readHabitOpportunityCounts(db, [id]),
       // Fetch DIRECT user-rated evidence independently. A large number of
       // recent AI-only notes must never push historical self-ratings out of
@@ -37,11 +39,12 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
         ...recentHabitSelfRatings,
         where: { habitId: id, ...recentHabitSelfRatings.where }
       }),
-      // AI annotations are descriptive counts only, not rating inputs.
+      // This historical count includes eligible and ineligible interpretations;
+      // the separately grounded source projection decides estimate inputs.
       db.habitReflection.count({
         where: { habitId: id, initiationLevel: null, aiStatus: "COMPLETED", aiLevel: { not: null } }
       }),
-      readChatAutomaticity(db, id, Date.now()),
+      readChatAutomaticity(db, id, nowMs),
       db.habitEvent.findMany({
         where: { habitId: id },
         orderBy: { occurredAt: "desc" },
@@ -54,22 +57,23 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
           contextTag: true
         }
       }),
-      legacyHabitSourceIds(db, p.userId, [id])
+      legacyHabitSourceIds(db, p.userId, [id]),
+      readHabitEstimateEvidence(db, p.userId, [id], nowMs)
     ]);
     const { completed, eligible, lastCompletedAtMs, recentOpportunities } = counts.get(id)!;
     const progress = calculateHabitProgress({
       completedRepetitions: completed,
       completedOpportunities: completed,
       eligibleOpportunities: eligible,
-      observations: habitSelfRatingEvidence(reflections),
-      nowMs: Date.now(),
+      observations: estimateEvidence.get(id) ?? [],
+      nowMs,
       lastCompletedAtMs,
       recentOpportunities,
       seed: habit.id,
       reviewEnabled: habit.reviewEnabled
     });
     const dynamics = buildHabitDynamics({
-      nowMs: Date.now(),
+      nowMs,
       total: { eligible, completed },
       events,
       reflections: reflections.map((row) => ({
@@ -106,6 +110,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
         habitId: id,
         reviewEnabled: habit.reviewEnabled,
         ...progress,
+        stageLabel: habitEstimateStageLabel(progress),
         legacyProgress: progress,
         dynamics,
         activeModelVersion: "habit-evidence-baseline-v1",
@@ -122,7 +127,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
             : null,
         chatAutomaticity,
         aiAnnotationCount,
-        aiAnnotationCountScope: "historical_unconfirmed_ai_only"
+        aiAnnotationCountScope: "historical_ai_interpretations"
       },
       { headers: { "Cache-Control": "private, no-store" } }
     );

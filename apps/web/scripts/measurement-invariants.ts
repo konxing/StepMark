@@ -13,6 +13,9 @@ export function habitComparison(){
   const aiOnly=calculateHabitProgress({...input,observations:aiRatings});
   const self=calculateHabitProgress({...input,observations:selfRatings});
   const both=calculateHabitProgress({...input,observations:[...selfRatings,...aiRatings]});
+  const conversation=calculateHabitProgress({...input,observations:[1,5,9,13,17,25].map(days=>({
+    atMs:nowMs-days*day,level:4 as const,confidence:0.5,source:"chat_coded" as const
+  }))});
   const manyMisses=calculateHabitProgress({...input,observations:selfRatings,recentOpportunities:{completed:4,eligible:12}});
   const noNewRecords=calculateHabitProgress({...input,observations:selfRatings,nowMs:nowMs+60*day});
   const twenty=calculateHabitProgress({
@@ -21,6 +24,9 @@ export function habitComparison(){
   });
   assert.equal(aiOnly.progress,control.progress);
   assert.equal(both.progress,self.progress);
+  assert.ok(conversation.progress>control.progress);
+  assert.equal(conversation.directRatingDays,0);
+  assert.equal(conversation.inferredDays,6);
   assert.equal(noNewRecords.progress,self.progress);
   assert.ok(manyMisses.progress<80&&self.progress>=80);
   const forms:ObservedForm[]=["logic-a-v1","logic-b-v1"].map((code,index)=>({
@@ -31,7 +37,8 @@ export function habitComparison(){
   assert.equal(measurement.rawComparison?.rawDifferencePoints,33);
   assert.equal(measurement.ability.theta,null);
   return {twentyMildHesitation:twenty.progress,ninetyNoRatings:control.progress,ninetyAiOnly:aiOnly.progress,
-    ninetyRepeatedNatural:self.progress,ninetyNaturalWithAi:both.progress,observedFourOfTwelve:manyMisses.progress,
+    ninetyRepeatedNatural:self.progress,ninetyNaturalWithAi:both.progress,ninetyGroundedConversation:conversation.progress,
+    observedFourOfTwelve:manyMisses.progress,
     noNewRecordsForSixtyDays:noNewRecords.progress,independentTaskDifferencePoints:measurement.rawComparison.rawDifferencePoints};
 }
 

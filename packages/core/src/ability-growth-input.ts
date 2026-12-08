@@ -5,6 +5,8 @@ import {
 import type { AbilityAnchor, AbilityEvidenceReviewStatus } from "./ability-evidence.ts";
 
 export type AbilityGrowthScope = {
+  /** Missing values are an explicitly unknown legacy series, never the active AI. */
+  assessmentProtocolId?: string;
   rubricVersion: string;
   difficulty: AbilityGrowthDifficulty;
   assistance: AbilityGrowthAssistance;
@@ -42,6 +44,7 @@ export const abilityGrowthPracticeQuality = {
 } as const;
 export type AbilityGrowthPractice = {
   episodeKey: string;
+  availableAtMs?: number;
   localDate: string;
   habitId: string;
   dose: number;
@@ -69,11 +72,13 @@ export function compareGrowthText(left: string, right: string): number {
 }
 
 export function abilityGrowthScopeKey(scope: AbilityGrowthScope): string {
-  return JSON.stringify([scope.rubricVersion, scope.difficulty, scope.assistance, scope.referenceScope]);
+  return JSON.stringify([scope.rubricVersion, scope.difficulty, scope.assistance, scope.referenceScope,
+    scope.assessmentProtocolId ?? "legacy:unattributed"]);
 }
 
 export function abilityGrowthComparisonKey(key: AbilityGrowthTrackKey): string {
-  return JSON.stringify([key.subdimension, key.rubricVersion, key.difficulty, key.assistance, key.referenceScope]);
+  return JSON.stringify([key.subdimension, key.rubricVersion, key.difficulty, key.assistance, key.referenceScope,
+    key.assessmentProtocolId ?? "legacy:unattributed"]);
 }
 
 export function growthMedian(values: readonly number[]): number {
@@ -89,6 +94,7 @@ function trackComparison(abilityCode: AbilityCode, row: AbilityGrowthTrackKey): 
   if (!referenceScope && (row.referenceScope !== "legacy" || row.rubricVersion === abilityGrowthRubricVersion)) return;
   return {
     subdimension: dimension.code, rubricVersion: row.rubricVersion,
+    assessmentProtocolId: row.assessmentProtocolId ?? "legacy:unattributed",
     difficulty: row.difficulty, assistance: row.assistance, referenceScope: row.referenceScope
   };
 }
@@ -179,9 +185,17 @@ export type AbilityGrowthPracticeDose = {
 export function groupAbilityGrowthPractices(
   abilityCode: AbilityCode, practices: readonly AbilityGrowthPractice[], throughDate: string
 ): AbilityGrowthPracticeDose[] {
-  type Target = { key: string; abilityCode: AbilityCode; habitId: string; weight: number; effective: number };
+  type Target = { key: string; protocolId: string; availableAtMs: number; ambiguous: boolean;
+    abilityCode: AbilityCode; habitId: string; weight: number; effective: number };
   const episodes = new Map<string, { date: string; targets: Map<string, Target> }>();
-  for (const row of practices) {
+  const availableAt = (row: AbilityGrowthPractice) => Number.isFinite(row.availableAtMs) ? row.availableAtMs! : Infinity;
+  // Establish the original protocol before selecting the best description of
+  // its physical practice, independent of database/input order.
+  const ordered = [...practices].sort((left, right) => {
+    const a = availableAt(left), b = availableAt(right);
+    return a === b ? 0 : a < b ? -1 : 1;
+  });
+  for (const row of ordered) {
     const quality = abilityGrowthPracticeQuality[row.quality];
     if (!row.episodeKey || !row.habitId || !Number.isFinite(abilityGrowthDateIndex(row.localDate)) ||
       row.localDate > throughDate || !Number.isFinite(row.dose) || row.dose <= 0 || !(quality > 0)) continue;
@@ -196,20 +210,29 @@ export function groupAbilityGrowthPractices(
       const comparison = trackComparison(target.abilityCode, target);
       if (!comparison || !Number.isFinite(target.weight) || target.weight <= 0) continue;
       const key = abilityGrowthComparisonKey(comparison);
-      const targetId = `${target.abilityCode}:${key}`;
+      const { assessmentProtocolId: _protocol, ...physicalTarget } = comparison;
+      const targetId = `${target.abilityCode}:${abilityGrowthComparisonKey(physicalTarget)}`;
       const existing = episode.targets.get(targetId);
       const weight = Math.min(1, target.weight);
       const effective = weight * Math.min(1, row.dose) * quality;
+      const availableAtMs = availableAt(row);
+      const protocolId = comparison.assessmentProtocolId ?? "legacy:unattributed";
+      if (existing && existing.protocolId !== protocolId) {
+        if (availableAtMs === existing.availableAtMs) existing.ambiguous = true;
+        continue;
+      }
       if (!existing || effective > existing.effective ||
         (effective === existing.effective && compareGrowthText(row.habitId, existing.habitId) < 0)) {
-        episode.targets.set(targetId, { key, abilityCode: target.abilityCode, habitId: row.habitId, weight, effective });
+        episode.targets.set(targetId, { key, protocolId, availableAtMs: existing?.availableAtMs ?? availableAtMs,
+          ambiguous: existing?.ambiguous ?? false,
+          abilityCode: target.abilityCode, habitId: row.habitId, weight, effective });
       }
     }
     episodes.set(row.episodeKey, episode);
   }
   const result: AbilityGrowthPracticeDose[] = [];
   for (const [episodeKey, episode] of episodes) {
-    const entries = [...episode.targets.entries()].sort(([a], [b]) => compareGrowthText(a, b));
+    const entries = [...episode.targets.entries()].filter(([, target]) => !target.ambiguous).sort(([a], [b]) => compareGrowthText(a, b));
     const weightTotal = entries.reduce((sum, [, target]) => sum + target.weight, 0);
     for (const [, target] of entries) {
       if (target.abilityCode === abilityCode) {

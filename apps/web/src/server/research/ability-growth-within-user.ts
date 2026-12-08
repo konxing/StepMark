@@ -1,9 +1,10 @@
-import { abilityGrowthParameters, groupAbilityGrowthObservations, replayAbilityGrowth,
+import { abilityGrowthParameters, abilityGrowthScopeKey, groupAbilityGrowthObservations, replayAbilityGrowth,
   type AbilityCode, type AbilityGrowthState } from "@stepmark/core";
 import type { Prisma } from "@/generated/prisma/client";
 import type { GrowthInputs } from "../ability-growth-input";
 import { QUANT_MODELS } from "../quant-models";
 import { ensureModelVersion } from "../quant-snapshots";
+import { abilityPracticeParameterReason } from "../ability-assessment-protocol";
 
 const practiceGains = [0, 0.05, 0.10, 0.20] as const;
 const minimumSpanDays = 56;
@@ -31,8 +32,7 @@ export function assessWithinUserGrowth(abilityCode: AbilityCode, input: GrowthIn
   const daily = groupAbilityGrowthObservations(abilityCode, input.observations, input.throughDate);
   const track = state.tracks.find((candidate) => candidate.performanceBase !== null && state.displayScope &&
     candidate.subdimension === state.displaySubdimension &&
-    candidate.rubricVersion === state.displayScope.rubricVersion && candidate.difficulty === state.displayScope.difficulty &&
-    candidate.assistance === state.displayScope.assistance && candidate.referenceScope === state.displayScope.referenceScope);
+    abilityGrowthScopeKey(candidate) === abilityGrowthScopeKey(state.displayScope));
   const targets: Target[] = [];
   const byObservation = new Map(input.observations.map((row) => [row.id, row]));
   if (track) for (const target of daily.filter((day) => day.key === track.key &&
@@ -50,6 +50,7 @@ export function assessWithinUserGrowth(abilityCode: AbilityCode, input: GrowthIn
     if (recent.length === 0) continue;
     const estimates = practiceGains.map((practiceGain) => {
       const replay = replayAbilityGrowth({ abilityCode, observations, practices, throughDate: availableDate,
+        assessmentProtocolId: track.assessmentProtocolId ?? "legacy:unattributed",
         parameters: { ...abilityGrowthParameters, practiceGain } });
       const estimate = replay.tracks.find(({ key }) => key === track.key);
       return estimate?.performanceBase == null ? null : estimate.performanceBase + estimate.pendingPractice;
@@ -85,6 +86,7 @@ export function assessWithinUserGrowth(abilityCode: AbilityCode, input: GrowthIn
     comparator.mae - holdout.selected.mae >= 0.05 && holdout.selected.rmse <= comparator.rmse &&
     Math.abs(holdout.selected.bias) <= Math.abs(comparator.bias));
   return { mode: "within_user", targetScale: "0_100", comparisonKey: track?.key ?? null,
+    assessmentProtocolId: track?.assessmentProtocolId ?? "legacy:unattributed",
     first, last, span, targetCount: eligible.length, practicePairs, candidates, holdout,
     selectedGain: selected?.gain ?? null, supported, trainThrough: train.at(-1)?.day ?? null,
     testFrom: test[0]?.day ?? null, testThrough: test.at(-1)?.day ?? null } as const;
@@ -114,6 +116,7 @@ export async function saveWithinUserGrowthComparison(tx: Prisma.TransactionClien
     await tx.personalModelParameter.create({ data: { userId: identity.userId, scopeType: "ability",
       scopeId: identity.subjectId, modelVersionId: identity.candidateModelVersionId, parameterKey: "practiceGain",
       value: comparison.selectedGain, status: "CANDIDATE", evidenceCount: comparison.targetCount,
-      fittedThrough: comparison.trainThrough ? new Date(comparison.trainThrough) : null, reason: "within_user_forward_comparison" } });
+      fittedThrough: comparison.trainThrough ? new Date(comparison.trainThrough) : null,
+      reason: abilityPracticeParameterReason(comparison.assessmentProtocolId) } });
   }
 }

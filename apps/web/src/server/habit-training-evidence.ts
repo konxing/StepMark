@@ -48,6 +48,7 @@ const practiceContext = z.strictObject({
   source: z.literal("chat_coded"),
   modelId: z.string(),
   promptVersion: z.string(),
+  assessmentProtocolId: z.string().optional(),
   sourceRef: z.strictObject({ evidenceId: z.uuid(), revision: z.int().nonnegative() }),
   episodeKey: z.string().max(100),
   localDate: z.iso.date(),
@@ -190,6 +191,7 @@ export async function readAbilityPracticeSources(db: PracticeReader, userId: str
         target.revision === link.revision && target.updatedAt === link.updatedAt)) return [];
       return [{
         abilityCode: link.abilityCode, subdimension: link.subdimension, referenceScope: link.referenceScope,
+        ...(activity.assessmentProtocolId ? { assessmentProtocolId: activity.assessmentProtocolId } : {}),
         weight: link.weight, rubricVersion: abilityGrowthRubricVersion, difficulty: activity.difficulty, assistance: activity.assistance
       }];
     });

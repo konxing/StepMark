@@ -131,7 +131,7 @@ test("high-confidence AI diary labels never modify growth or review timing",()=>
   const extra=calculateHabitProgress({...data,observations:[
     {atMs:now-DAY/2,level:4,source:"ai_interpretation" as const,confidence:1},
     {atMs:now-DAY,level:0,source:"ai_interpretation" as const,confidence:.99},...person]});
-  assert.equal(extra.policyVersion,"habit-progress-v3");
+  assert.equal(extra.policyVersion,"habit-progress-v4");
   assert.equal(extra.aiAnnotationCount,2);
   assert.equal(extra.evidenceCount,3);
   assert.equal(extra.progress,direct.progress);
@@ -161,4 +161,32 @@ test("repeated observed misses cap apparent stability while one miss and unrecor
   assert.equal(calculateHabitProgress({...input,nowMs:now+90*DAY,
     recentOpportunities:{eligible:12,completed:4}}).progress,missed.progress);
   assert.throws(()=>calculateHabitProgress({...input,recentOpportunities:{eligible:13,completed:12}}));
+});
+
+test("grounded conversation adds reduced-weight evidence across days without becoming direct ratings",()=>{
+  const chat=(day:number):InitiationEvidence=>({...evidence(day,4),source:"chat_coded",confidence:0.5});
+  const single=base(90,[chat(1)]);
+  assert.equal(single.directRatingDays,0);
+  assert.equal(single.inferredDays,1);
+  assert.ok(single.progress<=55);
+  assert.equal(single.stage,"developing");
+  const repeated=base(60,Array.from({length:30},(_,day)=>chat(day)));
+  assert.equal(repeated.evidenceBasis,"conversation");
+  assert.equal(repeated.directRatingDays,0);
+  assert.equal(repeated.inferredDays,12);
+  assert.equal(repeated.stage,"maintaining");
+  assert.ok(repeated.progress>80);
+  const sameDay=base(90,Array.from({length:30},()=>chat(1)));
+  assert.equal(sameDay.inferredDays,1);
+  assert.ok(sameDay.progress<=55);
+});
+
+test("a direct rating wins over the same day's inference and model confidence never sets its weight",()=>{
+  const direct={...evidence(1,1),localDate:"2026-12-01"};
+  const chat:InitiationEvidence={...direct,atMs:direct.atMs+1000,level:4,source:"chat_coded",confidence:1};
+  const mixed=base(90,[chat,direct]);
+  assert.equal(mixed.directRatingDays,1);
+  assert.equal(mixed.inferredDays,0);
+  assert.equal(mixed.progress,base(90,[direct]).progress);
+  assert.equal(base(90,[chat]).progress,base(90,[{...chat,confidence:0.01}]).progress);
 });

@@ -46,7 +46,9 @@ export const commandSchema = z
   })
   .strict();
 export type ParsedAssistantCommand = z.infer<typeof commandSchema>;
-export type SafeAssistantCommand = ParsedAssistantCommand & { target: OwnedHabit | null };
+export type SafeAssistantCommand = ParsedAssistantCommand & { target: OwnedHabit | null;
+  /** Server-verified completion from the immediately preceding conversation turn. */
+  reflectionEvent?: { id: string; day: string } };
 const question = /[?？]|(?:是不是|能不能|怎么做|如何|为什么|要不要)/u;
 const createWords = /(创建|添加|建立|养成|培养|开始坚持|帮我制定|我想每天|我打算每天|我想每周)/u;
 const deferHabitCreation = /(?:不要|别|不用|不必|先别|暂不)(?:现在|立即|马上)?(?:创建|建立|添加|保存)|(?:确认|同意)(?:之后|以后|后)?再(?:创建|建立|添加|保存)|(?:先|只)(?:给|列出?|展示|重述|说说|整理).{0,12}(?:提案|建议|方案)/u;
@@ -69,6 +71,13 @@ function priorHabitProposal(text: string, plan: Pick<ParsedAssistantCommand, "ti
     plan.proposalResponse.quote === text.trim() && !deferHabitCreation.test(text) &&
     !/[?？]|(?:不同意|先不|先别|暂缓|以后再|还没同意|不要|别建)/u.test(text);
   if (!semanticAcceptance && !acceptsDisplayedProposal(text)) return null;
+  return readDisplayedHabitProposal(history, plan);
+}
+
+/** A displayed proposal is a reference, not permission to create it. The queue
+ * retains this same history even when the first semantic analysis fails. */
+export function readDisplayedHabitProposal(history: AssistantHistory,
+  plan: Pick<ParsedAssistantCommand, "title" | "action"> = { title: null, action: null }) {
   // Background save receipts can follow the actual conversational proposal.
   // They do not supersede the one proposal made since the preceding user turn.
   let previousUser = -1;
@@ -171,7 +180,7 @@ const noCueWords =
   /(没(?:有)?机会|没(?:有)?触发|(?:未遇到|没遇到|没(?:有)?出现)[^。！？!?]{0,12}(?:触发|机会|时机))/u;
 const opportunityWords =
   /(有(?:过|个)?机会|本来可以|(?:遇到|等到)(?:了)?(?:预设的|约定的)?[^。！？!?，,；;]{0,12}(?:触发|机会|时机))/u;
-const reflectionWords = /(感觉|感受|自然|不用思考|没想|纠结|犹豫|抗拒|费力|顺手|轻松|自然而然|提醒|不假思索)/u;
+const reflectionWords = /(感觉|感受|自然|不用思考|没想|纠结|犹豫|抗拒|费力|顺手|轻松|自然而然|提醒|不假思索)|(?:大多|通常|基本)(?:已经)?(?:会|能)?(?:自己|主动)(?:开始|启动|动手)/u;
 const completionPrefix = /^(?:我\s*)?(?:(今天|昨天)\s*)?(?:已经\s*)?(?:完成了|已完成|做了)\s*$/u;
 /**
  * Never let the AI's confident intent label turn a conditional example,
@@ -265,7 +274,7 @@ export function authorizeAssistantCommand(
   if (v.intent === "chat" || v.intent === "clarify") return { ...v, target: null };
   if ((v.intent === "record_opportunity" || v.intent === "record_reflection") &&
       !/\d{4}-\d{2}-\d{2}/u.test(userText)) {
-    const today = userText.includes("今天");
+    const today = /今天|刚才|刚刚/u.test(userText);
     const yesterday = userText.includes("昨天");
     if (today !== yesterday) v = { ...v, when: yesterday ? "yesterday" : "today", occurredOn: null };
   }
@@ -367,7 +376,7 @@ export function authorizeAssistantCommand(
     const explicitDate = v.occurredOn && userText.includes(v.occurredOn);
     if (
       !explicitDate && (!v.when ||
-      (v.when === "today" && !/今天|上午|下午|早上|中午|晚上|今晚/u.test(userText)) ||
+      (v.when === "today" && !/今天|刚才|刚刚|上午|下午|早上|中午|晚上|今晚/u.test(userText)) ||
       (v.when === "yesterday" && !userText.includes("昨天")))
     )
       return clarification(
@@ -400,7 +409,7 @@ export function authorizeAssistantCommand(
     // by the model, it must be explicitly grounded in the user's actual text.
     // Otherwise keep the note unlinked rather than silently picking today.
     if (
-      (v.when === "today" && !/今天|上午|下午|早上|中午|晚上|今晚/u.test(userText)) ||
+      (v.when === "today" && !/今天|刚才|刚刚|上午|下午|早上|中午|晚上|今晚/u.test(userText)) ||
       (v.when === "yesterday" && !userText.includes("昨天")) ||
       (v.when === null && /(?:今天|昨天)/u.test(userText))
     )

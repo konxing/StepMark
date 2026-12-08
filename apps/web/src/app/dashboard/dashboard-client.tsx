@@ -54,7 +54,7 @@ type Habit = {
   cue: string | null;
   action: string;
   createdAt: string;
-  growth?: { phase: string; minimumAction: string | null; trigger?: string | null; note: string } | null;
+  growth?: { phase: string; phaseLabel?: string; minimumAction: string | null; trigger?: string | null; note: string } | null;
   _count: { events: number; checks: number };
 };
 type DueHabitReview = {
@@ -665,8 +665,8 @@ export default function DashboardClient({ email, userId }: { email: string; user
                     {habits.map((h) => (
                       <div className="habit-row" key={h.id}>
                         <div className="habit-row-heading"><span className="habit-row-icon"><WorkbenchIcon name="leaf" /></span><h3>{h.title}</h3></div>
-                        {h.growth && <span className="habit-formation-stage">{{ collecting_evidence: "积累证据", developing: "形成中", maintaining: "保持中",
-                          review_due: "待复查", needs_fresh_evidence: "待近期反馈" }[h.growth.phase] ?? "待观察"}</span>}
+                        {h.growth && <span className="habit-formation-stage">{h.growth.phaseLabel ?? ({ collecting_evidence: "积累证据", developing: "形成中", maintaining: "保持中",
+                          review_due: "待复查", needs_fresh_evidence: "待近期反馈" }[h.growth.phase] ?? "待观察")}</span>}
                         <div className="habit-row-plan">
                           <p><span>触发情境</span>{h.growth?.trigger || h.cue || "可与 AI 一起明确触发情境"}</p>
                           <p><span>{h.growth?.minimumAction ? "最小行动" : "当前行动"}</span>{h.growth?.minimumAction || h.action}</p>

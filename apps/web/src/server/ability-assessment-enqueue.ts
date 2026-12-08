@@ -6,6 +6,7 @@ import { readWorkerConfig } from "./model-fit-worker-config";
 import { clearedJobTrace } from "./model-fit/job-store";
 import { groundedWorkSource } from "./work-evidence";
 import { lockGrowthEvidenceOwner } from "./work-evidence-lock";
+import { currentAbilityAssessmentProtocol } from "./ability-assessment-protocol";
 
 export const NATURAL_ABILITY_ASSESSMENT_JOB = "natural_ability_review";
 export const NATURAL_ABILITY_ASSESSMENT_MODEL = `natural-ability-review-v${abilityGrowthPolicyVersion}`;
@@ -52,23 +53,34 @@ export async function enqueueNaturalAbilityAssessment(tx: QueueWriter, input: As
 }) {
   const { userId, evidenceId, revision } = input;
   const identity = jobIdentity(input);
-  const dedupeKey = `${NATURAL_ABILITY_ASSESSMENT_MODEL}:${userId}:${evidenceId}:${revision}`;
+  const protocol = currentAbilityAssessmentProtocol();
+  const dedupeKey = `${NATURAL_ABILITY_ASSESSMENT_MODEL}:${userId}:${evidenceId}:${revision}:${protocol?.id ?? "unconfigured"}`;
   await lockModelFitQueue(tx);
-  const existing = await tx.modelFitJob.findUnique({ where: { dedupeKey, ...identity }, select: { status: true, lastError: true } });
+  const existing = await tx.modelFitJob.findUnique({ where: { dedupeKey, ...identity }, select: { dedupeKey: true, status: true, lastError: true } });
+  const cancelledWhere = { ...identity, requestedRevision: revision, status: "CANCELLED",
+    lastError: { in: [interruptedReview.lastError, resubmitRequired] } } satisfies Prisma.ModelFitJobWhereInput;
+  const barrier = await tx.modelFitJob.findFirst({ where: cancelledWhere,
+    orderBy: { updatedAt: "desc" }, select: { dedupeKey: true, status: true, lastError: true } });
+  const resume = existing ?? barrier;
   if (input.resumeCancelledOnly) {
-    if (existing?.status !== "CANCELLED" ||
-        (existing.lastError !== interruptedReview.lastError && existing.lastError !== resubmitRequired)) return false;
-  } else if (existing && existing.status !== "FAILED") return false;
+    if (resume?.status !== "CANCELLED" ||
+        (resume.lastError !== interruptedReview.lastError && resume.lastError !== resubmitRequired)) return false;
+  } else if (barrier || (existing && existing.status !== "FAILED")) return false;
 
   if (revision > 0) await cancelNaturalAbilityAssessments(tx, input, revision);
   const full = await tx.modelFitJob.count({ where: live }) >= readWorkerConfig().maxQueueDepth;
   const state = full ? { status: "SKIPPED", lastError: NATURAL_ABILITY_ASSESSMENT_DEFERRED } as const :
     { status: "PENDING", lastError: null } as const;
-  const inputPayload = { abilityCodes: abilityCodes.filter((code) => input.abilityCodes?.includes(code)) };
+  const inputPayload = { abilityCodes: abilityCodes.filter((code) => input.abilityCodes?.includes(code)),
+    ...(protocol ? { assessmentProtocolId: protocol.id } : {}) };
+  // A new scorer key must not bypass an old source's explicit resubmission
+  // barrier. Only the existing consent-checked resubmission path can reopen it.
+  if (input.resumeCancelledOnly) await tx.modelFitJob.updateMany({ where: cancelledWhere,
+    data: { lastError: "ABILITY_ASSESSMENT_SUPERSEDED_BY_RESUBMISSION" } });
   await tx.modelFitJob.upsert({
-    where: { dedupeKey },
+    where: { dedupeKey: input.resumeCancelledOnly ? resume!.dedupeKey : dedupeKey },
     create: { ...identity, ...state, dedupeKey, requestedRevision: revision, requestSource: input.source ?? "new_evidence", inputPayload },
-    update: { ...clearedJobTrace, ...state, attempts: 0, inputPayload }
+    update: { ...clearedJobTrace, ...state, attempts: 0, inputPayload, dedupeKey }
   });
   return true;
 }

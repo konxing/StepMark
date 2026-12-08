@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { abilityCatalog, abilityCodes, abilityGrowthRubricVersion } from "../src/ability-catalog.ts";
-import { type AbilityGrowthObservation, type AbilityGrowthPractice } from "../src/ability-growth-input.ts";
-import { abilityGrowthVarianceAt, replayAbilityGrowth, summarizeAbilityGrowth } from "../src/ability-growth.ts";
+import { groupAbilityGrowthPractices, type AbilityGrowthObservation, type AbilityGrowthPractice } from "../src/ability-growth-input.ts";
+import { abilityGrowthParameters, abilityGrowthVarianceAt, replayAbilityGrowth, summarizeAbilityGrowth } from "../src/ability-growth.ts";
 
 const date = (offset: number) => new Date(Date.UTC(2026, 0, 1 + offset)).toISOString().slice(0, 10);
 const scope = {
@@ -24,6 +24,65 @@ function replay(observations: readonly AbilityGrowthObservation[], practices: re
 function pointsAt(state: ReturnType<typeof replay>) {
   return summarizeAbilityGrowth(state, state.evidenceThrough ?? date(0)).displayedTrack?.score ?? null;
 }
+
+test("assessor changes keep separate tracks and cannot borrow old cold-start evidence", () => {
+  const oldRows = baseline.map((row) => ({ ...row, assessmentProtocolId: "old", level: 2 as const }));
+  const newRows = baseline.map((row) => ({ ...row, id: `new-${row.id}`, assessmentProtocolId: "new", level: 4 as const }));
+  const complete = replayAbilityGrowth({ abilityCode: "thinking", observations: [...oldRows, ...newRows], practices: [],
+    throughDate: date(2), assessmentProtocolId: "new" });
+  assert.equal(complete.tracks.length, 2);
+  assert.equal(pointsAt(complete), 100);
+  assert.equal(complete.tracks.find((track) => track.assessmentProtocolId === "old")?.performanceBase, 50);
+  assert.equal(summarizeAbilityGrowth(complete, date(2)).independentTaskCount, 3);
+  const starting = replayAbilityGrowth({ abilityCode: "thinking", observations: [...oldRows, newRows[0]!], practices: [],
+    throughDate: date(2), assessmentProtocolId: "new" });
+  assert.equal(pointsAt(starting), null);
+  assert.equal(summarizeAbilityGrowth(starting, date(2)).delta.comparable, false);
+});
+
+test("archived practice predictions do not consume the current assessor's bounded budget", () => {
+  const oldRows = baseline.map((row) => ({ ...row, assessmentProtocolId: "old", level: 2 as const }));
+  const newRows = baseline.map((row, i) => ({ ...row, id: `new-${row.id}`, taskId: `new-${row.id}`, episodeKey: `new-${row.id}`,
+    localDate: date(60 + Math.floor(i / 2)), assessmentProtocolId: "new", level: 2 as const }));
+  const assigned = (id: string, day: number, protocol: string): AbilityGrowthPractice => {
+    const entry = practice(id, day);
+    return { ...entry, targets: entry.targets.map((target) => ({ ...target, assessmentProtocolId: protocol })) };
+  };
+  const practices = [...Array.from({ length: 40 }, (_, i) => assigned(`old-${i}`, i + 3, "old")), assigned("new-practice", 62, "new")];
+  const state = replayAbilityGrowth({ abilityCode: "thinking", observations: [...oldRows, ...newRows], practices,
+    throughDate: date(62), assessmentProtocolId: "new" });
+  assert.ok(state.tracks.find((track) => track.assessmentProtocolId === "old")!.pendingPractice > .99);
+  assert.ok(state.pendingPractice > 0 && state.pendingPractice <= .25);
+  const sameDay = replayAbilityGrowth({ abilityCode: "thinking", observations: [...oldRows, ...newRows],
+    practices: [...practices, assigned("old-on-switch-day", 62, "old")], throughDate: date(62), assessmentProtocolId: "new" });
+  assert.equal(sameDay.pendingPractice, state.pendingPractice);
+  assert.equal(replayAbilityGrowth({ abilityCode: "thinking", observations: [...oldRows, ...newRows],
+    practices: [...practices, practices.at(-1)!], throughDate: date(62), assessmentProtocolId: "new" }).pendingPractice, state.pendingPractice);
+  const currentGainDisabled = replayAbilityGrowth({ abilityCode: "thinking", observations: [...oldRows, ...newRows], practices,
+    throughDate: date(62), assessmentProtocolId: "new", parameters: { ...abilityGrowthParameters, practiceGain: 0 } });
+  assert.equal(currentGainDisabled.pendingPractice, 0);
+  assert.equal(currentGainDisabled.tracks.find((track) => track.assessmentProtocolId === "old")!.pendingPractice,
+    state.tracks.find((track) => track.assessmentProtocolId === "old")!.pendingPractice);
+});
+
+test("one physical practice retains its first recorded protocol across later habit links", () => {
+  const assigned = (protocol: string, availableAtMs: number): AbilityGrowthPractice => {
+    const entry = practice("one-episode", 3, "hypothesis_testing", `${protocol}-habit`);
+    return { ...entry, availableAtMs, targets: entry.targets.map((target) => ({ ...target, assessmentProtocolId: protocol })) };
+  };
+  const first = assigned("old", 100);
+  const repeated = assigned("new", 200);
+  const original = groupAbilityGrowthPractices("thinking", [first], date(3));
+  assert.equal(original[0]?.dose, 1);
+  assert.deepEqual(groupAbilityGrowthPractices("thinking", [first, repeated], date(3)), original);
+  assert.deepEqual(groupAbilityGrowthPractices("thinking", [repeated, first], date(3)), original);
+  const earlierPartial = { ...first, quality: "concrete" as const };
+  const laterComplete = { ...first, availableAtMs: 300 };
+  for (const rows of [[earlierPartial, repeated, laterComplete], [laterComplete, repeated, earlierPartial],
+    [repeated, laterComplete, earlierPartial]]) {
+    assert.deepEqual(groupAbilityGrowthPractices("thinking", rows, date(3)), original);
+  }
+});
 
 test("the catalog defines behavioral anchors and all ten abilities cold-start without points", () => {
   assert.equal(abilityCodes.length, 10);

@@ -48,6 +48,7 @@ function AbilityDetails({ item, onViewHabit, comparisonKey, onCompare }: {
       <small>已覆盖 {item.coverage.observed}/{item.coverage.required} 项</small>
       {track && <small>综合分尚在形成</small>}
       {item.scope && <small>范围 {item.scope.label}</small>}
+      {item.scope?.assessmentLabel && <small>{item.scope.assessmentLabel}</small>}
       {item.coverage.labels.length > 0 && <small>已覆盖 {item.coverage.labels.join("、")}</small>}
       {awaitingEvidence.length > 0 && <small>待覆盖 {awaitingEvidence.join("、")}</small>}
       {unavailableForecast.length > 0 && <small>{unavailableForecast.join("、")}暂未评分，尚无可核验的事前预测和独立结算来源。</small>}
@@ -68,7 +69,7 @@ function AbilityDetails({ item, onViewHabit, comparisonKey, onCompare }: {
               onChange={(event) => onCompare(event.target.value || null)}>
               <option value="">主要范围</option>
               {item.tracks.map((entry) => (
-                <option key={entry.comparisonKey} value={entry.comparisonKey}>{entry.label} · {entry.scope.label} · {entry.scope.rubricVersion}</option>
+                <option key={entry.comparisonKey} value={entry.comparisonKey}>{entry.label} · {entry.scope.label} · {entry.scope.assessmentLabel ?? entry.scope.rubricVersion}</option>
               ))}
             </select>
           </label>
@@ -76,7 +77,7 @@ function AbilityDetails({ item, onViewHabit, comparisonKey, onCompare }: {
             {item.tracks.map((entry) => (
               <li key={entry.comparisonKey}>
                 {entry.label} · {formatAbilityScore(entry.score, 2)}
-                <small>{entry.scope.label} · {entry.scope.rubricVersion}</small>
+                <small>{entry.scope.label} · {entry.scope.assessmentLabel ?? entry.scope.rubricVersion}</small>
                 <small>表现基线 {entry.performanceBase.toFixed(2)} · 待验证练习贡献 {entry.pendingPractice.toFixed(2)}</small>
               </li>
             ))}

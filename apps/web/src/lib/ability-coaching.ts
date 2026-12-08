@@ -23,7 +23,7 @@ export interface CoachingOverview {
   linkedHabits: {
     id: string;
     title: string;
-    progress: { score: number; completed: number; eligible: number; ratings: number };
+    progress: { score: number; completed: number; eligible: number; ratings: number; inferredDays?: number };
     recordedTrainingBetweenTests: number | null;
   }[];
   rawDifferencePoints: number | null;

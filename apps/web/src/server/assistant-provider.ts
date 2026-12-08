@@ -9,6 +9,7 @@ import type { AssistantHistory } from "@stepmark/contracts";
 import { z } from "zod";
 import { abilityCatalog } from "@stepmark/core";
 import type { AssistantHabitEventContext } from "./assistant-habit-event-context";
+import type { PendingHabitPlanContext } from "./assistant-conversation-dependency";
 import {
   decisionInstructions,
   decisionPromptView,
@@ -89,7 +90,7 @@ export async function proposeAssistantCommand(
     practice?: PracticePrompt;
     personalGrowth?: PersonalGrowthSummary;
     habitEvents?: readonly AssistantHabitEventContext[];
-    pendingHabitPlans?: readonly { requestId: string; title: string; action: string; cue?: string }[];
+    pendingHabitPlans?: readonly PendingHabitPlanContext[];
     backgroundConversation?: boolean;
     clock?: { localDate: string; timeZone?: string | undefined; timezoneOffsetMinutes?: number | undefined };
   }
@@ -165,11 +166,14 @@ Create only for explicit requests to establish a concrete observable routine.
 Record actions only for explicit completed/missed/no-cue statements, NEVER hopes,
 predictions, hypothetical examples, or questions. Do not guess habit identity:
 if multiple habits, require the full habit title in the CURRENT message or an unambiguous direct answer to a preceding question naming one owned habit.
-pendingHabitPlans contains this owner's previously accepted habit plans whose background creation has not finished.
+pendingHabitPlans contains this owner's unique displayed habit proposals whose background processing has not finished.
+acceptance=awaiting_interpretation means the earlier response has NOT yet been interpreted, for example after an AI outage.
+The original response is supplied for context; do not assert that such a proposal was accepted or will definitely be created.
 They are NOT owned habits yet. Their requestId identifies a pending analysis request, NEVER a habitId.
 If the CURRENT message reports an actual completion, missed opportunity, no cue, or initiation feeling for one unambiguous pending plan,
 propose record_opportunity or record_reflection as appropriate, with habitId=null and title copied exactly from that pending plan.
-The server will wait for its creation and recheck the real habit before writing. Do not use clarify merely because its creation is pending.
+The server will wait for that earlier request to finish, then recheck the actual creation result and owned habit before writing.
+Do not use clarify merely because that earlier request is pending; a refusal or deferral can still finish without creating a habit.
 Do not create that plan again, claim it already exists, or use a pending requestId as an owned habit UUID.
 Keep the ordinary factual, date, refusal, and ambiguity checks; unrelated habits and tasks do not depend on these plans.
 Use check_progress only when the user asks to see existing progress.
@@ -179,6 +183,7 @@ classify it as record_reflection, carry the exact owned habitId from history, an
 the user explicitly states today or yesterday. Do not classify such an answer as record_opportunity
 unless the current message also explicitly reports completion, a missed opportunity, or no cue.
 For a completion statement without a date, use clarify and ask whether it was today or yesterday.
+An explicit 刚才/刚刚 completion is a current-day report; a general feeling alone is never proof of a completion.
 Never say a change was saved. The server will confirm the actual result.
 Use missed only when the user states there was an opportunity AND they did not act.
 If they only say they did not act, ask whether they had an opportunity.
@@ -193,6 +198,9 @@ confidence measures certainty about the requested action, habit and event, not t
 A clear own-habit feeling can be saved as record_reflection with initiationLevel=null and quote=null; uncertainty about a numeric interpretation does not make the user's original feeling uncertain.
 For habit opportunities use ownedEvents only as bounded candidates. A retelling, added period, or correction of an existing occurrence
 uses that eventId and same/enrich/correct, with an explicit linking clause in the CURRENT message. An actual additional occurrence uses new.
+For record_reflection, an ownedEvents entry marked followsCompletion is a real completed habit event whose exact source is the immediately preceding user turn.
+A direct feeling answer can reference that event without repeating a date or habit name; keep when/occurredOn null when the current reply has no date.
+Do not link an undated general feeling to an arbitrary recent event, infer a completion from it, or ask for a numeric self-rating.
 ownedEvents contains HABIT opportunities only. Work material, growthCandidates, and a task described in history are a different record domain;
 they do not establish that a habit opportunity already exists and cannot supply an eventId.
 When ownedEvents is empty and the CURRENT message explicitly reports the first completion for the habit, use opportunityRelation=new and eventId=null.

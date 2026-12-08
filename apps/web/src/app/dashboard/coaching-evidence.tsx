@@ -80,6 +80,7 @@ export function LinkedTrainingHabits({
             </button>
             <span>
               已执行 {progress.completed} / {progress.eligible} 次机会 · 自评 {progress.ratings} 天
+              {(progress.inferredDays ?? 0) > 0 && ` · 对话估计 ${progress.inferredDays} 天`}
               · 习惯进度 {progress.score.toFixed(1)} / 100
             </span>
             {recordedTrainingBetweenTests !== null && (

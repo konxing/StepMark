@@ -5,7 +5,7 @@ const habitStages = {
   developing: "形成中",
   maintaining: "维护观察",
   review_due: "建议复查",
-  needs_fresh_evidence: "等待更新自评"
+  needs_fresh_evidence: "等待近期反馈"
 };
 
 function habitDetails(invoke, habitId, expanded) {
@@ -26,22 +26,23 @@ function habitDetails(invoke, habitId, expanded) {
         invoke("get_habit_training", { habitId }).catch(() => null)
       ]);
       const legacyProgress = Number.isFinite(score.progress)
-        ? `历史综合进度 ${score.progress.toFixed(1)} / 100 · ${habitStages[score.stage] ?? "待更新"}`
-        : "等待执行记录和本人自评";
+        ? `进度估计 ${score.progress.toFixed(1)} / 100 · ${score.stageLabel ?? habitStages[score.stage] ?? "待更新"}`
+        : "等待执行记录和近期反馈";
       const detailsRows = [
         textElement(
           "p",
-          score.dynamics?.display?.lifecycle ?? legacyProgress,
+          score.inferredDays > 0 ? legacyProgress : score.dynamics?.display?.lifecycle ?? legacyProgress,
           "habit-score"
         ),
         textElement(
           "p",
-          `累计完成 ${score.completedRepetitions} / ${score.eligibleOpportunities} 次 · 本人自评 ${score.evidenceCount} 天`
+          `累计完成 ${score.completedRepetitions} / ${score.eligibleOpportunities} 次 · 本人自评 ${score.directRatingDays ?? score.evidenceCount} 天 · 对话估计 ${score.inferredDays ?? 0} 天`
         )
       ];
+      if (score.inferredDays > 0) detailsRows.push(textElement("p", "依据实际反馈的对话估计，保留推断的不确定性，不代表已经证实养成。"));
       if (score.dynamics?.display) {
         const { initiation, execution } = score.dynamics.display;
-        detailsRows.push(textElement("p", `启动自动化 ${initiation} · 执行自动化 ${execution}`));
+        detailsRows.push(textElement("p", `本人启动感受 ${initiation} · 本人执行感受 ${execution}`));
       }
       if (score.recentExecution) {
         const recent = score.recentExecution;

@@ -3,10 +3,11 @@ import type { Prisma } from "@/generated/prisma/client";
 import { readDerivedAssessmentContext } from "./ability-assessment";
 import { dateKey, growthLocalDate, type GrowthClock } from "./ability-growth-date";
 import { canonicalJsonText, sha256Text } from "./evidence-trace";
-import { readAbilityPracticeSources } from "./habit-training-evidence";
+import { readAbilityPracticeSources, type AbilityPracticeSource } from "./habit-training-evidence";
 import { REPORTED_WORK_RUBRICS } from "./work-evidence";
 import { naturalWorkEpisodeKey } from "./work-evidence-identity";
 import { workEvidenceAssessmentRevision } from "./work-evidence-assessment-revision";
+import { currentAbilityAssessmentProtocol, legacyAbilityAssessmentProtocolId } from "./ability-assessment-protocol";
 
 export type AbilityGrowthInputDb = Pick<Prisma.TransactionClient,
   "workEvidence" | "habit" | "habitEvent" | "habitAssociation" | "habitReflection" | "auditLog">;
@@ -17,6 +18,21 @@ export type GrowthObservationSource = AbilityGrowthObservation & {
   sourceRefs: { evidenceId: string; revision: number }[];
   clock: GrowthClock;
 };
+
+export function scopePracticeToAvailableAssessment(abilityCode: AbilityCode, practice: AbilityPracticeSource,
+  observations: readonly GrowthObservationSource[]): AbilityPracticeSource {
+  // A practice is a real event, not another assessor's rating. Assign it once
+  // to the latest series available when it was recorded; later reassessment
+  // must not copy the same practice into several assessor tracks.
+  return { ...practice, targets: practice.targets.map((target) => {
+    if (target.abilityCode !== abilityCode || target.assessmentProtocolId) return target;
+    const known = observations.filter((row) => row.availableAtMs !== null && row.availableAtMs <= practice.availableAtMs &&
+      row.localDate <= practice.localDate && row.subdimension === target.subdimension && row.rubricVersion === target.rubricVersion &&
+      row.difficulty === target.difficulty && row.assistance === target.assistance && row.referenceScope === target.referenceScope)
+      .sort((a, b) => (b.availableAtMs! - a.availableAtMs!) || b.id.localeCompare(a.id))[0];
+    return { ...target, assessmentProtocolId: known?.assessmentProtocolId ?? "legacy:unattributed" };
+  }) };
+}
 
 export async function readGrowthInputs(db: AbilityGrowthInputDb, userId: string, abilityCode: AbilityCode, asOf: Date) {
   const [rows, practiceSources] = await Promise.all([
@@ -29,7 +45,7 @@ export async function readGrowthInputs(db: AbilityGrowthInputDb, userId: string,
       orderBy: { id: "asc" },
       select: { id: true, revision: true, taskId: true, observedOn: true, createdAt: true, subdimension: true,
         behaviorLevel: true, assistanceLevel: true, taskDifficulty: true, reviewStatus: true, rubric: true,
-        context: true, actionQuote: true }
+        context: true, actionQuote: true, modelId: true }
     }),
     readAbilityPracticeSources(db, userId)
   ]);
@@ -76,6 +92,10 @@ export async function readGrowthInputs(db: AbilityGrowthInputDb, userId: string,
     observations.push({
       id: row.id, revision: row.revision, episodeKey: source ? taskId : context?.episodeKey ?? taskId, taskId,
       localDate, rubricVersion: row.rubric, subdimension: dimension.code,
+      assessmentProtocolId: context?.assessmentProtocolId ?? context?.assessmentProtocol?.id ?? legacyAbilityAssessmentProtocolId({
+        modelId: context?.modelId ?? row.modelId, rubricVersion: row.rubric, reviewStatus: row.reviewStatus,
+        ...(context ? { promptVersion: context.promptVersion, assessmentPolicyVersion: context.assessmentPolicyVersion } : {})
+      }),
       level: row.behaviorLevel as 0 | 1 | 2 | 3 | 4, difficulty: row.taskDifficulty, assistance: row.assistanceLevel,
       referenceScope: context?.referenceScope ?? "legacy", evidenceTier: context?.evidenceTier ?? "inspectable_artifact",
       reviewStatus: row.reviewStatus, independentContribution: true, taskContext: context?.taskContext ?? "legacy",
@@ -88,7 +108,9 @@ export async function readGrowthInputs(db: AbilityGrowthInputDb, userId: string,
     practice.localDate <= growthLocalDate(asOf, practice));
   const episodes = new Set(eligiblePractices.filter(({ targets }) => targets.some((target) => target.abilityCode === abilityCode))
     .map(({ episodeKey }) => episodeKey));
-  const practices = eligiblePractices.filter(({ episodeKey }) => episodes.has(episodeKey)).sort((a, b) => a.id.localeCompare(b.id));
+  const practices = eligiblePractices.filter(({ episodeKey }) => episodes.has(episodeKey))
+    .map((practice) => scopePracticeToAvailableAssessment(abilityCode, practice, observations))
+    .sort((a, b) => a.id.localeCompare(b.id));
   const latestClock = [...observations.map((row) => ({ availableAtMs: row.availableAtMs ?? 0, ...row.clock })), ...practices]
     .filter(({ timeZone, timezoneOffsetMinutes }) => timeZone !== undefined || timezoneOffsetMinutes !== undefined)
     .sort((a, b) => b.availableAtMs - a.availableAtMs)[0];
@@ -99,8 +121,10 @@ export async function readGrowthInputs(db: AbilityGrowthInputDb, userId: string,
   const throughDate = [growthLocalDate(asOf, clock), ...observations.map(({ localDate }) => localDate), ...practices.map(({ localDate }) => localDate)]
     .reduce((last, day) => day > last ? day : last);
   const performanceRevisionHash = sha256Text(canonicalJsonText(observations));
-  const inputRevisionHash = sha256Text(canonicalJsonText({ performanceRevisionHash, practices }));
-  return { observations, practices, throughDate, inputRevisionHash, performanceRevisionHash, clock };
+  const assessmentProtocolId = currentAbilityAssessmentProtocol()?.id ??
+    [...observations].sort((a, b) => (b.availableAtMs ?? 0) - (a.availableAtMs ?? 0) || b.id.localeCompare(a.id))[0]?.assessmentProtocolId ?? null;
+  const inputRevisionHash = sha256Text(canonicalJsonText({ performanceRevisionHash, practices, assessmentProtocolId }));
+  return { observations, practices, throughDate, inputRevisionHash, performanceRevisionHash, clock, assessmentProtocolId };
 }
 
 export type GrowthInputs = Awaited<ReturnType<typeof readGrowthInputs>>;

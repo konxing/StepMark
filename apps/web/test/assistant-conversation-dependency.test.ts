@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { PrismaClient } from "../src/generated/prisma/client";
 import type { AssistantRequest } from "../src/server/assistant-request";
-import type { ParsedAssistantCommand } from "../src/server/assistant-command";
-import { PendingHabitCreation, readPendingHabitCreationContext, waitForPendingHabitCreation } from "../src/server/assistant-conversation-dependency";
+import { authorizeAssistantCommand, type ParsedAssistantCommand } from "../src/server/assistant-command";
+import { PendingHabitCreation, readPendingHabitCreationContext, recoverHabitCreationHistory, waitForPendingHabitCreation } from "../src/server/assistant-conversation-dependency";
 
 const owner = "00000000-0000-4000-8000-000000000001";
 const parentId = "00000000-0000-4000-8000-000000000002";
@@ -22,7 +22,7 @@ const proposal: ParsedAssistantCommand = { intent: "record_opportunity", habitId
   cue: null, status: "done", when: "today", initiationLevel: null, confidence: 0.95, quote: null,
   reply: "收到。", requestRefit: false };
 
-function store(pending = true) {
+function store(pending = true, parentBody = parent, result?: unknown) {
   const retryAt = new Date(now.getTime() + 30_000);
   const db = { modelFitJob: {
     findFirst: async ({ where }: any) => {
@@ -33,7 +33,8 @@ function store(pending = true) {
     findMany: async ({ where }: any) => {
       assert.equal(where.userId, owner);
       assert.deepEqual(where.createdAt, { lt: now });
-      return pending ? [{ inputPayload: { body: parent }, notBefore: retryAt }] : [];
+      return pending ? [{ inputPayload: { body: parentBody }, notBefore: retryAt,
+        status: result === undefined ? "PENDING" : "DONE", result: result ?? null }] : [];
     }
   } } as unknown as PrismaClient;
   return { db, retryAt };
@@ -42,7 +43,8 @@ function store(pending = true) {
 test("feedback waits for its accepted creation retry, preserving that retry deadline", async () => {
   const { db, retryAt } = store();
   assert.deepEqual(await readPendingHabitCreationContext(db, owner, body, []), [{
-    requestId: parentId, title: "先列假设", action: "排查前写出两个可能原因", cue: "开始排查时"
+    requestId: parentId, title: "先列假设", action: "排查前写出两个可能原因", cue: "开始排查时",
+    acceptance: "accepted", response: parent.message
   }]);
   await assert.rejects(waitForPendingHabitCreation(db, owner, body, proposal, [], now),
     (error: unknown) => error instanceof PendingHabitCreation && error.retryAt.getTime() === retryAt.getTime());
@@ -62,6 +64,8 @@ test("independent owned feedback and ordinary chat do not wait for a creation", 
 test("a hypothetical or unrelated turn is not held behind the pending creation", async () => {
   const { db } = store();
   await waitForPendingHabitCreation(db, owner, { ...body, message: "假设今天上午完成了先列假设。" }, proposal, [], now);
+  await waitForPendingHabitCreation(db, owner, { ...body, message: "今天完成了跑步。" }, { ...proposal, title: "跑步" }, [], now);
+  assert.deepEqual(await readPendingHabitCreationContext(db, owner, { ...body, history: [] }, []), []);
   await waitForPendingHabitCreation(db, owner, { ...body, message: "今天完成了跑步。", history: [
     ...body.history!, { role: "user", text: "聊聊跑步。" }, { role: "assistant", text: "跑步感觉如何？" }
   ] }, proposal, [], now);
@@ -70,4 +74,35 @@ test("a hypothetical or unrelated turn is not held behind the pending creation",
 test("a completed or absent parent allows the feedback to proceed normally", async () => {
   const { db } = store(false);
   await waitForPendingHabitCreation(db, owner, body, proposal, [], now);
+});
+
+test("natural assent survives failure before interpretation and binds only the actual created habit on retry", async () => {
+  const naturalParent = { ...parent, message: "这个安排适合我，照这份方案落实吧。" };
+  const feedback = { ...body, message: "今天上午做了。", history: [
+    ...history, { role: "user" as const, text: naturalParent.message },
+    { role: "assistant" as const, text: "可以，按这个方案执行。" }
+  ] };
+  const pending = store(true, naturalParent);
+  const context = await readPendingHabitCreationContext(pending.db, owner, feedback, []);
+  assert.equal(context[0]?.acceptance, "awaiting_interpretation");
+  assert.equal(context[0]?.requestId, parentId);
+  await assert.rejects(waitForPendingHabitCreation(pending.db, owner, feedback, proposal, [], now), PendingHabitCreation);
+  assert.deepEqual(await recoverHabitCreationHistory(pending.db, owner, feedback, []), feedback.history);
+
+  const habit = { id: "00000000-0000-4000-8000-000000000004", title: "先列假设" };
+  const completed = store(true, naturalParent, { change: { kind: "habit_created", habitId: habit.id, habitTitle: habit.title } });
+  const recovered = await recoverHabitCreationHistory(completed.db, owner, feedback, [habit]);
+  const command = authorizeAssistantCommand(proposal, feedback.message, [habit], recovered);
+  assert.equal(command.intent, "record_opportunity");
+  assert.equal(command.target?.id, habit.id);
+  await waitForPendingHabitCreation(completed.db, owner, { ...feedback, history: recovered }, command, [habit], now);
+  // A real result from an absent/archived/other user's habit is not a binding.
+  assert.deepEqual(await recoverHabitCreationHistory(completed.db, owner, feedback, []), feedback.history);
+});
+
+test("an unresolved response never becomes a saved habit when interpretation declines creation", async () => {
+  const declined = { ...parent, message: "先不要保存，聊聊别的。" };
+  const db = store(true, declined, { change: null }).db;
+  assert.deepEqual(await readPendingHabitCreationContext(db, owner, body, []), []);
+  assert.deepEqual(await recoverHabitCreationHistory(db, owner, body, []), body.history);
 });

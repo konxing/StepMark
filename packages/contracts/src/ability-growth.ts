@@ -7,6 +7,8 @@ type AbilityScope = {
   difficulty: string;
   assistance: string;
   referenceScope: string;
+  assessmentProtocolId?: string;
+  assessmentLabel?: string;
 };
 
 type AbilityTrack = {

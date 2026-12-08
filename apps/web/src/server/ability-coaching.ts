@@ -4,11 +4,10 @@ import { isAiProviderConfigured } from "./ai-gateway";
 import { getLogicFormOverview, RETEST_WAIT_DAYS } from "./assessment-forms";
 import { getDb } from "./db";
 import {
-  habitSelfRatingEvidence,
   MAX_ACTIVE_HABITS,
-  readHabitOpportunityCounts,
-  recentHabitSelfRatings
+  readHabitOpportunityCounts
 } from "./habit-service";
+import { readHabitEstimateEvidence } from "./habit-estimate-evidence";
 import {
   logicTrainingConstruct, readHabitAbilityLinks, readLogicTrainingCounts, replaceHabitAbilityLinks
 } from "./habit-training-evidence";
@@ -55,14 +54,15 @@ async function linkedProgress(
   const db = getDb();
   const habits = await db.habit.findMany({
     where: { userId, archivedAt: null, associations: { some: { constructCode } } },
-    select: { id: true, title: true, reviewEnabled: true, reflections: recentHabitSelfRatings },
+    select: { id: true, title: true, reviewEnabled: true },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: MAX_ACTIVE_HABITS
   });
   const habitIds = habits.map((habit) => habit.id);
-  const [counts, trainingCounts] = await Promise.all([
+  const [counts, trainingCounts, evidence] = await Promise.all([
     readHabitOpportunityCounts(db, habitIds),
-    readLogicTrainingCounts(habitIds, baselineAt, retestStartedAt ? new Date(retestStartedAt) : now)
+    readLogicTrainingCounts(habitIds, baselineAt, retestStartedAt ? new Date(retestStartedAt) : now),
+    readHabitEstimateEvidence(db, userId, habitIds, now.getTime())
   ]);
   return habits.map((habit) => {
     const { eligible, completed, lastCompletedAtMs, recentOpportunities } = counts.get(habit.id)!;
@@ -70,7 +70,7 @@ async function linkedProgress(
       completedRepetitions: completed,
       eligibleOpportunities: eligible,
       completedOpportunities: completed,
-      observations: habitSelfRatingEvidence(habit.reflections),
+      observations: evidence.get(habit.id) ?? [],
       recentOpportunities,
       lastCompletedAtMs,
       nowMs: now.getTime(),
@@ -80,7 +80,8 @@ async function linkedProgress(
     return {
       id: habit.id,
       title: habit.title,
-      progress: { score: progress.progress, completed, eligible, ratings: progress.evidenceCount },
+      progress: { score: progress.progress, completed, eligible, ratings: progress.directRatingDays,
+        inferredDays: progress.inferredDays },
       recordedTrainingBetweenTests: trainingCounts.get(habit.id) ?? null
     };
   });

@@ -14,8 +14,10 @@ import { canGroundWorkEvidence, groundedWorkSource, REPORTED_WORK_RUBRICS } from
 import { readGrowthAssessmentAttribution, readGrowthMetadata } from "./work-evidence-context";
 import { workEvidenceAssessmentRevision } from "./work-evidence-assessment-revision";
 import { naturalWorkEpisodeKey } from "./work-evidence-identity";
+import { ASSESSMENT_PROTOCOL_CHANGED, abilityAssessmentPromptVersion, buildAbilityAssessmentProtocol,
+  legacyAbilityAssessmentProtocolId, type AbilityAssessmentProtocol } from "./ability-assessment-protocol";
 
-const promptVersion = "natural-ability-assessment-v2";
+const promptVersion = abilityAssessmentPromptVersion;
 const excerpt = z.string().trim().min(4).max(180);
 const scope = z.string().trim().min(1).max(80);
 const difficulty = z.enum(["easy", "moderate", "hard"]);
@@ -36,6 +38,9 @@ const contextSchema = z.strictObject({
   assessmentPolicyVersion: z.string(),
   modelId: z.string(),
   promptVersion: z.string(),
+  assessmentProtocolId: z.string().optional(),
+  assessmentProtocol: z.object({ id: z.string(), modelId: z.string(), deploymentId: z.string(),
+    deploymentVersion: z.string(), promptVersion: z.string(), policyVersion: z.string(), rubricVersion: z.string() }).optional(),
   evidenceTier,
   support: z.array(support.extend({ sourceRef: z.uuid() })).min(1).max(5),
   limitations: z.array(z.string().max(180)).max(5),
@@ -82,6 +87,7 @@ const practiceProposal = z.strictObject({
 type PracticeLink = Awaited<ReturnType<typeof readHabitAbilityLinks>>[number];
 export type GroundedAbilityReview = {
   modelId: string;
+  assessmentProtocol?: AbilityAssessmentProtocol;
   assessments: (z.output<typeof assessmentProposal> & { level: number; modelContribution?: string })[];
   practice: (z.output<typeof practiceProposal> & { habitId: string; day: string; eventId?: string; links: PracticeLink[] }) | null;
   assessmentNotice?: { code: string; message: string } | null;
@@ -204,7 +210,7 @@ export function naturalAbilityCodesForSource(domain: string) {
 
 export async function reviewNaturalAbilityAssessment(
   db: PrismaClient, input: NaturalAbilityAssessmentInput,
-  { signal, beforeSend }: { signal: AbortSignal; beforeSend?: () => Promise<void> }
+  { signal, beforeSend, expectedProtocolId }: { signal: AbortSignal; beforeSend?: () => Promise<void>; expectedProtocolId?: string }
 ): Promise<GroundedAbilityReview | null> {
   const { source, occursOn, materials, statedAssistance, statedDifficulty, practice: target } = input;
   const fragments = [source.actionQuote, ...materials, ...(source.outcomeQuote ? [source.outcomeQuote] : [])];
@@ -218,6 +224,8 @@ export async function reviewNaturalAbilityAssessment(
       abilityCode, ...abilityCatalog[abilityCode]
     }));
     const config = resolveAiProvider("assistant");
+    const assessmentProtocol = buildAbilityAssessmentProtocol(config);
+    if (expectedProtocolId && assessmentProtocol.id !== expectedProtocolId) throw new Error(ASSESSMENT_PROTOCOL_CHANGED);
     const response = await withAiAdmission(db, "background", signal, (admission) => callAiJson(config, {
       admission, signal, beforeSend, timeoutMs: 20_000, maxTokens: 2000, maxResponseBytes: 16_000,
       messages: [
@@ -276,10 +284,11 @@ export async function reviewNaturalAbilityAssessment(
           revisionExcerpt: keep(item.revisionExcerpt), taskFit: keep(item.taskFit) };
       }
     }
-    return { modelId: config.model.slice(0, 100), assessments, practice,
+    return { modelId: config.model.slice(0, 100), assessmentProtocol, assessments, practice,
       assessmentIssues: [...assessmentIssues].slice(0, 12),
       assessmentNotice: assessments.length ? null : { code: noticeCode, message: assessmentNotices[noticeCode] } };
   } catch (error) {
+    if (error instanceof Error && error.message === ASSESSMENT_PROTOCOL_CHANGED) throw error;
     if (error instanceof AiCapacityError || signal.aborted || naturalAssessmentRetryDelay(error) !== null) throw error;
     return null;
   }
@@ -309,6 +318,10 @@ export async function saveDerivedAbilityReview(
   }
 ) {
   const { userId, sources, review, clock } = input;
+  const assessmentProtocolId = review.assessmentProtocol?.id ?? legacyAbilityAssessmentProtocolId({
+    modelId: review.modelId, promptVersion, assessmentPolicyVersion: abilityGrowthPolicyVersion,
+    rubricVersion: abilityGrowthRubricVersion
+  });
   const abilityCodes = new Set<string>();
   const data: Prisma.WorkEvidenceCreateManyInput[] = [];
   for (const item of review.assessments) {
@@ -319,6 +332,7 @@ export async function saveDerivedAbilityReview(
       kind: "ability_assessment", formatVersion: 1, sourceRefs: [{ evidenceId: source.id, revision: source.revision }],
       episodeKey, rubricVersion: abilityGrowthRubricVersion, assessmentPolicyVersion: abilityGrowthPolicyVersion,
       modelId: review.modelId, promptVersion, evidenceTier: item.evidenceTier,
+      assessmentProtocolId, ...(review.assessmentProtocol ? { assessmentProtocol: review.assessmentProtocol } : {}),
       support: item.support.map(({ excerpt, criterion }) => ({ sourceRef: source.id, excerpt, criterion })),
       limitations: item.limitations, contribution: item.contribution,
       ...(item.modelContribution ? { modelContribution: item.modelContribution } : {}), referenceScope: item.referenceScope,
@@ -331,7 +345,7 @@ export async function saveDerivedAbilityReview(
       userId, domain: source.domain, stage: source.outcomeQuote ? 2 : 1,
       actionQuote: item.support[0]!.excerpt, outcomeQuote: source.outcomeQuote,
       reportDay: source.reportDay, modelId: review.modelId, rubric: context.rubricVersion,
-      digest: sha256Text(JSON.stringify([context.rubricVersion, context.assessmentPolicyVersion, source.id, source.revision,
+      digest: sha256Text(JSON.stringify([context.rubricVersion, context.assessmentPolicyVersion, assessmentProtocolId, source.id, source.revision,
         item.abilityCode, item.subdimension, item.referenceScope])),
       abilityCode: item.abilityCode, taskId: episodeKey, observedOn: source.observedOn, subdimension: item.subdimension,
       behaviorLevel: item.level, assistanceLevel: item.assistance, independentContribution: true,
@@ -363,6 +377,7 @@ export async function saveDerivedAbilityReview(
         ? "reviewed_revision" : feedback && feedback !== action ? "feedback" : "concrete";
       const context: HabitPracticeContext = {
         kind: "ability_practice", formatVersion: 1, source: "chat_coded", modelId: review.modelId, promptVersion,
+        assessmentProtocolId,
         sourceRef: { evidenceId: source.id, revision: source.revision }, episodeKey: naturalWorkEpisodeKey(source),
         localDate: practice.day, availableAt: new Date().toISOString(), eventRevision: event.revision,
         difficulty: practice.difficulty, assistance: practice.assistance, quality, action, feedback, revisionExcerpt, taskFit,

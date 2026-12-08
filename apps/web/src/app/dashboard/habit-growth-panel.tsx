@@ -57,6 +57,10 @@ type Progress = {
   recentExecution?: { completed: number; eligible: number; inconsistent: boolean } | null;
   completedRepetitions: number;
   evidenceCount: number;
+  directRatingDays?: number;
+  inferredDays?: number;
+  evidenceBasis?: "none" | "self_report" | "conversation" | "mixed";
+  stageLabel?: string;
   aiAnnotationCount: number;
   reviewDue: boolean;
   nextReviewAt: string | null;
@@ -130,7 +134,7 @@ const stages: Record<string, string> = {
   developing: "形成中",
   maintaining: "维护观察",
   review_due: "建议复查",
-  needs_fresh_evidence: "等待更新自评"
+  needs_fresh_evidence: "等待近期反馈"
 };
 const lifecycleLabels: Record<string, string> = {
   insufficient_evidence: "证据不足",
@@ -337,18 +341,30 @@ export default function HabitGrowthPanel({
       <h2>{habitTitle} · 成长记录</h2>
       {result ? (
         <>
+          {(result.inferredDays ?? 0) > 0 && (
+            <>
+              {result.dynamics && <div className="progress-head">
+                <strong>{result.progress.toFixed(1)} <small>/ 100</small></strong>
+                <span>{result.stageLabel ?? "根据对话估计"}</span>
+              </div>}
+              <p className="progress-caveat">
+                本人自评 {result.directRatingDays ?? 0} 天 · 对话估计 {result.inferredDays} 天。
+                估计依据实际反馈，保留推断的不确定性，不代表已经证实养成。
+              </p>
+            </>
+          )}
           {result.dynamics ? (
             <>
-              <div className="progress-head">
+              {(result.inferredDays ?? 0) === 0 && <div className="progress-head">
                 <strong>{lifecycleLabels[result.dynamics.lifecycle] ?? "等待证据"}</strong>
                 <span>
                   {trendLabels[result.dynamics.initiation.trend] ?? "待观察"} · 证据
                   {evidenceLabels[result.dynamics.evidenceLevel] ?? "不足"}
                 </span>
-              </div>
+              </div>}
               <div className="habit-measures">
                 <p>
-                  <small>启动自动化</small>
+                  <small>本人启动感受</small>
                   <strong>
                     {result.dynamics.display?.initiation ??
                       (result.dynamics.initiation.level === null
@@ -357,7 +373,7 @@ export default function HabitGrowthPanel({
                   </strong>
                 </p>
                 <p>
-                  <small>执行自动化</small>
+                  <small>本人执行感受</small>
                   <strong>
                     {result.dynamics.display?.execution ??
                       (result.dynamics.execution.level === null
@@ -388,22 +404,22 @@ export default function HabitGrowthPanel({
               {result.dynamics.initiation.stale && (
                 <p className="review-prompt">启动感受证据已过时；缺少新记录不会自动扣分。</p>
               )}
-              <details>
-                <summary>早期综合进度（仅供回顾）</summary>
+              {(result.inferredDays ?? 0) === 0 && <details>
+                <summary>综合进度估计</summary>
                 <p>
                   {result.progress.toFixed(1)} / 100 · {stages[result.stage] ?? result.stage}
                 </p>
                 <div
                   className="growth-track"
                   role="progressbar"
-                  aria-label="历史习惯综合进度"
+                  aria-label="习惯综合进度估计"
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={result.progress}
                 >
                   <div className="growth-fill" style={{ width: result.progress + "%" }} />
                 </div>
-              </details>
+              </details>}
             </>
           ) : (
             <>
@@ -413,8 +429,8 @@ export default function HabitGrowthPanel({
                 </strong>
                 <span>
                   {result.evidenceStale
-                    ? "历史进度 · 自评待更新"
-                    : (stages[result.stage] ?? "等待证据")}
+                    ? "历史进度 · 反馈待更新"
+                    : (result.stageLabel ?? stages[result.stage] ?? "等待证据")}
                 </span>
               </div>
               <div
@@ -460,7 +476,7 @@ export default function HabitGrowthPanel({
           )}
           {result.aiAnnotationCount > 0 && (
             <p className="progress-caveat">
-              历史记录有 {result.aiAnnotationCount} 条仅 AI 暂定解读，未参与进度和复查判断。
+              历史记录有 {result.aiAnnotationCount} 条 AI 解读；只有来源和实际执行可核对的对话反馈参与估计。
             </p>
           )}
           {result.evidenceStale && (

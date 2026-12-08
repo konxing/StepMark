@@ -16,6 +16,7 @@ import { createResearchRunner } from "../src/server/research/research-runner";
 import { admitDeferredNaturalAbilityAssessments, enqueueNaturalAbilityAssessment,
   NATURAL_ABILITY_ASSESSMENT_DEFERRED, NATURAL_ABILITY_ASSESSMENT_JOB, NATURAL_ABILITY_ASSESSMENT_MODEL } from "../src/server/ability-assessment-enqueue";
 import { ABILITY_GROWTH_VERSION, admitDeferredAbilityGrowth } from "../src/server/ability-growth-enqueue";
+import { currentAbilityAssessmentProtocol } from "../src/server/ability-assessment-protocol";
 import { enqueuePendingHabitAnnotations } from "../src/server/habit-reflection-jobs";
 import { cancelResearchConsentJobs } from "../src/server/research/research-consent-jobs";
 import { naturalAbilityCodesForSource, readNaturalAbilityAssessmentInput, type GroundedAbilityReview } from "../src/server/ability-assessment";
@@ -504,7 +505,7 @@ test("legacy result enrichment without an unavailable flag targets the current m
   await enqueueNaturalAbilityAssessment(db, { userId, evidenceId, revision: current.source.revision, source: "correction",
     abilityCodes: naturalAbilityCodesForSource(source.domain) });
   const deferred = jobs.at(-1)!;
-  assert.equal(deferred.dedupeKey, `natural-ability-review-v1:${userId}:${evidenceId}:1`);
+  assert.equal(deferred.dedupeKey, `natural-ability-review-v1:${userId}:${evidenceId}:1:${currentAbilityAssessmentProtocol()?.id ?? "unconfigured"}`);
   assert.equal(deferred.lastError, NATURAL_ABILITY_ASSESSMENT_DEFERRED);
   assert.ok(migration.includes(`'SKIPPED', 'correction', source.material_revision, '${deferred.lastError}'`));
   assert.match(migration, /ON CONFLICT \("dedupeKey"\) DO NOTHING/u);

@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { authorizeAssistantCommand, readAcceptedHabitProposal, type OwnedHabit, type ParsedAssistantCommand } from "./assistant-command";
+import { authorizeAssistantCommand, readAcceptedHabitProposal, readDisplayedHabitProposal, recentHabitContext,
+  type OwnedHabit, type ParsedAssistantCommand } from "./assistant-command";
 import { assistantRequestSchema, type AssistantRequest } from "./assistant-request";
 import { CONVERSATION_ANALYSIS_JOB, CONVERSATION_DEFERRED } from "./assistant-conversation";
 
@@ -10,34 +11,76 @@ export class PendingHabitCreation extends Error {
   }
 }
 
-type QueuedCreation = { requestId: string; title: string; action: string; cue?: string; notBefore: Date | null };
+export type PendingHabitPlanContext = { requestId: string; title: string; action: string; cue?: string;
+  acceptance: "accepted" | "awaiting_interpretation"; response: string };
+type QueuedCreation = PendingHabitPlanContext & { notBefore: Date | null; createdHabit?: OwnedHabit };
 
 async function readQueuedHabitCreations(db: PrismaClient, userId: string, body: AssistantRequest,
   habits: readonly OwnedHabit[]): Promise<QueuedCreation[]> {
   if (body.responseMode !== "conversation") return [];
   const current = await db.modelFitJob.findFirst({ where: { userId, jobType: CONVERSATION_ANALYSIS_JOB,
     inputPayload: { path: ["body", "requestId"], equals: body.requestId } }, select: { createdAt: true } });
-  // Only queued feedback can be deferred; direct legacy executions keep their contract.
   if (!current) return [];
   const waiting = await db.modelFitJob.findMany({ where: { userId, jobType: CONVERSATION_ANALYSIS_JOB,
     createdAt: { lt: current.createdAt },
-    OR: [{ status: { in: ["PENDING", "CLAIMED"] } }, { status: "SKIPPED", lastError: CONVERSATION_DEFERRED }] },
-    orderBy: { createdAt: "desc" }, take: 8, select: { inputPayload: true, notBefore: true } });
-  return waiting.flatMap(({ inputPayload, notBefore }) => {
+    OR: [{ status: { in: ["PENDING", "CLAIMED", "DONE"] } }, { status: "SKIPPED", lastError: CONVERSATION_DEFERRED }] },
+    orderBy: { createdAt: "desc" }, take: 8, select: { inputPayload: true, notBefore: true, status: true, result: true } });
+  return waiting.flatMap(({ inputPayload, notBefore, status, result }) => {
     const parsed = assistantRequestSchema.safeParse((inputPayload as { body?: unknown } | null)?.body);
     if (!parsed.success || parsed.data.requestId === body.requestId) return [];
-    const accepted = readAcceptedHabitProposal(parsed.data.message, parsed.data.history ?? []);
-    return accepted && !habits.some(({ title }) => title === accepted.title)
-      ? [{ title: accepted.title, action: accepted.action, ...(accepted.cue === undefined ? {} : { cue: accepted.cue }),
-        requestId: parsed.data.requestId, notBefore }] : [];
+    // Creation's authorization and recovery read the same persisted foreground
+    // history, including when the provider failed before interpreting assent.
+    const displayed = readDisplayedHabitProposal(parsed.data.history ?? []);
+    if (!displayed) return [];
+    const change = result && typeof result === "object" && !Array.isArray(result) ? result.change : null;
+    const createdHabit = change && typeof change === "object" && !Array.isArray(change) && change.kind === "habit_created"
+      ? habits.find(habit => habit.id === change.habitId && habit.title === displayed.title && change.habitTitle === displayed.title)
+      : undefined;
+    if (status === "DONE" && !createdHabit) return [];
+    const accepted = Boolean(createdHabit || readAcceptedHabitProposal(parsed.data.message, parsed.data.history ?? []));
+    return [{ title: displayed.title, action: displayed.action, ...(displayed.cue === undefined ? {} : { cue: displayed.cue }),
+      requestId: parsed.data.requestId, notBefore, response: parsed.data.message,
+      acceptance: accepted ? "accepted" as const : "awaiting_interpretation" as const,
+      ...(createdHabit ? { createdHabit } : {}) }];
   });
 }
 
-/** Pending plans inform interpretation, but are never exposed as owned habit IDs. */
+function referencesCreation(body: AssistantRequest, plan: QueuedCreation) {
+  const history = body.history ?? [];
+  // A same-named plan elsewhere in this account is not this conversation's
+  // dependency: the saved proposal and its actual response must both be here.
+  const hasAnchor = history.some((turn, index) => {
+    if (turn.role !== "user" || turn.text !== plan.response) return false;
+    const displayed = readDisplayedHabitProposal(history.slice(0, index));
+    return displayed?.title === plan.title && displayed.action === plan.action;
+  });
+  if (!hasAnchor) return false;
+  if (body.message.includes(plan.title)) return true;
+  if (recentHabitContext(history, [{ id: plan.requestId, title: plan.title }]).length === 1) return true;
+  let previousUser = history.length - 1;
+  while (previousUser >= 0 && history[previousUser]?.role !== "user") previousUser--;
+  if (previousUser < 0 || history[previousUser]!.text !== plan.response) return false;
+  const displayed = readDisplayedHabitProposal(history.slice(0, previousUser));
+  return displayed?.title === plan.title && displayed.action === plan.action;
+}
+
+/** Pending proposals can await interpretation; neither state is an owned habit. */
 export async function readPendingHabitCreationContext(db: PrismaClient, userId: string, body: AssistantRequest,
   habits: readonly OwnedHabit[]) {
   return (await readQueuedHabitCreations(db, userId, body, habits))
-    .map(({ notBefore: _notBefore, ...plan }) => plan);
+    .filter(plan => !plan.createdHabit && referencesCreation(body, plan))
+    .map(({ notBefore: _notBefore, createdHabit: _createdHabit, ...plan }) => plan);
+}
+
+/** A feedback retry retains its original chat snapshot. Recover only the real
+ * owned creation receipt it references, so an unnamed reply resolves correctly. */
+export async function recoverHabitCreationHistory(db: PrismaClient, userId: string, body: AssistantRequest,
+  habits: readonly OwnedHabit[]) {
+  const history = body.history ?? [];
+  const related = (await readQueuedHabitCreations(db, userId, body, habits))
+    .filter(plan => plan.createdHabit && referencesCreation(body, plan));
+  if (related.length !== 1 || habits.some(habit => body.message.includes(habit.title) && habit.id !== related[0]!.createdHabit!.id)) return history;
+  return [...history, { role: "assistant" as const, text: `已建立「${related[0]!.createdHabit!.title}」。` }];
 }
 
 export async function waitForPendingHabitCreation(
@@ -47,24 +90,17 @@ export async function waitForPendingHabitCreation(
   if (proposal.intent !== "record_opportunity" && proposal.intent !== "record_reflection") return;
   // A concrete owned target is independent; an unowned model ID is never rebound.
   if (proposal.habitId || habits.some(({ title }) => body.message.includes(title))) return;
-  const waiting = await readQueuedHabitCreations(db, userId, body, habits);
+  const waiting = (await readQueuedHabitCreations(db, userId, body, habits)).filter(plan => !plan.createdHabit);
   const history = body.history ?? [];
-  let previousUser = -1;
-  for (let index = history.length - 1; index >= 0; index--) {
-    if (history[index]?.role === "user") { previousUser = index; break; }
-  }
-  const recentAcceptance = previousUser >= 0
-    ? readAcceptedHabitProposal(history[previousUser]!.text, history.slice(0, previousUser)) : null;
-  const recentReply = history.filter(({ role }) => role === "assistant").at(-1)?.text ?? "";
-  const dependencies = waiting.flatMap(accepted => {
-    const referenced = body.message.includes(accepted.title) || recentReply.includes(accepted.title) ||
-      recentAcceptance?.title === accepted.title;
-    if (!referenced) return [];
-    // Reuse the regular factual/date/ownership-shaped validation without writing
-    // anything. The temporary ID is only a reference to this owner's creation turn.
-    const target = { id: accepted.requestId, title: accepted.title };
-    const grounded = authorizeAssistantCommand({ ...proposal, habitId: target.id }, body.message, [target], history);
-    return grounded.intent === proposal.intent ? [accepted] : [];
+  const dependencies = waiting.flatMap(plan => {
+    if (proposal.title && proposal.title !== plan.title) return [];
+    if (!referencesCreation(body, plan)) return [];
+    // This temporary reference only checks factuality before waiting. It is
+    // never executed or offered to the provider as an owned habit.
+    const target = { id: plan.requestId, title: plan.title };
+    const grounded = authorizeAssistantCommand({ ...proposal, habitId: target.id }, body.message, [target],
+      [...history, { role: "assistant", text: `待处理的习惯提案：${target.title}` }]);
+    return grounded.intent === proposal.intent ? [plan] : [];
   });
   if (dependencies.length !== 1) return;
   const retryAt = dependencies[0]!.notBefore;

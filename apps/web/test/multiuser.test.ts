@@ -1108,7 +1108,7 @@ test("AI-only habit ratings never inflate growth or suppress due reviews",async(
     assert.equal(response.status,200);
     const result=await response.json() as {policyVersion:string;progress:number;
       automaticitySignal:number|null;aiAnnotationCount:number;evidenceCount:number;reviewDue:boolean};
-    assert.equal(result.policyVersion,"habit-progress-v3");
+    assert.equal(result.policyVersion,"habit-progress-v4");
     assert.equal(result.evidenceCount,0);
     assert.equal(result.aiAnnotationCount,1);
     assert.equal(result.automaticitySignal,null);
@@ -1151,7 +1151,7 @@ test("many newer unrated and AI diary rows cannot crowd out historical direct ra
     assert.equal(result.evidenceCount,1);
     assert.equal(result.evidenceStale,true);
     assert.equal(result.aiAnnotationCount,105);
-    assert.equal(result.aiAnnotationCountScope,"historical_unconfirmed_ai_only");
+    assert.equal(result.aiAnnotationCountScope,"historical_ai_interpretations");
     assert.equal(result.lastRatingAt,old.toISOString());
     assert.ok(result.progress>40);
     assert.equal(result.reviewDue,true);

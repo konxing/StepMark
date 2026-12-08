@@ -9,11 +9,10 @@ import {
 import { readChatAutomaticity } from "./chat-automaticity";
 import { enqueueHabitEvidenceResearch, enqueueHabitFitCheck } from "./model-fit/enqueue";
 import {
-  habitSelfRatingEvidence,
   MAX_ACTIVE_HABITS,
-  readHabitOpportunityCounts,
-  recentHabitSelfRatings
+  readHabitOpportunityCounts
 } from "./habit-service";
+import { habitEstimateStageLabel, readHabitEstimateEvidence } from "./habit-estimate-evidence";
 import { ApiError } from "./security";
 import { refreshHabitAbilityPractice, replaceHabitAbilityLinks } from "./habit-training-evidence";
 import { createGoal } from "./goals/plan";
@@ -278,16 +277,23 @@ async function recordReflection(
   });
   if (count >= 20) throw new ApiError(429, "REFLECTION_DAILY_LIMIT");
 
-  // A present-tense self-report is observed today, but only an explicit event date can bind a completion.
-  const eventDay = command.when || command.occurredOn ? assistantObservedDay(localDate, command) : null;
+  // An undated answer may follow an exact, already completed conversation event.
+  // The proof comes from server context, never the model's bare eventId.
+  const contextEvent = command.reflectionEvent;
+  const eventDay = command.when || command.occurredOn ? assistantObservedDay(localDate, command) : contextEvent?.day ?? null;
   const day = eventDay ?? localDate;
-  let event = eventDay
+  let event = contextEvent && !command.when && !command.occurredOn
+    ? await tx.habitEvent.findFirst({ where: { id: contextEvent.id, habitId: habit.id,
+        habit: { userId, archivedAt: null }, eligible: true, completed: true,
+        OR: [{ opportunityKey: `daily:${contextEvent.day}` }, { opportunityKey: { startsWith: `session:${contextEvent.day}:` } }] },
+      select: { id: true, completed: true } })
+    : eventDay
     ? await tx.habitEvent.findUnique({
         where: { habitId_opportunityKey: { habitId: habit.id, opportunityKey: conversationalOpportunityKey(eventDay, message) } },
         select: { id: true, completed: true }
       })
     : null;
-  if (eventDay && !event) {
+  if (eventDay && !event && !contextEvent) {
     const candidates = await tx.habitEvent.findMany({ where: { habitId: habit.id,
       OR: [{ opportunityKey: `daily:${eventDay}` }, { opportunityKey: { startsWith: `session:${eventDay}:` } }] },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 51,
@@ -303,11 +309,20 @@ async function recordReflection(
   const existingReflection = event?.completed
     ? await tx.habitReflection.findUnique({
         where: { eventId: event.id },
-        select: { id: true }
+        select: { id: true, revision: true, initiationLevel: true, aiLevel: true, aiPromptVersion: true, reviewStatus: true }
       })
     : null;
   const evidence = verifiedInitiationEvidence(command, message);
-  const linkedEventId = event?.completed && !existingReflection ? event.id : null;
+  let linkedEventId = event?.completed && !existingReflection ? event.id : null;
+  if (event?.completed && existingReflection && evidence && canEnrichUnscoredConversationReflection(existingReflection)) {
+    // Keep the earlier vague feeling verbatim. Only its unscored event slot is
+    // superseded, in this same transaction; direct user ratings are never moved.
+    const released = await tx.habitReflection.updateMany({ where: {
+      id: existingReflection.id, habitId: habit.id, eventId: event.id, revision: existingReflection.revision,
+      initiationLevel: null, aiLevel: null, aiPromptVersion: "conversation-intent-v1", reviewStatus: "provisional"
+    }, data: { eventId: null, reviewStatus: "superseded", revision: { increment: 1 } } });
+    if (released.count === 1) linkedEventId = event.id;
+  }
 
   const created = await tx.habitReflection.create({
     data: {
@@ -350,6 +365,13 @@ async function recordReflection(
   };
 }
 
+export function canEnrichUnscoredConversationReflection(reflection: {
+  initiationLevel: number | null; aiLevel: number | null; aiPromptVersion: string | null; reviewStatus: string;
+}) {
+  return reflection.initiationLevel === null && reflection.aiLevel === null &&
+    reflection.aiPromptVersion === "conversation-intent-v1" && reflection.reviewStatus === "provisional";
+}
+
 function assistantReflectionData(
   message: string,
   model: string,
@@ -382,13 +404,9 @@ async function checkProgress(
   if (!habit) throw new ApiError(404, "HABIT_NOT_FOUND");
 
   const nowMs = Date.now();
-  const [counts, notes, chatAutomaticity] = await Promise.all([
+  const [counts, evidence, chatAutomaticity] = await Promise.all([
     readHabitOpportunityCounts(tx, [habit.id]),
-    // Filter before applying the limit so AI-only entries cannot evict self-ratings.
-    tx.habitReflection.findMany({
-      ...recentHabitSelfRatings,
-      where: { habitId: habit.id, ...recentHabitSelfRatings.where }
-    }),
+    readHabitEstimateEvidence(tx, userId, [habit.id], nowMs),
     readChatAutomaticity(tx, habit.id, nowMs)
   ]);
   const { completed, eligible, lastCompletedAtMs, recentOpportunities } = counts.get(habit.id)!;
@@ -396,7 +414,7 @@ async function checkProgress(
     completedRepetitions: completed,
     eligibleOpportunities: eligible,
     completedOpportunities: completed,
-    observations: habitSelfRatingEvidence(notes),
+    observations: evidence.get(habit.id) ?? [],
     nowMs,
     lastCompletedAtMs,
     recentOpportunities,
@@ -409,8 +427,8 @@ async function checkProgress(
       : `已记录 ${status.eligibleOpportunities} 次执行机会，完成 ${completed} 次（${Math.round(status.observedCompletionRate * 100)}%）。`;
   const feedback =
     status.evidenceCount === 0
-      ? "自然启动程度暂无本人自评。"
-      : `自然启动程度有 ${status.evidenceCount} 天的本人自评。`;
+      ? "自然启动程度暂无足够的感受证据。"
+      : `自然启动证据：本人自评 ${status.directRatingDays} 天，对话估计 ${status.inferredDays} 天。`;
   const freshness =
     status.evidenceCount > 0 && status.evidenceStale ? "最近的感受证据已过时，建议简短复查。" : "";
   const consistency = status.recentExecution?.inconsistent
@@ -423,11 +441,10 @@ async function checkProgress(
           : `${chatAutomaticity.medianLow}–${chatAutomaticity.medianHigh}`
       }/4，来自 ${chatAutomaticity.days} 个实际执行日。${chatAutomaticity.stale ? "这是历史证据。" : ""}`
     : "";
-  const phase = { collecting_evidence:"积累证据中", developing:"形成中", maintaining:"维持中",
-    review_due:"需要复查", needs_fresh_evidence:"需要新的感受证据" }[status.stage];
+  const phase = habitEstimateStageLabel(status);
 
   return {
-    reply: `「${habit.title}」当前阶段：${phase}。${execution}${feedback}${freshness}${chatSignal}${consistency}这是根据实际记录与本人自评形成的探索性进展，不是养成概率。AI 感受解释仍待校验，能力变化还需要可比任务的证据。`,
+    reply: `「${habit.title}」当前阶段：${phase}。${execution}${feedback}${freshness}${chatSignal}${consistency}这是根据实际记录与感受证据形成的探索性进展，不是养成概率。对话估计采用较低权重，AI 感受解释仍待校验；能力变化还需要可比任务的证据。`,
     change: null,
     progress: {
       habitId: habit.id,

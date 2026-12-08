@@ -173,7 +173,7 @@ async function main(){
     casesPerRepeat:{work:workExamples.length,habit:habitExamples.length,command:commandExamples.length},
     limitations:["Synthetic regression cases; no participant data or population accuracy claim.",
       "Rule baseline is an evaluation-only comparator, not deployed non-AI user behavior.",
-      "AI annotations cannot directly increase habit progress or ability scores.",
+      "Ungrounded AI annotations do not affect habit progress. Grounded, dated conversation estimates use the versioned reduced-weight habit policy, not personally selected ratings or validated formation probabilities.",
       "Public longitudinal research data have no paired AI/no-AI labels and are not uploaded."],
     rows:[],offline:{fixture,ruleWorkBaseline:baseline.work,ruleHabitBaseline:classificationMetrics(baseline.habit),
       ruleCommandBaseline:classificationMetrics(baseline.command),habitProgress:habitComparison()}};

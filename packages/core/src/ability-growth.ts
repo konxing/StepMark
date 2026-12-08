@@ -10,7 +10,8 @@ import {
 } from "./ability-growth-input.ts";
 
 export const abilityGrowthModelCode = "ability-growth-index-v1";
-export const abilityGrowthModelVersion = "1";
+// Version 2 separates assessor protocols; the mathematical update is unchanged.
+export const abilityGrowthModelVersion = "2";
 export const abilityGrowthValidationLevel = "engineering_prior";
 
 export type AbilityGrowthParameters = {
@@ -74,6 +75,8 @@ export type AbilityGrowthState = {
   modelVersion: typeof abilityGrowthModelVersion;
   catalogVersion: typeof abilityGrowthCatalogVersion;
   parameters: AbilityGrowthParameters;
+  /** Personal practiceGain applies only to this assessor; archived tracks use the engineering prior. */
+  parameterProtocolId?: string | null;
   evidenceThrough: string | null;
   tracks: AbilityGrowthTrack[];
   pendingPractice: number;
@@ -88,6 +91,7 @@ export type AbilityGrowthReplayInput = {
   parameters?: AbilityGrowthParameters;
   displayScope?: AbilityGrowthScope | null;
   displaySubdimension?: string | null;
+  assessmentProtocolId?: string | null;
 };
 
 type WorkingTrack = {
@@ -102,7 +106,8 @@ function gap(from: string, to: string): number {
 
 function scopeOf(track: AbilityGrowthScope): AbilityGrowthScope {
   return { rubricVersion: track.rubricVersion, difficulty: track.difficulty,
-    assistance: track.assistance, referenceScope: track.referenceScope };
+    assistance: track.assistance, referenceScope: track.referenceScope,
+    assessmentProtocolId: track.assessmentProtocolId ?? "legacy:unattributed" };
 }
 
 function initializeTrack(observation: AbilityGrowthDailyObservation): WorkingTrack {
@@ -172,7 +177,9 @@ function incorporateObservation(
 }
 
 function currentScope(input: AbilityGrowthReplayInput, tracks: readonly AbilityGrowthTrack[]): AbilityGrowthScope | null {
-  if (input.displayScope) return input.displayScope;
+  if (input.displayScope && (!input.assessmentProtocolId ||
+    input.displayScope.assessmentProtocolId === input.assessmentProtocolId)) return input.displayScope;
+  if (input.assessmentProtocolId) tracks = tracks.filter((track) => track.assessmentProtocolId === input.assessmentProtocolId);
   const preferred = abilityCatalog[input.abilityCode].preferredReferenceScope;
   const scored = tracks.filter((track) => track.initializedAt !== null);
   const candidates = scored.length ? scored : [...tracks];
@@ -241,15 +248,23 @@ export function replayAbilityGrowth(input: AbilityGrowthReplayInput): AbilityGro
       track.stateAt = date;
       evidenceThrough = date;
       const dose = [...habits.values()].reduce((sum, value) => sum + Math.min(value, 1), 0);
-      const candidate = parameters.practiceGain * (1 - track.performanceBase! / 100) * dose;
+      const practiceGain = input.assessmentProtocolId && track.assessmentProtocolId !== input.assessmentProtocolId
+        ? abilityGrowthParameters.practiceGain : parameters.practiceGain;
+      const candidate = practiceGain * (1 - track.performanceBase! / 100) * dose;
       return { track, value: Math.min(100 - scoreOf(track), candidate) };
     });
-    const pending = [...tracks.values()].reduce((sum, { state }) => sum + state.pendingPractice, 0);
-    const proposed = candidates.reduce((sum, { value }) => sum + value, 0);
+    const bounded = candidates.map(({ track, value }) => {
+      const protocolId = track.assessmentProtocolId;
+      const pending = [...tracks.values()].filter(({ state }) => state.assessmentProtocolId === protocolId)
+        .reduce((sum, { state }) => sum + state.pendingPractice, 0);
+      const proposed = candidates.filter((candidate) => candidate.track.assessmentProtocolId === protocolId)
+        .reduce((sum, candidate) => sum + candidate.value, 0);
+      return { track, value: proposed > 0 ? value * Math.min(1, Math.max(0, parameters.pendingPracticeCap - pending) / proposed) : 0 };
+    });
+    const proposed = bounded.reduce((sum, { value }) => sum + value, 0);
     if (proposed > 0) {
-      const factor = Math.min(1, parameters.dailyPracticeCap / proposed,
-        Math.max(0, parameters.pendingPracticeCap - pending) / proposed);
-      for (const { track, value } of candidates) {
+      const factor = Math.min(1, parameters.dailyPracticeCap / proposed);
+      for (const { track, value } of bounded) {
         const accepted = value * factor;
         if (accepted <= 0) continue;
         track.pendingPractice += accepted;
@@ -285,7 +300,9 @@ export function replayAbilityGrowth(input: AbilityGrowthReplayInput): AbilityGro
   return {
     formatVersion: 1, abilityCode: input.abilityCode, modelVersion: abilityGrowthModelVersion,
     catalogVersion: abilityGrowthCatalogVersion, parameters, evidenceThrough, tracks: result,
-    pendingPractice: result.reduce((sum, track) => sum + track.pendingPractice, 0), displayScope, displaySubdimension
+    parameterProtocolId: input.assessmentProtocolId ?? null,
+    pendingPractice: result.filter((track) => displayScope && track.assessmentProtocolId === displayScope.assessmentProtocolId)
+      .reduce((sum, track) => sum + track.pendingPractice, 0), displayScope, displaySubdimension
   };
 }
 

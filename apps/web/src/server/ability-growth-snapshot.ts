@@ -8,6 +8,7 @@ export type GrowthSnapshot = {
   modelVersion: string;
   catalogVersion: string;
   parameterVersion: string;
+  assessmentProtocolId: string | null;
   inputRevisionHash: string;
   performanceRevisionHash: string;
   evidenceThrough: string | null;
@@ -21,6 +22,7 @@ export type GrowthSnapshot = {
 export function readGrowthSnapshot(value: Prisma.JsonValue): GrowthSnapshot | null {
   if (!value || typeof value !== "object" || Array.isArray(value) || value.formatVersion !== 1 ||
     value.modelVersion !== ABILITY_GROWTH_VERSION || value.catalogVersion !== abilityGrowthCatalogVersion ||
+    !(value.assessmentProtocolId === null || typeof value.assessmentProtocolId === "string") ||
     !value.growth || typeof value.growth !== "object") return null;
   return value as unknown as GrowthSnapshot;
 }

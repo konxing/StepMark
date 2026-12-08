@@ -1,13 +1,14 @@
-import { abilityCatalog, abilityCodes, abilityGrowthCatalogVersion, abilityGrowthModelCode, abilityGrowthParameters,
+import { abilityCatalog, abilityCodes, abilityGrowthCatalogVersion, abilityGrowthModelCode, abilityGrowthParameters, abilityGrowthScopeKey,
   summarizeAbilityGrowth, type AbilityGrowthScope, type AbilityGrowthState } from "@stepmark/core";
 import type { AbilityScoreSummary } from "@stepmark/contracts";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { z } from "zod";
-import { ABILITY_GROWTH_DEFERRED, ABILITY_GROWTH_JOB, ABILITY_GROWTH_VERSION } from "./ability-growth-enqueue";
+import { ABILITY_GROWTH_DEFERRED, ABILITY_GROWTH_JOB, ABILITY_GROWTH_VERSION, enqueueAbilityGrowthUpdates } from "./ability-growth-enqueue";
 import { NATURAL_ABILITY_ASSESSMENT_DEFERRED, NATURAL_ABILITY_ASSESSMENT_JOB, NATURAL_ABILITY_ASSESSMENT_MODEL } from "./ability-assessment-enqueue";
 import { dateKey, growthLocalDate } from "./ability-growth-date";
 import { readGrowthSnapshot } from "./ability-growth-snapshot";
 import { abilityLinksFromAssociations, readAbilityPracticeSources } from "./habit-training-evidence";
+import { currentAbilityAssessmentProtocol } from "./ability-assessment-protocol";
 
 const modelWhere = { code: abilityGrowthModelCode, version: ABILITY_GROWTH_VERSION };
 const assistanceLabels: Record<string, string> = { independent: "独立完成", tool_assisted: "工具辅助", ai_assisted: "AI 协作" };
@@ -21,13 +22,15 @@ const validationMetrics = z.object({ mode: z.literal("within_user"), inputRevisi
   holdout: z.object({ legacyMedian: mae, noPractice: mae, engineeringPrior: mae }).nullable() });
 
 function sameScope(a: AbilityGrowthScope, b: AbilityGrowthScope) {
-  return a.rubricVersion === b.rubricVersion && a.difficulty === b.difficulty &&
-    a.assistance === b.assistance && a.referenceScope === b.referenceScope;
+  return abilityGrowthScopeKey(a) === abilityGrowthScopeKey(b);
 }
 
 function scopeDetails(code: AbilityScoreSummary["abilityCode"], scope: AbilityGrowthScope) {
   const task = abilityCatalog[code].referenceScopes.find(({ code: key }) => scope.referenceScope === key)?.label ?? "历史任务范围";
+  const protocolId = scope.assessmentProtocolId ?? "legacy:unattributed";
   return { rubricVersion: scope.rubricVersion, difficulty: scope.difficulty, assistance: scope.assistance,
+    assessmentProtocolId: protocolId,
+    assessmentLabel: `${protocolId.startsWith("legacy:") ? "历史评分" : "评分版本"} ${protocolId.slice(-6)}`,
     referenceScope: scope.referenceScope, label: [task, difficultyLabels[scope.difficulty], assistanceLabels[scope.assistance]].filter(Boolean).join(" · ") };
 }
 
@@ -35,14 +38,16 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
   details?: boolean;
   comparisonKey?: string | null;
 } = {}): Promise<AbilityScoreSummary[]> {
+  const activeProtocolId = currentAbilityAssessmentProtocol()?.id ?? null;
   return db.$transaction(async (tx) => {
     const model = await tx.modelVersion.findUnique({ where: { code_version: modelWhere }, select: { id: true } });
     const [rows, jobs, activeReviews] = await Promise.all([
-      model ? tx.$queryRaw<{ subjectId: string; state: Prisma.JsonValue }[]>`
-        SELECT DISTINCT ON ("subjectId") "subjectId", "state" FROM "QuantStateSnapshot"
-        WHERE "userId" = ${userId}::uuid AND "subjectType" = 'ability' AND "modelVersionId" = ${model.id}::uuid
-        ORDER BY "subjectId", "calculatedAt" DESC, "id" DESC
-      ` : [],
+      tx.$queryRaw<{ subjectId: string; state: Prisma.JsonValue }[]>`
+        SELECT DISTINCT ON (s."subjectId") s."subjectId", s."state" FROM "QuantStateSnapshot" s
+        JOIN "ModelVersion" m ON m."id" = s."modelVersionId"
+        WHERE s."userId" = ${userId}::uuid AND s."subjectType" = 'ability' AND m."code" = ${abilityGrowthModelCode}
+        ORDER BY s."subjectId", s."calculatedAt" DESC, s."id" DESC
+      `,
       tx.modelFitJob.findMany({ where: { userId, subjectType: "ability", jobType: ABILITY_GROWTH_JOB,
         modelCode: abilityGrowthModelCode, subjectId: { in: [...abilityCodes] },
         dedupeKey: { startsWith: `ability-growth:${ABILITY_GROWTH_VERSION}:` } },
@@ -56,6 +61,14 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
     ]);
     const byCode = new Map(rows.map(({ subjectId, state }) => [subjectId, readGrowthSnapshot(state)]));
     const jobsByCode = new Map(jobs.map((job) => [job.subjectId, job]));
+    // Existing users get a deterministic rebuild through the same durable queue.
+    // Never present a mixed version-1 snapshot as a version-2 score meanwhile.
+    const needsRebuild = new Set(rows.filter(({ subjectId }) => {
+      const snapshot = byCode.get(subjectId);
+      return !snapshot || (activeProtocolId !== null && snapshot.assessmentProtocolId !== activeProtocolId);
+    }).map(({ subjectId }) => subjectId));
+    const requeue = [...needsRebuild].filter((code) => !jobsByCode.has(code) || jobsByCode.get(code)?.status === "DONE");
+    if (requeue.length) await enqueueAbilityGrowthUpdates(tx, { userId, abilityCodes: requeue, source: "model_revision" });
     const awaitingReview = new Set(activeReviews.flatMap(({ inputPayload, status }) => status !== "DONE"
       ? reviewTargets.safeParse(inputPayload).data?.abilityCodes ?? [] : []));
     const reviewNotices = new Map<string, string | null>();
@@ -96,7 +109,7 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
         catalogVersion: abilityGrowthCatalogVersion, parameters: abilityGrowthParameters, evidenceThrough: null,
         tracks: [], pendingPractice: 0, displayScope: null, displaySubdimension: null };
       const selected = options.comparisonKey ? state.tracks.find(({ key }) => key === options.comparisonKey) : undefined;
-      const summary = summarizeAbilityGrowth(state, day, selected);
+      const summary = summarizeAbilityGrowth(state, day, selected ?? (needsRebuild.has(abilityCode) ? null : undefined));
       const contributing = state.tracks.filter((track) => track.performanceBase !== null && summary.displayScope &&
         sameScope(track, summary.displayScope) && (summary.overallScore !== null || track.key === summary.displayedTrack?.comparisonKey));
       const trend = [...new Set(contributing.flatMap((track) => track.history.map(({ localDate }) => localDate)))].sort()
@@ -113,7 +126,7 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
       const scope = summary.displayScope ? scopeDetails(abilityCode, summary.displayScope) : null;
       const job = jobsByCode.get(abilityCode);
       const awaitingRequeue = job?.status === "CANCELLED" && job.lastError === "cancelled_by_owner";
-      const updating = awaitingReview.has(abilityCode) || (job !== undefined && (job.status === "PENDING" || job.status === "CLAIMED" ||
+      const updating = requeue.includes(abilityCode) || awaitingReview.has(abilityCode) || (job !== undefined && (job.status === "PENDING" || job.status === "CLAIMED" ||
         (job.status === "SKIPPED" && job.lastError === ABILITY_GROWTH_DEFERRED))) || awaitingRequeue;
       const visibleEvidence = snapshot?.recentEvidence.flatMap(({ id, key, revision }) => {
         const row = evidenceById.get(id);
@@ -136,6 +149,10 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
         legacyMae: metrics?.holdout?.legacyMedian.mae ?? null, noPracticeMae: metrics?.holdout?.noPractice.mae ?? null,
         practiceMae: metrics?.holdout?.engineeringPrior.mae ?? null } as const;
       const { displayScope: _scope, lastChange, ...publicSummary } = summary;
+      const separateSeries = state.tracks.some((track) => activeProtocolId !== null && track.assessmentProtocolId !== activeProtocolId) ||
+        new Set(state.tracks.map((track) => track.assessmentProtocolId)).size > 1;
+      const note = separateSeries || needsRebuild.has(abilityCode)
+        ? `${summary.note} 评分方式已变化，各版本分开积累和查看，不比较跨版本涨跌。` : summary.note;
       const assessmentNotice = summary.overallScore === null && !updating ? reviewNotices.get(abilityCode) : null;
       return { ...publicSummary, scope, tracks: options.details ? tracks : [], updating, trend,
         model: { code: abilityGrowthModelCode, version: ABILITY_GROWTH_VERSION, validationLevel: "engineering_prior", calibrated: false },
@@ -146,8 +163,8 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
         lastChangeReason: selected && state.displayScope && !sameScope(selected, state.displayScope) ? "scope_change" :
           snapshot?.reason === "source_correction" || snapshot?.reason === "model_revision" ? snapshot.reason : lastChange?.reason ?? null,
         note: job?.status === "FAILED" || job?.status === "CANCELLED"
-          ? `${summary.note} 最新更新暂未完成。${snapshot ? "当前显示上一次结果。" : ""}` : summary.note,
-        ...(assessmentNotice ? { note: `${summary.note} ${assessmentNotice}` } : {}),
+          ? `${note} 最新更新暂未完成。` : note,
+        ...(assessmentNotice ? { note: `${note} ${assessmentNotice}` } : {}),
         evidence: visibleEvidence, relatedHabits, ...(options.details ? { validation } : {}) };
     });
   }, { isolationLevel: "RepeatableRead" });

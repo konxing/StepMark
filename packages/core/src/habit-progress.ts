@@ -1,21 +1,23 @@
 /**
- * StepMark visual growth indicator, policy v3. This 0-100 value is a user-facing
+ * StepMark visual growth indicator, policy v4. This 0-100 value is a user-facing
  * heuristic, NOT a probability of habit formation nor a validated SRBAI score.
  * Observed repetitions and automaticity are deliberately kept separate.
  */
 import { wilsonInterval } from "./measurement";
 
-export const HABIT_PROGRESS_POLICY_VERSION = "habit-progress-v3";
+export const HABIT_PROGRESS_POLICY_VERSION = "habit-progress-v4";
 export const HABIT_RECENT_OPPORTUNITY_LIMIT = 12;
+/** Conservative policy weights, not a measured accuracy or the LLM's confidence. */
+export const HABIT_CHAT_EVIDENCE_WEIGHT = 0.5;
 export type InitiationLevel = 0 | 1 | 2 | 3 | 4;
-export type ReflectionSource = "self_report" | "ai_interpretation";
+export type ReflectionSource = "self_report" | "chat_coded" | "ai_interpretation";
 export interface InitiationEvidence {
   atMs: number;
   /** Local calendar date recorded with a dated opportunity, when available. */
   localDate?: string | undefined;
   level: InitiationLevel;
   source: ReflectionSource;
-  confidence: number; // for AI only; self-report is always retained as stated
+  confidence: number; // retained provenance; never used as empirical reliability
 }
 export interface HabitProgressInput {
   completedRepetitions: number;
@@ -44,7 +46,10 @@ export interface HabitProgress {
   observedCompletionRate: number | null;
   recentExecution: { eligible: number; completed: number; inconsistent: boolean } | null;
   evidenceCount: number;
-  /** AI-coded annotations in the function input, never scored; public API may replace this with a separate owner-scoped historical count. */
+  directRatingDays: number;
+  inferredDays: number;
+  evidenceBasis: "none" | "self_report" | "conversation" | "mixed";
+  /** Unverified AI annotations in the input, never scored; public API may expose a separate historical count. */
   aiAnnotationCount: number;
   evidenceSpanDays: number;
   evidenceStale: boolean;
@@ -79,6 +84,12 @@ export function calculateHabitProgress(input: HabitProgressInput): HabitProgress
 
   const { ratings, aiAnnotationCount, oldestRatingAtMs } = prepareRatingEvidence(input.observations, nowMs);
   const count = ratings.length;
+  const directRatings = ratings.filter(rating => rating.source === "self_report");
+  const directRatingDays = directRatings.length;
+  const inferredDays = count - directRatingDays;
+  const effectiveDays = directRatingDays + inferredDays * HABIT_CHAT_EVIDENCE_WEIGHT;
+  const evidenceBasis = count === 0 ? "none" : inferredDays === 0 ? "self_report"
+    : directRatingDays === 0 ? "conversation" : "mixed";
   const latest = ratings[0];
   const span = latest && oldestRatingAtMs !== null ? (latest.atMs - oldestRatingAtMs) / DAY : 0;
   const daysSinceLastRating = latest ? Math.max(0, (nowMs - latest.atMs) / DAY) : null;
@@ -87,17 +98,19 @@ export function calculateHabitProgress(input: HabitProgressInput): HabitProgress
 
   const repetitionSignal = 100 * -Math.expm1(-completedRepetitions / 55);
   const automaticitySignal = latest ? scoreAutomaticity(ratings, latest.atMs) : null;
-  // The amount and spread of direct ratings determine how high the progress can go.
-  const cap = count === 0 ? 45 : count === 1 ? 65 : count === 2 ? 80 : span >= 14 ? 96 : 85;
+  // Grounded conversation can add evidence, but one inferred day is weaker than
+  // a direct rating. Repetitions, time decay and the 45/55 formula are unchanged.
+  const cap = count === 0 ? 45 : effectiveDays < 1 ? 55 : effectiveDays < 2 ? 65
+    : effectiveDays < 3 ? 80 : span >= 14 ? 96 : 85;
   const raw = 0.45 * repetitionSignal + 0.55 * (automaticitySignal ?? 0);
   const supportedCap = recentMisses ? Math.min(cap, STABLE_SCORE - 0.1) : cap;
   const progress = Number(between(raw, 0, supportedCap).toFixed(1));
   const evidenceLevel =
     count === 0
       ? "insufficient"
-      : count === 1
+      : effectiveDays < 2
         ? "limited"
-        : count === 2 || span < 14
+        : effectiveDays < 3 || span < 14
           ? "moderate"
           : "repeated";
   const lastRating = latest ? levelStrength[latest.level] : null;
@@ -137,6 +150,9 @@ export function calculateHabitProgress(input: HabitProgressInput): HabitProgress
       eligibleOpportunities === 0 ? null : completedOpportunities / eligibleOpportunities,
     recentExecution,
     evidenceCount: count,
+    directRatingDays,
+    inferredDays,
+    evidenceBasis,
     aiAnnotationCount,
     evidenceSpanDays: Number(span.toFixed(1)),
     evidenceStale,
@@ -148,7 +164,9 @@ export function calculateHabitProgress(input: HabitProgressInput): HabitProgress
       input.reviewEnabled === false || nextReviewMs === null
         ? null
         : new Date(nextReviewMs).toISOString(),
-    note: "Exploratory progress combines recorded repetitions and direct self-ratings. A sustained pattern of recorded missed opportunities limits the score. AI diary interpretations remain provisional. Ability change is evaluated with independent tasks.",
+    note: inferredDays > 0
+      ? "Progress includes grounded conversation estimates, not personally selected ratings or a validated probability of formation. Conversation days carry reduced policy weight and need a sustained pattern. Unverified AI annotations are excluded."
+      : "Exploratory progress combines recorded repetitions and direct self-ratings. A sustained pattern of recorded missed opportunities limits the score. Unverified AI annotations are excluded. Ability change is evaluated with independent tasks.",
   };
 }
 
@@ -189,10 +207,8 @@ function validateProgressInput(input: HabitProgressInput): void {
 
 function prepareRatingEvidence(evidence: readonly InitiationEvidence[], nowMs: number) {
   const observations = [...evidence].sort((a, b) => b.atMs - a.atMs);
-  const ratings: InitiationEvidence[] = [];
-  const dates = new Set<string>();
+  const dates = new Map<string, InitiationEvidence>();
   let aiAnnotationCount = 0;
-  let oldestRatingAtMs: number | null = null;
 
   for (const observation of observations) {
     if (
@@ -205,11 +221,12 @@ function prepareRatingEvidence(evidence: readonly InitiationEvidence[], nowMs: n
       !Number.isFinite(observation.confidence) ||
       observation.confidence < 0 ||
       observation.confidence > 1 ||
-      (observation.source !== "self_report" && observation.source !== "ai_interpretation")
+      !["self_report", "chat_coded", "ai_interpretation"].includes(observation.source)
     ) {
       throw new RangeError("invalid subjective evidence");
     }
-    // AI annotations are tracked separately from the person's own ratings.
+    // Arbitrary AI labels are still excluded. Only the caller's grounded,
+    // dated, completed-event chat_coded projection is eligible.
     if (observation.source === "ai_interpretation") {
       aiAnnotationCount++;
       continue;
@@ -227,12 +244,15 @@ function prepareRatingEvidence(evidence: readonly InitiationEvidence[], nowMs: n
       }
     }
     const dateKey = observation.localDate ?? new Date(observation.atMs).toISOString().slice(0, 10);
-    if (dates.has(dateKey)) continue;
-    dates.add(dateKey);
-    oldestRatingAtMs = observation.atMs;
-    if (ratings.length < 12) ratings.push(observation);
+    const previous = dates.get(dateKey);
+    // The person's rating wins over an inference on the same day. Multiple
+    // retellings or two sources never become two independent evidence days.
+    if (!previous || (previous.source === "chat_coded" && observation.source === "self_report"))
+      dates.set(dateKey, observation);
   }
-  return { ratings, aiAnnotationCount, oldestRatingAtMs };
+  const daily = [...dates.values()].sort((a, b) => b.atMs - a.atMs);
+  const ratings = daily.slice(0, 12);
+  return { ratings, aiAnnotationCount, oldestRatingAtMs: daily.at(-1)?.atMs ?? null };
 }
 
 function scoreAutomaticity(
@@ -244,7 +264,8 @@ function scoreAutomaticity(
   for (const rating of ratings) {
     // Relative age keeps the score stable until the person records another rating.
     const ageDays = Math.max(0, (latestRatingAtMs - rating.atMs) / DAY);
-    const weight = Math.pow(0.5, ageDays / 35);
+    const weight = Math.pow(0.5, ageDays / 35) *
+      (rating.source === "chat_coded" ? HABIT_CHAT_EVIDENCE_WEIGHT : 1);
     weighted += levelStrength[rating.level] * weight;
     weights += weight;
   }

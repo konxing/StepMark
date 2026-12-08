@@ -7,6 +7,7 @@ import { enqueueAbilityGrowthUpdates } from "./ability-growth-enqueue";
 import type { JobHandler, JobLease, QueueAttempt } from "./model-fit/contracts";
 import { finishClaim } from "./model-fit/job-store";
 import { lockGrowthEvidenceOwner } from "./work-evidence-lock";
+import { ASSESSMENT_PROTOCOL_CHANGED } from "./ability-assessment-protocol";
 
 const sourceWithdrawn = "ABILITY_ASSESSMENT_SOURCE_UNAVAILABLE";
 const leaseLost = "JOB_LEASE_LOST";
@@ -16,6 +17,9 @@ const providerUnavailable = "ABILITY_ASSESSMENT_PROVIDER_UNAVAILABLE";
 function prepareAssessment({ db, job, fence }: QueueAttempt, review: typeof reviewNaturalAbilityAssessment) {
   const scope = { userId: job.userId, evidenceId: job.subjectId, revision: job.requestedRevision };
   const lease: JobLease = { id: job.id, status: "CLAIMED", attempts: fence.attempt, leaseToken: fence.leaseToken };
+  const payload = job.inputPayload;
+  const expectedProtocolId = payload && typeof payload === "object" && !Array.isArray(payload) &&
+    typeof payload.assessmentProtocolId === "string" ? payload.assessmentProtocolId : undefined;
 
   async function run() {
     const input = await readNaturalAbilityAssessmentInput(db, scope);
@@ -30,7 +34,8 @@ function prepareAssessment({ db, job, fence }: QueueAttempt, review: typeof revi
       if (!current) throw new Error(sourceWithdrawn);
       if (JSON.stringify(current) !== inputText) throw new Error(inputChanged);
     };
-    const result = await review(db, input, { signal: fence.signal, beforeSend });
+    const result = await review(db, input, { signal: fence.signal, beforeSend,
+      ...(expectedProtocolId ? { expectedProtocolId } : {}) });
     if (!result) {
       await beforeSend();
       throw new Error(providerUnavailable);
@@ -74,7 +79,8 @@ export function createNaturalAbilityAssessmentHandler(review = reviewNaturalAbil
     matches: (job) => job.jobType === NATURAL_ABILITY_ASSESSMENT_JOB && job.modelCode === NATURAL_ABILITY_ASSESSMENT_MODEL &&
       job.subjectType === NATURAL_ABILITY_ASSESSMENT_SUBJECT && job.requestedRevision >= 0,
     available: true,
-    terminalStatus: (error) => error instanceof Error && error.message === sourceWithdrawn ? "CANCELLED" : undefined,
+    terminalStatus: (error) => error instanceof Error && [sourceWithdrawn, ASSESSMENT_PROTOCOL_CHANGED].includes(error.message)
+      ? "CANCELLED" : undefined,
     deferUntil: (error, now) => {
       if (error instanceof AiCapacityError) return new Date(now.getTime() + error.retryAfter * 1000);
       const delay = naturalAssessmentRetryDelay(error);
