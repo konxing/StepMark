@@ -13,12 +13,19 @@ export async function readAssistantHabitEventContext(
   db: PrismaClient, userId: string, localDate: string, message: string, habits: readonly OwnedHabit[], history: AssistantHistory = []
 ): Promise<AssistantHabitEventContext[]> {
   const named = habits.filter(habit => message.includes(habit.title));
-  const target = named.length ? named : recentHabitContext(history, habits);
+  let target = named.length ? named : recentHabitContext(history, habits);
+  let previousUserIndex = history.length - 1;
+  while (previousUserIndex >= 0 && history[previousUserIndex]?.role !== "user") previousUserIndex--;
+  const previousUser = history[previousUserIndex]?.text;
+  const followsUndatedReply = !/\d{4}-\d{2}-\d{2}|今天|昨天|刚才|刚刚/u.test(message) && Boolean(previousUser);
+  // An anonymous completion can itself follow the unique conversation target.
+  // Look back across only that one user turn; the exact completed source below
+  // must prove the link before it can authorize the subsequent feeling.
+  if (!target.length && followsUndatedReply)
+    target = recentHabitContext(history.slice(0, previousUserIndex), habits);
   if (target.length !== 1) return [];
   const day = /\d{4}-\d{2}-\d{2}/u.exec(message)?.[0] ??
     observationDay(localDate, message.includes("昨天") ? "yesterday" : "today");
-  const previousUser = history.filter(turn => turn.role === "user").at(-1)?.text;
-  const followsUndatedReply = !/\d{4}-\d{2}-\d{2}|今天|昨天|刚才|刚刚/u.test(message) && Boolean(previousUser);
   const rows = await db.habitEvent.findMany({ where: {
     habit: { userId, archivedAt: null }, habitId: target[0]!.id,
     ...(isOpportunityCorrection(message) ? {} : {
@@ -36,6 +43,11 @@ export async function readAssistantHabitEventContext(
       ...(followsUndatedReply && rows.length < 12 && priorCompletions.length === 1 && priorCompletions[0]!.id === row.id
         ? { followsCompletion: true } : {}) };
   });
+}
+
+export function completedConversationHabit(events: readonly AssistantHabitEventContext[]) {
+  const matching = events.filter(event => event.eligible && event.completed && event.followsCompletion);
+  return matching.length === 1 ? matching[0]!.habitId : undefined;
 }
 
 /** A feeling never proves execution. This proof requires the actual owned,

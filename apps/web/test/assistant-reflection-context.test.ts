@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { PrismaClient } from "../src/generated/prisma/client";
 import type { AssistantHistory } from "@stepmark/contracts";
 import { authorizeAssistantCommand, verifiedInitiationEvidence, type ParsedAssistantCommand } from "../src/server/assistant-command";
-import { groundConversationReflectionEvent, readAssistantHabitEventContext } from "../src/server/assistant-habit-event-context";
+import { completedConversationHabit, groundConversationReflectionEvent, readAssistantHabitEventContext } from "../src/server/assistant-habit-event-context";
 import { canEnrichUnscoredConversationReflection } from "../src/server/assistant-habit-actions";
 
 const owner = "00000000-0000-4000-8000-000000000001";
@@ -49,6 +49,32 @@ test("feelings alone, unfinished events, ambiguous occurrences and another targe
   }
   assert.equal(groundConversationReflectionEvent(command, [{ ...event, habitId: owner, followsCompletion: true }]).reflectionEvent, undefined);
   assert.equal(groundConversationReflectionEvent({ ...command, eventId: owner }, [{ ...event, followsCompletion: true }]).reflectionEvent, undefined);
+});
+
+test("an anonymous completion carries its unique conversation habit only through the actual saved source", async () => {
+  const text = "今天上午做了。";
+  const turns: AssistantHistory = [{ role: "assistant", text: "已建立先列假设。" },
+    { role: "user", text }, { role: "assistant", text: "收到，这次两栏各写了什么？" }];
+  const feeling = "这次开始得很自然。";
+  const raw = { ...proposal, habitId: null, quote: "开始得很自然" };
+  const rows = [{ ...event, context: { sourceQuote: text } }];
+  const events = await readAssistantHabitEventContext(store(rows), owner, "2026-12-08", feeling, [habit], turns);
+  const allowed = authorizeAssistantCommand(raw, feeling, [habit], turns, completedConversationHabit(events));
+  assert.equal(allowed.intent, "record_reflection");
+  assert.equal(groundConversationReflectionEvent(allowed, events).reflectionEvent?.id, eventId);
+  for (const rows of [[], [{ ...event, completed: false, context: { sourceQuote: text } }],
+    [{ ...event, context: { sourceQuote: "另一段对话" } }]]) {
+    const events = await readAssistantHabitEventContext(store(rows), owner, "2026-12-08", feeling, [habit], turns);
+    assert.equal(authorizeAssistantCommand(raw, feeling, [habit], turns, completedConversationHabit(events)).intent, "clarify");
+  }
+  const other = { id: owner, title: "晚间阅读" };
+  const ambiguous = [...turns];
+  ambiguous[0] = { role: "assistant", text: "先列假设或晚间阅读都可以反馈。" };
+  assert.deepEqual(await readAssistantHabitEventContext(store(rows), owner, "2026-12-08", feeling, [habit, other], ambiguous), []);
+  assert.equal(authorizeAssistantCommand({ ...raw, habitId: other.id }, feeling, [habit, other], turns,
+    completedConversationHabit(events)).intent, "clarify");
+  assert.equal(authorizeAssistantCommand({ ...raw, intent: "record_opportunity", status: "done", when: "today" },
+    "今天上午做了。", [habit], turns, completedConversationHabit(events)).intent, "clarify");
 });
 
 test("an explicit just-completed report can carry a provisional natural-language feeling without a numeric question", () => {

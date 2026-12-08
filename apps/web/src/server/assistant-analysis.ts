@@ -34,7 +34,7 @@ import { groundAssistantPractice, issuePracticeProof, prepareAssistantPractice }
 import { findPracticeFeedbackEvidence } from "@/server/assistant-practice-actions";
 import { readAssistantPersonalContext } from "@/server/assistant-personal-context";
 import { readConversationContext } from "./assistant-conversation-history";
-import { groundConversationReflectionEvent, readAssistantHabitEventContext } from "./assistant-habit-event-context";
+import { completedConversationHabit, groundConversationReflectionEvent, readAssistantHabitEventContext } from "./assistant-habit-event-context";
 import { PendingHabitCreation, readPendingHabitCreationContext, recoverHabitCreationHistory, waitForPendingHabitCreation } from "./assistant-conversation-dependency";
 
 import type { AssistantRequest } from "./assistant-request";
@@ -113,7 +113,8 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
         }, assistantProviderConfig().model);
       });
       await waitForPendingHabitCreation(db, ownerId, contextualBody, proposal.plan, habits);
-      const allowed = groundConversationReflectionEvent(authorizeAssistantCommand(proposal.plan, body.message, habits, history), habitEvents);
+      const allowed = groundConversationReflectionEvent(authorizeAssistantCommand(proposal.plan, body.message, habits, history,
+        completedConversationHabit(habitEvents)), habitEvents);
       if (body.responseMode === "conversation" && proposal.plan.intent === "create_habit" &&
           allowed.intent === "clarify" && !requestsHabitCreation(body.message, proposal.plan, history)) {
         // The foreground already delivered the advice. A rejected attempt to

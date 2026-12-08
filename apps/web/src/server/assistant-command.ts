@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { z } from "zod";
-import type { AssistantHistory } from "@stepmark/contracts";
+import { goalStageInputSchema, type AssistantHistory } from "@stepmark/contracts";
 import { abilityCatalog, abilityCodes } from "@stepmark/core";
 import { currentOwnHabitInitiationStatement, groundedHabitInitiationQuote } from "./habit-annotation-grounding";
 
@@ -8,7 +8,8 @@ export const conversationalHabitPlanSchema = z.object({
   abilityCode: z.enum(abilityCodes), subdimension: z.string().min(1).max(80), referenceScope: z.string().min(1).max(80),
   minimumAction: z.string().min(2).max(180), mechanism: z.string().min(4).max(250),
   frequency: z.string().min(2).max(120), feedback: z.string().min(2).max(180),
-  adjustment: z.string().min(2).max(180), goalTitle: z.string().min(2).max(180)
+  adjustment: z.string().min(2).max(180), goalTitle: z.string().min(2).max(180),
+  stages: z.array(goalStageInputSchema).max(12).nullable().optional()
 }).strict().refine((plan) => abilityCatalog[plan.abilityCode].subdimensions.some(({ code }) => code === plan.subdimension) &&
   abilityCatalog[plan.abilityCode].referenceScopes.some(({ code }) => code === plan.referenceScope));
 
@@ -100,12 +101,43 @@ export function readDisplayedHabitProposal(history: AssistantHistory,
     const action = actions[0]![1]!.trim();
     const cue = /^\s*(?:[-*]\s*)?触发(?:情境)?\s*[:：]\s*([^\n]+)$/mu.exec(plain)?.[1]?.trim();
     return title.length >= 2 && title.length <= 180 && action.length >= 2 && action.length <= 500
-      ? { title, action, cue } : null;
+      ? { title, action, cue, sourceText: reply } : null;
   }).filter((proposal) => proposal !== null);
   if (fields.length === 1) return fields[0]!;
   if (fields.length > 1 || !plan.title || !plan.action) return null;
-  return replies.filter((reply) => reply.includes(plan.title!) && reply.includes(plan.action!)).length === 1
-    ? { title: plan.title, action: plan.action, cue: undefined } : null;
+  const matchingReplies = replies.filter((reply) => reply.includes(plan.title!) && reply.includes(plan.action!));
+  return matchingReplies.length === 1
+    ? { title: plan.title, action: plan.action, cue: undefined, sourceText: matchingReplies[0]! } : null;
+}
+
+function habitGoalStagesMatchSource(plan: NonNullable<ParsedAssistantCommand["habitPlan"]>, source: string) {
+  const plain = source.replace(/\*\*/gu, "");
+  const heading = /逐步推进(?:方式)?\s*[:：]/u.exec(plain);
+  const listed: string[] = [];
+  if (heading) {
+    for (const line of plain.slice(heading.index + heading[0].length).split(/\r?\n/u)) {
+      if (!line.trim()) continue;
+      const item = /^\s*\d+[.、]\s*(.+)$/u.exec(line);
+      if (!item) break;
+      listed.push(item[1]!);
+    }
+  }
+  const stages = plan.stages ?? [];
+  if (listed.length && listed.length !== stages.length) return false;
+  const previous = new Set<string>();
+  let lastPosition = -1;
+  return stages.every((stage, index) => {
+    const scope = listed[index] ?? plain;
+    const position = plain.indexOf(stage.title, lastPosition + 1);
+    if (position < 0 || previous.has(stage.stageKey) ||
+        ![stage.title, stage.content, stage.objective, stage.completionCriterion]
+          .filter((value): value is string => Boolean(value)).every(value => scope.includes(value)) ||
+        stage.dependsOn?.some(key => !previous.has(key)) ||
+        stage.estimatedMinutes !== undefined || stage.weight !== undefined) return false;
+    previous.add(stage.stageKey);
+    lastPosition = position;
+    return true;
+  });
 }
 
 export function acceptsPriorHabitProposal(text: string, plan: Pick<ParsedAssistantCommand, "title" | "action">, history: AssistantHistory) {
@@ -257,7 +289,8 @@ export function authorizeAssistantCommand(
   raw: unknown,
   userText: string,
   habits: readonly OwnedHabit[],
-  history: AssistantHistory = []
+  history: AssistantHistory = [],
+  completedConversationHabitId?: string
 ): SafeAssistantCommand {
   const parsed = commandSchema.safeParse(raw);
   if (!parsed.success) return clarification("我没能可靠理解这条消息，能再说明一次吗？");
@@ -265,11 +298,14 @@ export function authorizeAssistantCommand(
   const historyText = history.map((message) => message.text).join("\n");
   const currentMatches = habits.filter((habit) => userText.includes(habit.title));
   const historyMatches = recentHabitContext(history, habits);
+  const completionMatches = v.intent === "record_reflection" && !v.when && !v.occurredOn &&
+    !currentMatches.length && !historyMatches.length
+    ? habits.filter(habit => habit.id === completedConversationHabitId) : [];
   const all = v.habitId
     ? habits.filter((x) => x.id === v.habitId)
     : currentMatches.length
       ? currentMatches
-      : historyMatches;
+      : historyMatches.length ? historyMatches : completionMatches;
   const target = all.length === 1 ? all[0]! : null;
   if (v.intent === "chat" || v.intent === "clarify") return { ...v, target: null };
   if ((v.intent === "record_opportunity" || v.intent === "record_reflection") &&
@@ -316,6 +352,9 @@ export function authorizeAssistantCommand(
       (v.title + " " + v.action + " " + (v.cue ?? "")).match(/\d+(?:\.\d+)?/g) ?? [];
     if (proposedNumbers.some((n) => !userNumbers.has(n)))
       return clarification("我不会替你编造次数或时长，请直接说明希望每天做多少。");
+    if (v.habitPlan && !habitGoalStagesMatchSource(v.habitPlan, acceptedProposal?.sourceText ?? userText)) {
+      return clarification("成长目标的阶段与本次同意的方案不一致，我没有保存。请核对各阶段及完成标准。");
+    }
     return {
       ...v,
       title: v.title.trim(),
@@ -326,7 +365,8 @@ export function authorizeAssistantCommand(
   }
   if (!target) return clarification("请说清楚是哪一项习惯，比如直接提到它的名字。");
   const currentNamesTarget = userText.includes(target.title);
-  const historyNamesTarget = historyMatches.some(habit => habit.id === target.id);
+  const contextualMatches = historyMatches.length ? historyMatches : completionMatches;
+  const historyNamesTarget = contextualMatches.some(habit => habit.id === target.id);
   const contextualReflection =
     v.intent === "record_reflection" &&
     historyNamesTarget &&
@@ -338,8 +378,8 @@ export function authorizeAssistantCommand(
     // an execution write or select between multiple habits mentioned in it.
     const named = currentMatches.length
       ? currentMatches
-      : contextualReflection || historyMatches.length === 1
-        ? historyMatches
+      : contextualReflection || contextualMatches.length === 1
+        ? contextualMatches
         : [];
     if (named.length !== 1 || named[0]!.id !== target.id)
       return clarification("为了避免把记录写进错误的习惯，请在这句话里直接说出完整习惯名称。");
@@ -355,7 +395,7 @@ export function authorizeAssistantCommand(
     v = { ...v, intent: "record_opportunity", initiationLevel: null, quote: null };
   }
   const contextualAction = (v.intent === "record_opportunity" || v.intent === "record_reflection") && historyNamesTarget &&
-    historyMatches.length === 1 && currentMatches.length === 0;
+    contextualMatches.length === 1 && currentMatches.length === 0;
   if (!currentNamesTarget && !contextualReflection && !contextualAction)
     return clarification("为了避免把消息误写到另一项习惯，请在这句话里直接说出习惯的完整名称。");
   if (nonActualEventWords.test(userText) || thirdPartyActor.test(userText))
