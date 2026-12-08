@@ -55,6 +55,8 @@ test("a named growth goal is separate from the single habit name and behavior in
   assert.equal(displayed?.title, command.title);
   assert.equal(displayed?.action, command.action);
   assert.equal(displayed?.sourceText, text);
+  assert.equal(readDisplayedHabitProposal([{ role: "assistant", text: text + "\n这份方案与已有的几个习惯触发情境不同。" }])?.title, command.title);
+  assert.equal(readDisplayedHabitProposal([{ role: "assistant", text: text + "\n这里有两个习惯可选，请选一个。" }]), null);
   assert.equal(authorizeAssistantCommand(command, "好，就按这个来。", [], history).intent, "create_habit");
   const other = "\n\n## 另一个方案\n名称：每日反思\n具体行为：睡前写下一条发现";
   assert.equal(readDisplayedHabitProposal([{ role: "assistant", text: text + other }]), null);

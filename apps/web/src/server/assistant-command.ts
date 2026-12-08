@@ -88,7 +88,7 @@ export function readDisplayedHabitProposal(history: AssistantHistory,
   const replies = history.slice(previousUser + 1).filter(({ role }) => role === "assistant").map(({ text }) => text);
   const previous = replies.join("\n");
   const labeledProposals = new Set([...previous.matchAll(/方案([一二三123])/gu)].map((match) => match[1]));
-  if (labeledProposals.size > 1 || /(?:另一个习惯|或者.{0,30}习惯|(?:两个|两种|多个|几个)(?:习惯|方案|选择))/u.test(previous)) return null;
+  if (labeledProposals.size > 1 || /(?:另一个习惯|或者.{0,30}习惯|(?:两个|两种|多个|几个)(?:习惯|方案|选择)[^。！？!?\n]{0,12}(?:可选|任选|选一个|选择其一|二选一))/u.test(previous)) return null;
   const plainBlock = previous.replace(/\*\*/gu, "");
   const labeledTitles = [...plainBlock.matchAll(/^\s*(?:[-*]\s*)?(?:习惯)?名称\s*[:：]/gmu)];
   const labeledActions = [...plainBlock.matchAll(/^\s*(?:[-*]\s*)?具体行为\s*[:：]/gmu)];
