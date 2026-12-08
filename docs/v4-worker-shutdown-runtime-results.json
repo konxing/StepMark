@@ -1,0 +1,48 @@
+{
+  "scope": "Fresh independent functional lifecycle runs using the production start-site launcher and its owned Worker",
+  "controlledProvider": true,
+  "realExternalAiCalls": false,
+  "nativePinAvailable": true,
+  "webRebuiltBetweenRuns": false,
+  "sequence": [
+    "Create an isolated functional runtime and fresh account",
+    "Send an ordinary SSE conversation through the normal HTTP API",
+    "Observe this conversation_analysis job DONE and read its committed public receipt",
+    "Immediately send stop to the site standard input",
+    "Measure site exit and verify no listening service remains"
+  ],
+  "baseline": {
+    "foregroundMs": 345,
+    "analysisDoneAndReceiptReadMs": 5343,
+    "analysisJobStatus": "DONE",
+    "receiptState": "committed",
+    "stopDispatch": "No wait after the committed receipt read; only one receipt GET followed the DONE observation",
+    "doneObservationToStopMs": null,
+    "receiptReadToStopMs": null,
+    "separateDispatchIntervalsRecorded": false,
+    "stopToSiteExitMs": 6028,
+    "siteExitCode": 1,
+    "listenerRemaining": false,
+    "wrapperExitCode": 0,
+    "isolatedRuntimeCleanedByWrapper": true
+  },
+  "fixed": {
+    "foregroundMs": 369,
+    "analysisDoneAndReceiptReadMs": 5477,
+    "analysisJobStatus": "DONE",
+    "receiptState": "committed",
+    "doneObservationToStopMs": 20,
+    "receiptReadToStopMs": 0,
+    "stopToSiteExitMs": 77,
+    "siteExitCode": 0,
+    "listenerRemaining": false,
+    "wrapperExitCode": 0,
+    "isolatedRuntimeCleanedByWrapper": true
+  },
+  "change": "Worker shutdown disconnects the shared global Prisma client when distinct from its owned client, then always disconnects the owned client",
+  "conclusion": "The same immediate-stop lifecycle changed from a six-second nonzero exit to a 77ms graceful exit without extending the shutdown timeout",
+  "limits": [
+    "This controlled-provider run verifies process lifecycle, not real-provider quality or long-term stability",
+    "The baseline did not separately timestamp the DONE-to-receipt interval"
+  ]
+}

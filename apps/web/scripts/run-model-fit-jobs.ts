@@ -259,7 +259,14 @@ main()
         try {
           await retentionPool?.end();
         } finally {
-          await db.$disconnect();
+          // Conversation services may lazily create the shared application
+          // client in this Worker process as well as the bounded job client.
+          const sharedDb = (globalThis as { stepmarkPrisma?: PrismaClient }).stepmarkPrisma;
+          try {
+            if (sharedDb && sharedDb !== db) await sharedDb.$disconnect();
+          } finally {
+            await db.$disconnect();
+          }
         }
       }
     }
