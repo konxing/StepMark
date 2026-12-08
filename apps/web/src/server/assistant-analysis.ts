@@ -34,7 +34,7 @@ import { groundAssistantPractice, issuePracticeProof, prepareAssistantPractice }
 import { findPracticeFeedbackEvidence } from "@/server/assistant-practice-actions";
 import { readAssistantPersonalContext } from "@/server/assistant-personal-context";
 import { readConversationContext } from "./assistant-conversation-history";
-import { completedConversationHabit, groundConversationReflectionEvent, readAssistantHabitEventContext, readPreviousConversationHabit } from "./assistant-habit-event-context";
+import { completedConversationHabit, groundConversationReflectionEvent, readAssistantHabitEventContext, readPreviousConversationHabit, validatedConversationRetelling } from "./assistant-habit-event-context";
 import { PendingHabitCreation, readPendingHabitCreationContext, recoverHabitCreationHistory, waitForPendingHabitCreation } from "./assistant-conversation-dependency";
 
 import type { AssistantRequest } from "./assistant-request";
@@ -115,6 +115,8 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
           when: null, initiationLevel: null, confidence: 0, quote: null, reply: "本次分析暂不可用。"
         }, assistantProviderConfig().model);
       });
+      const retelling = validatedConversationRetelling(body.message, previousHabit, habitEvents);
+      if (retelling && (!proposal.goalAction || proposal.goalAction.op === "none") && !proposal.practice) return retelling;
       await waitForPendingHabitCreation(db, ownerId, contextualBody, proposal.plan, habits);
       const allowed = groundConversationReflectionEvent(authorizeAssistantCommand(proposal.plan, body.message, habits, history,
         completedConversationHabit(habitEvents)), habitEvents);

@@ -23,6 +23,7 @@ test("an explicit addition to the goal list is creation consent without a magic 
   for (const text of [
     "不要把“整理一篇读书笔记”添加到目标列表。",
     "先别添加目标“整理一篇读书笔记”。",
+    "请把“整理一篇读书笔记”添加到目标列表，先别保存。",
     "如果添加目标“整理一篇读书笔记”。",
     "同事想整理一篇读书笔记，请添加到目标列表。",
     "能把“整理一篇读书笔记”添加到目标列表吗？",

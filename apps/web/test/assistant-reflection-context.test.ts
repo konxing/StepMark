@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import type { Prisma, PrismaClient } from "../src/generated/prisma/client";
 import type { AssistantHistory } from "@stepmark/contracts";
 import { authorizeAssistantCommand, verifiedInitiationEvidence, type ParsedAssistantCommand } from "../src/server/assistant-command";
-import { completedConversationHabit, groundConversationReflectionEvent, readAssistantHabitEventContext } from "../src/server/assistant-habit-event-context";
+import { completedConversationHabit, groundConversationReflectionEvent, readAssistantHabitEventContext,
+  readPreviousConversationHabit, validatedConversationRetelling } from "../src/server/assistant-habit-event-context";
 import { canEnrichUnscoredConversationReflection, executeAssistantHabitAction } from "../src/server/assistant-habit-actions";
 
 const owner = "00000000-0000-4000-8000-000000000001";
@@ -92,6 +93,39 @@ test("a specific follow-up may take an unscored conversation event slot without 
   assert.equal(canEnrichUnscoredConversationReflection({ ...previous, initiationLevel: 2 }), false);
   assert.equal(canEnrichUnscoredConversationReflection({ ...previous, aiLevel: 3 }), false);
   assert.equal(canEnrichUnscoredConversationReflection({ ...previous, reviewStatus: "rejected" }), false);
+});
+
+test("a verified same-occurrence retelling is read-only and only its server-marked chat receipt carries context", async () => {
+  const text = "我再补充一下，刚说的就是上午那一次，不是又做了一次。";
+  const previous = { ...habit, eventId };
+  const acknowledgement = validatedConversationRetelling(text, previous, [event]);
+  assert.ok(acknowledgement);
+  assert.equal(acknowledgement.analysisIntent, "chat");
+  assert.equal(acknowledgement.change, null);
+  assert.deepEqual(acknowledgement.habitContext, { habitId: habit.id, habitTitle: habit.title, eventId });
+  assert.ok(validatedConversationRetelling("补充的是同一次，并非另一次。", previous, [event]));
+  for (const message of ["上午又做了一次。", "刚说的就是昨天下午那一次，不是又做了一次。",
+    "刚才日期说错了，是昨天上午做的，不是今天上午。", "上午同一次，不是又做了一次，现在开始得很自然。",
+    "上午同一次，不是又做了一次，其实没有做。", "下午那一次，不是又做了一次。"])
+    assert.equal(validatedConversationRetelling(message, previous, [event]), undefined);
+  for (const events of [[], [{ ...event, completed: false }], [{ ...event, habitId: owner }]])
+    assert.equal(validatedConversationRetelling(text, previous, events), undefined);
+  assert.equal(validatedConversationRetelling(text, habit, [event]), undefined);
+
+  let receipt: Record<string, unknown> = acknowledgement;
+  const previousRequest = "00000000-0000-4000-8000-000000000004";
+  const db = { assistantAction: { findUnique: async ({ where }: { where: { userId_requestId: unknown } }) => {
+    assert.deepEqual(where.userId_requestId, { userId: owner, requestId: previousRequest });
+    return { intent: "conversation", result: { userMessage: text, analysisReceipt: receipt } };
+  } } } as unknown as PrismaClient;
+  const body = { requestId: owner, consentToAI: true as const, responseMode: "conversation" as const,
+    localDate: "2026-12-08", message: "刚才日期说错了，是昨天上午做的，不是今天上午。",
+    history: [{ role: "user" as const, text }], historyRefs: [`${previousRequest}:user`] };
+  assert.deepEqual(await readPreviousConversationHabit(db, owner, body, [habit]), previous);
+  receipt = { analysisIntent: "chat", habitContext: acknowledgement.habitContext };
+  assert.equal(await readPreviousConversationHabit(db, owner, body, [habit]), undefined);
+  receipt = { ...acknowledgement, change: { habitId: habit.id, habitTitle: habit.title, eventId } };
+  assert.equal(await readPreviousConversationHabit(db, owner, body, [habit]), undefined);
 });
 
 test("an authorized ungraded feeling replaces only an unscored event slot and a completion quote creates no feeling slot", async () => {

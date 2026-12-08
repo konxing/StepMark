@@ -57,8 +57,22 @@ test("an immediate unnamed feedback can bind the recent unique accepted proposal
 
 test("independent owned feedback and ordinary chat do not wait for a creation", async () => {
   const db = {} as PrismaClient;
-  await waitForPendingHabitCreation(db, owner, body, { ...proposal, habitId: owner }, [{ id: owner, title: "阅读" }], now);
+  await waitForPendingHabitCreation(db, owner, { ...body, message: "今天上午完成了阅读。" },
+    { ...proposal, habitId: owner }, [{ id: owner, title: "阅读" }], now);
   await waitForPendingHabitCreation(db, owner, body, { ...proposal, intent: "chat" }, [], now);
+});
+
+test("a stale owned model ID or prior feeling quote cannot bypass the accepted creation dependency", async () => {
+  const { db } = store();
+  const other = { id: owner, title: "阅读" };
+  const current = { ...body, message: "今天上午做了。" };
+  await assert.rejects(waitForPendingHabitCreation(db, owner, current,
+    { ...proposal, habitId: other.id, intent: "record_reflection", when: null, confidence: .6, quote: "这次开始得很自然" },
+    [other], now), PendingHabitCreation);
+  const feeling = { ...body, message: "这次开始得很自然。", history: [...body.history!,
+    { role: "user" as const, text: current.message }, { role: "assistant" as const, text: "先列假设这次感觉怎么样？" }] };
+  await assert.rejects(waitForPendingHabitCreation(db, owner, feeling,
+    { ...proposal, habitId: other.id, intent: "record_reflection", when: null, quote: feeling.message }, [other], now), PendingHabitCreation);
 });
 
 test("a hypothetical or unrelated turn is not held behind the pending creation", async () => {

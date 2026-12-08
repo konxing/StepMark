@@ -109,7 +109,7 @@ function requestsGoalCreation(text: string) {
   const clauses = text.split(/[，,。！？!?；;\r\n]+/u);
   const creation = /(?:添加|加入|放进|放到|保存|创建|建立)[^。！？!?；;]{0,24}(?:目标|列表)|(?:目标|列表)[^。！？!?；;]{0,24}(?:添加|加入|放进|放到|保存|创建|建立)/u;
   const refusal = /(?:不要|别|不用|不想|不需要|暂不|先不|不允许)(?:现在|立即|马上|再)?(?:把[^，,]{1,180})?(?:添加|加入|放进|放到|保存|创建|建立)|(?:添加|加入|保存|创建|建立)[^，,]{0,12}(?:以后再|先等等|暂缓)/u;
-  if (clauses.some(clause => creation.test(clause) && refusal.test(clause))) return false;
+  if (clauses.some(clause => refusal.test(clause) && (creation.test(clause) || !clause.includes("习惯")))) return false;
   return recordWords.test(text) || goalStatement.test(text) || clauses.some(clause => creation.test(clause));
 }
 const goalStatement =

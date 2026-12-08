@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { observationDay, recentHabitContext, type OwnedHabit, type SafeAssistantCommand } from "./assistant-command";
+import { conversationalOpportunityKey, observationDay, recentHabitContext, type OwnedHabit, type SafeAssistantCommand } from "./assistant-command";
 import type { AssistantHistory } from "@stepmark/contracts";
 import { isOpportunityCorrection } from "./assistant-opportunity-identity";
 import type { AssistantRequest } from "./assistant-request";
@@ -18,12 +18,16 @@ export async function readPreviousConversationHabit(db: PrismaClient, userId: st
   });
   const data = row?.result as { userMessage?: string; analysisReceipt?: {
     analysisIntent?: string; actionStatus?: string;
+    conversationHabitContextSource?: string; goal?: unknown; progress?: unknown; workEvidenceAdded?: number;
     habitContext?: { habitId?: string; habitTitle?: string; eventId?: string };
     change?: { habitId?: string; habitTitle?: string; eventId?: string };
   } } | undefined;
   const receipt = data?.analysisReceipt;
+  const validatedRetelling = receipt?.analysisIntent === "chat" && receipt.conversationHabitContextSource === "validated_retelling" &&
+    receipt.habitContext?.eventId && !receipt.change && !receipt.goal && !receipt.progress && !receipt.workEvidenceAdded;
   if (row?.intent !== "conversation" || data?.userMessage !== previousUser || !receipt ||
-    receipt.actionStatus === "needs_clarification" || !["record_opportunity", "record_reflection", "check_progress"].includes(receipt.analysisIntent ?? "")) return;
+    receipt.actionStatus === "needs_clarification" || (!validatedRetelling &&
+      !["record_opportunity", "record_reflection", "check_progress"].includes(receipt.analysisIntent ?? ""))) return;
   const context = receipt.habitContext ?? receipt.change;
   const habit = habits.find(habit => habit.id === context?.habitId && habit.title === context.habitTitle);
   if (!habit || habits.some(other => body.message.includes(other.title) && other.id !== habit.id)) return;
@@ -34,6 +38,28 @@ export type AssistantHabitEventContext = {
   id: string; habitId: string; opportunityKey: string; revision: number;
   eligible: boolean; completed: boolean; sourceQuote?: string; followsCompletion?: boolean;
 };
+
+/** A restatement is not new execution or a new feeling. This acknowledgement
+ * requires both the exact committed prior receipt and this turn's owned event. */
+export function validatedConversationRetelling(message: string,
+  previous: (OwnedHabit & { eventId?: string }) | undefined, events: readonly AssistantHabitEventContext[]) {
+  if (!previous?.eventId || !/(?:同一(?:次|件)|那一次|那次|刚说的|刚才那)/u.test(message) ||
+      !/(?:不是|并非|没有|没)(?:又|另|再|新增|新的?)[^，,。！？!?；;]{0,10}(?:一次|做|完成)/u.test(message) ||
+      isOpportunityCorrection(message) ||
+      /\d{4}-\d{2}-\d{2}|天|日|周|月|号|时间|感觉|感受|开始|启动|自然|顺手|提醒|犹豫|刻意|没(?:有)?(?:做|完成)|未(?:做|完成)|(?:并非|不是)(?:做|完成)|创建|建立|添加|目标|评分|评估|删除|取消|归档|如果|假如|[？?]/u.test(message)) return;
+  const matching = events.filter(event => event.id === previous.eventId && event.habitId === previous.id && event.eligible && event.completed);
+  if (matching.length !== 1) return;
+  const event = matching[0]!;
+  const day = /^(?:daily|session):(\d{4}-\d{2}-\d{2})(?::|$)/u.exec(event.opportunityKey)?.[1];
+  if (!day) return;
+  const mentionedKey = conversationalOpportunityKey(day, message);
+  if (mentionedKey.startsWith("session:") && mentionedKey !== event.opportunityKey &&
+      !event.opportunityKey.startsWith(mentionedKey + ":")) return;
+  const reply = `已核对「${previous.title}」，说的是原来同一次记录，没有新增执行或感受。`;
+  return { reply, analysisNotice: reply, analysisIntent: "chat" as const, change: null, progress: null,
+    conversationHabitContextSource: "validated_retelling" as const,
+    habitContext: { habitId: previous.id, habitTitle: previous.title, eventId: event.id } };
+}
 
 /** Bounded owned events for the stated day, plus an exact prior-turn completion. */
 export async function readAssistantHabitEventContext(

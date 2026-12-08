@@ -21,6 +21,7 @@ import type { AssistantResearchAuthorization } from "./research/assistant-resear
 
 export type AssistantResult = AssistantHabitResult & {
   analysisIntent?: SafeAssistantCommand["intent"];
+  conversationHabitContextSource?: "validated_retelling";
   workEvidenceAdded?: number;
   growthEvidence?: GrowthEvidenceReceipt;
   goal?: unknown;

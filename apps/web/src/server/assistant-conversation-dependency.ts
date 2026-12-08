@@ -88,8 +88,9 @@ export async function waitForPendingHabitCreation(
   habits: readonly OwnedHabit[], now = new Date()
 ) {
   if (proposal.intent !== "record_opportunity" && proposal.intent !== "record_reflection") return;
-  // A concrete owned target is independent; an unowned model ID is never rebound.
-  if (proposal.habitId || habits.some(({ title }) => body.message.includes(title))) return;
+  // An explicitly named owned target is independent. A model-selected ID alone
+  // cannot override this conversation's accepted, still-pending proposal.
+  if (habits.some(({ title }) => body.message.includes(title))) return;
   const waiting = (await readQueuedHabitCreations(db, userId, body, habits)).filter(plan => !plan.createdHabit);
   const history = body.history ?? [];
   const dependencies = waiting.flatMap(plan => {
@@ -98,9 +99,21 @@ export async function waitForPendingHabitCreation(
     // This temporary reference only checks factuality before waiting. It is
     // never executed or offered to the provider as an owned habit.
     const target = { id: plan.requestId, title: plan.title };
-    const grounded = authorizeAssistantCommand({ ...proposal, habitId: target.id }, body.message, [target],
-      [...history, { role: "assistant", text: `待处理的习惯提案：${target.title}` }]);
-    return grounded.intent === proposal.intent ? [plan] : [];
+    const context = [...history, { role: "assistant" as const, text: `待处理的习惯提案：${target.title}` }];
+    // This rejects nonfactual/unrelated text only to decide whether to WAIT.
+    // A stale model classification or quote must not save a dependent reply
+    // against another owned habit. After creation a fresh normal proposal is
+    // still required; these temporary commands are never executed.
+    const candidates = [proposal,
+      { ...proposal, intent: "record_opportunity" as const, status: "done" as const, when: null,
+        occurredOn: null, quote: null, initiationLevel: null, confidence: 1 },
+      { ...proposal, intent: "record_reflection" as const, when: null, occurredOn: null,
+        quote: body.message, initiationLevel: null, confidence: 1 }];
+    const factual = candidates.some(candidate => {
+      const grounded = authorizeAssistantCommand({ ...candidate, habitId: target.id }, body.message, [target], context);
+      return grounded.intent === "record_opportunity" || grounded.intent === "record_reflection";
+    });
+    return factual ? [plan] : [];
   });
   if (dependencies.length !== 1) return;
   const retryAt = dependencies[0]!.notBefore;
