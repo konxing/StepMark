@@ -251,7 +251,8 @@ test("natural ability review retries durable material once and rejects a source 
   Object.assign(source, { assessmentRevision: 0 });
   await process(new Date(start.getTime() + 31_000));
   assert.equal(jobs[0]!.status, "DONE");
-  assert.deepEqual(jobs[0]!.result, { reviewRecorded: true });
+  assert.deepEqual(jobs[0]!.result, { reviewRecorded: true, assessmentCount: 1,
+    practiceRecorded: false, canonicalContributionCount: 0, assessmentIssues: [], assessmentNotice: null });
   assert.equal(writes.length, 1);
   assert.equal(jobs.filter((row) => row.subjectType === "ability" && row.subjectId === "thinking").length, 1);
 

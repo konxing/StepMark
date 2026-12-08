@@ -35,6 +35,8 @@ type AssistantExecution = {
   localDate: string;
   command: SafeAssistantCommand;
   model: string;
+  /** Analysis metadata is opt-in; direct execution keeps its existing shape. */
+  analysisIntent?: SafeAssistantCommand["intent"];
   signal?: AbortSignal;
   requestFingerprint?: string;
   researchAuthorization?: AssistantResearchAuthorization;
@@ -205,6 +207,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
       if (args.decide) {
         Object.assign(result, await args.decide(tx, result));
       }
+      if (args.analysisIntent !== undefined) result.analysisIntent = args.analysisIntent;
       requireLiveRequest();
       const wroteEvidence = Boolean(result.workEvidenceAdded || result.growthEvidence?.reviewRecorded || result.growthEvidence?.reviewPending);
       if ((command.intent !== "check_progress" && command.intent !== "chat" && command.intent !== "clarify") ||

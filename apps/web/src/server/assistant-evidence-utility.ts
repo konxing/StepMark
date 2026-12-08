@@ -70,7 +70,8 @@ export async function persistAssistantFollowUpResult(
   }
   const result = JSON.parse(JSON.stringify({
     ...(stored as Record<string, unknown>),
-    followUp: input.result.followUp
+    followUp: input.result.followUp,
+    ...(input.result.analysisIntent ? { analysisIntent: input.result.analysisIntent } : {})
   })) as Prisma.InputJsonValue;
   const updated = await db.assistantAction.updateMany({
     where: {

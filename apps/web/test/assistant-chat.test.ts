@@ -26,12 +26,16 @@ test("AI output is a proposal, not arbitrary database authorization",()=>{
   assert.equal(authorizeAssistantCommand(
     template("record_opportunity",{habitId:own.id,status:"done",when:"today"}),
     "今天睡前阅读做了吗？",[own]).intent,"clarify");
+  for(const when of ["today",null] as const){
+    const recovered=authorizeAssistantCommand(
+      template("record_opportunity",{habitId:own.id,status:"done",when}),
+      "昨天完成了睡前阅读",[own]);
+    assert.equal(recovered.intent,"record_opportunity");
+    assert.equal(recovered.when,"yesterday");
+  }
   assert.equal(authorizeAssistantCommand(
     template("record_opportunity",{habitId:own.id,status:"done",when:"today"}),
-    "昨天完成了睡前阅读",[own]).intent,"clarify");
-  assert.equal(authorizeAssistantCommand(
-    template("record_opportunity",{habitId:own.id,status:"done",when:null}),
-    "昨天完成了睡前阅读",[own]).intent,"clarify");
+    "今天和昨天都完成了睡前阅读",[own]).intent,"clarify");
   assert.equal(authorizeAssistantCommand(
     template("record_opportunity",{habitId:own.id,status:"done",when:"yesterday"}),
     "昨天完成了睡前阅读",[own]).intent,"record_opportunity");
@@ -57,6 +61,7 @@ test("chat cannot misrecord hypothetical, future or third-party achievements",()
   const habit={id:randomUUID(),title:"睡前阅读"};
   const plans=[
     ["假设昨天完成了睡前阅读","yesterday"],
+    ["假设 昨天完成了睡前阅读","yesterday"],
     ["明天打算完成睡前阅读","today"],
     ["我的朋友今天完成了睡前阅读","today"],
     ["今天完成了睡前阅读，但先不要记录","today"],
@@ -360,16 +365,22 @@ test("AI reflection date cannot be invented; explicit date may link to matching 
   const h={id:randomUUID(),title:"睡前阅读"};
   for(const [text,when] of [
     ["我感觉睡前阅读开始时很自然","today"],
-    ["今天睡前阅读开始时很自然",null],
-    ["昨天睡前阅读开始时很自然","today"]
+    ["今天和昨天睡前阅读开始时很自然","today"]
   ] as const){
     const result=authorizeAssistantCommand(template("record_reflection",{
       habitId:h.id,when,quote:"开始时很自然",initiationLevel:4
     }),text,[h]);
     assert.equal(result.intent,"clarify",text);
   }
-  const yesterday=authorizeAssistantCommand(template("record_reflection",{
-    habitId:h.id,when:"yesterday",quote:"开始时很自然",initiationLevel:4
-  }),"昨天睡前阅读开始时很自然",[h]);
-  assert.equal(yesterday.intent,"record_reflection");
+  for(const [text,when,expectedDay] of [
+    ["今天睡前阅读开始时很自然",null,"today"],
+    ["昨天睡前阅读开始时很自然","today","yesterday"],
+    ["昨天睡前阅读开始时很自然","yesterday","yesterday"]
+  ] as const){
+    const recovered=authorizeAssistantCommand(template("record_reflection",{
+      habitId:h.id,when,quote:"开始时很自然",initiationLevel:4
+    }),text,[h]);
+    assert.equal(recovered.intent,"record_reflection");
+    assert.equal(recovered.when,expectedDay);
+  }
 });

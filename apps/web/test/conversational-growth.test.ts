@@ -57,6 +57,9 @@ test("literal natural initiation statements retain the self-report role without 
   assert.equal(directInitiationEvidence("我现在不需要提醒就会犹豫，不是自然启动。"), null);
   assert.equal(authorizeAssistantCommand({ ...command,intent:"record_opportunity",habitId:habit.id,status:"done",when:"today" },
     "假设现在我今天完成了多假设思考。",[habit]).intent,"clarify");
+  const yesterday = { ...command, intent:"record_opportunity", habitId:habit.id, status:"done", when:"yesterday" };
+  assert.equal(authorizeAssistantCommand(yesterday,"假设昨天完成了多假设思考。",[habit]).intent,"clarify");
+  assert.equal(authorizeAssistantCommand(yesterday,"昨天完成了多假设思考。",[habit]).intent,"record_opportunity");
 });
 
 test("a stated yesterday uses the client calendar even when AI invents a nonliteral ISO date", () => {

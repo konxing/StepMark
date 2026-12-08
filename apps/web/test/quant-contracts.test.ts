@@ -22,13 +22,32 @@ test("history is bounded and role restricted", () => {
     true
   );
   assert.equal(
-    assistantHistorySchema.safeParse(Array.from({ length: 7 }, () => ({ role: "user", text: "x" })))
+    assistantHistorySchema.safeParse(Array.from({ length: 128 }, () => ({ role: "user", text: "x" })))
+      .success,
+    true
+  );
+  assert.equal(
+    assistantHistorySchema.safeParse(Array.from({ length: 129 }, () => ({ role: "user", text: "x" })))
       .success,
     false
   );
   assert.equal(assistantHistorySchema.safeParse([{ role: "system", text: "x" }]).success, false);
   assert.equal(
-    assistantHistorySchema.safeParse([{ role: "user", text: "x".repeat(301) }]).success,
+    assistantHistorySchema.safeParse([{ role: "user", text: "x".repeat(16000) }]).success,
+    true
+  );
+  assert.equal(
+    assistantHistorySchema.safeParse([{ role: "user", text: "x".repeat(16001) }]).success,
+    false
+  );
+  assert.equal(
+    assistantHistorySchema.safeParse(Array.from({ length: 6 }, () => ({ role: "user", text: "x".repeat(16000) })))
+      .success,
+    true
+  );
+  assert.equal(
+    assistantHistorySchema.safeParse(Array.from({ length: 7 }, () => ({ role: "user", text: "x".repeat(16000) })))
+      .success,
     false
   );
 });

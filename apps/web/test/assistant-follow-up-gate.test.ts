@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import type { PrismaClient } from "../src/generated/prisma/client";
+import { persistAssistantFollowUpResult } from "../src/server/assistant-evidence-utility";
 import {
   evaluateFollowUp,
   hasDurableAssistantReceipt
@@ -58,4 +60,40 @@ test("a receipt exists for write intents and for any turn that wrote something",
   assert.equal(hasDurableAssistantReceipt({ intent: "clarify", wrote: false }), false);
   assert.equal(hasDurableAssistantReceipt({ intent: "check_progress", wrote: false }), false);
   assert.equal(hasDurableAssistantReceipt({ intent: "check_progress", wrote: true }), true);
+});
+
+test("follow-up persistence preserves the analysis intent and exact first response on replay", async () => {
+  for (const followUp of ["开始时是什么感觉？",null]) {
+    let stored:Record<string,unknown> = {reply:"习惯已建立。",change:{kind:"habit_created",habitId:"habit-1",habitTitle:"阅读"},progress:null};
+    let writes=0;
+    const db={assistantAction:{
+      findUnique:async()=>({messageDigest:"fingerprint",intent:"create_habit",result:structuredClone(stored)}),
+      updateMany:async(input:{where:{result:{equals:unknown}};data:{result:Record<string,unknown>}})=>{
+        assert.deepEqual(input.where.result.equals,stored);
+        stored=structuredClone(input.data.result);writes++;return{count:1};
+      }
+    }} as unknown as Pick<PrismaClient,"assistantAction">;
+    const result={reply:"习惯已建立。",change:{kind:"habit_created" as const,habitId:"habit-1",habitTitle:"阅读"},
+      progress:null,analysisIntent:"create_habit" as const,followUp};
+    const input={userId:"owner-1",requestId:"request-1",messageDigest:"fingerprint",intent:"create_habit",
+      followUpAsked:followUp !== null,result};
+    const first=await persistAssistantFollowUpResult(db,input);
+    assert.deepEqual(stored,first);
+    const replay=await persistAssistantFollowUpResult(db,{...input,result:{...result,followUp:"后来的问题？"}});
+    assert.deepEqual(replay,first);
+    assert.equal(writes,1,"replay must keep the first committed follow-up");
+  }
+});
+
+test("a competing completed receipt still wins the follow-up compare-and-swap",async()=>{
+  let stored:Record<string,unknown>={reply:"已保存",change:null,progress:null};
+  const winner={...stored,analysisIntent:"create_habit",followUp:null};
+  const db={assistantAction:{
+    findUnique:async()=>({messageDigest:"fingerprint",intent:"create_habit",result:structuredClone(stored)}),
+    updateMany:async()=>{stored=winner;return{count:0};}
+  }} as unknown as Pick<PrismaClient,"assistantAction">;
+  const replay=await persistAssistantFollowUpResult(db,{userId:"owner-1",requestId:"request-1",messageDigest:"fingerprint",
+    intent:"create_habit",followUpAsked:true,result:{reply:"已保存",change:null,progress:null,
+      analysisIntent:"create_habit",followUp:"现在开始的感觉？"}});
+  assert.deepEqual(replay,winner);
 });
