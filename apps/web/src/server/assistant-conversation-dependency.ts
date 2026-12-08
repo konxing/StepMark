@@ -33,24 +33,36 @@ async function readQueuedHabitCreations(db: PrismaClient, userId: string, body: 
     createdAt: { lt: current.createdAt },
     OR: [{ status: { in: ["PENDING", "CLAIMED", "DONE"] } }, { status: "SKIPPED", lastError: CONVERSATION_DEFERRED }] },
     orderBy: { createdAt: "desc" }, take: 8, select: { inputPayload: true, notBefore: true, status: true, result: true } });
-  return waiting.flatMap(({ inputPayload, notBefore, status, result }) => {
+  const queued: QueuedCreation[] = [];
+  for (const { inputPayload, notBefore, status, result } of waiting) {
     const parsed = assistantRequestSchema.safeParse((inputPayload as { body?: unknown } | null)?.body);
-    if (!parsed.success || parsed.data.requestId === body.requestId) return [];
+    if (!parsed.success || parsed.data.requestId === body.requestId) continue;
     // Creation's authorization and recovery read the same persisted foreground
     // history, including when the provider failed before interpreting assent.
     const displayed = readDisplayedHabitProposal(parsed.data.history ?? []);
-    if (!displayed) return [];
+    if (!displayed) continue;
     const change = result && typeof result === "object" && !Array.isArray(result) ? result.change : null;
     const createdHabit = change && typeof change === "object" && !Array.isArray(change) && change.kind === "habit_created"
       ? habits.find(habit => habit.id === change.habitId && habit.title === displayed.title && change.habitTitle === displayed.title)
       : undefined;
-    if (status === "DONE" && !createdHabit) return [];
     const accepted = Boolean(createdHabit || readAcceptedHabitProposal(parsed.data.message, parsed.data.history ?? []));
-    return [{ title: displayed.title, action: displayed.action, ...(displayed.cue === undefined ? {} : { cue: displayed.cue }),
+    const candidate: QueuedCreation = { title: displayed.title, action: displayed.action, ...(displayed.cue === undefined ? {} : { cue: displayed.cue }),
       requestId: parsed.data.requestId, notBefore, response: parsed.data.message,
       acceptance: accepted ? "accepted" as const : "awaiting_interpretation" as const,
-      ...(createdHabit ? { createdHabit } : {}) }];
-  });
+      ...(createdHabit ? { createdHabit } : {}) };
+    if (status === "DONE" && !createdHabit) {
+      // Creation may commit after this analysis captured its owned-habit list.
+      // Verify only this exact conversation's new active habit, then refresh the
+      // entire analysis on its normal deferred retry instead of merging snapshots.
+      if (change && typeof change === "object" && !Array.isArray(change) && change.kind === "habit_created" &&
+          typeof change.habitId === "string" && change.habitTitle === displayed.title && referencesCreation(body, candidate) &&
+          await db.habit.findFirst({ where: { id: change.habitId, userId, title: displayed.title, archivedAt: null }, select: { id: true } }))
+        throw new PendingHabitCreation(new Date(Date.now() + 2_000));
+      continue;
+    }
+    queued.push(candidate);
+  }
+  return queued;
 }
 
 function referencesCreation(body: AssistantRequest, plan: QueuedCreation) {

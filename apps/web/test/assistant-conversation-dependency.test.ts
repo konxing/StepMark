@@ -37,7 +37,7 @@ function store(pending = true, parentBody = parent, result?: unknown) {
       return pending ? [{ inputPayload: { body: parentBody }, notBefore: retryAt,
         status: result === undefined ? "PENDING" : "DONE", result: result ?? null }] : [];
     }
-  } } as unknown as PrismaClient;
+  }, habit: { findFirst: async () => null } } as unknown as PrismaClient;
   return { db, retryAt };
 }
 
@@ -121,6 +121,29 @@ test("an unresolved response never becomes a saved habit when interpretation dec
   const db = store(true, declined, { change: null }).db;
   assert.deepEqual(await readPendingHabitCreationContext(db, owner, body, []), []);
   assert.deepEqual(await recoverHabitCreationHistory(db, owner, body, []), body.history);
+});
+
+test("a just-committed exact owned creation defers a stale snapshot and a fresh snapshot proceeds", async () => {
+  const habit = { id: "00000000-0000-4000-8000-000000000004", title: "先列假设" };
+  const { db } = store(true, parent, { change: { kind: "habit_created", habitId: habit.id, habitTitle: habit.title } });
+  let available = true, lookups = 0;
+  db.habit.findFirst = (async ({ where, select }: any) => {
+    lookups++;
+    assert.deepEqual(where, { id: habit.id, userId: owner, title: habit.title, archivedAt: null });
+    assert.deepEqual(select, { id: true });
+    return available ? { id: habit.id } : null;
+  }) as typeof db.habit.findFirst;
+  const before = Date.now();
+  await assert.rejects(recoverHabitCreationHistory(db, owner, body, []), (error: unknown) =>
+    error instanceof PendingHabitCreation && error.retryAt.getTime() >= before + 2_000);
+  assert.equal(lookups, 1);
+  const fresh = await recoverHabitCreationHistory(db, owner, body, [habit]);
+  assert.equal(fresh.at(-1)?.text, "已建立「先列假设」。");assert.equal(lookups, 1);
+  // The exact owner/active predicate returns null for foreign, archived or absent rows.
+  available = false;
+  assert.deepEqual(await recoverHabitCreationHistory(db, owner, body, []), body.history);assert.equal(lookups, 2);
+  assert.deepEqual(await recoverHabitCreationHistory(db, owner, { ...body, history: [] }, []), []);
+  assert.equal(lookups, 2);
 });
 
 test("an undated own feeling waits only for its exact preceding pending completion", async () => {
