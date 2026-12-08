@@ -146,6 +146,45 @@ test("a just-committed exact owned creation defers a stale snapshot and a fresh 
   assert.equal(lookups, 2);
 });
 
+test("restated routine acknowledgements keep the original parent and prefer its real committed habit", async () => {
+  const completionId = "00000000-0000-4000-8000-000000000006";
+  const habit = { id: "00000000-0000-4000-8000-000000000004", title: "先列假设" };
+  const completion = { ...body, requestId: completionId, history: [
+    ...history, { role: "user" as const, text: parent.message }, history[1]!
+  ] };
+  const feeling = { ...body, message: "这次开始得很自然，不用刻意提醒。", history: [
+    ...completion.history, { role: "user" as const, text: completion.message },
+    { role: "assistant" as const, text: "先列假设这次开始时感觉怎么样？" }
+  ] };
+  const { db, retryAt } = store();
+  const row = (input: AssistantRequest, status = "PENDING", result: unknown = null) =>
+    ({ inputPayload: { body: input }, notBefore: retryAt, status, result });
+  let rows = [row(completion), row(parent)]; // The existing query is newest first.
+  db.modelFitJob.findMany = (async () => rows) as typeof db.modelFitJob.findMany;
+  assert.deepEqual((await readPendingHabitCreationContext(db, owner, feeling, [])).map(plan => plan.requestId), [parentId]);
+  await assert.rejects(waitForPendingHabitCreation(db, owner, feeling,
+    { ...proposal, intent: "record_reflection", when: null, quote: feeling.message }, [], now), PendingHabitCreation);
+  // An older same-routine response absent from this conversation cannot win.
+  rows.push(row({ ...parent, requestId: owner, message: "好的，执行这个安排。" }));
+  assert.deepEqual((await readPendingHabitCreationContext(db, owner, feeling, [])).map(plan => plan.requestId), [parentId]);
+  rows = [row(completion), row(parent, "DONE", { change: { kind: "habit_created", habitId: habit.id, habitTitle: habit.title } })];
+  assert.deepEqual(await readPendingHabitCreationContext(db, owner, feeling, [habit]), []);
+  assert.equal((await recoverHabitCreationHistory(db, owner, feeling, [habit])).at(-1)?.text, "已建立「先列假设」。");
+  const distinct = { ...parent, requestId: "00000000-0000-4000-8000-000000000007", message: "可以", history: [
+    { role: "user" as const, text: "换一种更短的行动。" },
+    { role: "assistant" as const, text: "名称：先列假设\n具体行为：写下一条待验证问题" }
+  ] };
+  const both = { ...feeling, history: [...parent.history!, { role: "user" as const, text: parent.message },
+    ...distinct.history, { role: "user" as const, text: distinct.message },
+    { role: "assistant" as const, text: "先列假设开始时感觉如何？" }] };
+  rows = [row(distinct), row(parent)];
+  assert.equal((await readPendingHabitCreationContext(db, owner, both, [])).length, 2);
+  const another = { ...habit, id: "00000000-0000-4000-8000-000000000008" };
+  rows = [row(completion, "DONE", { change: { kind: "habit_created", habitId: another.id, habitTitle: another.title } }),
+    row(parent, "DONE", { change: { kind: "habit_created", habitId: habit.id, habitTitle: habit.title } })];
+  assert.deepEqual(await recoverHabitCreationHistory(db, owner, feeling, [habit, another]), feeling.history);
+});
+
 test("an undated own feeling waits only for its exact preceding pending completion", async () => {
   const habit = { id: "00000000-0000-4000-8000-000000000004", title: "先列假设" };
   const other = { id: "00000000-0000-4000-8000-000000000005", title: "阅读" };

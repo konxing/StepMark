@@ -62,7 +62,19 @@ async function readQueuedHabitCreations(db: PrismaClient, userId: string, body: 
     }
     queued.push(candidate);
   }
-  return queued;
+  const routines = new Map<string, QueuedCreation[]>();
+  for (const plan of queued.filter(plan => referencesCreation(body, plan))) {
+    const identity = JSON.stringify([plan.title, plan.action]);
+    routines.set(identity, [...(routines.get(identity) ?? []), plan]);
+  }
+  return [...routines.values()].flatMap(plans => {
+    const createdIds = new Set(plans.flatMap(plan => plan.createdHabit ? [plan.createdHabit.id] : []));
+    // Repeated foreground acknowledgements may restate the same routine. They
+    // are not new creations: prefer its committed identity, or its oldest
+    // referenced pending parent. Different real identities remain ambiguous.
+    if (createdIds.size > 1) return plans;
+    return [createdIds.size === 1 ? plans.find(plan => plan.createdHabit)! : plans.at(-1)!];
+  });
 }
 
 function referencesCreation(body: AssistantRequest, plan: QueuedCreation) {
