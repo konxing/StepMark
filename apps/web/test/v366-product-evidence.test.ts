@@ -236,10 +236,13 @@ test("assistant evidence distinguishes occurrences and fences corrections indepe
   });
   type Row = { id: string; userId: string; revision: number; createdAt: Date; digest: string; context: unknown } & Record<string, unknown>;
   type EvidenceWhere = { userId: string; id: string; revision?: number };
-  type ReviewJob = Pick<Prisma.ModelFitJobUncheckedCreateInput, "dedupeKey" | "userId" | "subjectId" | "requestedRevision" | "status">;
+  type ReviewJob = Pick<Prisma.ModelFitJobUncheckedCreateInput,
+    "dedupeKey" | "userId" | "subjectId" | "subjectType" | "jobType" | "modelCode" | "requestedRevision" | "status" | "lastError">;
+  type ReviewBarrierWhere = Pick<ReviewJob,
+    "userId" | "subjectId" | "subjectType" | "jobType" | "modelCode" | "requestedRevision" | "status"> & { lastError: { in: string[] } };
   const rows: Row[] = [];
   const audits: unknown[] = [];
-  const reviews = new Map<string, ReviewJob>();
+  const reviews = new Map<string, ReviewJob & { updatedAt: Date }>();
   const findEvidence = ({ userId, id, revision }: EvidenceWhere) => rows.find((row) =>
     row.userId === userId && row.id === id && (revision === undefined || row.revision === revision));
   const db = {
@@ -279,11 +282,18 @@ test("assistant evidence distinguishes occurrences and fences corrections indepe
     habitEvent: { findMany: async () => [] },
     modelFitJob: {
       findUnique: async ({ where }: { where: { dedupeKey: string } }) => reviews.get(where.dedupeKey) ?? null,
+      findFirst: async ({ where }: { where: ReviewBarrierWhere }) => [...reviews.values()]
+        .filter((row) => row.userId === where.userId && row.subjectId === where.subjectId &&
+          row.subjectType === where.subjectType && row.jobType === where.jobType && row.modelCode === where.modelCode &&
+          row.requestedRevision === where.requestedRevision && row.status === where.status &&
+          typeof row.lastError === "string" && where.lastError.in.includes(row.lastError))
+        .sort((left, right) => right.updatedAt.getTime() - left.updatedAt.getTime())[0] ?? null,
       count: async () => reviews.size,
       updateMany: async () => ({ count: 0 }),
       upsert: async ({ create }: { create: ReviewJob }) => {
-        reviews.set(create.dedupeKey, create);
-        return create;
+        const row = { ...create, updatedAt: new Date() };
+        reviews.set(create.dedupeKey, row);
+        return row;
       }
     },
     user: { findUnique: async () => ({ personalModelAiConsentAt: new Date(grantAt), personalModelAiConsentRevokedAt: null }) },

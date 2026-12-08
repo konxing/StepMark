@@ -239,7 +239,7 @@ test("real Rust Worker persists four abilities and only the owner reads the proj
   const job = await runMeasurement(user.id);
   const body = await projection(user.id);
   assert.equal(body.abilityModelVersion, "ability-growth-index-v1");
-  assert.equal(body.abilityModelRevision, "1");
+  assert.equal(body.abilityModelRevision, "2", "the public growth revision separates assessor protocols from old mixed snapshots");
   assert.equal(body.abilities.length, 10);
   assert.ok(body.abilities.every((ability) => ability.scale === "0_100"));
   assert.equal(body.research?.status, "ready");

@@ -286,7 +286,7 @@ test("real assistant HTTP route: mocked LLM only proposes, server writes owner-o
   }
 });
 
-test("conversational check_progress agrees with dashboard even after AI-only note flood",async()=>{
+test("conversational check_progress preserves direct and grounded chat evidence after an ungrounded AI note flood",async()=>{
   const a=await db.user.create({data:{},select:{id:true}});
   const other=await db.user.create({data:{},select:{id:true}});
   try{
@@ -325,6 +325,7 @@ test("conversational check_progress agrees with dashboard even after AI-only not
       command,localDate:localDate(),model:"test-only"
     });
     assert.ok(result.progress);
+    assert.match(result.reply, /本人自评 1 天，对话估计 1 天/);
     assert.match(result.reply, /聊天启动感受暂定为 4\/4，来自 1 个实际执行日/);
     const token=(await issueSession(a.id,"WECHAT")).token;
     const route=await (await import("../src/app/api/v1/habits/[id]/progress/route")).GET(
@@ -333,8 +334,13 @@ test("conversational check_progress agrees with dashboard even after AI-only not
     );
     assert.equal(route.status,200);
     const dashboard=await route.json() as {progress:number;evidenceCount:number;
+      directRatingDays:number;inferredDays:number;evidenceBasis:string;automaticitySignal:number|null;
       evidenceStale:boolean;aiAnnotationCount:number;chatAutomaticity:{days:number;medianLow:number}|null};
-    assert.equal(dashboard.evidenceCount,1);
+    assert.equal(dashboard.directRatingDays,1,"recent AI notes must not evict the historical direct rating");
+    assert.equal(dashboard.inferredDays,1,"only the grounded conversation tied to a completed day contributes");
+    assert.equal(dashboard.evidenceCount,2,"one direct day and one inferred day are usable; the 95 ungrounded notes are not");
+    assert.equal(dashboard.evidenceBasis,"mixed");
+    assert.equal(dashboard.automaticitySignal,100,"unverified AI level-0 notes must not lower the grounded evidence");
     assert.equal(dashboard.aiAnnotationCount,96);
     assert.equal(dashboard.chatAutomaticity?.days,1);
     assert.equal(dashboard.chatAutomaticity?.medianLow,4);
