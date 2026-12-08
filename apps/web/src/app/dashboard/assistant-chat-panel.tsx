@@ -908,7 +908,7 @@ export default function AssistantChatPanel({
               onKeyDown={(event) => {
                 if (
                   event.key === "Enter" &&
-                  (event.ctrlKey || event.metaKey) &&
+                  !event.shiftKey &&
                   !event.nativeEvent.isComposing &&
                   event.keyCode !== 229
                 ) {
