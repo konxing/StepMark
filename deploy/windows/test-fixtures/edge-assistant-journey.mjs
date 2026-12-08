@@ -178,7 +178,7 @@ export async function verifyWebAssistantInEdge({ origin, cookie, message, goalId
     assert.equal(await evaluate("document.querySelectorAll('.assistant-message-user').length"), 0);
 
     await evaluate("document.querySelector('a[href=\"#goals\"]').click()");
-    await waitUntil(() => evaluate("document.querySelector('.workbench-toolbar h1')?.textContent === '目标与计划'"), "goals view");
+    await waitUntil(() => evaluate("document.querySelector('.workbench-toolbar h1')?.textContent === '目标计划'"), "goals view");
     await evaluate("document.querySelector('nav[aria-label=\"工作台导航\"] a[href=\"#workbench\"]').click()");
     await waitUntil(() => evaluate("!document.querySelector('#assistant-records').hidden"), "return to chat");
     assert.equal(await evaluate(visibleDraft), "我先确认文件编码 再核对读取方式。");

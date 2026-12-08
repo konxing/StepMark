@@ -679,6 +679,7 @@ test("research receipt polling stops at a terminal job status", async () => {
       researchConsent: true,
       chatConsentUser: "account-a"
     },
+    researchGrantAt: "2026-12-07T00:00:00.000Z",
     setData(update) {
       Object.assign(this.data, update);
     },
@@ -691,6 +692,7 @@ test("research receipt polling stops at a terminal job status", async () => {
       assert.notEqual(sent.data.requestId, "decision-1");
       assert.equal(path, `/api/v1/assistant?requestId=${sent.data.requestId}`);
       return {
+        userId: "account-a",
         decision: {
           decisionId: "decision-1",
           outcomes: [{

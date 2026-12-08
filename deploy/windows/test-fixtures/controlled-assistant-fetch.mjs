@@ -14,6 +14,18 @@ globalThis.fetch = async (input, init) => {
   console.log("STEPMARK_CONTROLLED_PROVIDER_FETCH");
   const request = JSON.parse(init?.body !== undefined ? String(init.body) :
     input instanceof Request ? await input.clone().text() : "");
+  if (request.stream === true) {
+    const encoder = new TextEncoder();
+    return new Response(new ReadableStream({ start(controller) {
+      controller.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{
+        delta: { content: "已收到，可查看研究状态。" }, finish_reason: null
+      }] })}\n\n`));
+      controller.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{
+        delta: {}, finish_reason: "stop"
+      }] })}\n\ndata: [DONE]\n\n`));
+      controller.close();
+    } }), { headers: { "Content-Type": "text/event-stream" } });
+  }
   const prompt = JSON.parse(request.messages[1].content);
   const practice = prompt.practiceContext && prompt.message === "我想提高泵站故障排查的推理质量" ? {
     op: "suggest", basisQuote: prompt.message, plan: {

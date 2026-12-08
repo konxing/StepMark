@@ -283,7 +283,7 @@ export default function AssistantChatPanel({
       if (owner.current !== taskOwner) return;
       const response = await fetch(`${assistantEndpoint}?requestId=${encodeURIComponent(requestId)}`, { cache: "no-store" }).catch(() => null);
       if (!response?.ok) continue;
-      const recovered = await response.json() as { userId: string; receipt?: Reply; receiptState?:string; errorCode?:string };
+      const recovered = await response.json() as { userId: string; receipt?: Reply; decision?:unknown; receiptState?:string; errorCode?:string };
       if (owner.current !== taskOwner || recovered.userId !== taskOwner) return;
       if (["failed","cancelled","skipped"].includes(recovered.receiptState ?? "")) {
         const text = recovered.errorCode === "ASSISTANT_RESEARCH_AUTHORIZATION_CHANGED"
@@ -295,6 +295,7 @@ export default function AssistantChatPanel({
       }
       if (!recovered.receipt) continue;
       const receipt = recovered.receipt;
+      void watchResearchDecision(requestId, receipt.decision ?? recovered.decision, taskOwner);
       if (receipt.practiceProposal) setPracticeProposal(receipt.practiceProposal);
       if (receipt.goalPlanProposal) setGoalPlanProposal(receipt.goalPlanProposal);
       const notes = receipt.analysisNotice ?? [receipt.change ? `已保存${receipt.change.habitTitle}的记录。` : "",
@@ -348,8 +349,8 @@ export default function AssistantChatPanel({
     }
   }, []);
   useEffect(() => {
-    researchAllowed.current = researchConsent;
-  }, [researchConsent]);
+    researchAllowed.current = consent && researchConsent;
+  }, [consent, researchConsent]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -403,7 +404,7 @@ export default function AssistantChatPanel({
     const syncPreferences = (event: StorageEvent) => {
       if (event.key !== key && event.key !== null) return;
       const next = readPreferences(userId);
-      researchAllowed.current = next.researchConsent;
+      researchAllowed.current = next.consent && next.researchConsent;
       setPreferences(next);
       if (!next.consent || !next.personalGrowth) setPracticeProposal(undefined);
       setRetry((pending) => pending && !permitsOriginalRequest(pending, { ...next, userId, researchGrantAt: researchGrantAt.current })
@@ -421,6 +422,7 @@ export default function AssistantChatPanel({
 
   function changePreferences(next: ChatPreferences) {
     if (!consentUser) return;
+    researchAllowed.current = next.consent && next.researchConsent;
     setPreferences(next);
     if (!next.recordEvidence) setGrowthEvidenceTarget(undefined);
     if (!next.consent || (!next.personalGrowth && preferences.personalGrowth)) setPracticeProposal(undefined);
@@ -475,15 +477,18 @@ export default function AssistantChatPanel({
     researchPoll.current = null;
   }
 
-  async function watchResearchDecision(requestId: string, value: unknown) {
+  async function watchResearchDecision(requestId: string, value: unknown, taskOwner = owner.current) {
+    if (!taskOwner || owner.current !== taskOwner || !researchAllowed.current) return;
     const decision = validResearchDecision(value);
     if (!decision) return;
+    try { sessionStorage.setItem(researchRequestKey(taskOwner), requestId); } catch {}
     stopResearchPolling();
     setResearchDecision(decision);
     if (!hasActiveResearch(decision)) return;
     const controller = new AbortController();
     researchPoll.current = { requestId, controller };
     const current = () =>
+      owner.current === taskOwner && researchAllowed.current &&
       researchPoll.current?.requestId === requestId &&
       researchPoll.current.controller === controller && !controller.signal.aborted;
     for (let attempt = 0; attempt < 40 && current(); attempt += 1) {
@@ -495,7 +500,8 @@ export default function AssistantChatPanel({
           { cache: "no-store", signal: controller.signal }
         );
         if (!response.ok) continue;
-        const body = await response.json() as { decision?: unknown };
+        const body = await response.json() as { userId?: string; decision?: unknown };
+        if (body.userId !== taskOwner) continue;
         const latest = validResearchDecision(body.decision);
         if (!latest || latest.decisionId !== decision.decisionId || !current()) continue;
         setResearchDecision(latest);
@@ -538,14 +544,14 @@ export default function AssistantChatPanel({
     setCanJumpToLatest(false);
   }, [consentUser, cancelDictation]);
   useEffect(() => {
-    if (!researchConsent) {
+    if (!consent || !researchConsent) {
       stopResearchPolling();
       setResearchDecision(null);
     }
-  }, [researchConsent]);
+  }, [consent, researchConsent]);
 
   useEffect(() => {
-    if (!consentUser || !researchConsent) return;
+    if (!consentUser || !consent || !researchConsent) return;
     let requestId: string | null;
     try { requestId = sessionStorage.getItem(researchRequestKey(consentUser)); } catch { return; }
     if (!requestId) return;
@@ -556,11 +562,11 @@ export default function AssistantChatPanel({
       if (!response.ok) return;
       const body = await response.json() as { decision?: unknown };
       if (!controller.signal.aborted && researchAllowed.current && !activeRequest.current && !researchPoll.current) {
-        void watchResearchDecision(requestId, body.decision);
+        void watchResearchDecision(requestId, body.decision, consentUser);
       }
     }).catch(() => {});
     return () => controller.abort();
-  }, [consentUser, researchConsent]);
+  }, [consentUser, consent, researchConsent]);
 
   useEffect(() => {
     function prefill(event: Event) {
@@ -703,11 +709,15 @@ export default function AssistantChatPanel({
       if (!data || typeof data.reply !== "string") {
         throw new Error("AI 返回的数据无效，请稍后重试。");
       }
-      if (data.analysisRequestId) void watchAnalysis(data.analysisRequestId, consentUser);
-      if (data.decision && researchAllowed.current) {
-        try { sessionStorage.setItem(researchRequestKey(consentUser), requestId); } catch {}
-        void watchResearchDecision(requestId, data.decision);
+      if (data.analysisRequestId) {
+        // Remember the async receipt before its decision exists, so a reload
+        // can recover research that finished while this page was closed.
+        if (pending.body.consentToResearch && researchAllowed.current) {
+          try { sessionStorage.setItem(researchRequestKey(consentUser), data.analysisRequestId); } catch {}
+        }
+        void watchAnalysis(data.analysisRequestId, consentUser);
       }
+      void watchResearchDecision(requestId, data.decision, consentUser);
       setRetry(null);
       setDraft("");
       setSelectedGoalId(undefined);

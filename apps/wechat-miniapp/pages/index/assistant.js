@@ -114,6 +114,13 @@ function updatePreferences(page, preferences) {
     ...preferences
   };
   page.setData({ ...next, chatStatus: "" });
+  if (!next.chatConsent || preferences.researchConsent === false) {
+    page.stopResearchPolling();
+    page.researchReceiptRequestId = null;
+    page.researchReceiptGrantAt = null;
+    page.setData({ researchDecision: null });
+    page.saveAssistantDraft();
+  }
   if (!next.chatConsent || preferences.personalGrowth === false) {
     page.practiceAttempt = null;
     page.setData({ practiceProposal: null, assistantPracticeBusy: false });
@@ -148,6 +155,8 @@ const assistantHandlers = {
     this.goalPlanWrite = null;
     this.workEvidenceRead = null;
     this.researchReceiptRequestId = null;
+    this.researchReceiptGrantAt = null;
+    this.researchReceiptRead = null;
     this.researchGrantAt = undefined;
     this.chatScrollTop = undefined;
     this.chatReadingHistory = false;
@@ -201,6 +210,7 @@ const assistantHandlers = {
         try { saved = wx.getStorageSync(workspaceKey(status.userId)); } catch { /* The current page remains usable. */ }
         this.pendingAnalysis = Array.isArray(saved?.pendingAnalysis) ? saved.pendingAnalysis : [];
         if (!this.data.chatInput && typeof saved?.draft === "string") this.setData({ chatInput: saved.draft });
+        if (saved?.researchReceipt) void this.restoreResearchReceipt(saved.researchReceipt);
         void this.restoreChatHistory();
         this.resumeGrowthAnalysis();
       }
@@ -217,7 +227,9 @@ const assistantHandlers = {
   saveAssistantDraft() {
     if (!this.data.chatConsentUser) return;
     try { wx.setStorageSync(workspaceKey(this.data.chatConsentUser), {
-      draft: this.data.chatInput, pendingAnalysis: this.pendingAnalysis || []
+      draft: this.data.chatInput, pendingAnalysis: this.pendingAnalysis || [],
+      researchReceipt: this.researchReceiptRequestId && this.researchReceiptGrantAt
+        ? { requestId: this.researchReceiptRequestId, grantAt: this.researchReceiptGrantAt } : null
     }); } catch { /* Draft remains available while this page is open. */ }
   },
   async restoreChatHistory() {
@@ -278,6 +290,8 @@ const assistantHandlers = {
     const generation = this.growthAnalysisGeneration || 0;
     const token = getAccessToken();
     const userId = this.data.chatConsentUser;
+    const researchGranted = this.data.chatConsent && this.data.researchConsent;
+    const researchGrantAt = this.researchGrantAt;
     const current = () => generation === (this.growthAnalysisGeneration || 0) &&
       token === getAccessToken() && userId === this.data.chatConsentUser && this.homeAbilityPageVisible !== false;
     const receiptLine = (text) => this.setData({ chatMessages: this.data.chatMessages.map(item =>
@@ -303,6 +317,8 @@ const assistantHandlers = {
           }
           const result = value.receipt;
           if (!result) continue;
+          if (researchGranted) this.acceptResearchDecision(pending.requestId, value.decision ?? result.decision,
+            { token, userId, grantAt: researchGrantAt });
           this.pendingAnalysis = this.pendingAnalysis.filter(item => item.requestId !== pending.requestId);
           this.saveAssistantDraft();
           const lines = [];
@@ -327,12 +343,6 @@ const assistantHandlers = {
           if (result.workEvidenceAdded && this.data.workEvidenceOpen) await this.loadWorkEvidence(0);
           if (this.data.chatConsent && result.practiceProposal && !this.practiceAttempt) this.setData({ practiceProposal: result.practiceProposal });
           if (this.data.chatConsent && result.goalPlanProposal && !this.goalPlanWrite) this.setData({ goalPlanProposal: result.goalPlanProposal });
-          const decision = presentResearchDecision(result.decision);
-          if (this.data.researchConsent && decision) {
-            this.setData({ researchDecision: decision });
-            this.researchReceiptRequestId = pending.requestId;
-            if (hasActiveResearch(decision)) void this.pollResearchDecision(pending.requestId, decision.decisionId, token);
-          }
           return;
         } catch { if (!current()) return; }
       }
@@ -460,12 +470,42 @@ const assistantHandlers = {
     this.researchPollTask?.abort();
     this.researchPollTask = null;
   },
+  acceptResearchDecision(requestId, value, binding) {
+    if (binding.token !== getAccessToken() || binding.userId !== this.data.chatConsentUser ||
+        !this.data.chatConsent || !this.data.researchConsent || !binding.grantAt || binding.grantAt !== this.researchGrantAt) return;
+    const decision = presentResearchDecision(value);
+    if (!decision) return;
+    this.stopResearchPolling();
+    this.researchReceiptRequestId = requestId;
+    this.researchReceiptGrantAt = binding.grantAt;
+    this.setData({ researchDecision: decision });
+    this.saveAssistantDraft();
+    if (hasActiveResearch(decision)) void this.pollResearchDecision(requestId, decision.decisionId, binding.token);
+  },
+  async restoreResearchReceipt(saved) {
+    if (!saved?.requestId || !this.data.chatConsent || !this.data.researchConsent || saved.grantAt !== this.researchGrantAt) return;
+    this.researchReceiptRequestId = saved.requestId;
+    this.researchReceiptGrantAt = saved.grantAt;
+    const token = getAccessToken();
+    const userId = this.data.chatConsentUser;
+    const read = {};
+    this.researchReceiptRead = read;
+    try {
+      const receipt = await this.api(`${assistantEndpoint}?requestId=${encodeURIComponent(saved.requestId)}`, "GET");
+      if (this.researchReceiptRead !== read || receipt.userId !== userId) return;
+      this.acceptResearchDecision(saved.requestId, receipt.decision ?? receipt.receipt?.decision,
+        { token, userId, grantAt: saved.grantAt });
+    } catch { /* Retain the stored receipt for the next authenticated reload. */ }
+  },
   async pollResearchDecision(requestId, decisionId, token) {
     const generation = this.researchPollGeneration || 0;
+    const userId = this.data.chatConsentUser;
+    const grantAt = this.researchGrantAt;
     const current = () =>
       generation === (this.researchPollGeneration || 0) &&
       token === getAccessToken() &&
-      this.data.researchConsent &&
+      userId === this.data.chatConsentUser && this.data.chatConsent && this.data.researchConsent &&
+      grantAt === this.researchGrantAt &&
       this.data.researchDecision?.decisionId === decisionId;
     for (let attempt = 0; attempt < 40 && current(); attempt += 1) {
       await new Promise((resolve) => {
@@ -483,7 +523,7 @@ const assistantHandlers = {
       try {
         const receipt = await this.api(`${assistantEndpoint}?requestId=${encodeURIComponent(requestId)}`, "GET",
           undefined, true, (started) => { task = started; this.researchPollTask = started; });
-        if (!current()) return;
+        if (!current() || receipt.userId !== userId) return;
         const decision = presentResearchDecision(receipt.decision);
         if (!decision || decision.decisionId !== decisionId) continue;
         this.setData({ researchDecision: decision });
@@ -580,12 +620,8 @@ const assistantHandlers = {
       if (!current()) return;
       if (typeof result.reply !== "string") throw new Error("AI 响应不完整");
       const decision = presentResearchDecision(result.decision);
-      if (decision && this.data.researchConsent) {
-        this.stopResearchPolling();
-        this.researchReceiptRequestId = requestId;
-        this.setData({ researchDecision: decision });
-        if (hasActiveResearch(decision)) void this.pollResearchDecision(requestId, decision.decisionId, token);
-      }
+      if (decision) this.acceptResearchDecision(requestId, result.decision,
+        { token, userId, grantAt: pending.body.researchGrantAt });
       const researchVisible = !pending.body.consentToResearch || this.data.researchConsent;
       if (researchVisible && result.practiceProposal && !this.practiceAttempt) {
         const proposal = result.practiceProposal;

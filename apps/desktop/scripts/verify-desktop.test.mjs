@@ -81,6 +81,40 @@ test("research formatter shows native no_action without treating unavailable rec
   assert.equal(render({ decision: "recommend", selectedCandidateId: "stale", available: false }), "");
 });
 
+test("recovered native analysis accepts top-level research only for the current owner and grant", async () => {
+  const source = read("ui/app.js");
+  const watch = source.match(/async function watchGrowthAnalysis\(requestId, turn\) \{[\s\S]*?\n\}/u)?.[0];
+  const research = source.match(/async function watchResearchDecision\(requestId, decision\) \{[\s\S]*?\n\}/u)?.[0];
+  assert.ok(watch && research);
+  const execute = async changedGrant => {
+    const presented = [];
+    const persisted = [];
+    const queued = {decisionId:"decision-a",outcomes:[{status:"queued",jobStatus:"PENDING"}]};
+    const done = {decisionId:"decision-a",outcomes:[{status:"completed",jobStatus:"DONE"}]};
+    const context = { activeAnalysis:new Set(),pendingAnalysis:new Set(),accountGeneration:1,researchGeneration:0,
+      researchConsent:true,researchReceipt:null,provider:{userId:"owner-a",researchGranted:true,researchGrantAt:"grant-a"},
+      el:() => ({checked:true}),waitForResearchPoll:async()=>{},status(){},
+      document:{dispatchEvent(){}},CustomEvent:class {},
+      saveWorkspaceDraft() { if(context.researchReceipt) persisted.push({...context.researchReceipt}); },
+      presentResearchDecision:value=>presented.push(value),
+      hasActiveResearch:value=>value.outcomes.some(item=>item.jobStatus==="PENDING"),
+      stopResearchPolling(){context.researchGeneration+=1;},
+      async invoke() {
+        if (changedGrant) context.provider.researchGrantAt="grant-b";
+        return presented.length ? {userId:"owner-a",decision:done}
+          : {userId:"owner-a",workResult:{},decision:queued};
+      }
+    };
+    await runInNewContext(`${research}\n${watch}\nwatchGrowthAnalysis("analysis-a")`,context);
+    await new Promise(resolve=>setImmediate(resolve));
+    return {presented,persisted};
+  };
+  const accepted = await execute(false);
+  assert.equal(accepted.presented.at(-1).outcomes[0].jobStatus,"DONE");
+  assert.deepEqual(accepted.persisted.at(-1),{requestId:"analysis-a",grantAt:"grant-a"});
+  assert.equal((await execute(true)).presented.length,0);
+});
+
 test("workbench starters guide the user's own task and preserve drafts and follow-up context", async (t) => {
   class Element {
     constructor() {

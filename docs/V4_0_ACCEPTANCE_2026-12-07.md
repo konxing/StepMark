@@ -92,6 +92,7 @@
 | “遇到了排查机会”和遗漏 when 使昨天补记失败 | 识别明确机会、使用用户唯一明确的相对日期，保留歧义澄清 |
 | 协作声明被模型材料挤掉、改写贡献或额外字段导致评价失效 | 保留协作原话；仅全部表现引文及协作范围有效时绑定明确本人贡献原文；保留摘要审计，候选逐项处理 |
 | 锚点使整页滚动、标题或输入区移出窗口 | 固定应用外壳，页面与聊天分别滚动 |
+| 异步分析产生的研究回执未进入显示和恢复路径 | 三端接续研究回执，按账户及授权保存指针、显示结果并继续轮询；同步更新旧标题断言及供应商流式验收协议 |
 
 旧失败回执没有改写成成功；最终另建干净账户重跑。最后原生后台研究任务正常 DONE，无二进制缺失错误；不代表个人参数已经校准。
 
@@ -101,9 +102,9 @@
 | --- | --- |
 | Core / Contracts / Web 类型检查 | 全部通过 |
 | Web 生产构建及实际启动 | 通过 |
-| Web 对话、日期、贡献、流式、协议纯检查 | 26/26 |
+| Web 对话、日期、贡献、流式、协议及异步研究回执纯检查 | 29/29 |
 | Core 机会、能力证据和练习预算指定纯检查 | 28/28 |
-| 桌面/微信交互、授权、布局、流式、Markdown | 31/31 |
+| 桌面/微信交互、授权、布局、流式、Markdown、异步研究回执授权绑定及恢复 | 33/33 |
 | 模块边界 | 5/5 |
 | Rust 工作台定向检查 | 4/4 |
 | Windows debug 构建 | 通过，含最终流式、停止及 Markdown |
@@ -118,7 +119,7 @@ node --import tsx --test packages/core/test/habit-opportunity-evidence.test.ts p
 node --test apps/desktop/scripts/verify-desktop.test.mjs apps/wechat-miniapp/scripts/assistant-stream.test.mjs apps/wechat-miniapp/scripts/verify-layout.test.mjs apps/wechat-miniapp/scripts/api-client.test.mjs
 cargo build --manifest-path apps/desktop/src-tauri/Cargo.toml
 # apps/web 目录
-node --import tsx --test test/conversational-growth.test.ts test/assistant-context.test.ts test/assistant-completion.test.ts test/ai-text-stream.test.ts test/conversation-protocol.test.ts
+node --import tsx --test test/conversational-growth.test.ts test/assistant-context.test.ts test/assistant-completion.test.ts test/ai-text-stream.test.ts test/conversation-protocol.test.ts test/assistant-async-research.test.ts
 npm run test:boundaries
 ```
 

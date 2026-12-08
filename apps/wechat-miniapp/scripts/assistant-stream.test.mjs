@@ -82,3 +82,43 @@ test("stopping a mobile reply retains partial text and clears the pending write 
   assert.equal(page.data.chatMessages.at(-1).streaming,false);
   assert.match(page.data.chatStatus,/已停止生成/);
 });
+
+test("recovered analysis accepts the owner research decision, persists its receipt and resumes only with the same grant", async t => {
+  const original = {wx:globalThis.wx,getApp:globalThis.getApp,setTimeout:globalThis.setTimeout,clearTimeout:globalThis.clearTimeout};
+  t.after(() => Object.assign(globalThis,original));
+  const storage = new Map();
+  globalThis.wx = { getStorageSync: () => "token-a", setStorageSync: (key,value) => storage.set(key,structuredClone(value)) };
+  globalThis.getApp = () => ({globalData:{apiBase:"https://stepmark.xin"}});
+  globalThis.setTimeout = callback => { queueMicrotask(callback); return 1; };
+  globalThis.clearTimeout = () => {};
+  const grantAt = "2026-12-07T00:00:00.000Z";
+  const queued = {decisionId:"decision-a",outcomes:[{status:"queued",jobStatus:"PENDING"}]};
+  const completed = {decisionId:"decision-a",outcomes:[{status:"completed",jobStatus:"DONE"}]};
+  let reads = 0;
+  const createPage = () => ({...assistantHandlers,
+    data:{chatConsent:true,researchConsent:true,chatConsentUser:"owner-a",chatInput:"",chatMessages:[]},
+    researchGrantAt:grantAt,pendingAnalysis:[{requestId:"analysis-a",sourceId:null}],
+    setData(update) { Object.assign(this.data,update); },
+    async api() {
+      reads += 1;
+      return reads === 1 ? {userId:"owner-a",receipt:{reply:"已保存"},decision:queued}
+        : {userId:"owner-a",decision:completed};
+    }
+  });
+  const page = createPage();
+  await page.pollGrowthAnalysis(page.pendingAnalysis[0]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(page.data.researchDecision.outcomes[0].jobStatus,"DONE");
+  const saved = [...storage.values()].at(-1).researchReceipt;
+  assert.deepEqual(saved,{requestId:"analysis-a",grantAt});
+  const restored = createPage();
+  await restored.restoreResearchReceipt(saved);
+  assert.equal(restored.data.researchDecision.decisionId,"decision-a");
+  const count = reads;
+  restored.data.researchConsent = false;
+  await restored.restoreResearchReceipt(saved);
+  restored.data.researchConsent = true;
+  restored.researchGrantAt = "2026-12-07T01:00:00.000Z";
+  await restored.restoreResearchReceipt(saved);
+  assert.equal(reads,count,"disabled or replaced grants never load a prior research receipt");
+});

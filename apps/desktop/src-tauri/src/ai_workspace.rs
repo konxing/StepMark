@@ -322,7 +322,13 @@ pub(crate) async fn get_assistant_history(consent_user_id: String) -> Result<Val
 pub(crate) struct LocalAssistantState {
     draft: String,
     pending_analysis: Vec<String>,
+    #[serde(default)]
+    research_receipt: Option<LocalResearchReceipt>,
 }
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LocalResearchReceipt { request_id: String, grant_at: String }
 
 fn local_assistant_path(app: &tauri::AppHandle, user_id: &str) -> Result<std::path::PathBuf, String> {
     if !valid_request_id(user_id) { return Err("账号标识无效。".into()); }
@@ -343,7 +349,8 @@ pub(crate) fn load_assistant_local_state(app: tauri::AppHandle, user_id: String)
 #[tauri::command]
 pub(crate) fn save_assistant_local_state(app: tauri::AppHandle, user_id: String, state: LocalAssistantState) -> Result<(), String> {
     if state.draft.chars().count() > MAX_INPUT || state.pending_analysis.len() > 128 ||
-        state.pending_analysis.iter().any(|id| !valid_request_id(id)) {
+        state.pending_analysis.iter().any(|id| !valid_request_id(id)) ||
+        state.research_receipt.as_ref().is_some_and(|receipt| !valid_request_id(&receipt.request_id) || receipt.grant_at.len() > 80) {
         return Err("本机对话草稿超出范围。".into());
     }
     std::fs::write(local_assistant_path(&app, &user_id)?, serde_json::to_vec(&state).map_err(|_| "无法保存本机草稿。")?)

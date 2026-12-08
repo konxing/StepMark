@@ -14,6 +14,7 @@ const provider = { configured: false, signedIn: false, researchGranted: false, r
 let providerBusy = false;
 let researchBusy = false;
 let researchConsent = false;
+let researchReceipt = null;
 let workBusy = false;
 let starterPrompt = "";
 let researchGeneration = 0;
@@ -136,16 +137,24 @@ function waitForResearchPoll(delayMs) {
 }
 
 async function watchResearchDecision(requestId, decision) {
+  if (!researchConsent || !provider.researchGranted || !el("ai-consent").checked || !provider.userId) return;
+  const userId = provider.userId;
+  const ownerGeneration = accountGeneration;
+  const grantAt = provider.researchGrantAt;
+  const authorized = () => ownerGeneration === accountGeneration && userId === provider.userId &&
+    researchConsent && provider.researchGranted && el("ai-consent").checked && grantAt === provider.researchGrantAt;
+  researchReceipt = { requestId, grantAt };
+  saveWorkspaceDraft();
   presentResearchDecision(decision);
   if (!hasActiveResearch(decision)) return;
   stopResearchPolling();
   const generation = researchGeneration;
   const decisionId = decision.decisionId;
   for (let attempt = 0; attempt < 40; attempt += 1) {
-    if (generation !== researchGeneration || !researchConsent) return;
+    if (generation !== researchGeneration || !authorized()) return;
     try {
-      const value = await invoke("get_assistant_receipt", { requestId, consentUserId: provider.userId });
-      if (generation !== researchGeneration) return;
+      const value = await invoke("get_assistant_receipt", { requestId, consentUserId: userId });
+      if (generation !== researchGeneration || !authorized() || value?.userId !== userId) return;
       const current = value?.decision;
       if (!current || current.decisionId !== decisionId || !Array.isArray(current.outcomes)) return;
       presentResearchDecision(current);
@@ -156,6 +165,20 @@ async function watchResearchDecision(requestId, decision) {
     }
     await waitForResearchPoll(Math.min(5000, 1000 + attempt * 250));
   }
+}
+
+async function restoreResearchReceipt() {
+  if (!researchReceipt || !researchConsent || !el("ai-consent").checked ||
+      researchReceipt.grantAt !== provider.researchGrantAt) return;
+  const saved = researchReceipt;
+  const userId = provider.userId;
+  const generation = accountGeneration;
+  try {
+    const receipt = await invoke("get_assistant_receipt", { requestId: saved.requestId, consentUserId: userId });
+    if (generation !== accountGeneration || provider.userId !== userId || researchReceipt !== saved ||
+        !researchConsent || saved.grantAt !== provider.researchGrantAt || receipt?.userId !== userId) return;
+    if (receipt.decision) void watchResearchDecision(saved.requestId, receipt.decision);
+  } catch { /* The stored owner receipt can be checked again after reconnecting. */ }
 }
 
 function nearLatestTurn() {
@@ -357,6 +380,8 @@ async function changeResearchConsent(granted) {
   const generation = accountGeneration;
   if (!granted) {
     researchConsent = false;
+    researchReceipt = null;
+    saveWorkspaceDraft();
     if (pendingRequest?.request.consentToResearch) pendingRequest.receiptOnly = true;
     for (const node of document.querySelectorAll("[data-growth-context]")) node.hidden = true;
     for (const node of document.querySelectorAll("[data-goal-plan]")) node.remove();
@@ -373,6 +398,7 @@ async function changeResearchConsent(granted) {
     provider.researchGranted = granted;
     provider.researchGrantAt = granted ? saved.grantedAt : null;
     researchConsent = granted;
+    if (granted) void restoreResearchReceipt();
   } catch (error) {
     if (generation !== accountGeneration) return;
     researchConsent = false;
@@ -441,7 +467,7 @@ function addTurn({ question, result }) {
 function saveWorkspaceDraft() {
   if (!invoke || !provider.userId) return;
   void invoke("save_assistant_local_state", { userId: provider.userId,
-    state: { draft: el("question").value, pendingAnalysis: [...pendingAnalysis] } }).catch(() => {
+    state: { draft: el("question").value, pendingAnalysis: [...pendingAnalysis], researchReceipt } }).catch(() => {
       status("work-status", "本机草稿未能保存，请保留当前窗口。", true);
     });
 }
@@ -451,9 +477,11 @@ async function restoreWorkspace(userId, generation) {
   if (generation !== accountGeneration || userId !== provider.userId) return;
   if (!el("question").value && typeof local?.draft === "string") el("question").value = local.draft;
   for (const id of local?.pendingAnalysis ?? []) pendingAnalysis.add(id);
+  researchReceipt = local?.researchReceipt ?? null;
   await restoreHistory();
   if (generation !== accountGeneration || userId !== provider.userId) return;
   for (const requestId of pendingAnalysis) void watchGrowthAnalysis(requestId);
+  void restoreResearchReceipt();
 }
 
 async function restoreHistory() {
@@ -497,6 +525,8 @@ async function watchGrowthAnalysis(requestId, turn) {
   saveWorkspaceDraft();
   const generation = accountGeneration;
   const userId = provider.userId;
+  const researchGranted = researchConsent && provider.researchGranted && el("ai-consent").checked;
+  const researchGrantAt = provider.researchGrantAt;
   const line = turn ? textElement("p", "正在整理这次对话中的成长记录…", "receipt receipt-review") : null;
   if (line) turn.append(line);
   try {
@@ -532,7 +562,10 @@ async function watchGrowthAnalysis(requestId, turn) {
         if (result.habitChanged) accountPanel.invalidateHabits();
         if (result.habitChanged || result.workEvidenceAdded > 0 || result.growthEvidence?.reviewPending) abilitySummary.invalidate();
         document.dispatchEvent(new CustomEvent("goals-changed"));
-        if (researchConsent && result.decision) void watchResearchDecision(requestId, result.decision);
+        const decision = value.decision ?? result.decision;
+        if (researchGranted && researchConsent && researchGrantAt === provider.researchGrantAt && decision) {
+          void watchResearchDecision(requestId, decision);
+        }
         return;
       } catch { /* A later poll can recover a transient connection failure. */ }
     }
@@ -851,6 +884,7 @@ function resetWorkspaceAccount() {
   Object.assign(provider, { userId: null, configured: false, signedIn: false, researchGranted: false, reauthorize: false, readFailed: false });
   provider.researchGrantAt = null;
   researchConsent = false;
+  researchReceipt = null;
   el("ai-consent").checked = false;
   el("record-growth-evidence").checked = false;
   el("personal-growth-consent").checked = false;
@@ -962,6 +996,8 @@ function initialize() {
     if (!el("ai-consent").checked && pendingRequest) pendingRequest.receiptOnly = true;
     if (!el("ai-consent").checked) for (const node of document.querySelectorAll("[data-practice-proposal]")) node.remove();
     if (!el("ai-consent").checked) for (const node of document.querySelectorAll("[data-goal-plan]")) node.remove();
+    if (!el("ai-consent").checked) { stopResearchPolling(); presentResearchDecision(null); }
+    else void restoreResearchReceipt();
     syncProvider();
   });
   el("record-growth-evidence").addEventListener("change", () => {
