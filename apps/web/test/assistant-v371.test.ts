@@ -5,7 +5,9 @@ import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import { NextRequest } from "next/server";
 import type { PrismaClient } from "../src/generated/prisma/client";
-import { parseAssistantProposalPayload } from "../src/server/assistant-provider";
+import { AssistantHabitPlanCatalogError, parseAssistantProposalPayload, proposeAssistantCommand,
+  type AssistantHabitPlanCatalogFeedback } from "../src/server/assistant-provider";
+import { authorizeAssistantCommand } from "../src/server/assistant-command";
 import { respectReplyQuestionPreference } from "../src/server/assistant-follow-up-gate";
 import { readAssistantPersonalContext } from "../src/server/assistant-personal-context";
 import type { AssistantRequest } from "../src/server/assistant-request";
@@ -30,6 +32,91 @@ test("a long explanation survives the Provider parser and optional invalid mutat
     goalAction: { op: "create_goal", title: "学习编译" } }, "fixture");
   assert.equal(sparse.goalAction?.title, "学习编译");
   assert.equal(sparse.goalAction?.dueDate, null);
+});
+
+test("catalog repair uses a counted later attempt without weakening creation authorization", async (t) => {
+  const env = { AI_ASSISTANT_PROVIDER: "openai", AI_ASSISTANT_API_KEY: "synthetic-only", AI_ASSISTANT_MODEL: "fixture-model" };
+  const old = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
+  Object.assign(process.env, env);
+  const title = "十分钟分栏";
+  const action = "遇到学习或工作问题时，把事实和猜测分成两栏写下，先不急着下结论。";
+  const history = [{ role: "assistant" as const, text: `名称：${title}\n具体行为：${action}\n触发情境：遇到学习或工作问题时\n确认后再保存。` }];
+  const message = "好，就按这个来。";
+  const habitPlan = { abilityCode: "thinking", subdimension: "fact_inference_separation", referenceScope: "problem_solving",
+    minimumAction: "写一条事实和一条猜测", mechanism: "让未言明的预设显性化", frequency: "遇到问题时做一次",
+    feedback: "每周回看事实与猜测", adjustment: "只保留最关键三条", goalTitle: "提升冲突信息下的判断质量" };
+  const invalid = { ...command, intent: "create_habit", title, action, cue: "遇到学习或工作问题时", reply: "准备保存这个方案。",
+    habitPlan, goalAction: null, proposalResponse: { decision: "accept", quote: message } };
+  assert.throws(() => parseAssistantProposalPayload(invalid, "fixture", true), /ASSISTANT_INVALID_PLAN/u);
+  let response: unknown = invalid;
+  const bodies: { messages: { role: string; content: string }[] }[] = [];
+  const fetch = t.mock.method(globalThis, "fetch", async (_url, init) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(response) } }] });
+  });
+  let admissions = 0;
+  const request = (catalogFeedback?: AssistantHabitPlanCatalogFeedback) => {
+    let sent = false;
+    return { signal: new AbortController().signal, backgroundConversation: true,
+      admission: { markSent() { assert.equal(sent, false, "one counted request per attempt"); sent = true; admissions++; } },
+      ...(catalogFeedback ? { catalogFeedback } : {}) };
+  };
+  const run = (text = message, prior = history, feedback?: AssistantHabitPlanCatalogFeedback) =>
+    proposeAssistantCommand(text, [], false, prior, [], undefined, request(feedback));
+  try {
+    let feedback: AssistantHabitPlanCatalogFeedback | undefined;
+    await assert.rejects(run(), error => {
+      assert.ok(error instanceof AssistantHabitPlanCatalogError);
+      assert.equal(error.code, "ASSISTANT_INVALID_PLAN");
+      feedback = error.catalogFeedback;
+      assert.deepEqual(feedback, { abilityCode: "thinking", invalidSubdimension: "fact_inference_separation", invalidReferenceScope: "problem_solving" });
+      return true;
+    });
+    assert.equal(fetch.mock.callCount(), 1);
+    assert.equal(admissions, 1);
+    response = { ...invalid, habitPlan: { ...habitPlan, subdimension: "logical_reasoning" } };
+    const repaired = await run(message, history, feedback);
+    const prompt = JSON.parse(bodies[1]!.messages[1]!.content);
+    assert.equal(prompt.message, message);
+    assert.deepEqual(prompt.history, history);
+    assert.equal(prompt.catalogValidationFeedback.invalidSubdimension, "fact_inference_separation");
+    assert.ok(prompt.catalogValidationFeedback.allowedSubdimensions.some((row: { code: string }) => row.code === "logical_reasoning"));
+    assert.ok(!prompt.catalogValidationFeedback.allowedSubdimensions.some((row: { code: string }) => row.code === "fact_inference_separation"));
+    assert.equal(repaired.plan.title, title);
+    assert.equal(repaired.plan.action, action);
+    assert.equal(repaired.plan.habitPlan?.subdimension, "logical_reasoning");
+    assert.equal(repaired.plan.habitPlan?.goalTitle, habitPlan.goalTitle);
+    assert.equal(authorizeAssistantCommand(repaired.plan, message, [], history).intent, "create_habit");
+    assert.equal(authorizeAssistantCommand(repaired.plan, "先别保存，稍后再说。", [], history).intent, "clarify");
+
+    for (const habitPlan of [null, { ...(response as typeof invalid).habitPlan,
+      abilityCode: "expression", subdimension: "accuracy", referenceScope: "written_communication" }]) {
+      response = { ...invalid, habitPlan };
+      await assert.rejects(run(message, history, feedback), /ASSISTANT_INVALID_PLAN/u);
+    }
+    response = invalid;
+    await assert.rejects(run(message, history, feedback), error =>
+      error instanceof Error && !(error instanceof AssistantHabitPlanCatalogError) && error.message === "ASSISTANT_INVALID_PLAN");
+    for (const text of ["先别保存，稍后再说。", "这个先不做。", message]) {
+      response = invalid;
+      await assert.rejects(run(text, text === message ? [] : history), error => {
+        assert.ok(error instanceof Error);
+        assert.ok(!(error instanceof AssistantHabitPlanCatalogError));
+        return error.message === "ASSISTANT_INVALID_PLAN";
+      });
+    }
+    response = { ...invalid, action: "写".repeat(501) };
+    await assert.rejects(run(), error => error instanceof Error && !(error instanceof AssistantHabitPlanCatalogError));
+    response = { ...invalid, proposalResponse: null };
+    await assert.rejects(run(`帮我创建习惯${title}，${action}`, []), error => error instanceof AssistantHabitPlanCatalogError);
+    assert.equal(fetch.mock.callCount(), 10);
+    assert.equal(admissions, 10);
+  } finally {
+    fetch.mock.restore();
+    for (const [key, value] of Object.entries(old)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
 });
 
 test("an explicit refusal removes a question from conversational prose", () => {

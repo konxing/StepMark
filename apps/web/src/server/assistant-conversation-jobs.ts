@@ -9,6 +9,7 @@ import type { JobHandler } from "./model-fit/contracts";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { PendingHabitCreation } from "./assistant-conversation-dependency";
 import type { AssistantResult } from "./assistant-execute";
+import { AssistantHabitPlanCatalogError, assistantHabitPlanCatalogFeedbackSchema } from "./assistant-provider";
 
 export function presentAnalysisResult<T extends AssistantResult>(analyzed: T, conversationRequestId: string, message: string) {
   const wrote = Boolean(analyzed.change || analyzed.goal || analyzed.progress || analyzed.workEvidenceAdded);
@@ -32,7 +33,9 @@ async function retainAnalysisWithConversation(db: PrismaClient, userId: string, 
   })) as Prisma.InputJsonValue } });
 }
 
-const payload = z.object({ body: assistantRequestSchema, sessionBinding: z.string() });
+const payload = z.object({ body: assistantRequestSchema, sessionBinding: z.string(),
+  habitPlanCatalogRepair: z.object({ requestId: z.uuid(), feedback: assistantHabitPlanCatalogFeedbackSchema }).strict().optional()
+}).refine(input => !input.habitPlanCatalogRepair || input.habitPlanCatalogRepair.requestId === input.body.requestId);
 export const conversationAnalysisHandler: JobHandler = {
   matches: job => job.jobType === CONVERSATION_ANALYSIS_JOB && job.modelCode === CONVERSATION_ANALYSIS_MODEL && job.subjectType === "conversation",
   available: true,
@@ -56,7 +59,8 @@ export const conversationAnalysisHandler: JobHandler = {
       const permit = await acquireAiAdmission(db, "background", fence.signal);
       try {
         const analyzed = await analyzeAssistantRequest(db, job.userId, input.body,
-          assistantRequestFingerprint(job.userId, input.body), input.sessionBinding, fence.signal, permit);
+          assistantRequestFingerprint(job.userId, input.body), input.sessionBinding, fence.signal, permit, undefined,
+          input.habitPlanCatalogRepair?.feedback);
         const result = presentAnalysisResult(analyzed, job.subjectId, input.body.message);
         const stored = await db.assistantAction.findUnique({ where:{ userId_requestId:{userId:job.userId,requestId:input.body.requestId} }, select:{result:true} });
         await db.assistantAction.upsert({ where:{ userId_requestId:{userId:job.userId,requestId:input.body.requestId} },
@@ -66,6 +70,21 @@ export const conversationAnalysisHandler: JobHandler = {
         await retainAnalysisWithConversation(db, job.userId, job.subjectId,
           { ...(stored?.result as object ?? {}), ...result });
         return result;
+      } catch (error) {
+        if (error instanceof AssistantHabitPlanCatalogError && !input.habitPlanCatalogRepair &&
+            fence.attempt < 3 && !fence.signal.aborted) {
+          // Retain feedback only for this still-owned lease. The normal queue
+          // retry acquires a fresh, counted admission and keeps its attempt cap.
+          await db.modelFitJob.updateMany({ where: {
+            id: job.id, userId: job.userId, subjectType: job.subjectType, subjectId: job.subjectId,
+            jobType: job.jobType, modelCode: job.modelCode, status: "CLAIMED", attempts: fence.attempt,
+            leaseToken: fence.leaseToken, requestedRevision: fence.requestedRevision,
+            cancelRequestedAt: null, claimExpiresAt: { gt: new Date() }
+          }, data: { inputPayload: { ...input, habitPlanCatalogRepair: {
+            requestId: input.body.requestId, feedback: error.catalogFeedback
+          } } as Prisma.InputJsonValue } });
+        }
+        throw error;
       } finally { await permit.release(); }
     },
     completion: result => ({ data: { result: JSON.parse(JSON.stringify(result)) } })

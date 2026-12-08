@@ -6,20 +6,23 @@ StepMark 帮人逐步获得自主参与创造和劳动的能力：独立发现�
 
 ## 当前实现
 
-- Tauri 2 / Windows WebView2；本地 HTML/CSS/JS 无远程脚本、无 Node.js 权限。
-- 工作台由桌面 Rust 层直接请求 `https://api.deepseek.com/chat/completions`，固定 `deepseek-flash`。
-  在「连接设置」可验证、保存、测试或移除 DeepSeek Key。通过最小 Flash 请求验证后才保存进 Windows 凭据管理器。
-  已配置的进程环境变量 `DEEPSEEK_API_KEY` 也可直接使用。本机保存的密钥优先。
-  发送时只包含这次工作台问题和窗口内最近六轮对话。对话留在当前窗口内，成果可复制；StepMark 账号与工作台相互独立。
-- 点击「连接账号」在系统默认浏览器打开 StepMark 网页登录和明确授权页面。
+- 当前客户端版本为 `0.3.2`，面向 Windows 10/11 x64，使用 Tauri 2 / Windows WebView2；本地 HTML/CSS/JS 无远程脚本、无 Node.js 权限。
+- AI 对话由桌面 Rust 层通过当前账号的 StepMark `/api/v1/assistant` 请求处理，模型和密钥由服务器管理。
+  「连接设置」显示账号、服务地址和 AI 可用状态；客户端不再单独配置 DeepSeek Key。
+- 聊天记录按账号保存在服务器，可恢复历史并继续分页加载；断流后通过原请求回执恢复同一轮回复和状态卡片。
+  上下文最多包含 128 条历史消息，单条最多 16000 字符、总计最多 96000 字符，不等于历史记录只保留这些条目。
+  本机按服务地址和账号分别保存草稿、待恢复请求标识及研究回执标识。
+- 在「连接设置」点击「在浏览器登录」，在系统默认浏览器完成 StepMark 网页登录并点击「授权桌面工作台」。
+  请核对该浏览器中的账号；它可能与其他浏览器登录的账号不同。
 - PKCE S256 + 随机 state + 127.0.0.1 临时端口回调 + 120 秒一次性授权码；
   服务端事务消费授权码。桌面 bearer 与网页 HttpOnly cookie、微信 bearer 分离。
 - 访问令牌仅由 Rust 处理，保存到 Windows Credential Manager，不返回给 JS、
-  不写入 localStorage、日志或应用数据目录。桌面令牌只允许读取 /api/v1/me 和
-  /api/v1/habits，以及本人习惯的进度和关联复测。
-- 「习惯与复测」可展开查看养成分数、累计和近期执行、本人自评与关联逻辑推理初测及复测。
-  作答入口在系统浏览器打开本机的测评网页。
-- 现有 PostgreSQL/Prisma 表和历史用户数据完全不变。
+  不写入 localStorage、日志或应用数据目录。`workspace-v1` 授权允许读取本人能力、习惯和目标，发送对话、读取回执，
+  并按操作确认实践或计划、更新目标状态及记录成长证据。旧版只读令牌需重新授权后才能使用工作台。
+- 「AI 对话」提供能力概览及网页详情入口；「习惯成长」可查看习惯进度、触发与最小动作，
+  切换查看目标与计划。对话中的方案、日常反馈及后台分析结果与所属轮次关联；完整目标管理、成长实践及独立练习可在网页打开。
+- 对话处理、记录成长证据、使用长期成长摘要和后台研究分别按界面授权。
+  聊天不按操作回执的 30 天期限自动清理；删除账号数据时一并删除。
 
 **账号限制：** 当前桌面端通过邮箱网页账号授权；微信 OpenID 与邮箱账号尚未自动绑定。
 即使使用同一人手机和电脑，两个不同身份的习惯也不会自动合并，避免越权访问。
@@ -29,18 +32,18 @@ StepMark 帮人逐步获得自主参与创造和劳动的能力：独立发现�
 Linux 桌面版状态见 [平台说明](platforms/linux/README.md)。
 
 1. 安装 Rust stable、Visual Studio C++ Build Tools、WebView2 Runtime。
-2. 启动现有 Next.js + PostgreSQL 后端，配置 apps/web/.env；开发默认
-   API 为 http://localhost:3000，仅限 debug 构建。
+2. 启动现有 Next.js + PostgreSQL 后端，配置 apps/web/.env.local 或 apps/web/.env；开发默认
+   API 为 http://localhost:3000，仅限 debug 构建。AI 配置沿用该服务器的设置。
 3. 在 apps/desktop 目录运行 npx @tauri-apps/cli@2 dev。
-4. 先在系统浏览器注册、验证并登录邮箱账号，再从桌面端点击「连接账号」。
-   若尚未登录，浏览器会先进入 /login，成功后返回授权确认页。
+4. 从桌面「连接设置」点击「在浏览器登录」。若尚未登录，浏览器会先进入 /login，
+   成功后返回授权确认页，核对邮箱后点击「授权桌面工作台」。
 5. cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml 执行 Rust 安全边界测试。
 
 ## Windows 本机安装包
 
-本机预览包使用 `http://127.0.0.1:8080` 连接账户端。
-先在同一台电脑用 [服务器管理器](../../deploy/windows/README.md) 启动网页后台，
-再点「连接 StepMark 账号」。本机和公网账号的桌面凭据分别保存。
+本机预览包使用 `http://127.0.0.1:8080` 连接同一 StepMark 后端。
+先在同一台电脑用 [服务器管理器](../../deploy/windows/README.md) 启动网页后台与 Worker，
+待两者就绪后连接账号；日常通过该管理器正常停止、启动或重启服务。本机和公网账号的桌面凭据分别保存。
 
 - 每次推送 Windows 桌面相关代码到 main，GitHub Actions 的
   [Windows Desktop](../../.github/workflows/desktop-windows.yml) 工作流都会
@@ -48,12 +51,14 @@ Linux 桌面版状态见 [平台说明](platforms/linux/README.md)。
   Windows 预览安装包**，并上传 14 天有效的 Actions artifact。
 - 下载：GitHub 仓库 → Actions → Windows Desktop → 最新成功的 main 运行 →
   Artifacts → StepMark-Windows-Local-unsigned-preview。
-  安装包 artifact 同时包含 SHA256SUMS.txt，可在 Windows PowerShell 通过
-  Get-FileHash -Algorithm SHA256 校验下载文件；仅供可信测试者。
+  安装包 artifact 同时包含 SHA256SUMS.txt 与 stepmark-client.json，可在 Windows PowerShell 通过
+  Get-FileHash -Algorithm SHA256 校验下载文件，并核对清单中的源码提交、服务地址和客户端摘要。
+  `0.3.2` 版本号本身不能区分不同提交的产物；预览包仅供可信测试者。
   未签名安装包可能被 Windows SmartScreen 拦截，不应要求普通用户绕过警告。
 - 本地 release 构建可在 apps/desktop 下设置
   `STEPMARK_API_ORIGIN=http://127.0.0.1:8080` 并运行
-  `npx @tauri-apps/cli@2 build`。公网部署恢复后也可以指定 HTTPS origin 重新构建。
+  `npx @tauri-apps/cli@2 build`。服务地址是编译期配置，改变运行时环境变量不会切换现成客户端的地址。
+  也可指定受支持的 HTTPS origin 重新构建。
   每个 HTTPS origin 独立保存桌面登录凭据。使用旧版公网客户端的用户在升级后需重新连接账号。
 
 正式发行前仍需：DNS/TLS 与生产数据库实际部署、Windows 真机登录/注销、
@@ -62,6 +67,6 @@ WebView2 安装验证、代码签名与 SmartScreen 信誉、隐私/数据留存
 
 ## 安全边界
 
-当前 StepMark 账号数据为在线只读。桌面工作台的 DeepSeek 请求不使用 StepMark 账号令牌。
-安装包只包含模型配置和本地界面，实际密钥在运行时从 Windows 凭据管理器或进程环境读取。
+桌面工作台通过独立的账号令牌调用受限 StepMark API；所有读写仍受账号归属、授权和服务端校验约束。
+模型供应商密钥留在服务器，桌面安装包不包含该密钥。注销会清除本机令牌并尝试撤销服务器会话。
 当前认知测验和习惯进度仍属于实验性证据，不能宣称已获心理测量学效度认证。

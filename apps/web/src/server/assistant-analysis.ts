@@ -1,7 +1,8 @@
 import { goalPlanPutSchema, type AssistantGoalPlanProposal } from "@stepmark/contracts";
 import { listOwnHabits } from "@/server/habit-service";
 import { ApiError } from "@/server/security";
-import { assistantProviderConfig, parseAssistantProposalPayload, proposeAssistantCommand } from "@/server/assistant-provider";
+import { AssistantHabitPlanCatalogError, assistantProviderConfig, parseAssistantProposalPayload, proposeAssistantCommand,
+  type AssistantHabitPlanCatalogFeedback } from "@/server/assistant-provider";
 import {
   executeAssistantDecision, prepareAssistantDecision,
   readAssistantResearchCatalog
@@ -38,7 +39,7 @@ import { PendingHabitCreation, readPendingHabitCreationContext, recoverHabitCrea
 
 import type { AssistantRequest } from "./assistant-request";
 import type { PrismaClient } from "@/generated/prisma/client";
-export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string, body: AssistantRequest, digest: string, sessionBinding: string, signal: AbortSignal, permit?: Awaited<ReturnType<typeof acquireAiAdmission>>, currentGrant?: Awaited<ReturnType<typeof readPersonalModelAiConsent>>) {
+export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string, body: AssistantRequest, digest: string, sessionBinding: string, signal: AbortSignal, permit?: Awaited<ReturnType<typeof acquireAiAdmission>>, currentGrant?: Awaited<ReturnType<typeof readPersonalModelAiConsent>>, catalogFeedback?: AssistantHabitPlanCatalogFeedback) {
     const contextAt = new Date();
     // A queued request may run after the persistent grant was revoked or renewed.
     // Recheck at execution, before preparing any research context or provider call.
@@ -98,11 +99,12 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
           ...(practice ? { practice } : {}), ...(habitEvents.length ? { habitEvents } : {}),
           ...(pendingHabitPlans.length ? { pendingHabitPlans } : {}),
           ...(body.responseMode === "conversation" ? { backgroundConversation: true } : {}),
+          ...(catalogFeedback ? { catalogFeedback } : {}),
           ...(personalGrowth ? { personalGrowth } : {}), ...(decision ? {
           onCompletion: (diagnostics) => { providerCall = diagnostics; }
         } : {}) }
       ).finally(() => permit?.release()).catch((error: unknown) => {
-        if (error instanceof AiCapacityError) throw error;
+        if (error instanceof AiCapacityError || error instanceof AssistantHabitPlanCatalogError) throw error;
         if (!decision || signal.aborted) throw error;
         decisionError = safeAiErrorCode(error) ?? "ASSISTANT_PROPOSAL_UNAVAILABLE";
         return parseAssistantProposalPayload({

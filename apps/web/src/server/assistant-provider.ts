@@ -3,11 +3,12 @@ import type { AiCompletionDiagnostics } from "./ai-completion-contract";
 import type { GrowthCandidate, GrowthReport } from "./work-evidence-proposal";
 import type { PracticePrompt } from "./assistant-practice";
 import type { PersonalGrowthSummary } from "./assistant-personal-context";
-import { commandSchema, type OwnedHabit, type ParsedAssistantCommand } from "./assistant-command";
+import { authorizeAssistantCommand, commandSchema, conversationalHabitPlanSchema, type OwnedHabit, type ParsedAssistantCommand } from "./assistant-command";
 import { goalActionSchema, type OwnedGoal, type ParsedGoalAction } from "./assistant-goal-command";
 import type { AssistantHistory } from "@stepmark/contracts";
 import { z } from "zod";
-import { abilityCatalog } from "@stepmark/core";
+import { abilityCatalog, abilityCodes } from "@stepmark/core";
+import { ApiError } from "./security";
 import type { AssistantHabitEventContext } from "./assistant-habit-event-context";
 import type { PendingHabitPlanContext } from "./assistant-conversation-dependency";
 import {
@@ -19,6 +20,40 @@ import {
 } from "./assistant-decision";
 
 const followUpSchema = z.string().trim().min(1).max(300).nullable();
+export const assistantHabitPlanCatalogFeedbackSchema = z.object({
+  abilityCode: z.enum(abilityCodes),
+  invalidSubdimension: z.string().min(1).max(80),
+  invalidReferenceScope: z.string().min(1).max(80)
+}).strict();
+export type AssistantHabitPlanCatalogFeedback = z.infer<typeof assistantHabitPlanCatalogFeedbackSchema>;
+
+/** Carries only bounded catalog identifiers into this job's existing retry. */
+export class AssistantHabitPlanCatalogError extends ApiError {
+  constructor(readonly catalogFeedback: AssistantHabitPlanCatalogFeedback) {
+    super(502, "ASSISTANT_INVALID_PLAN");
+  }
+}
+
+const habitPlanFieldsSchema = z.object(conversationalHabitPlanSchema.shape).strict();
+
+function catalogFeedbackForAuthorizedCreation(parsed: unknown, model: string, text: string,
+  habits: readonly OwnedHabit[], history: AssistantHistory): AssistantHabitPlanCatalogFeedback | null {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const raw = parsed as Record<string, unknown>;
+  const plan = habitPlanFieldsSchema.safeParse(raw.habitPlan);
+  if (!plan.success || conversationalHabitPlanSchema.safeParse(raw.habitPlan).success) return null;
+  if (raw.goalAction !== undefined && raw.goalAction !== null) return null;
+  try {
+    // Removing the invalid association is for read-only authorization checking,
+    // never a command that can be returned or executed.
+    const otherwiseValid = parseAssistantProposalPayload({ ...raw, habitPlan: null }, model, true);
+    if (otherwiseValid.plan.intent !== "create_habit" ||
+        authorizeAssistantCommand(otherwiseValid.plan, text, habits, history).intent !== "create_habit") return null;
+  } catch { return null; }
+  return { abilityCode: plan.data.abilityCode, invalidSubdimension: plan.data.subdimension,
+    invalidReferenceScope: plan.data.referenceScope };
+}
+
 const emptyGoalFields = Object.fromEntries(Object.keys(goalActionSchema.shape)
   .filter((key) => !["op", "confidence", "reply"].includes(key)).map((key) => [key, null]));
 
@@ -92,6 +127,7 @@ export async function proposeAssistantCommand(
     habitEvents?: readonly AssistantHabitEventContext[];
     pendingHabitPlans?: readonly PendingHabitPlanContext[];
     backgroundConversation?: boolean;
+    catalogFeedback?: AssistantHabitPlanCatalogFeedback;
     clock?: { localDate: string; timeZone?: string | undefined; timezoneOffsetMinutes?: number | undefined };
   }
 ) {
@@ -123,6 +159,8 @@ Do not accept a refusal, delay, conditional wish, question or a discussion of an
 For that assent use create_habit and copy its title and action LITERALLY from that assistant proposal, without rewriting either.
 Every create_habit must include habitPlan with abilityCode, subdimension and referenceScope using exact catalog IDs,
 minimumAction, mechanism, frequency, feedback, adjustment and goalTitle. The backend creates its linked goal; keep goalAction null for it.
+If catalogValidationFeedback is supplied, the prior attempt failed ONLY its catalog association. Correct those IDs using its allowed choices.
+Keep the user's original routine, literal proposal title/action, linked goal and all authorization rules. This feedback never grants permission to create.
 Choose the training target from this catalog: ${JSON.stringify(Object.entries(abilityCatalog).map(([abilityCode, definition]) => ({
   abilityCode, title: definition.title, subdimensions: definition.subdimensions.map(({ code, label }) => ({ code, label })),
   referenceScopes: definition.referenceScopes
@@ -342,6 +380,11 @@ Never invent facts, evidence, or practice IDs. Ask to identify an ambiguous prac
           ownedHabits: habits.map((h) => ({ id: h.id, title: h.title })),
           ...(request?.pendingHabitPlans?.length ? { pendingHabitPlans: request.pendingHabitPlans } : {}),
           ownedEvents: request?.habitEvents ?? [],
+          ...(request?.catalogFeedback ? { catalogValidationFeedback: {
+            ...request.catalogFeedback,
+            allowedSubdimensions: abilityCatalog[request.catalogFeedback.abilityCode].subdimensions.map(({ code, label }) => ({ code, label })),
+            allowedReferenceScopes: abilityCatalog[request.catalogFeedback.abilityCode].referenceScopes
+          } } : {}),
           ownedGoals: goals.map((g) => ({
             id: g.id,
             title: g.title,
@@ -362,5 +405,19 @@ Never invent facts, evidence, or practice IDs. Ask to identify an ambiguous prac
       }
     ]
   });
-  return parseAssistantProposalPayload(parsed, config.model, true);
+  try {
+    const proposal = parseAssistantProposalPayload(parsed, config.model, true);
+    if (request?.catalogFeedback && (proposal.plan.intent !== "create_habit" || !proposal.plan.habitPlan ||
+        proposal.plan.habitPlan.abilityCode !== request.catalogFeedback.abilityCode)) {
+      throw new Error("ASSISTANT_INVALID_PLAN");
+    }
+    return proposal;
+  } catch (error) {
+    if (request?.backgroundConversation && !request.catalogFeedback &&
+        error instanceof Error && error.message === "ASSISTANT_INVALID_PLAN") {
+      const feedback = catalogFeedbackForAuthorizedCreation(parsed, config.model, text, habits, history);
+      if (feedback) throw new AssistantHabitPlanCatalogError(feedback);
+    }
+    throw error;
+  }
 }
