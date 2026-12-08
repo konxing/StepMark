@@ -51,14 +51,15 @@ test("a quote that is not in the current message cannot be saved", () => {
   assert.equal(result.intent, "clarify");
 });
 
-test("history does not relax named-habit requirements for execution records", () => {
+test("a current dated completion can refer to the one habit in the immediately discussed context", () => {
   const result = authorizeAssistantCommand(
     { ...plan, intent: "record_opportunity", status: "done", when: "today", quote: null },
     "今天做了。",
     habits,
     history
   );
-  assert.equal(result.intent, "clarify");
+  assert.equal(result.intent, "record_opportunity");
+  assert.equal(result.target?.id, habits[0]!.id);
 });
 
 test("a named completion with multiple owned habits takes precedence over older topics", () => {

@@ -2,6 +2,7 @@
 import { abilityStatusLabel, formatAbilityScore } from "./ability-summary";
 import type { AbilityScoreSummary } from "@stepmark/contracts";
 import type { AbilityReadStatus, MeasurementEvidence } from "./use-ability-evidence";
+import { abilityDisplayNames } from "./ability-labels";
 
 const changeLabels: Record<NonNullable<AbilityScoreSummary["lastChangeReason"]>, string> = {
   new_performance: "补充了新的表现依据",
@@ -36,7 +37,7 @@ function AbilityDetails({ item, onViewHabit, comparisonKey, onCompare }: {
 
   return (
     <article className="ability-evidence-card">
-      <h3>{item.title}</h3>
+      <h3>{abilityDisplayNames[item.abilityCode]}</h3>
       <p><strong>{track && `${track.label} `}{formatAbilityScore(item.overallScore ?? track?.score ?? null, 2)}</strong></p>
       <small>{abilityStatusLabel(item)} · 已覆盖 {item.coverage.observed}/{item.coverage.required} 项</small>
       {track && <small>综合分尚在形成</small>}
@@ -133,9 +134,12 @@ export default function MeasurementEvidencePanel({ data, abilities, status, onRe
   const available = abilities?.filter((item) => item.scale === "0_100") ?? [];
   return (
     <section className="dashboard-panel" aria-label="个人能力测量证据">
-      <h2>能力测量与证据</h2>
-      <p>能力评分是在所覆盖任务、量规和辅助条件下，依据自然表现与有限练习预测得到的 0–100 表现估计。</p>
-      <p className="progress-caveat">当前为未校准的工程估计，尚未完成适用于本产品和所列能力的准确性验证。小数用于保留微小变化的累计。</p>
+      <h2>能力表现</h2>
+      <p>从真实任务与日常实践中逐步了解你的能力。证据不足时保留空白。</p>
+      <details className="ability-card-detail">
+        <summary>评分说明</summary>
+        <p>分数是当前任务、量规与辅助条件下的 0–100 表现估计。它尚未经产品准确性校准，不是人口排名；小数用于保留微小变化。</p>
+      </details>
       {status === "loading" && (
         <p role="status">{data ? "正在更新测量证据…" : "正在获取可核验的测量证据…"}</p>
       )}

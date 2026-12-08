@@ -69,7 +69,7 @@ function ability(
 }
 
 export const abilityCatalog: Record<AbilityCode, AbilityDefinition> = {
-  thinking: ability("thinking", "思维与问题解决", [{ code: "problem_solving", label: "实际问题分析与解决" }], [
+  thinking: ability("thinking", "思维能力", [{ code: "problem_solving", label: "实际问题分析与解决" }], [
     dimension("problem_decomposition", "问题分解", "识别问题结构、子问题和依赖关系", "分析、排障与方案设计",
       "原问题、关键约束及本人拆解的过程或产物",
       ["关键约束明确且拆解遗漏主要问题", "识别部分要素但遗漏关键依赖", "拆解覆盖主要问题并辨明依赖", "依据依赖安排检查与解决顺序", "验证拆解覆盖关键边界并据此重组方案"],
@@ -91,7 +91,7 @@ export const abilityCatalog: Record<AbilityCode, AbilityDefinition> = {
       ["目标约束明确但照搬导致关键不适配", "发现类似性但忽略重要结构差异", "将相关方法正确用于目标任务", "识别源与目标差异并针对性适配", "用证据检验调整及迁移成立的边界"],
       "单个熟悉任务不足以评价迁移。")
   ]),
-  expression: ability("expression", "语言表达", [
+  expression: ability("expression", "表达能力", [
     { code: "written_communication", label: "书面表达" }, { code: "spoken_communication", label: "口头表达" }
   ], [
     dimension("accuracy", "准确性", "表达是否保留原意和关键事实", "真实说明、文稿、沟通和修订",
@@ -115,7 +115,7 @@ export const abilityCatalog: Record<AbilityCode, AbilityDefinition> = {
       ["已知的核心受众需要被表达明显阻碍", "考虑了受众但主要术语或信息仍难理解", "内容与已知受众背景和目标匹配", "根据反馈或明确约束主动调整内容与方式", "针对受众关键难点作了充分调整并有匹配依据"],
       "仅有普通聊天文本不能推断口头清晰度或实际说服效果。")
   ]),
-  observation: ability("observation", "观察与信息辨别", [{ code: "source_review", label: "原材料查验" }], [
+  observation: ability("observation", "观察能力", [{ code: "source_review", label: "原材料查验" }], [
     dimension("detail_detection", "细节识别", "准确识别原材料中对任务重要的细节", "原材料提取、检查和对照",
       "可读原材料、任务目标及本人识别出的细节",
       ["明确遗漏关键细节或转录反向信息", "识别部分要点但遗漏一项重要信息", "正确识别主要细节并保留条件", "检查容易混淆的关键信息并定位来源", "系统核查重要细节、边界和多处相互关系"],
@@ -133,7 +133,7 @@ export const abilityCatalog: Record<AbilityCode, AbilityDefinition> = {
       ["明确将无支持的关键推断当作直接事实", "区分了部分事实但关键推断仍未说明", "正确区分主要观察、推断和未知", "交叉核验来源并限定推断强度", "核对竞争解释并精确指出哪些结论仍不能成立"],
       "语气肯定程度不能替代证据标记。")
   ]),
-  prediction: ability("prediction", "判断与预测", [
+  prediction: ability("prediction", "预测能力", [
     { code: "resolved_forecasts", label: "有事前记录与结算结果的预测" },
     { code: "reasoning_under_uncertainty", label: "现实任务中的不确定性判断" }
   ], [
@@ -162,7 +162,7 @@ export const abilityCatalog: Record<AbilityCode, AbilityDefinition> = {
       ["对明确冲突的新证据作出无据的解释或明确忽略", "承认新反馈却未解决主要判断冲突", "据新信息调整主要判断并说明理由", "识别误差来源并对判断策略实施针对性调整", "比较替代更新方式并以多个可检查反馈检验策略改变"],
       "缺乏事前记录时仅评价可观察的判断变化过程。")
   ]),
-  learning_memory: ability("learning_memory", "学习与知识保持", [{ code: "applied_learning", label: "知识在实际任务中的使用" }], [
+  learning_memory: ability("learning_memory", "学习能力", [{ code: "applied_learning", label: "知识在实际任务中的使用" }], [
     dimension("comprehension", "理解获取", "在学习材料与任务之间正确解释知识", "学习产物、说明和实际应用",
       "学习材料与本人解释、示例或使用结果",
       ["明确误解核心概念并导致关键错误", "掌握部分内容但关键含义混淆", "正确解释主要概念及其用途", "能比较边界、反例与易混概念", "理解解释复杂情境并经实际核查"],
@@ -176,7 +176,7 @@ export const abilityCatalog: Record<AbilityCode, AbilityDefinition> = {
       ["目标条件明确但错用知识导致关键问题", "发现关联却无法解释决定适用性的差异", "在新任务中选用合适内容并正确使用", "依据目标条件调整使用方式", "检验迁移的成立边界及实际结果"],
       "一项熟悉任务不能证明广泛迁移。")
   ]),
-  metacognition: ability("metacognition", "自我监控与反思", [{ code: "task_reflection", label: "真实任务中的自我监控与复盘" }], [
+  metacognition: ability("metacognition", "元认知", [{ code: "task_reflection", label: "真实任务中的自我监控与复盘" }], [
     dimension("confidence_monitoring", "判断自身把握", "识别自己的知识和判断边界", "带有先前自评和真实核对的任务",
       "本人事前把握与理由、可检查结果及回顾",
       ["事前明确忽略已知重大缺口且结果体现该风险", "察觉部分不确定性但忽略主要限制", "或有把握地判断或明确指出关键未知并核对结果", "能区分不同判断的把握并给出具体依据", "根据可检查的证据和反馈精细更新对各项判断的把握"],
@@ -190,7 +190,7 @@ export const abilityCatalog: Record<AbilityCode, AbilityDefinition> = {
       ["明确复发的问题被无依据地按原办法处理", "尝试调整但调整与主要原因无关", "调整与已识别的主要问题相匹配", "比较候选调整并检查实施反馈", "用后续结果判断调整何时有效及如何继续修订"],
       "制定新计划不能替代具体调整及其依据。")
   ]),
-  goal_execution: ability("goal_execution", "目标与执行", [{ code: "project_delivery", label: "真实目标与交付" }], [
+  goal_execution: ability("goal_execution", "执行能力", [{ code: "project_delivery", label: "真实目标与交付" }], [
     dimension("goal_decomposition", "分解目标", "把目标变成可检查的步骤、责任与条件", "实际规划和任务分解",
       "目标、约束和本人制定的具体计划",
       ["计划遗漏明确关键交付或必要依赖", "写出部分步骤但关键约束或责任不清", "有覆盖主要目标的可执行步骤", "根据重要依赖与资源设计检查点", "用可核查的条件检验分解并及时修订关键路径"],
@@ -204,7 +204,7 @@ export const abilityCatalog: Record<AbilityCode, AbilityDefinition> = {
       ["已知关键阻碍却明确采取明显不适配行动", "处理了局部阻碍但回避主要影响", "按主要约束调整方案并解释取舍", "优先化并检查调整后风险和交付", "在冲突约束中核对替代路径并以结果修订"],
       "最终成败不能代替对本人约束应对过程的评价。")
   ]),
-  creativity: ability("creativity", "创造与方案设计", [{ code: "solution_design", label: "有任务约束的方案设计" }], [
+  creativity: ability("creativity", "创造能力", [{ code: "solution_design", label: "有任务约束的方案设计" }], [
     dimension("novelty", "新颖性", "相对明确任务及现有备选识别实质创新", "真实创意、设计和方案迭代",
       "任务约束、本人方案及可检查的参照备选或已有做法",
       ["要求明确的变化但本人方案仅原样重复参照", "改变外表或细节但核心思路基本重复", "方案含任务相关的实质差异", "用新组合或机制解决关键限制", "有充分对照显示核心设计有辨识度且贴合任务"],
@@ -218,7 +218,7 @@ export const abilityCatalog: Record<AbilityCode, AbilityDefinition> = {
       ["验证显示方案明确违反关键要求", "能解决部分问题但未满足重要约束", "方案达成主要目标及必要条件", "依据测试修订并处理关键取舍", "用实际结果验证关键条件和适用边界"],
       "新颖的描述不能替代效果证据。")
   ]),
-  emotion_regulation: ability("emotion_regulation", "情境中的情绪调节", [{ code: "situational_regulation", label: "本人提供的具体情境" }], [
+  emotion_regulation: ability("emotion_regulation", "情绪调节", [{ code: "situational_regulation", label: "本人提供的具体情境" }], [
     dimension("situation_awareness", "识别情境与感受", "在明确情境中辨识触发、感受和行动倾向", "用户主动提供的具体真实情境",
       "本人描述的触发情境、感受线索与辨识过程",
       ["可检查叙述显示明确把关键触发或感受判断反向", "辨认部分线索但混淆关键情况和感受", "能区分主要情境、感受与反应", "识别多种触发与早期线索并指出不确定性", "用后续线索核对并细化不同反应的条件"],
@@ -232,7 +232,7 @@ export const abilityCatalog: Record<AbilityCode, AbilityDefinition> = {
       ["明确的后续行为持续妨碍本人原先目标且忽略反馈", "有调整尝试但未处理主要触发后果", "能采取符合本人目标的后续行动", "根据反馈调节行为并管理关键影响", "用连续可查反馈检验调节效果及其边界"],
       "单次说话风格、情感倾向及医学状态不可推断。")
   ]),
-  collaboration: ability("collaboration", "协作", [{ code: "shared_work", label: "实际分工与协作" }], [
+  collaboration: ability("collaboration", "协作能力", [{ code: "shared_work", label: "实际分工与协作" }], [
     dimension("goal_alignment", "对齐目标", "明确共享目标、分工和相互期望", "实际协作计划和沟通",
       "团队目标、可检查沟通过程以及本人参与",
       ["本人明确的沟通造成对关键目标或分工的误解", "沟通覆盖部分目标但关键责任不清", "清楚对齐主要目标、责任和约束", "检查彼此理解并处理关键冲突", "根据团队反馈持续修正并核对复杂依赖"],

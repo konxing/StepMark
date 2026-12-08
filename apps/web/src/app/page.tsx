@@ -1,17 +1,17 @@
-import { initialConstructs } from "@stepmark/core";
+import { abilityCatalog, abilityCodes } from "@stepmark/core";
 
 const features = [
   {
-    title: "Windows 工作台",
-    description: "用已配置的 AI 分析正在做的事，整理可以修改、使用和验证的成果。"
+    title: "从对话开始",
+    description: "聊聊手头的问题、你的思考和实际结果，让 AI 逐步了解你。"
   },
   {
     title: "培养习惯",
     description: "用对话记录触发情境、行动和感受，观察一个行为如何慢慢变得自然。"
   },
   {
-    title: "测量与训练",
-    description: "通过结构化任务建立基线，再到新题和真实场景中检查所学能否迁移。"
+    title: "推进成长目标",
+    description: "把希望改善的方向变成具体目标，关联日常习惯，用真实反馈调整下一步。"
   }
 ];
 
@@ -35,31 +35,32 @@ export default function Home() {
           <br />
           <span>走出自己的一步</span>
         </h1>
-        <p>独立发现和理解问题，学习所需的知识，用工具和他人一起做出东西。StepMark 帮你记录每次尝试的证据，让你有依据地选择下一步。</p>
+        <p>和 AI 自然聊一聊正在做的事。把思考、行动和结果连起来，找到值得练习的小习惯，让每一次尝试都成为了解自己的依据。</p>
         <div className="hero-actions">
           <a href="/dashboard" className="primary-link">
-            进入控制台 <span aria-hidden="true">→</span>
+            开始 AI 对话 <span aria-hidden="true">→</span>
           </a>
-          <a href="#framework" className="secondary-link">了解能力测量</a>
+          <a href="#framework" className="secondary-link">了解成长方向</a>
         </div>
       </section>
 
       <section id="framework" className="section">
         <div className="section-heading">
-          <h2>能力测量的研究方向</h2>
-          <p>研究预览阶段的演示测验仍待独立校准。答题表现用于个人练习与研究。</p>
+          <h2>从真实表现中，逐步了解自己</h2>
+          <p>从你的任务、作品和复盘中积累证据。能力估计保留辅助条件和适用范围，缺少依据时留空。</p>
         </div>
         <div className="domains">
-          {initialConstructs.map((domain) => (
-            <article className="domain" key={domain.code}>
+          {abilityCodes.map((code) => {
+            const domain = abilityCatalog[code];
+            return <article className="domain" key={code}>
               <h3>{domain.title}</h3>
-              <p>{domain.description}</p>
+              <p>{domain.subdimensions.map(item => item.label).join("、")}</p>
               <div className="domain-bottom">
-                <span>代码：{domain.code}</span>
-                <span className="tag">待校准</span>
+                <span>在真实任务中练习</span>
+                <span className="tag">持续积累</span>
               </div>
-            </article>
-          ))}
+            </article>;
+          })}
         </div>
       </section>
 
@@ -78,7 +79,7 @@ export default function Home() {
       </section>
 
       <footer>
-        <span>STEPMARK / FOUNDATION</span>
+        <span>StepMark · 个人成长</span>
         <span>能力用表现证明 · 习惯用行为证明 · 成长用证据证明</span>
       </footer>
     </main>

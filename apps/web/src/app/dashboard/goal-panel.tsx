@@ -31,6 +31,7 @@ type GoalDetail = {
   stages: GoalStageRow[];
   evidence: GoalEvidenceRow[];
   planRevisions: { id: string; version: number; reason: string; createdAt: string }[];
+  linkedHabits?: { id: string; title: string }[];
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -69,7 +70,7 @@ function latestText(goal: GoalSummaryRow): string {
   return `最近进展：${new Date(at).toLocaleDateString("zh-CN")}`;
 }
 
-export default function GoalPanel({ revision }: { revision: number }) {
+export default function GoalPanel({ revision, onViewHabit }: { revision: number; onViewHabit: (id: string) => void }) {
   const [goals, setGoals] = useState<GoalSummaryRow[]>([]);
   const [detail, setDetail] = useState<GoalDetail | null>(null);
   const [busy, setBusy] = useState(false);
@@ -337,6 +338,11 @@ export default function GoalPanel({ revision }: { revision: number }) {
           {detail.goal.completionCriterion && <p>完成标准：{detail.goal.completionCriterion}</p>}
           <p>{progressText(detail.goal)}</p>
           {detail.goal.nextAction && <p className="goal-next">下一步 · {detail.goal.nextAction}</p>}
+          {Boolean(detail.linkedHabits?.length) && <div className="actions">
+            <span>关联习惯</span>
+            {detail.linkedHabits!.map(habit => <button key={habit.id} type="button" className="text-button"
+              onClick={() => onViewHabit(habit.id)}>{habit.title}</button>)}
+          </div>}
           <button type="button" className="text-button" onClick={() => discuss(detail.goal)}>与 AI 讨论</button>
           <GoalEditor
             key={detail.goal.id + ":" + detail.goal.revision}

@@ -56,9 +56,8 @@ export function habitSelfRatingEvidence(
     if (level === null || !observedAt) continue;
     // A late entry should not make a historical linked action look recent.
     const opportunityKey = row.event?.opportunityKey;
-    const localDate = opportunityKey?.startsWith("daily:")
-      ? localDateSchema.safeParse(opportunityKey.slice("daily:".length)).data
-      : undefined;
+    const datedOpportunity = /^(?:daily|session):(\d{4}-\d{2}-\d{2})(?::|$)/u.exec(opportunityKey ?? "")?.[1];
+    const localDate = datedOpportunity ? localDateSchema.safeParse(datedOpportunity).data : undefined;
     evidence.push({
       atMs: observedAt.getTime(),
       localDate,

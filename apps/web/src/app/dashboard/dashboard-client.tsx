@@ -19,14 +19,16 @@ import HabitAbilityResearchPanel from "./habit-ability-research-panel";
 import type { AbilityCode } from "@stepmark/contracts";
 import { useAbilityEvidence } from "./use-ability-evidence";
 import { WorkbenchIcon, type WorkbenchIconName } from "./workbench-icon";
+import { abilityDisplayNames } from "./ability-labels";
+import type { GoalSummaryRow } from "./goal-view-types";
 
 type WorkbenchView = "assistant" | "goals" | "habits" | "ability";
 
 const viewTitles: Record<WorkbenchView, string> = {
-  assistant: "AI 工作台",
-  goals: "目标与计划",
-  habits: "习惯成长",
-  ability: "能力与证据"
+  assistant: "AI 对话",
+  goals: "目标计划",
+  habits: "习惯养成",
+  ability: "我的能力"
 };
 
 const navigation: { href: string; view?: WorkbenchView; label: string; icon: WorkbenchIconName }[] = [
@@ -69,6 +71,12 @@ export default function DashboardClient({ email, userId }: { email: string; user
   const [totalDue, setTotalDue] = useState<number | null>(null);
   const [sectionHash, setSectionHash] = useState("#workbench");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [contextOpen, setContextOpen] = useState(true);
+  const [goals, setGoals] = useState<GoalSummaryRow[]>([]);
+  const [goalsLoaded, setGoalsLoaded] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark" | "system">("system");
+  const [systemDark, setSystemDark] = useState(false);
+  const effectiveDark = theme === "dark" || (theme === "system" && systemDark);
   const [visited, setVisited] = useState<Record<WorkbenchView, boolean>>({
     assistant: true,
     goals: false,
@@ -87,8 +95,8 @@ export default function DashboardClient({ email, userId }: { email: string; user
   const [selected, setSelected] = useState<string | null>(null);
   const [detailRevision, setDetailRevision] = useState(0);
   const [trainingRevision, setTrainingRevision] = useState(0);
-  const [assessmentVisited, setAssessmentVisited] = useState(false);
-  const [assessmentOpen, setAssessmentOpen] = useState(false);
+  const [assessmentVisited, setAssessmentVisited] = useState(true);
+  const [assessmentOpen, setAssessmentOpen] = useState(true);
   const [comparisonKey, setComparisonKey] = useState<string | null>(null);
   const [abilityPreference, setAbilityPreference] = useState<{ userId: string; visible: boolean; selectedCodes: AbilityCode[] } | null>(null);
   const abilityPreferenceKey = `stepmark:home-abilities:v1:${userId}`;
@@ -97,7 +105,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
   const showAbilities = currentPreference?.visible ?? null;
   const abilityEvidence = useAbilityEvidence(
     userId,
-    view === "ability" && assessmentOpen ? "complete" :
+    view === "ability" ? "complete" :
       view === "assistant" && showAbilities === true ? "summary" : null,
     comparisonKey
   );
@@ -120,7 +128,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
     try {
       visible = localStorage.getItem(abilityPreferenceKey) !== "false";
       const saved = JSON.parse(localStorage.getItem(abilitySelectionKey) ?? "null") as unknown;
-      if (Array.isArray(saved) && saved.length > 0 && saved.length <= 4 && saved.every((code) => typeof code === "string")) {
+      if (Array.isArray(saved) && saved.length > 0 && saved.length <= 6 && saved.every((code) => typeof code === "string")) {
         codes = [...new Set(saved as AbilityCode[])];
       }
     } catch {
@@ -128,6 +136,24 @@ export default function DashboardClient({ email, userId }: { email: string; user
     }
     setAbilityPreference({ userId, visible, selectedCodes: codes });
   }, [userId, abilityPreferenceKey, abilitySelectionKey]);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("stepmark:theme");
+      if (saved === "light" || saved === "dark") setTheme(saved);
+    } catch { /* Follow the current system appearance. */ }
+    const query = window.matchMedia("(prefers-color-scheme: dark)");
+    const sync = () => setSystemDark(query.matches);
+    sync();
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    if (theme === "system") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem("stepmark:theme", theme); } catch { /* Apply to this view. */ }
+  }, [theme]);
 
   function changeAbilityVisibility(visible: boolean) {
     setAbilityPreference({ userId, visible, selectedCodes });
@@ -141,15 +167,16 @@ export default function DashboardClient({ email, userId }: { email: string; user
 
   function changeAbilitySelection(code: AbilityCode, selected: boolean) {
     const codes = selected ? [...selectedCodes, code] : selectedCodes.filter((item) => item !== code);
-    if (codes.length < 1 || codes.length > 4) return;
+    if (codes.length < 1 || codes.length > 6) return;
     setAbilityPreference({ userId, visible: showAbilities === true, selectedCodes: codes });
     try { localStorage.setItem(abilitySelectionKey, JSON.stringify(codes)); } catch { /* Keep the page selection. */ }
   }
 
   const load = useCallback(async () => {
-    const [result, reviewResult] = await Promise.all([
+    const [result, reviewResult, goalResult] = await Promise.all([
       fetch("/api/v1/habits", { cache: "no-store" }),
-      fetch("/api/v1/habits/due", { cache: "no-store" })
+      fetch("/api/v1/habits/due", { cache: "no-store" }),
+      fetch("/api/v1/goals?status=ACTIVE", { cache: "no-store" })
     ]);
     if (result.status === 401) {
       location.assign("/login");
@@ -159,6 +186,11 @@ export default function DashboardClient({ email, userId }: { email: string; user
     const data = (await result.json()) as { habits: Habit[] };
     setHabits(data.habits);
     setHabitsLoaded(true);
+    if (goalResult.ok) {
+      const page = await goalResult.json() as { items: GoalSummaryRow[] };
+      setGoals(page.items);
+      setGoalsLoaded(true);
+    }
     if (reviewResult.ok) {
       const reviews = (await reviewResult.json()) as { due: DueHabitReview[]; totalDue: number };
       setDueReviews(reviews.due);
@@ -167,7 +199,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
   }, []);
 
   useEffect(() => {
-    if (visited.habits) void load().catch(() => setMessage("读取习惯失败，请稍后重试。"));
+    void load().catch(() => setMessage("读取成长记录失败，请稍后重试。"));
   }, [load, visited.habits]);
 
   useEffect(() => {
@@ -373,7 +405,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
   }
 
   return (
-    <div className="workbench-shell">
+    <div className="workbench-shell" data-view={view}>
       <aside
         className="workbench-sidebar"
         data-menu-open={menuOpen}
@@ -416,6 +448,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
               </a>
             ))}
           </nav>
+          <div id="conversation-history-host" className="workbench-history" />
           <div className="workbench-sidebar-foot">
             <nav aria-label="账户">
               <a href="/settings">
@@ -431,8 +464,13 @@ export default function DashboardClient({ email, userId }: { email: string; user
       </aside>
       <main className="workbench-main" id="workbench">
         <header className="workbench-toolbar">
-          <h1>{viewTitles[view]}</h1>
+          <div className="workbench-title"><h1>{viewTitles[view]}</h1><span>StepMark</span></div>
           <div className="workbench-toolbar-actions">
+            <button type="button" className="workbench-theme text-button"
+              aria-label={effectiveDark ? "切换浅色外观" : "切换深色外观"}
+              onClick={() => setTheme(effectiveDark ? "light" : "dark")}>
+              <WorkbenchIcon name={effectiveDark ? "sun" : "moon"} />
+            </button>
             {view === "assistant" && (
               <details className="home-ability-settings" id="home-ability-settings"
                 onKeyDown={(event) => {
@@ -451,14 +489,14 @@ export default function DashboardClient({ email, userId }: { email: string; user
                   </label>
                   {showAbilities && abilityOptions.length > 0 && (
                     <fieldset>
-                      <legend>首页能力（选 1–4 项）</legend>
+                      <legend>首页能力（选 1–6 项）</legend>
                       {abilityOptions.map(({ abilityCode, title }) => {
                         const checked = selectedCodes.includes(abilityCode);
                         return <label key={abilityCode}>
                           <input type="checkbox" checked={checked}
-                            disabled={checked ? selectedCodes.length === 1 : selectedCodes.length === 4}
+                            disabled={checked ? selectedCodes.length === 1 : selectedCodes.length === 6}
                             onChange={(event) => changeAbilitySelection(abilityCode, event.target.checked)} />
-                          {title}
+                          {abilityDisplayNames[abilityCode] ?? title}
                         </label>;
                       })}
                     </fieldset>
@@ -466,11 +504,16 @@ export default function DashboardClient({ email, userId }: { email: string; user
                 </div>
               </details>
             )}
+            {view === "assistant" && <button className="workbench-context-toggle text-button" type="button"
+              aria-expanded={contextOpen} aria-controls="workbench-context" onClick={() => setContextOpen((open) => !open)}>
+              <WorkbenchIcon name="panel" />{contextOpen ? "收起摘要" : "成长摘要"}
+            </button>}
             <button type="button" className="text-button" onClick={logout}>
               退出
             </button>
           </div>
         </header>
+        <div className="workbench-content" data-context-open={view === "assistant" && contextOpen}>
         <div className="workbench-views">
           <section
             id="assistant-records"
@@ -501,7 +544,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
             />
           </section>
           <section className="workbench-view" hidden={view !== "goals"}>
-            {(view === "goals" || visited.goals) && <GoalPanel revision={goalRevision} />}
+            {(view === "goals" || visited.goals) && <GoalPanel revision={goalRevision} onViewHabit={id => void detail(id)} />}
           </section>
           <section className="workbench-view" hidden={view !== "ability"}>
             <div className="workbench-section-actions" id="ability">
@@ -513,7 +556,6 @@ export default function DashboardClient({ email, userId }: { email: string; user
             </div>
             {(view === "ability" || visited.ability) && (
               <>
-                <div ref={setEvidenceHost} />
                 <details
                   id="assessment-records"
                   className="dashboard-panel"
@@ -536,18 +578,22 @@ export default function DashboardClient({ email, userId }: { email: string; user
                         comparisonKey={comparisonKey}
                         onCompare={setComparisonKey}
                       />
-                      <HabitAbilityResearchPanel />
-                      <CapabilityCoachPanel
-                        revision={detailRevision + trainingRevision}
-                        onHabitCreated={async (id) => {
-                          await load();
-                          await detail(id);
-                        }}
-                        onViewHabit={(id) => void detail(id)}
-                      />
+                      <details className="ability-research-detail">
+                        <summary>研究关联与自主练习</summary>
+                        <HabitAbilityResearchPanel />
+                        <CapabilityCoachPanel
+                          revision={detailRevision + trainingRevision}
+                          onHabitCreated={async (id) => {
+                            await load();
+                            await detail(id);
+                          }}
+                          onViewHabit={(id) => void detail(id)}
+                        />
+                      </details>
                     </>
                   )}
                 </details>
+                <div ref={setEvidenceHost} />
               </>
             )}
           </section>
@@ -606,16 +652,18 @@ export default function DashboardClient({ email, userId }: { email: string; user
                 </article>
               )}
               <article className="dashboard-panel">
-                <h2>已记录的习惯</h2>
+                <h2>培养中的习惯 <span className="section-count">{habits.length}</span></h2>
                 {!habitsLoaded ? (
                   <p>正在读取习惯…</p>
                 ) : habits.length === 0 ? (
-                  <p>还没有习惯，先创建一个可观察的行动。</p>
+                  <div className="workbench-empty"><WorkbenchIcon name="leaf" /><h3>从一个小行动开始</h3>
+                    <p>和 AI 聊聊想改变的事，一起找到适合你的练习。</p>
+                    <button type="button" onClick={showComposer}>与 AI 设计习惯</button></div>
                 ) : (
                   <div className="habits-list">
                     {habits.map((h) => (
                       <div className="habit-row" key={h.id}>
-                        <h3>{h.title}</h3>
+                        <div className="habit-row-heading"><span className="habit-row-icon"><WorkbenchIcon name="leaf" /></span><h3>{h.title}</h3></div>
                         <p>{h.action}</p>
                         {h.cue && <small>情境：{h.cue}</small>}
                         <div className="habit-actions habit-opportunity-actions">
@@ -709,6 +757,36 @@ export default function DashboardClient({ email, userId }: { email: string; user
               {message}
             </p>
           </section>
+        </div>
+        {view === "assistant" && contextOpen && (
+          <aside className="workbench-context" id="workbench-context" aria-label="当前成长摘要">
+            <header><h2>我的成长</h2><span>与你的对话相连</span></header>
+            <section>
+              <div className="context-heading"><h3><WorkbenchIcon name="leaf" />正在培养</h3><a href="#habit-records">全部</a></div>
+              {!habitsLoaded ? <p className="context-empty">正在读取习惯…</p> : habits.length === 0 ?
+                <p className="context-empty">聊聊想改善的事，把愿望变成一个小习惯。</p> :
+                habits.slice(0, 4).map((habit) => <button className="context-item" key={habit.id} onClick={() => void detail(habit.id)}>
+                  <strong>{habit.title}</strong><span>{habit.cue || habit.action}</span>
+                  <small>{habit._count.events} 次真实记录</small>
+                </button>)}
+            </section>
+            <section>
+              <div className="context-heading"><h3><WorkbenchIcon name="target" />当前目标</h3><a href="#goals">全部</a></div>
+              {!goalsLoaded ? <p className="context-empty">正在读取目标…</p> : goals.length === 0 ?
+                <p className="context-empty">告诉 AI 你想达成什么，一起明确下一步。</p> :
+                goals.slice(0, 3).map((goal) => <a className="context-item" key={goal.id} href={`#goal-${goal.id}`}>
+                  <strong>{goal.title}</strong>
+                  {goal.nextAction && <span>{goal.nextAction}</span>}
+                  {goal.derivedProgress?.percent != null && <><progress max={100} value={goal.derivedProgress.percent} aria-label={`${goal.title} 已完成 ${goal.derivedProgress.percent}%`} />
+                    <small>{goal.derivedProgress.percent}% · 按实际进展</small></>}
+                </a>)}
+            </section>
+            {totalDue !== null && totalDue > 0 && <a className="context-review" href="#habit-reviews">
+              <WorkbenchIcon name="clock" /><span>{totalDue} 个习惯到了复查时间<small>看看现在的负担和感受</small></span><WorkbenchIcon name="arrow" />
+            </a>}
+            <p className="context-footnote">每一次真实行动，都会留下成长的线索。</p>
+          </aside>
+        )}
         </div>
       </main>
     </div>

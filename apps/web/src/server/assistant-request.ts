@@ -12,7 +12,9 @@ const timeZone = z.string().min(1).max(80).refine((value) => {
 });
 
 export const assistantRequestSchema = z.strictObject({
-  message: z.string().trim().min(2).max(600),
+  message: z.string().trim().min(1).max(16000),
+  responseMode: z.literal("conversation").optional(),
+  stream: z.boolean().optional(),
   requestId: z.uuid(),
   localDate: z.iso.date(),
   timeZone: timeZone.optional(),
@@ -54,6 +56,9 @@ export function assistantRequestFingerprint(ownerId: string, body: AssistantRequ
       body.selectedPractice ? [body.selectedPractice.id.toLowerCase(), body.selectedPractice.revision] : null
     ]);
   }
+  // Delivery (streamed/buffered) may change on a retry. The execution mode may
+  // not: a conversation receipt must never replay as an executed command.
+  if (body.responseMode) normalized.push(["responseMode", body.responseMode]);
   const digest = assistantMessageDigest(JSON.stringify(["assistant-request-v2", normalized]));
   return "v2." + Buffer.from(digest, "hex").toString("base64url");
 }

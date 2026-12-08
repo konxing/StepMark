@@ -19,6 +19,7 @@ type AbilityLink = {
   subdimension: string;
   reason: string;
   referenceScope: string;
+  plan?: { minimumAction: string; frequency: string; feedback: string; adjustment: string } | null;
 };
 type AbilityPractice = {
   id: string;
@@ -157,6 +158,15 @@ export default function HabitTrainingPanel({
                         ?.label ?? link.subdimension}
                     </strong>
                     <p>{link.reason}</p>
+                    {link.plan && <details className="habit-plan-detail">
+                      <summary>行动方案</summary>
+                      <dl>
+                        <div><dt>最小行动</dt><dd>{link.plan.minimumAction}</dd></div>
+                        <div><dt>执行频率</dt><dd>{link.plan.frequency}</dd></div>
+                        <div><dt>反馈方式</dt><dd>{link.plan.feedback}</dd></div>
+                        <div><dt>调整条件</dt><dd>{link.plan.adjustment}</dd></div>
+                      </dl>
+                    </details>}
                   </li>
                 );
               })}

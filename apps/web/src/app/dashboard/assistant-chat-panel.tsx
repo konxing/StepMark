@@ -11,6 +11,7 @@ import AssistantPracticeCard from "./assistant-practice-card";
 import type { AssistantPracticeProposal, PracticeReference } from "@/lib/assistant-practice";
 import type { AssistantGoalPlanProposal } from "@stepmark/contracts";
 import { AssistantGoalPlanCard } from "./assistant-goal-plan-card";
+import { ChatMarkdown } from "./chat-markdown";
 
 const assistantEndpoint = "/api/v1/assistant";
 const availabilityLabels = {
@@ -37,6 +38,8 @@ type Reply = {
   decision?: ResearchDecision;
   practiceProposal?: AssistantPracticeProposal;
   goalPlanProposal?: AssistantGoalPlanProposal;
+  analysisRequestId?: string;
+  analysisNotice?: string;
 };
 type AssistantReply = Reply & { error?: { code: string } };
 type ResearchOutcome = {
@@ -208,9 +211,11 @@ export default function AssistantChatPanel({
   onChanged: (habitId: string | null) => Promise<void>;
 }) {
   const [messages, setMessages] = useState<Bubble[]>([]);
+  const [historyHost, setHistoryHost] = useState<HTMLElement | null>(null);
+  const analysisPolls = useRef(new Set<string>());
   const [draft, setDraft] = useState("");
   const { start: startDictation, stop: stopDictation, cancel: cancelDictation, phase: dictationPhase,
-    notice: dictationNotice, active: dictating } = useDictation(setDraft, 600);
+    notice: dictationNotice, active: dictating } = useDictation(setDraft, 16000);
   const [selectedGoalId, setSelectedGoalId] = useState<string>();
   const [selectedPractice, setSelectedPractice] = useState<PracticeReference>();
   const [growthEvidenceTarget, setGrowthEvidenceTarget] = useState<PracticeReference>();
@@ -236,6 +241,76 @@ export default function AssistantChatPanel({
   const [notice, setChatNotice] = useState<{ text: string; tone: "info" | "success" | "warning" | "error" } | null>(null);
   const [retry, setRetry] = useState<PendingChatRequest | null>(null);
   const { consent, recordEvidence, researchConsent, personalGrowth } = preferences;
+  useEffect(() => { setHistoryHost(document.getElementById("conversation-history-host")); }, []);
+  useEffect(() => {
+    const compose = (event: Event) => {
+      const text = (event as CustomEvent<{ text?: string }>).detail?.text;
+      if (typeof text === "string" && !activeRequest.current) {
+        setDraft(text.slice(0, 16000)); onReturnToChat();
+        requestAnimationFrame(() => document.getElementById("assistant-message")?.focus());
+      }
+    };
+    window.addEventListener("stepmark-chat-compose", compose);
+    return () => window.removeEventListener("stepmark-chat-compose", compose);
+  }, [onReturnToChat]);
+
+  useEffect(() => {
+    if (!consentUser) return;
+    const controller = new AbortController();
+    const taskOwner = consentUser;
+    try { setDraft(localStorage.getItem(`stepmark-chat-draft:${taskOwner}`) ?? ""); } catch {}
+    void fetch(`${assistantEndpoint}?view=history`, { signal: controller.signal, cache: "no-store" }).then(async response => {
+      if (!response.ok) return;
+      const data = await response.json() as { userId: string; messages: Bubble[]; pendingAnalysisIds?: string[] };
+      if (!controller.signal.aborted && owner.current === taskOwner && data.userId === taskOwner) {
+        setMessages(data.messages);
+        for (const requestId of data.pendingAnalysisIds ?? []) void watchAnalysis(requestId, taskOwner);
+      }
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [consentUser]);
+  useEffect(() => {
+    if (!consentUser) return;
+    try { localStorage.setItem(`stepmark-chat-draft:${consentUser}`, draft); } catch {}
+  }, [draft, consentUser]);
+
+  async function watchAnalysis(requestId: string, taskOwner: string) {
+    if (analysisPolls.current.has(requestId)) return;
+    analysisPolls.current.add(requestId);
+    try {
+    for (let attempt = 0; attempt < 60 && owner.current === taskOwner; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      if (owner.current !== taskOwner) return;
+      const response = await fetch(`${assistantEndpoint}?requestId=${encodeURIComponent(requestId)}`, { cache: "no-store" }).catch(() => null);
+      if (!response?.ok) continue;
+      const recovered = await response.json() as { userId: string; receipt?: Reply; receiptState?:string; errorCode?:string };
+      if (owner.current !== taskOwner || recovered.userId !== taskOwner) return;
+      if (["failed","cancelled","skipped"].includes(recovered.receiptState ?? "")) {
+        const text = recovered.errorCode === "ASSISTANT_RESEARCH_AUTHORIZATION_CHANGED"
+          ? "研究授权已变化，本次后台分析已取消。可重新授权后发送新的请求。"
+          : "本次后台分析未完成，对话已保留。需要保存的内容可重新发送，系统会检查已有记录。";
+        setMessages(previous => [...previous.filter(item => item.id !== `${requestId}:receipt`),
+          {id:`${requestId}:receipt`,role:"assistant",text}]);
+        return;
+      }
+      if (!recovered.receipt) continue;
+      const receipt = recovered.receipt;
+      if (receipt.practiceProposal) setPracticeProposal(receipt.practiceProposal);
+      if (receipt.goalPlanProposal) setGoalPlanProposal(receipt.goalPlanProposal);
+      const notes = receipt.analysisNotice ?? [receipt.change ? `已保存${receipt.change.habitTitle}的记录。` : "",
+        receipt.goal ? "目标已更新。" : "", receipt.workEvidenceAdded ? `已记录 ${receipt.workEvidenceAdded} 条成长证据。` : ""]
+        .filter(Boolean).join("\n");
+      if (notes) setMessages(previous => [...previous.filter(item => item.id !== `${requestId}:receipt`),
+        { id: `${requestId}:receipt`, role: "assistant", text: notes }]);
+      if (receipt.change || receipt.goal || receipt.progress || receipt.workEvidenceAdded) {
+        window.dispatchEvent(new Event("stepmark-work-evidence-changed"));
+        void onChanged(receipt.change?.habitId ?? receipt.progress?.habitId ?? null);
+      }
+      return;
+    }
+    if (owner.current === taskOwner) setNotice("后台分析仍在等待处理。对话已保留，重新进入后会继续更新。", "info");
+    } finally { analysisPolls.current.delete(requestId); }
+  }
 
   useEffect(() => {
     if (!visible) cancelDictation();
@@ -493,7 +568,7 @@ export default function AssistantChatPanel({
       if (!retry && !activeRequest.current && typeof detail?.text === "string" &&
           typeof detail.id === "string" && !(detail.fromLink && draft.trim())) {
         cancelDictation();
-        setDraft(detail.text.trim().slice(0, 600));
+        setDraft(detail.text.trim().slice(0, 16000));
         setSelectedGoalId(detail.id);
         onReturnToChat();
       }
@@ -506,13 +581,13 @@ export default function AssistantChatPanel({
     event.preventDefault();
     const message = retry?.body.message ?? draft.trim();
     if (busy || dictating || activeRequest.current || !consentUser || owner.current !== consentUser ||
-        (!retry && (message.length < 2 || availability !== "ready" || !consent))) return;
+        (!retry && (message.length < 1 || availability !== "ready" || !consent))) return;
 
     const permissions = { userId: consentUser, ...preferences, researchGrantAt: researchGrantAt.current };
     const pending = retry ?? { body: freezeChatRequest({
       ...permissions, message, selectedGoalId, selectedPractice, growthEvidenceTarget,
-      history: messages.slice(-6)
-        .map(({ role, text }) => ({ role, text: text.trim().slice(0, 300).trimEnd() }))
+      history: messages.filter(item => !item.id.endsWith(":receipt")).slice(-32)
+        .map(({ role, text }) => ({ role, text: text.trim().slice(0, 2800).trimEnd() }))
         .filter((item) => item.text)
     }), receiptOnly: false };
     const requestId = pending.body.requestId;
@@ -523,7 +598,7 @@ export default function AssistantChatPanel({
     setDraft(message);
     if (!retry) {
       setMessages((previous) =>
-        [...previous, { id: crypto.randomUUID(), role: "user" as const, text: message }].slice(-16)
+        [...previous, { id: crypto.randomUUID(), role: "user" as const, text: message }].slice(-128)
       );
     }
 
@@ -562,9 +637,35 @@ export default function AssistantChatPanel({
           method: "POST",
           signal: controller.signal,
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(pending.body)
+          body: JSON.stringify({ ...pending.body, responseMode: "conversation", stream: true })
         });
-        data = (await response.json().catch(() => null)) as AssistantReply | null;
+        if (response.ok && response.headers.get("content-type")?.includes("text/event-stream") && response.body) {
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "", text = "";
+          const streamingId = `${requestId}:streaming`;
+          while (true) {
+            const chunk = await reader.read();
+            if (chunk.done) break;
+            buffer += decoder.decode(chunk.value, { stream: true });
+            const frames = buffer.split(/\r?\n\r?\n/);
+            buffer = frames.pop() ?? "";
+            for (const frame of frames) {
+              const event = /^event: (.+)$/m.exec(frame)?.[1];
+              const raw = /^data: (.+)$/m.exec(frame)?.[1];
+              if (!raw) continue;
+              const payload = JSON.parse(raw);
+              if (event === "error") throw new Error(aiErrorMessage(payload.code) ?? "本次回复未完成，请重试。");
+              if (event === "complete") data = payload;
+              if (event === "delta" && current()) {
+                text += payload.text;
+                setMessages(previous => [...previous.filter(item => item.id !== streamingId), { id: streamingId, role: "assistant", text }]);
+              }
+            }
+          }
+          reader.releaseLock();
+          setMessages(previous => previous.filter(item => item.id !== streamingId));
+        } else data = (await response.json().catch(() => null)) as AssistantReply | null;
         if (!current()) return;
         const code = data?.error?.code;
         if (!response.ok) {
@@ -602,6 +703,7 @@ export default function AssistantChatPanel({
       if (!data || typeof data.reply !== "string") {
         throw new Error("AI 返回的数据无效，请稍后重试。");
       }
+      if (data.analysisRequestId) void watchAnalysis(data.analysisRequestId, consentUser);
       if (data.decision && researchAllowed.current) {
         try { sessionStorage.setItem(researchRequestKey(consentUser), requestId); } catch {}
         void watchResearchDecision(requestId, data.decision);
@@ -615,7 +717,7 @@ export default function AssistantChatPanel({
       if (researchVisible && data.goalPlanProposal) setGoalPlanProposal(data.goalPlanProposal);
       const followUp = researchVisible && typeof data.followUp === "string" ? data.followUp.trim() : "";
       const lines = [researchVisible ? data.reply : "这条请求已处理。研究授权已变化。"];
-      if (typeof data.workEvidenceAdded === "number") {
+      if (typeof data.workEvidenceAdded === "number" && data.workEvidenceAdded > 0) {
         lines.push(data.growthEvidence?.status === "duplicate" && !data.workEvidenceAdded
           ? "已关联原行为，本次没有重复记录。" : `本次保存或更新了 ${data.workEvidenceAdded} 条成长证据。`);
       }
@@ -628,7 +730,7 @@ export default function AssistantChatPanel({
         [
           ...previous,
           { id: crypto.randomUUID(), role: "assistant" as const, text: assistantText }
-        ].slice(-16)
+        ].slice(-128)
       );
       if (data.workEvidenceAdded) {
         setEvidenceRevision((value) => value + 1);
@@ -659,7 +761,7 @@ export default function AssistantChatPanel({
     Boolean(consentUser) &&
     !busy &&
     !dictating &&
-    (retry !== null || (availability === "ready" && consent && draft.trim().length >= 2));
+    (retry !== null || (availability === "ready" && consent && draft.trim().length >= 1));
   const consentControl = (
     <label className="assistant-consent">
       <input
@@ -740,6 +842,7 @@ export default function AssistantChatPanel({
           <div className="assistant-messages" role="log" aria-live="polite" aria-label="对话消息">
             {messages.map((item) => (
               <div
+                id={`chat-${item.id}`}
                 className={
                   item.role === "user"
                     ? "assistant-message assistant-message-user"
@@ -748,7 +851,7 @@ export default function AssistantChatPanel({
                 key={item.id}
               >
                 <span className="visually-hidden">{item.role === "user" ? "你" : "AI"}</span>
-                <p className="assistant-bubble">{messageContent(item.text)}</p>
+                <div className="assistant-bubble">{item.role === "assistant" ? <ChatMarkdown text={item.text} /> : messageContent(item.text)}</div>
                 {item.role === "assistant" && (
                   <button
                     type="button"
@@ -916,11 +1019,14 @@ export default function AssistantChatPanel({
                   event.currentTarget.form?.requestSubmit();
                 }
               }}
-              maxLength={600}
+              maxLength={16000}
               rows={2}
               placeholder="输入问题、行动或结果…"
             />
             <div className="assistant-compose-actions">
+              {busy && <button type="button" className="assistant-dictation" onClick={() => {
+                activeRequest.current?.abort(); activeRequest.current = null; setBusy(false); setRetry(null); setNotice("已停止生成。", "info");
+              }}>停止生成</button>}
               <button
                 type="button"
                 className="assistant-dictation"
@@ -1030,6 +1136,14 @@ export default function AssistantChatPanel({
           />,
           evidenceHost
         )}
+      {historyHost && createPortal(<div className="conversation-history-list" aria-label="近期对话">
+        <h2>近期对话</h2>
+        {messages.filter(item => item.role === "user").slice(-18).reverse().map(item => <button key={item.id} type="button"
+          onClick={() => { onReturnToChat(); requestAnimationFrame(() =>
+            document.getElementById(`chat-${item.id}`)?.scrollIntoView({behavior:"smooth",block:"center"})); }}>
+          {item.text.slice(0, 26)}{item.text.length > 26 ? "…" : ""}
+        </button>)}
+      </div>, historyHost)}
     </section>
   );
 }

@@ -21,7 +21,7 @@ function matchesSessionScope(scope) {
   return current?.token === scope.token && current.apiBase === scope.apiBase;
 }
 
-function api(path, method, data, authenticated = true, onTask) {
+function api(path, method, data, authenticated = true, onTask, onEvent) {
   return requestApi({
     apiBase: getApp().globalData.apiBase,
     path,
@@ -29,7 +29,8 @@ function api(path, method, data, authenticated = true, onTask) {
     data,
     accessToken: authenticated ? getAccessToken() : null,
     authenticated,
-    onTask
+    onTask,
+    onEvent
   });
 }
 

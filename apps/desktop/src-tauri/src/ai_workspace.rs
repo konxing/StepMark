@@ -4,12 +4,19 @@ use super::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::time::Duration;
+use sha2::{Digest, Sha256};
+use std::{collections::HashMap, sync::{Mutex, OnceLock}, time::Duration};
+use tauri::{Emitter, Manager};
 
 const ASSISTANT_PATH: &str = "/api/v1/assistant";
 const RESEARCH_CONSENT_PATH: &str = "/api/v1/quant/model-ai-consent";
-const MAX_INPUT: usize = 600;
-const MAX_HISTORY_TURNS: usize = 6;
+const MAX_INPUT: usize = 16000;
+const MAX_HISTORY_TURNS: usize = 64;
+static ACTIVE_CONVERSATIONS: OnceLock<Mutex<HashMap<String, tokio::task::AbortHandle>>> = OnceLock::new();
+
+fn active_conversations() -> &'static Mutex<HashMap<String, tokio::task::AbortHandle>> {
+    ACTIVE_CONVERSATIONS.get_or_init(|| Mutex::new(HashMap::new()))
+}
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -33,12 +40,16 @@ pub(crate) struct WorkResult {
     practice: Option<Value>,
     #[serde(default)]
     goal_plan_proposal: Option<Value>,
+    #[serde(default)]
+    analysis_request_id: Option<String>,
+    #[serde(default)]
+    analysis_notice: Option<String>,
 }
 
 impl WorkResult {
     fn validate(self) -> Result<Self, String> {
         if self.analysis.trim().is_empty()
-            || self.analysis.chars().count() > 500
+            || self.analysis.chars().count() > 32000
             || self.deliverable.chars().count() > 6000
             || self.next_step.chars().count() > 500
         {
@@ -144,8 +155,8 @@ pub(crate) async fn set_personal_growth_preference(granted: bool, user_id: Strin
 
 fn checked_question(question: &str) -> Result<&str, String> {
     let question = question.trim();
-    if question.chars().count() < 2 || question.chars().count() > MAX_INPUT {
-        return Err("请输入 2 到 600 字符的问题。".into());
+    if question.is_empty() || question.chars().count() > MAX_INPUT {
+        return Err("请输入 1 到 16000 字符的消息。".into());
     }
     Ok(question)
 }
@@ -162,19 +173,21 @@ fn checked_local_date(value: &str) -> Result<&str, String> {
 }
 
 fn history_text(value: &str) -> String {
-    value.trim().chars().take(300).collect::<String>().trim().to_owned()
+    value.trim().chars().take(16000).collect::<String>().trim().to_owned()
 }
 
 fn assistant_history(history: Vec<WorkTurn>) -> Result<Vec<Value>, String> {
     if history.len() > MAX_HISTORY_TURNS {
         return Err("此次附带的对话超过上限。".into());
     }
-    let recent = history.into_iter().rev().take(3).rev();
-    let mut messages = Vec::with_capacity(6);
-    for turn in recent {
+    let mut messages = Vec::with_capacity(history.len() * 2);
+    let mut characters = 0;
+    for turn in history {
         let question = history_text(&turn.question);
         let result = turn.result.validate()?;
         let answer = history_text(&result.analysis);
+        characters += question.encode_utf16().count() + answer.encode_utf16().count();
+        if characters > 96000 { return Err("此次附带的对话超过上下文上限。".into()); }
         if !question.is_empty() {
             messages.push(json!({"role":"user","text":question}));
         }
@@ -198,7 +211,7 @@ async fn api_write(token: &str, method: reqwest::Method, path: &str, body: Value
     let response = client(&origin)?
         .request(method, format!("{}{}", origin, path))
         .bearer_auth(token)
-        .timeout(Duration::from_secs(45))
+        .timeout(Duration::from_secs(120))
         .json(&body)
         .send()
         .await
@@ -295,6 +308,49 @@ pub(crate) async fn get_assistant_receipt(request_id: String, consent_user_id: O
 }
 
 #[tauri::command]
+pub(crate) async fn get_assistant_history(consent_user_id: String) -> Result<Value, WorkspaceError> {
+    let token = require_workspace_token()?;
+    let history = api_get(&format!("{ASSISTANT_PATH}?view=history"), &token).await?;
+    if history["userId"].as_str() != Some(consent_user_id.as_str()) {
+        return Err(WorkspaceError::new("ASSISTANT_CONSENT_ACCOUNT_CHANGED", "账号已切换，请重新连接。"));
+    }
+    Ok(history)
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LocalAssistantState {
+    draft: String,
+    pending_analysis: Vec<String>,
+}
+
+fn local_assistant_path(app: &tauri::AppHandle, user_id: &str) -> Result<std::path::PathBuf, String> {
+    if !valid_request_id(user_id) { return Err("账号标识无效。".into()); }
+    let directory = app.path().app_local_data_dir().map_err(|_| "无法读取本机草稿目录。")?;
+    std::fs::create_dir_all(&directory).map_err(|_| "无法创建本机草稿目录。")?;
+    let key = format!("{:x}", Sha256::digest(format!("{}:{user_id}", api_origin()?)));
+    Ok(directory.join(format!("assistant-{key}.json")))
+}
+
+#[tauri::command]
+pub(crate) fn load_assistant_local_state(app: tauri::AppHandle, user_id: String) -> Result<LocalAssistantState, String> {
+    let path = local_assistant_path(&app, &user_id)?;
+    if !path.exists() { return Ok(LocalAssistantState::default()); }
+    serde_json::from_slice(&std::fs::read(path).map_err(|_| "无法读取本机对话草稿。")?)
+        .map_err(|_| "本机对话草稿格式无效。".into())
+}
+
+#[tauri::command]
+pub(crate) fn save_assistant_local_state(app: tauri::AppHandle, user_id: String, state: LocalAssistantState) -> Result<(), String> {
+    if state.draft.chars().count() > MAX_INPUT || state.pending_analysis.len() > 128 ||
+        state.pending_analysis.iter().any(|id| !valid_request_id(id)) {
+        return Err("本机对话草稿超出范围。".into());
+    }
+    std::fs::write(local_assistant_path(&app, &user_id)?, serde_json::to_vec(&state).map_err(|_| "无法保存本机草稿。")?)
+        .map_err(|_| "无法保存本机对话草稿。".into())
+}
+
+#[tauri::command]
 pub(crate) async fn confirm_growth_context(
     evidence_id: String, expected_revision: u32, consent_user_id: String,
 ) -> Result<Value, WorkspaceError> {
@@ -335,7 +391,7 @@ impl WorkRequest {
             "consentToAI":true, "consentUserId":self.consent_user_id,
             "includeGoalContext":true, "recordGrowthEvidence":self.record_growth_evidence,
             "consentToResearch":self.consent_to_research, "history":assistant_history(self.history)?,
-            "practiceScope":"conversation-v1"
+            "practiceScope":"conversation-v1", "responseMode":"conversation"
         });
         if let Some(zone) = self.time_zone { payload["timeZone"] = json!(zone); }
         if let Some(offset) = self.timezone_offset_minutes { payload["timezoneOffsetMinutes"] = json!(offset); }
@@ -349,24 +405,109 @@ impl WorkRequest {
 }
 
 #[tauri::command]
-pub(crate) async fn work_on_problem(request: WorkRequest) -> Result<WorkResult, WorkspaceError> {
+pub(crate) async fn stop_assistant_generation(request_id: String) -> Result<(), WorkspaceError> {
+    if !valid_request_id(&request_id) { return Err("请求标识无效。".to_owned().into()); }
+    if let Some(task) = active_conversations().lock().map_err(|_| "无法停止当前回复。".to_owned())?.remove(&request_id) {
+        task.abort();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) async fn work_on_problem(app: tauri::AppHandle, request: WorkRequest) -> Result<WorkResult, WorkspaceError> {
+    let request_id = request.request_id.clone();
+    let task = {
+        let mut active = active_conversations().lock().map_err(|_| "无法启动当前回复。".to_owned())?;
+        if active.contains_key(&request_id) {
+            return Err(WorkspaceError::new("ASSISTANT_REQUEST_ALREADY_ATTEMPTED", "这条回复仍在生成，请等待或停止。"));
+        }
+        let task = tauri::async_runtime::spawn(stream_work_on_problem(app, request));
+        active.insert(request_id.clone(), task.inner().abort_handle());
+        task
+    };
+    let result = task.await;
+    if let Ok(mut active) = active_conversations().lock() { active.remove(&request_id); }
+    result.map_err(|_|WorkspaceError::new("ASSISTANT_REQUEST_CANCELLED", "已停止生成。"))?
+}
+
+async fn stream_work_on_problem(app: tauri::AppHandle, request: WorkRequest) -> Result<WorkResult, WorkspaceError> {
     let token = require_workspace_token()?;
     let research = request.consent_to_research;
     let request_id = request.request_id.clone();
-    let payload = request.to_payload()?;
+    let mut payload = request.to_payload()?;
+    payload["stream"] = json!(true);
     if research {
         let consent = api_get(RESEARCH_CONSENT_PATH, &token).await?;
         if consent["granted"].as_bool() != Some(true) {
             return Err(WorkspaceError::new("RESEARCH_CONSENT_REVOKED", "研究授权已撤回，请确认后再发送。"));
         }
     }
-    let value = api_write(&token, reqwest::Method::POST, ASSISTANT_PATH, payload).await?;
+    let origin = api_origin()?;
+    let mut response = client(&origin)?.post(format!("{origin}{ASSISTANT_PATH}"))
+        .bearer_auth(&token).timeout(Duration::from_secs(60)).json(&payload).send().await
+        .map_err(|_| WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN", account_connection_error(&origin)))?;
+    let status = response.status();
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        let _ = clear_token_if_current(&token);
+        return Err(WorkspaceError::new("UNAUTHENTICATED", "登录已过期，请重新连接账号。"));
+    }
+    if !status.is_success() {
+        let value = read_limited_json(response).await.map_err(|message| WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN",message))?;
+        return Err(stream_error(value["error"]["code"].as_str()));
+    }
+    if !response.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v|v.to_str().ok())
+        .is_some_and(|value|value.contains("text/event-stream")) {
+        let value = read_limited_json(response).await.map_err(|message| WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN",message))?;
+        return work_result(&value,request_id);
+    }
+    let mut buffer = Vec::new();
+    let mut received = 0;
+    let mut result = None;
+    while let Some(chunk) = response.chunk().await.map_err(|_| WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN", "回复连接中断，请查看原回执。"))? {
+        received += chunk.len();
+        if received > 1024 * 1024 { return Err(WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN","回复超出范围，请查看原回执。")); }
+        buffer.extend_from_slice(&chunk);
+        while let Some(end) = buffer.windows(2).position(|pair|pair == b"\n\n") {
+            let frame: Vec<u8> = buffer.drain(..end + 2).collect();
+            let (event,value) = parse_stream_frame(&frame)?;
+            match event.as_str() {
+                "delta" => if let Some(text) = value["text"].as_str() {
+                    let _ = app.emit("assistant-stream", json!({"requestId":request_id,"text":text}));
+                },
+                "complete" => result = Some(value),
+                "error" => return Err(stream_error(value["code"].as_str())),
+                _ => {},
+            }
+        }
+    }
+    let value = result.ok_or_else(|| WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN", "回复未完整送达，请查看原回执。"))?;
     work_result(&value, request_id)
+}
+
+fn parse_stream_frame(frame: &[u8]) -> Result<(String, Value), WorkspaceError> {
+    let text = std::str::from_utf8(frame).map_err(|_| WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN","回复编码不完整。"))?;
+    let event = text.lines().find_map(|line|line.strip_prefix("event:")).unwrap_or("").trim().to_owned();
+    let data = text.lines().filter_map(|line|line.strip_prefix("data:")).collect::<Vec<_>>().join("\n");
+    let value = if data.trim().is_empty() { Value::Null } else {
+        serde_json::from_str(&data).map_err(|_| WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN","回复格式不完整。"))?
+    };
+    Ok((event,value))
+}
+
+fn stream_error(code: Option<&str>) -> WorkspaceError {
+    match code {
+        Some("ASSISTANT_REQUEST_ID_REUSED") => WorkspaceError::new("ASSISTANT_REQUEST_ID_REUSED","原请求参数已变化，请查询原回执。"),
+        Some("ASSISTANT_CONSENT_ACCOUNT_CHANGED") => WorkspaceError::new("ASSISTANT_CONSENT_ACCOUNT_CHANGED","账号已变化，请重新确认。"),
+        Some("ASSISTANT_RESEARCH_AUTHORIZATION_CHANGED") => WorkspaceError::new("ASSISTANT_RESEARCH_AUTHORIZATION_CHANGED","研究授权已变化，请重新确认。"),
+        Some("ASSISTANT_NOT_CONFIGURED") => WorkspaceError::new("ASSISTANT_NOT_CONFIGURED","服务器尚未配置 AI 服务。"),
+        Some("AI_CAPACITY_EXCEEDED" | "AI_DAILY_LIMIT" | "RATE_LIMITED") => WorkspaceError::new("RATE_LIMITED","AI 服务繁忙，请稍后重试。"),
+        _ => WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN","本次回复未完成，请重试或查看原回执。"),
+    }
 }
 
 fn work_result(value: &Value, request_id: String) -> Result<WorkResult, WorkspaceError> {
     let reply = value["reply"].as_str().unwrap_or("").trim();
-    if reply.is_empty() || reply.chars().count() > 500 {
+    if reply.is_empty() || reply.chars().count() > 32000 {
         return Err(WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN", "StepMark AI 返回格式不完整，请查看原回执。"));
     }
     let next_step = value["followUp"].as_str().unwrap_or("").trim();
@@ -385,6 +526,8 @@ fn work_result(value: &Value, request_id: String) -> Result<WorkResult, Workspac
         practice_proposal: value.get("practiceProposal").filter(|value| value.is_object()).cloned(),
         practice: value.get("practice").filter(|value| value.is_object()).cloned(),
         goal_plan_proposal: value.get("goalPlanProposal").filter(|value| value.is_object()).cloned(),
+        analysis_request_id: value["analysisRequestId"].as_str().map(str::to_owned),
+        analysis_notice: value["analysisNotice"].as_str().map(str::to_owned),
     }
     .validate().map_err(|message| WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN", message))
 }
@@ -415,20 +558,32 @@ mod tests {
             practice_proposal: None,
             practice: None,
             goal_plan_proposal: None,
+            analysis_request_id: None,
+            analysis_notice: None,
         }
     }
 
     #[test]
-    fn history_is_ordered_and_bounded_to_six_server_messages() {
+    fn stream_frames_keep_chinese_and_do_not_treat_errors_as_replies() {
+        let (event,value) = parse_stream_frame("event: delta\ndata: {\"text\":\"你好🎙️\"}\n\n".as_bytes()).unwrap();
+        assert_eq!(event,"delta");
+        assert_eq!(value["text"],"你好🎙️");
+        let (event,value) = parse_stream_frame(b"event: error\ndata: {\"code\":\"AI_TIMEOUT\"}\n\n").unwrap();
+        assert_eq!(event,"error");
+        assert_eq!(stream_error(value["code"].as_str()).code,"ASSISTANT_STATUS_UNKNOWN");
+    }
+
+    #[test]
+    fn history_is_ordered_and_bounded_to_the_shared_context_budget() {
         let history = (0..6).map(|index| WorkTurn {
             question: format!("Question {index}"),
             result: result(),
         }).collect();
         let messages = assistant_history(history).unwrap();
-        assert_eq!(messages.len(), 6);
-        assert_eq!(messages[0]["text"], "Question 3");
+        assert_eq!(messages.len(), 12);
+        assert_eq!(messages[0]["text"], "Question 0");
         assert!(messages.iter().all(|message| message["role"] != "system"));
-        assert_eq!(history_text(&"界".repeat(301)).chars().count(), 300);
+        assert_eq!(history_text(&"界".repeat(16001)).chars().count(), 16000);
         assert!(assistant_history(Vec::new()).unwrap().is_empty());
     }
 

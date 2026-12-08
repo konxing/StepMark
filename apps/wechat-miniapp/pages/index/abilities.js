@@ -55,7 +55,7 @@ const homeAbilityHandlers = {
         let selected = defaultAbilityCodes;
         try {
           const stored = wx.getStorageSync(session.selectionKey);
-          if (Array.isArray(stored) && stored.length && stored.length <= 4) selected = stored;
+          if (Array.isArray(stored) && stored.length && stored.length <= 6) selected = stored;
         } catch { /* Use the defaults. */ }
         session.selected = selected;
         this.setData({ homeAbilityReady: true, homeAbilityVisible: visible });
@@ -101,14 +101,14 @@ const homeAbilityHandlers = {
       homeAbilityHasScores: catalog.some((item) => item.overallScore != null || item.displayedTrack != null),
       homeAbilityOptions: catalog.map(({ abilityCode, title }) => {
         const checked = selected.includes(abilityCode);
-        return { abilityCode, title, checked, disabled: checked ? selected.length === 1 : selected.length >= 4 };
+        return { abilityCode, title, checked, disabled: checked ? selected.length === 1 : selected.length >= 6 };
       })
     });
   },
   changeHomeAbilitySelection(event) {
     const session = this.homeAbilitySession;
     const selected = event.detail.value;
-    if (!session?.selectionKey || !matchesSessionScope(session.scope) || !selected.length || selected.length > 4) return;
+    if (!session?.selectionKey || !matchesSessionScope(session.scope) || !selected.length || selected.length > 6) return;
     const retained = session.selected.filter((code) => selected.includes(code));
     session.selected = [...retained, ...selected.filter((code) => !retained.includes(code))];
     try { wx.setStorageSync(session.selectionKey, session.selected); } catch { /* Keep the page selection. */ }

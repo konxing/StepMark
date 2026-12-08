@@ -19,7 +19,9 @@ test("WeChat transport sends only StepMark bearer token to configured API",async
       authenticated:false,accessToken:null,data:{code:"temporary-code"}});
     assert.equal(sent[1].header.Authorization,undefined);
     await requestApi({...base,path:"/api/v1/assistant",method:"POST"});
-    assert.equal(sent[2].timeout,17000);
+    assert.equal(sent[2].timeout,120000);
+    await requestApi({...base,path:"/api/v1/assistant",method:"GET"});
+    assert.equal(sent[3].timeout,8000);
   }finally{globalThis.wx=original;}
 });
 test("WeChat transport rejects invalid endpoints and absent sessions before networking",async()=>{

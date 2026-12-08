@@ -57,6 +57,7 @@ type ProposedFields = {
   timing?: GrowthTiming;
   context?: ContextProposal;
   materialQuotes?: string[];
+  statedAssistance?: { assistance: "ai_assisted"; quote: string };
 };
 export type GroundedGrowthChange =
   | (ProposedFields & { op: "create"; domain: WorkDomain; actionQuote: string; slot: number })
@@ -69,9 +70,9 @@ export type GroundedGrowthPlan = {
 };
 
 function groundedTiming(
-  value: z.infer<typeof timing>, message: string, report: GrowthReport
+  value: z.infer<typeof timing>, message: string, report: GrowthReport, quoteStart?: number
 ): GrowthTiming | undefined {
-  if (value.day > report.reportDay || !groundedWorkSource(message, value.quote, "reference")) return;
+  if (value.day > report.reportDay || !groundedWorkSource(message, value.quote, "reference", quoteStart)) return;
   const [year, month, day] = value.day.split("-").map(Number);
   const relativeDays = new Map([["今天", 0], ["昨天", 1], ["前天", 2], ["today", 0], ["yesterday", 1]]);
   const difference = relativeDays.get(value.quote.toLowerCase());
@@ -91,12 +92,41 @@ function groundedTiming(
   };
 }
 
+function statedNarrativeTiming(message: string, report: GrowthReport): GrowthTiming | undefined {
+  // A leading stated date scopes a single narrative. A second different date
+  // makes that scope ambiguous, so leave event attribution to explicit timing.
+  const leading = /^\s*(今天|昨天|前天|\d{4}-\d{2}-\d{2})/u.exec(message);
+  if (!leading) return;
+  const quote = leading[1]!;
+  const dates = new Set([...message.matchAll(/今天|昨天|前天|\d{4}-\d{2}-\d{2}/gu)]
+    .filter((match) => groundedWorkSource(message, match[0], "reference", match.index))
+    .map((match) => match[0]));
+  if (dates.size !== 1 || !dates.has(quote)) return;
+  const relativeDays = new Map([["今天", 0], ["昨天", 1], ["前天", 2]]);
+  const difference = relativeDays.get(quote);
+  const day = difference === undefined ? quote
+    : new Date(Date.parse(report.reportDay + "T00:00:00Z") - difference * 86_400_000).toISOString().slice(0, 10);
+  if (!z.iso.date().safeParse(day).success) return;
+  return groundedTiming({ day, precision: "day", quote, source: "stated" }, message, report,
+    leading[0].lastIndexOf(quote));
+}
+
+export function statedAiAssistance(message: string): ProposedFields["statedAssistance"] {
+  const statements = message.match(/[^。！？!?\r\n]+/gu) ?? [];
+  const quote = statements.find((statement) => statement.length <= 180 && /我|本人/u.test(statement) &&
+    /(?:AI|大模型|智能助手|人工智能).{0,12}(?:协作|协助|辅助|帮助)|(?:借助|使用|用).{0,8}(?:AI|大模型).{0,8}(?:协作|协助|辅助)/iu.test(statement) &&
+    canGroundWorkEvidence(statement) && groundedWorkSource(message, statement, "reference"));
+  return quote ? { assistance: "ai_assisted", quote } : undefined;
+}
+
 export function groundGrowthPlan(
   value: unknown, message: string, report: GrowthReport,
   candidates: readonly GrowthCandidate[], contextAllowed: boolean
 ): GroundedGrowthPlan {
   const result: GroundedGrowthPlan = { changes: [], needsConfirmation: false, duplicate: false };
   if (!canGroundWorkEvidence(message) || value === undefined) return result;
+  const narrativeTiming = statedNarrativeTiming(message, report);
+  const statedAssistance = statedAiAssistance(message);
   const parsed = proposals.safeParse(value);
   if (!parsed.success) {
     if (Array.isArray(value) && value.some((item) => item && typeof item === "object" && Object.hasOwn(item, "op"))) {
@@ -108,7 +138,9 @@ export function groundGrowthPlan(
     const legacy = groundedWorkEvidence(value, message, "legacy-proposal");
     if (legacy.length && candidates.length) result.needsConfirmation = true;
     else result.changes = legacy.map(({ domain, actionQuote, outcomeQuote }, slot) =>
-      ({ op: "create", domain, actionQuote, outcomeQuote, slot }));
+      ({ op: "create", domain, actionQuote, outcomeQuote, slot,
+        ...(narrativeTiming?.state === "grounded" ? { timing: narrativeTiming } : {}),
+        ...(statedAssistance ? { statedAssistance } : {}) }));
     return result;
   }
   const usedActions = new Set<number>();
@@ -129,6 +161,8 @@ export function groundGrowthPlan(
       if (item.op === "duplicate") {
         result.duplicate = true;
         (result.duplicateReferences ??= []).push({ id: target.id, revision: target.revision });
+        if (statedAssistance) result.changes.push({ op: "enrich", evidenceId: target.id,
+          expectedRevision: target.revision, statedAssistance });
         continue;
       }
     }
@@ -142,6 +176,7 @@ export function groundGrowthPlan(
     }
     if (action) usedActions.add(action.start);
     const fields: ProposedFields = {};
+    if (statedAssistance) fields.statedAssistance = statedAssistance;
     if (actionQuote) fields.actionQuote = actionQuote;
     if (item.materialQuotes) {
       const material = [...new Set(item.materialQuotes)].filter((quote) =>
@@ -159,6 +194,10 @@ export function groundGrowthPlan(
     if (item.timing) {
       const resolved = groundedTiming(item.timing, message, report);
       if (resolved) fields.timing = resolved;
+    }
+    if (item.op === "create" && narrativeTiming?.state === "grounded" &&
+        (!fields.timing || (fields.timing.state === "inferred" && fields.timing.day === narrativeTiming.day))) {
+      fields.timing = narrativeTiming;
     }
     if (contextAllowed && item.context && groundedWorkSource(message, item.context.quote, "reference")) {
       const stated = retainStatedContextValues(item.context, message);

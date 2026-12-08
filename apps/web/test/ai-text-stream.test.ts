@@ -1,0 +1,31 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readAiTextStream } from "../src/server/ai-gateway";
+
+const event = (content:string,finish_reason:string|null=null) => `data: ${JSON.stringify({choices:[{delta:{content},finish_reason}]})}\n\n`;
+function response(text:string, width=7) {
+  const bytes=new TextEncoder().encode(text);
+  return new Response(new ReadableStream({start(controller){
+    for(let index=0;index<bytes.length;index+=width) controller.enqueue(bytes.slice(index,index+width));
+    controller.close();
+  }}));
+}
+
+test("stream preserves split UTF-8 text and requires a successful stop marker", async () => {
+  const chunks:string[]=[];
+  const output=await readAiTextStream(response(event("你好🎙️")+event("完成","stop")+"data: [DONE]\n\n",1),text=>chunks.push(text));
+  assert.equal(output,"你好🎙️完成");
+  assert.equal(chunks.join(""),output);
+  assert.equal(await readAiTextStream(response(event("完整答复")+event("","stop").trimEnd()),()=>{}),"完整答复");
+});
+
+test("token limits, filtered replies and broken connections never become completed replies", async () => {
+  await assert.rejects(readAiTextStream(response(event("部分答复")+event("","length")+"data: [DONE]\n\n"),()=>{}),/AI_RESPONSE_TRUNCATED/u);
+  await assert.rejects(readAiTextStream(response(event("部分答复")+event("","content_filter")+"data: [DONE]\n\n"),()=>{}),/AI_RESPONSE_INCOMPLETE/u);
+  await assert.rejects(readAiTextStream(response(event("中断答复")),()=>{}),/AI_RESPONSE_INCOMPLETE/u);
+  await assert.rejects(readAiTextStream(response(event("没有结束原因")+"data: [DONE]\n\n"),()=>{}),/AI_RESPONSE_INCOMPLETE/u);
+});
+
+test("provider stream size remains bounded even with unfinished SSE lines", async () => {
+  await assert.rejects(readAiTextStream(response("data: "+"x".repeat(500001),65536),()=>{}),/AI_RESPONSE_TOO_LARGE/u);
+});

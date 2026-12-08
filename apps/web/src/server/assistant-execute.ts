@@ -20,6 +20,7 @@ import type { DecisionReceipt } from "./assistant-decision";
 import type { AssistantResearchAuthorization } from "./research/assistant-research-authorization";
 
 export type AssistantResult = AssistantHabitResult & {
+  analysisIntent?: SafeAssistantCommand["intent"];
   workEvidenceAdded?: number;
   growthEvidence?: GrowthEvidenceReceipt;
   goal?: unknown;
@@ -74,6 +75,9 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
   requireLiveRequest();
   const { userId, requestId, message, command, model, workEvidence = [], goalAction = null } = args;
   const localDate = validateClientLocalDate(args.localDate);
+  if (command.occurredOn && command.occurredOn > localDate) {
+    throw new ApiError(400, "FUTURE_OPPORTUNITY_DATE");
+  }
   const hasWorkEvidence = workEvidence.length > 0 || Boolean(args.growthEvidence?.changes.length);
   const hasGoalAction = goalAction !== null && goalAction.op !== "none" && goalAction.op !== "update_plan";
   const writeClaim = /(?:已(?:经)?|帮你|为你)(?:帮你|为你|替你)?(?:记下|记录(?:好|了)?|保存|更正|创建|建立|更新|归档|取消)|(?:已经|已)把.{1,30}(?:记入|记到|保存|更新)|(?:也|都)(?:已经|已|一并)(?:记录|记下|保存|更新)/u;
@@ -85,8 +89,8 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
     ? [reply, goalAction.followUp].filter(Boolean).join("\n")
     : reply;
   const appendReceipt = (reply: string, receipt: string) =>
-    [reply.slice(0, Math.max(0, 499 - receipt.length)).replace(/[\uD800-\uDBFF]$/u, "").trimEnd(),
-      receipt.slice(0, 500)].filter(Boolean).join("\n");
+    [reply.slice(0, Math.max(0, 23999 - receipt.length)).replace(/[\uD800-\uDBFF]$/u, "").trimEnd(),
+      receipt.slice(0, 24000)].filter(Boolean).join("\n");
 
   // Ordinary replies have no durable receipt unless the message records work
   // evidence or a goal mutation.
@@ -98,7 +102,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
     !args.growthEvidence?.reviewResubmission
   ) {
     return {
-      reply: replyWithGoalClarification(noWriteReply).slice(0, 500) || "我没有改动任何记录。",
+      reply: replyWithGoalClarification(noWriteReply).slice(0, 24000) || "我没有改动任何记录。",
       change: null,
       progress: null,
       ...(args.growthEvidence ? {
@@ -143,7 +147,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
         reply: (hasWorkEvidence || hasGoalAction
           ? command.reply || fallback
           : noWriteReply || fallback
-        ).slice(0, 500),
+        ).slice(0, 24000),
         change: null,
         progress: null
       };
@@ -151,7 +155,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
 
       if (args.growthEvidence) {
         result.growthEvidence = await applyAssistantGrowthEvidence(tx, {
-          userId, requestId, reportDay: localDate, model, command, plan: args.growthEvidence, ...(args.signal ? { signal: args.signal } : {})
+          userId, requestId, reportDay: localDate, model, command, message, plan: args.growthEvidence, ...(args.signal ? { signal: args.signal } : {})
         });
         result.workEvidenceAdded = result.growthEvidence.entries.length;
         if (!result.workEvidenceAdded && !result.change && !result.progress) result.reply = noWriteReply || fallback;
@@ -180,7 +184,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
         const explanation = result.change || result.progress ? result.reply : advice;
         result.reply = appendReceipt(explanation, receipt);
       } else if (goalAction?.followUp && !result.change && !result.progress) {
-        result.reply = replyWithGoalClarification(result.reply).slice(0, 500);
+        result.reply = replyWithGoalClarification(result.reply).slice(0, 24000);
       }
       if (args.comB?.length && result.change?.habitId) {
         await writeComBHypotheses(tx, {

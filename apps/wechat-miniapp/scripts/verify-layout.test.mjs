@@ -583,7 +583,7 @@ test("retries preserve the mini-program request and resolve a lost response by i
   await user.sendChat();
   assert.equal(posts.length, 2);
   assert.deepEqual(reads, Array(2).fill("/api/v1/assistant?requestId=" + original.requestId));
-  assert.match(user.data.chatMessages.at(-1).text, /0 条成长证据/);
+  assert.equal(user.data.chatMessages.at(-1).text, "已处理");
 
   user.data.chatInput = "我做了第二轮对照";
   await user.sendChat();

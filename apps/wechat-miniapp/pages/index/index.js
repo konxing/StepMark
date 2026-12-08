@@ -51,6 +51,8 @@ Page({
     chatBottomId: "",
     chatHasNewReply: false,
     chatPending: false,
+    chatHistoryBusy: false,
+    chatStopping: false,
     voiceActive: false,
     voiceStopping: false,
     voiceStatus: speechHint,
@@ -62,6 +64,7 @@ Page({
     selectedHabitId: "",
     progress: null,
     habitAbilityPractice: null,
+    habitPlanOpen: {},
     reflectionEventId: "",
     recentEvents: [],
     correcting: false,
@@ -115,6 +118,7 @@ Page({
     this.homeAbilityPageVisible = true;
     this.abilityDetailChannel = null;
     if (this.data.authenticated) {
+      this.resumeGrowthAnalysis();
       void this.readHomeAbilities();
       this.loadHabits();
       this.loadGoals();
@@ -129,6 +133,8 @@ Page({
     }
   },
   onHide() {
+    this.saveAssistantDraft();
+    this.stopGrowthAnalysisPolling();
     this.homeAbilityPageVisible = false;
     this.stopHomeAbilityRead();
     this.stopDictation(true);
@@ -152,9 +158,14 @@ Page({
   toggleResearchDetails() {
     this.setData({ researchDetailsOpen: !this.data.researchDetailsOpen });
   },
+  toggleHabitPlan(event) {
+    const key = event.currentTarget.dataset.key;
+    this.setData({ habitPlanOpen: { ...this.data.habitPlanOpen, [key]: !this.data.habitPlanOpen[key] } });
+  },
   chooseChatStarter(event) {
     if (this.data.chatInput || this.data.chatBusy || this.data.chatPending || this.data.voiceActive) return;
     this.setData({ chatInput: event.currentTarget.dataset.prompt, chatFocus: true });
+    this.saveAssistantDraft();
   },
   onChatBlur() {
     this.setData({ chatFocus: false });

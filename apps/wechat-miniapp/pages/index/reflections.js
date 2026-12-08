@@ -11,7 +11,8 @@ const reflectionHandlers = {
         return {
           key: `${link.abilityCode}/${link.subdimension}/${link.referenceScope}`,
           title: `${target?.title ?? link.abilityCode} · ${subdimension?.label ?? link.subdimension}`,
-          reason: link.reason
+          reason: link.reason,
+          plan: link.plan || null
         };
       });
       this.setData({ habitAbilityPractice: { links, recent: training.recentPractices ?? [] } });

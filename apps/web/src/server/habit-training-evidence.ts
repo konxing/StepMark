@@ -27,6 +27,7 @@ type HabitAbilityLink = z.output<typeof habitAbilityLinkSchema>;
 const associationContext = z.strictObject({
   formatVersion: z.literal(1),
   source: z.literal("user_selected"),
+  plan: z.object({ minimumAction: z.string(), frequency: z.string(), feedback: z.string(), adjustment: z.string() }).optional(),
   targets: z.array(z.strictObject({
     subdimension: z.string(),
     referenceScope: z.string(),
@@ -82,7 +83,7 @@ export function abilityLinksFromAssociations(rows: readonly HabitAssociationRow[
       const valid = habitAbilityLinkSchema.safeParse({
         abilityCode, subdimension: target.subdimension, referenceScope: target.referenceScope, reason: target.reason
       });
-      return valid.success ? [{ ...valid.data, weight: target.weight, revision: row.revision,
+      return valid.success ? [{ ...valid.data, plan: parsed.data.plan ?? null, weight: target.weight, revision: row.revision,
         constructCode: row.constructCode, updatedAt: row.updatedAt.toISOString() }] : [];
     });
   });
@@ -168,7 +169,8 @@ export async function readAbilityPracticeSources(db: PracticeReader, userId: str
   });
   const parsed = rows.flatMap((row) => {
     const activity = readHabitPracticeContext(row.context);
-    if (!activity || activity.eventRevision !== row.revision || row.opportunityKey !== `daily:${activity.localDate}`) return [];
+    const matchesDate = activity && (row.opportunityKey === `daily:${activity.localDate}` || row.opportunityKey.startsWith(`session:${activity.localDate}:`));
+    if (!activity || activity.eventRevision !== row.revision || !matchesDate) return [];
     return [{ ...row, activity }];
   });
   if (!parsed.length) return [];

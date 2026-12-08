@@ -2,6 +2,9 @@
 import { useCallback, useEffect, useState } from "react";
 import HabitModelFitPanel from "./habit-model-fit-panel";
 import HabitTrainingPanel from "./habit-training-panel";
+const reflectionAiLabels: Record<string, string> = {
+  PENDING: "AI 分析中", COMPLETED: "AI 分析已完成", FAILED: "AI 分析未完成", DISABLED: "未授权 AI"
+};
 type Dynamics = {
   display?: { lifecycle: string; initiation: string; execution: string };
   modelVersion: string;
@@ -375,7 +378,9 @@ export default function HabitGrowthPanel({
                   <strong>
                     {result.dynamics.context.stability === "unknown"
                       ? "证据不足"
-                      : (result.dynamics.context.dominantTag ?? "已记录")}
+                      : (result.dynamics.context.dominantTag?.split(":").map((part, index) =>
+                          index === 0 ? ({ morning: "上午", afternoon: "下午", evening: "晚上", noon: "中午", day: "当天" }[part] ?? part)
+                            : `第${part}次`).join(" · ") ?? "已记录")}
                   </strong>
                 </p>
               </div>
@@ -384,7 +389,7 @@ export default function HabitGrowthPanel({
                 <p className="review-prompt">启动感受证据已过时；缺少新记录不会自动扣分。</p>
               )}
               <details>
-                <summary>历史 legacy 综合进度（不作为主要判断）</summary>
+                <summary>早期综合进度（仅供回顾）</summary>
                 <p>
                   {result.progress.toFixed(1)} / 100 · {stages[result.stage] ?? result.stage}
                 </p>
@@ -567,7 +572,7 @@ export default function HabitGrowthPanel({
                 {entry.initiationLevel !== null
                   ? " · 自评 " + (options[entry.initiationLevel]?.[1] ?? "已记录")
                   : ""}
-                {entry.aiConsent ? " · AI " + entry.aiStatus : " · 未授权 AI"}
+                {entry.aiConsent ? " · " + (reflectionAiLabels[entry.aiStatus] ?? "AI 分析待确认") : " · 未授权 AI"}
               </small>
               {entry.note && <p>{entry.note}</p>}
               {entry.eventId && entry.initiationLevel === null && (

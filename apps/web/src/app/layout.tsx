@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 export const metadata: Metadata = {
-  title: "StepMark · 个人成长实验室",
-  description: "基于证据的能力测量、行为训练与习惯自动化研究平台"
+  title: "StepMark · 个人成长",
+  description: "从与 AI 的自然交流开始，积累能力证据、培养实用习惯，持续推进成长目标。"
 };
 export const viewport: Viewport = { interactiveWidget: "resizes-content" };
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

@@ -1,6 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { abilityGrowthRubricVersion } from "@stepmark/core";
-import { assistantMessageDigest, observationDay, type SafeAssistantCommand } from "./assistant-command";
+import { assistantMessageDigest, assistantObservedDay, conversationalOpportunityKey, type SafeAssistantCommand } from "./assistant-command";
 import { canonicalJsonText } from "./evidence-trace";
 import { isReportedWorkRubric, WORK_EVIDENCE_RUBRIC, type groundedWorkEvidence } from "./work-evidence";
 import { enqueueAbilityEvidenceResearch, enqueueHabitAbilityResearch } from "./model-fit/enqueue";
@@ -200,6 +200,10 @@ function evidenceMetadata(
     if (material.length) metadata.materials = material;
     else delete metadata.materials;
   }
+  if (proposal.statedAssistance) {
+    metadata.assessmentAttribution = { ...metadata.assessmentAttribution, assistance: proposal.statedAssistance.assistance };
+    metadata.materials = [...new Set([...(metadata.materials ?? []), proposal.statedAssistance.quote])].slice(0, 12);
+  }
   if (proposal.context && grantAt !== undefined &&
       (metadata.context?.grantAtMs !== grantAt ||
        canonicalJsonText(metadata.context.values) !== canonicalJsonText(proposal.context.values))) {
@@ -217,7 +221,7 @@ function observedDay(timing: GrowthMetadata["timing"]): Date | undefined {
 
 export async function applyAssistantGrowthEvidence(
   tx: Prisma.TransactionClient,
-  input: { userId: string; requestId: string; reportDay: string; model: string; plan: GrowthEvidenceExecution;
+  input: { userId: string; requestId: string; reportDay: string; model: string; plan: GrowthEvidenceExecution; message?: string;
     command?: SafeAssistantCommand; signal?: AbortSignal }
 ): Promise<GrowthEvidenceReceipt> {
   const { userId, requestId, reportDay, plan } = input;
@@ -244,8 +248,10 @@ export async function applyAssistantGrowthEvidence(
     if (row && await readNaturalAbilityAssessmentInput(tx, { userId, evidenceId: id, revision: workEvidenceAssessmentRevision(row) }) &&
         await scheduleNaturalAssessment(tx, userId, row, "correction", true)) receipt.reviewPending = true;
   }
-  const practiceTarget = command?.intent === "record_opportunity" && command.status === "done" && command.target && command.when
-    ? { id: command.target.id, day: observationDay(reportDay, command.when) } : null;
+  const practiceDay = command ? assistantObservedDay(reportDay, command) : reportDay;
+  const practiceTarget = command?.intent === "record_opportunity" && command.status === "done" && command.target && (command.when || command.occurredOn)
+    ? { id: command.target.id, day: practiceDay,
+      opportunityKey: conversationalOpportunityKey(practiceDay, input.message ?? "") } : null;
   const clock = {
     ...(plan.clock?.timeZone === undefined ? {} : { timeZone: plan.clock.timeZone }),
     ...(plan.clock?.timezoneOffsetMinutes === undefined ? {} : { timezoneOffsetMinutes: plan.clock.timezoneOffsetMinutes })
@@ -259,6 +265,11 @@ export async function applyAssistantGrowthEvidence(
       const row = await tx.workEvidence.create({
         data: {
           userId, reportDay, modelId, domain: change.domain, rubric: WORK_EVIDENCE_RUBRIC,
+          // Multiple excerpts from one report are evidence of one task, not
+          // several independent performances. A named practice keeps its event identity.
+          taskId: practiceTarget
+            ? `practice:${assistantMessageDigest(JSON.stringify([practiceTarget.id, practiceTarget.opportunityKey]))}`
+            : `conversation:${requestId.toLowerCase()}:${observedOn?.toISOString().slice(0, 10) ?? "unknown"}`,
           actionQuote: change.actionQuote, outcomeQuote: change.outcomeQuote ?? null,
           stage: change.outcomeQuote ? 2 : 1, observedOn: observedOn ?? null,
           timePrecision: observedOn ? "day" : "unknown",

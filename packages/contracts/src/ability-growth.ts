@@ -32,6 +32,7 @@ export type AbilityScoreSummary = {
   observedDayCount: number;
   lastPerformanceAt: string | null;
   delta: { value: number | null; window: "7d"; comparable: boolean };
+  trend?: { date: string; score: number }[];
   model: {
     code: "ability-growth-index-v1";
     version: string;

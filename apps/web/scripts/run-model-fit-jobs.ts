@@ -23,6 +23,7 @@ import {
 import { isAiProviderConfigured } from "../src/server/ai-gateway";
 import { withAiAdmission } from "../src/server/ai-admission";
 import { enqueuePendingHabitAnnotations } from "../src/server/habit-reflection-jobs";
+import { admitConversationAnalysis } from "../src/server/assistant-conversation";
 import { admitDeferredAbilityGrowth } from "../src/server/ability-growth-enqueue";
 import { admitDeferredNaturalAbilityAssessments } from "../src/server/ability-assessment-enqueue";
 import { proposeAiResearchPlan } from "../src/server/research/research-ai-planner";
@@ -173,6 +174,7 @@ async function main() {
       }
     });
     while (!stopping) {
+      await admitConversationAnalysis(db, config.maxQueueDepth);
       const settled = await resolveHabitPredictions(db, { limit: 200 });
       if (stopping) break;
       await admitDeferredAbilityGrowth(db, config.maxQueueDepth);

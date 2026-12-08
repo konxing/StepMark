@@ -7,6 +7,7 @@ import { commandSchema, type OwnedHabit, type ParsedAssistantCommand } from "./a
 import { goalActionSchema, type OwnedGoal, type ParsedGoalAction } from "./assistant-goal-command";
 import type { AssistantHistory } from "@stepmark/contracts";
 import { z } from "zod";
+import { abilityCatalog } from "@stepmark/core";
 import {
   decisionInstructions,
   decisionPromptView,
@@ -45,9 +46,7 @@ export function parseAssistantProposalPayload(parsed: unknown, model: string, ig
   // consumes still validate before being independently grounded and executed.
   const action = commandSchema.strip().safeParse({
     ...command,
-    reply: typeof command.reply === "string" && command.reply.length > 500
-      ? command.reply.slice(0, 499).replace(/[\uD800-\uDBFF]$/u, "").trimEnd() + "…"
-      : command.reply
+    reply: command.reply
   });
   if (!action.success) throw new Error("ASSISTANT_INVALID_PLAN");
   const parsedFollowUp = followUpSchema.safeParse(followUp ?? null);
@@ -104,9 +103,17 @@ export async function proposeAssistantCommand(
         content: `You are StepMark's conversational growth assistant. First address what the user is trying to understand or do.
 Use reply to answer the actual question directly. Suggest a check, comparison, or next step when useful.
 Do not ask for records or make a practice proposal a condition for helping.
-Keep reply within 500 characters. When the user declines questions, answer without asking or inviting another answer.
+Use a concise helpful reply within the output token budget. When the user declines questions, answer without asking or inviting another answer.
 Interpret the Chinese user's CURRENT message; only CURRENT message can authorize changes.
 Recent history may resolve which habit, goal or task the current message refers to, but history alone never authorizes a write.
+The CURRENT short assent (好/可以/行/就这样) authorizes the latest single clear habit proposal in the preceding assistant turn.
+For that assent use create_habit and copy its title and action LITERALLY from that assistant proposal, without rewriting either.
+Every create_habit must include habitPlan with abilityCode, subdimension and referenceScope using exact catalog IDs,
+minimumAction, mechanism, frequency, feedback, adjustment and goalTitle. The backend creates its linked goal; keep goalAction null for it.
+Choose the training target from this catalog: ${JSON.stringify(Object.entries(abilityCatalog).map(([abilityCode, definition]) => ({
+  abilityCode, title: definition.title, subdimensions: definition.subdimensions.map(({ code, label }) => ({ code, label })),
+  referenceScopes: definition.referenceScopes
+}))) }
 Help the user build autonomy in finding problems, understanding systems, testing claims,
 learning and transferring knowledge, using tools and AI, delivering useful work,
 communicating with others, and choosing a direction using their own values.
@@ -116,6 +123,10 @@ Output EXACTLY one JSON object with all keys:
 "habitId":null or exact owned UUID,"title":null or string,"action":null or string,
 "cue":null or string,"status":null or "done|missed|no_cue",
 "when":null or "today|yesterday","initiationLevel":null or integer 0..4,
+"occurredOn":null or "YYYY-MM-DD" only for an explicit stated historical date,
+"habitPlan":null or {"abilityCode":"exact catalog ID","subdimension":"exact subdimension code","referenceScope":"exact reference scope code",
+"minimumAction":"smallest useful action","mechanism":"why this trains the ability","frequency":"stated cadence",
+"feedback":"observable feedback","adjustment":"when to change it","goalTitle":"meaningful linked growth goal"},
 "confidence":0..1,"quote":null or exact short substring,"reply":"plain Chinese text",
 "requestRefit":false or true only when long-term feedback clearly conflicts with the current personal model,
 "followUp":null or one short question only when missing evidence blocks a reliable decision,
@@ -138,7 +149,7 @@ Output EXACTLY one JSON object with all keys:
 Create only for explicit requests to establish a concrete observable routine.
 Record actions only for explicit completed/missed/no-cue statements, NEVER hopes,
 predictions, hypothetical examples, or questions. Do not guess habit identity:
-if multiple habits, require the full habit title in the CURRENT message.
+if multiple habits, require the full habit title in the CURRENT message or an unambiguous direct answer to a preceding question naming one owned habit.
 Use check_progress only when the user asks to see existing progress.
 A statement that they completed a named habit today or yesterday is record_opportunity.
 When the CURRENT message directly answers a previous question about how starting a named habit felt,
@@ -207,8 +218,10 @@ An explicitly withdrawn result can be null in a correction. For retellings witho
 "anchorQuote":"exact excerpt from CURRENT message linking it to this event"}.
 Use {"op":"clarify"} only when unresolved overlap or
 a material ambiguity needs confirmation. Use [] or {"op":"no_action"} for no actionable evidence.
+Preserve one real task as one event; reasoning steps and trace excerpts for that same task belong in materialQuotes rather than separate created events.
 Create, enrich or correct may include "timing":{"day":"YYYY-MM-DD","precision":"exact|day|period",
 "quote":"exact date/time phrase in CURRENT message","source":"stated|inferred"}.
+For explicit 今天/昨天 in the current user's own event narrative, derive day from the supplied local report day and use exactly 今天/昨天 as quote with source stated and precision day. Include concrete authored reasoning or verification traces in materialQuotes when present.
 Omit timing when unsupported. Distinguish an inference from a directly stated date.
 Only quote observed results tied to that action. A prediction, your analysis, and your previous replies
 can never become observed results or independent labels. Choose one domain per action.

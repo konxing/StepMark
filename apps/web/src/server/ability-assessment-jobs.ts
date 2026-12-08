@@ -58,7 +58,11 @@ function prepareAssessment({ db, job, fence }: QueueAttempt, review: typeof revi
           userId: job.userId, abilityCodes: saved.abilityCodes,
           source: job.requestSource === "correction" ? "correction" : "new_evidence"
         });
-        await tx.modelFitJob.update({ where: { id: job.id }, data: { result: { reviewRecorded: saved.reviewRecorded } } });
+        await tx.modelFitJob.update({ where: { id: job.id }, data: { result: { reviewRecorded: saved.reviewRecorded,
+          assessmentCount: result.assessments.length, practiceRecorded: Boolean(result.practice),
+          canonicalContributionCount: result.assessments.filter(({ modelContribution }) => modelContribution !== undefined).length,
+          assessmentIssues: result.assessmentIssues ?? [],
+          assessmentNotice: result.assessmentNotice ?? null } } });
         return finished;
       }) };
     }

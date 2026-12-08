@@ -272,3 +272,75 @@ export async function callAiJson(config:AiProviderConfig,args:{
     }
   }
 }
+
+/** Natural language completion is independent of the structured mutation protocol. */
+export async function callAiTextStream(config: AiProviderConfig, args: {
+  messages: readonly { role: "system" | "user" | "assistant"; content: string }[];
+  signal: AbortSignal;
+  admission: AiAdmission;
+  onText: (text: string) => void;
+}) {
+  const controller = new AbortController();
+  const signal = AbortSignal.any([args.signal, controller.signal]);
+  // The admission lease lasts 60s, including provider setup. Leave time for
+  // DNS/DB setup and cancellation instead of requesting the entire lease.
+  const timeoutMs = 45_000;
+  const timeout = setTimeout(() => controller.abort(new Error("AI_TIMEOUT")), timeoutMs);
+  timeout.unref();
+  try {
+    const url = normalizeAiEndpoint(config.url);
+    requireAiEndpointPolicy(url, url.hostname);
+    const style = providerStyle(url);
+    await networkFor(url, style);
+    args.admission.markSent(timeoutMs);
+    const body = JSON.stringify({ model: config.model, ...requestParameters(style, config.model, 3200, true, false),
+      stream: true, messages: args.messages });
+    const headers = { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" };
+    const response = await (style === "custom" ? requestCustomAi(url, body, headers, signal) : fetch(url, {
+      method: "POST", headers, body, signal, redirect: "error", cache: "no-store"
+    })).catch((error: unknown) => { throw new Error(safeAiErrorCode(error) ?? "AI_CONNECTION_FAILED"); });
+    if (!response.ok) throw await aiResponseError(response, style);
+    return await readAiTextStream(response, args.onText);
+  } finally { clearTimeout(timeout); }
+}
+
+/** Keep stream completion semantics identical to the structured gateway. */
+export async function readAiTextStream(response: Response, onText: (text: string) => void) {
+    if (!response.body) throw new Error("AI_RESPONSE_INVALID");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "", output = "", bytes = 0, finished = false, ended = false;
+    function readLine(line: string) {
+      if (!line.startsWith("data:")) return;
+      const data = line.slice(5).trim();
+      if (!data) return;
+      if (data === "[DONE]") { ended = true; return; }
+      let value: { choices?: { delta?: { content?: string }; finish_reason?: string | null }[] };
+      try { value = JSON.parse(data); } catch { throw new Error("AI_RESPONSE_INVALID"); }
+      const choice = value.choices?.[0];
+      if (choice?.finish_reason === "length") throw new Error("AI_RESPONSE_TRUNCATED");
+      if (choice?.finish_reason != null && choice.finish_reason !== "stop") throw new Error("AI_RESPONSE_INCOMPLETE");
+      if (choice?.finish_reason === "stop") finished = true;
+      const text = choice?.delta?.content;
+      if (typeof text === "string" && text) { output += text; onText(text); }
+    }
+    try {
+      while (!ended) {
+        const chunk = await reader.read();
+        if (chunk.done) {
+          buffer += decoder.decode();
+          if (buffer.trim()) readLine(buffer);
+          break;
+        }
+        bytes += chunk.value.byteLength;
+        if (bytes > 500_000) throw new Error("AI_RESPONSE_TOO_LARGE");
+        buffer += decoder.decode(chunk.value, { stream: true });
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() ?? "";
+        for (const line of lines) { readLine(line); if (ended) break; }
+      }
+    } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
+    if (!finished) throw new Error("AI_RESPONSE_INCOMPLETE");
+    if (!output.trim()) throw new Error("AI_RESPONSE_CONTENT_INVALID");
+    return output;
+}

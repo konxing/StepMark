@@ -1,7 +1,9 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { calculateHabitProgress } from "@stepmark/core";
 import {
-  observationDay,
+  assistantObservedDay,
+  conversationalOpportunityKey,
+  directInitiationEvidence,
   verifiedInitiationEvidence,
   type SafeAssistantCommand
 } from "./assistant-command";
@@ -14,6 +16,10 @@ import {
   recentHabitSelfRatings
 } from "./habit-service";
 import { ApiError } from "./security";
+import { refreshHabitAbilityPractice, replaceHabitAbilityLinks } from "./habit-training-evidence";
+import { createGoal } from "./goals/plan";
+import { refreshHabitShadowSnapshot } from "./quant-snapshots";
+import { invalidateHabitPredictionEvidence } from "./prediction-record-service";
 
 export type AssistantHabitResult = {
   reply: string;
@@ -59,9 +65,6 @@ export async function executeAssistantHabitAction(
 }
 
 async function createHabit({ tx, userId, command }: HabitAction): Promise<AssistantHabitResult> {
-  const count = await tx.habit.count({ where: { userId, archivedAt: null } });
-  if (count >= MAX_ACTIVE_HABITS) throw new ApiError(409, "HABIT_QUOTA_EXCEEDED");
-
   const existing = await tx.habit.findFirst({
     where: {
       userId,
@@ -72,16 +75,41 @@ async function createHabit({ tx, userId, command }: HabitAction): Promise<Assist
     },
     select: { id: true, title: true }
   });
+  if (!existing) {
+    const count = await tx.habit.count({ where: { userId, archivedAt: null } });
+    if (count >= MAX_ACTIVE_HABITS) throw new ApiError(409, "HABIT_QUOTA_EXCEEDED");
+  }
   const created =
     existing ??
     (await tx.habit.create({
       data: { userId, title: command.title!, action: command.action!, cue: command.cue },
       select: { id: true, title: true }
     }));
+  const plan = command.habitPlan;
+  if (plan) {
+    await replaceHabitAbilityLinks(tx, userId, created.id, [{ abilityCode: plan.abilityCode, subdimension: plan.subdimension,
+      referenceScope: plan.referenceScope, reason: plan.mechanism.slice(0, 200) }]);
+    const constructCode = `ability.${plan.abilityCode}`;
+    const association = await tx.habitAssociation.findUniqueOrThrow({
+      where: { habitId_constructCode: { habitId: created.id, constructCode } }, select: { context: true }
+    });
+    const context = association.context && typeof association.context === "object" && !Array.isArray(association.context) ? association.context : {};
+    await tx.habitAssociation.update({ where: { habitId_constructCode: { habitId: created.id, constructCode } },
+      data: { context: { ...context, plan: { minimumAction: plan.minimumAction, frequency: plan.frequency,
+        feedback: plan.feedback, adjustment: plan.adjustment } } } });
+    const previousGoal = await tx.goal.findFirst({ where: { userId, title: plan.goalTitle, archivedAt: null,
+      status: { notIn: ["COMPLETED", "CANCELLED", "ARCHIVED"] } }, select: { id: true, title: true } });
+    const goal = previousGoal ?? await createGoal(tx, userId, { title: plan.goalTitle, goalType: "learning", progressMode: "open",
+      status: "ACTIVE", description: plan.mechanism, completionCriterion: plan.feedback }, "assistant");
+    if (!await tx.goalLink.findFirst({ where: { goalId: goal.id, targetType: "habit", targetId: created.id } })) {
+      await tx.goalLink.create({ data: { goalId: goal.id, targetType: "habit", targetId: created.id, role: "supports" } });
+    }
+    await tx.goal.update({ where: { id: goal.id }, data: { nextAction: plan.minimumAction } });
+  }
   return {
     reply: existing
       ? "相同的习惯近期已经建立，没有重复创建。"
-      : `已为你建立「${created.title}」。以后直接和我说执行情况，我会记录到你的账户中。`,
+      : `已建立「${created.title}」${plan ? `，并关联成长目标「${plan.goalTitle}」` : ""}。以后直接告诉我实际执行和感受即可。`,
     change: { kind: "habit_created", habitId: created.id, habitTitle: created.title },
     progress: null
   };
@@ -101,19 +129,37 @@ async function recordOpportunity(
   habitId: string
 ): Promise<AssistantHabitResult> {
   const habit = await findActiveHabit(tx, userId, habitId);
-  const day = observationDay(localDate, command.when);
+  const day = assistantObservedDay(localDate, command);
   const eligible = command.status !== "no_cue";
   const completed = command.status === "done";
-  const opportunityKey = "daily:" + day;
+  const opportunityKey = conversationalOpportunityKey(day, message);
   const where = { habitId_opportunityKey: { habitId: habit.id, opportunityKey } };
-  const existing = await tx.habitEvent.findUnique({ where });
+  let existing = await tx.habitEvent.findUnique({ where, include: { reflection: { select: { id: true } } } });
+  let corrected = false;
 
   if (existing && (existing.completed !== completed || existing.eligible !== eligible)) {
-    return {
-      reply: `${day} 的「${habit.title}」已有不同状态。为了避免覆盖记录，请在习惯详情中使用“更正”并查看审计历史。`,
-      change: null,
-      progress: null
-    };
+    if (/(?:更正|纠正|刚才记错|之前记错|实际|其实)/u.test(message)) {
+      const outcomeState = completed ? "DONE" : eligible ? "MISSED" : "NO_CUE";
+      const updated = await tx.habitEvent.updateMany({ where: { id: existing.id, revision: existing.revision,
+        habit: { userId, archivedAt: null } }, data: { eligible, completed, outcomeState, revision: { increment: 1 } } });
+      if (updated.count !== 1) throw new ApiError(409, "STALE_OPPORTUNITY_REVISION");
+      await tx.habitEventCorrection.create({ data: { eventId: existing.id, revision: existing.revision + 1,
+        previousEligible: existing.eligible, previousCompleted: existing.completed,
+        updatedEligible: eligible, updatedCompleted: completed, previousOutcomeState: existing.outcomeState,
+        updatedOutcomeState: outcomeState, source: "assistant" } });
+      await invalidateHabitPredictionEvidence(tx, { userId, habitId, evidenceId: existing.reflection?.id ?? existing.id,
+        previousAtMs: existing.occurredAt.getTime(), reason: "evidence_corrected" });
+      await refreshHabitShadowSnapshot({ db: tx, userId, habitId, invalidateParameters: true });
+      await refreshHabitAbilityPractice(tx, userId, habitId);
+      existing = { ...existing, eligible, completed, outcomeState, revision: existing.revision + 1 };
+      corrected = true;
+    } else {
+      return {
+        reply: `${day} 的「${habit.title}」已有不同状态。请说明要“更正”哪次执行，我会保留审计历史。`,
+        change: null,
+        progress: null
+      };
+    }
   }
 
   const event = existing ?? await tx.habitEvent.create({
@@ -124,17 +170,19 @@ async function recordOpportunity(
       completed,
       occurredAt: day === localDate ? new Date() : new Date(day + "T12:00:00.000Z"),
       source: "assistant",
+      contextTag: opportunityKey.startsWith("session:") ? opportunityKey.split(":").slice(2).join(":") : null,
       outcomeState: completed ? "DONE" : eligible ? "MISSED" : "NO_CUE"
     },
     select: { id: true }
   });
 
   const evidence = completed ? verifiedInitiationEvidence(command, message) : null;
-  let change: AssistantHabitResult["change"] = existing
+  const directEvidence = completed ? directInitiationEvidence(message) : null;
+  let change: AssistantHabitResult["change"] = existing && !corrected
     ? null
     : { kind: "opportunity_recorded", habitId: habit.id, habitTitle: habit.title };
   if (
-    evidence &&
+    (evidence || directEvidence) &&
     (!existing ||
       !(await tx.habitReflection.findUnique({
         where: { eventId: existing.id },
@@ -145,7 +193,7 @@ async function recordOpportunity(
       data: {
         habitId: habit.id,
         eventId: event.id,
-        ...assistantReflectionData(message, model, evidence)
+        ...assistantReflectionData(message, model, evidence, directEvidence)
       }
     });
     change = { kind: "reflection_recorded", habitId: habit.id, habitTitle: habit.title };
@@ -157,7 +205,7 @@ async function recordOpportunity(
     });
   }
 
-  if (!existing || change?.kind === "reflection_recorded") {
+  if (!existing || corrected || change?.kind === "reflection_recorded") {
     await enqueueHabitEvidenceResearch(tx, {
       userId,
       habitId: habit.id,
@@ -166,7 +214,7 @@ async function recordOpportunity(
   }
   const state = completed ? "已执行" : eligible ? "有机会但未执行" : "没有出现触发情境";
   return {
-    reply: `已记录「${habit.title}」在 ${day} 的状态：${state}。这是行为记录，不会直接改变能力分数。`,
+    reply: `${corrected ? "已更正" : existing ? "已核对已有记录" : "已记录"}「${habit.title}」${day}${opportunityKey.startsWith("session:") ? " 本次独立机会" : ""}，${state}。`,
     change,
     progress: null
   };
@@ -182,13 +230,14 @@ async function recordReflection(
   const count = await tx.habitReflection.count({
     where: { habitId: habit.id, createdAt: { gte: start } }
   });
-  if (count >= 2) throw new ApiError(429, "REFLECTION_DAILY_LIMIT");
+  if (count >= 20) throw new ApiError(429, "REFLECTION_DAILY_LIMIT");
 
-  // A generic reflection has no known occurrence day.
-  const day = command.when ? observationDay(localDate, command.when) : null;
-  const event = day
+  // A present-tense self-report is observed today, but only an explicit event date can bind a completion.
+  const eventDay = command.when || command.occurredOn ? assistantObservedDay(localDate, command) : null;
+  const day = eventDay ?? localDate;
+  const event = eventDay
     ? await tx.habitEvent.findUnique({
-        where: { habitId_opportunityKey: { habitId: habit.id, opportunityKey: "daily:" + day } },
+        where: { habitId_opportunityKey: { habitId: habit.id, opportunityKey: conversationalOpportunityKey(eventDay, message) } },
         select: { id: true, completed: true }
       })
     : null;
@@ -199,6 +248,7 @@ async function recordReflection(
       })
     : null;
   const evidence = verifiedInitiationEvidence(command, message);
+  const directEvidence = directInitiationEvidence(message);
   const linkedEventId = event?.completed && !existingReflection ? event.id : null;
 
   const created = await tx.habitReflection.create({
@@ -208,11 +258,11 @@ async function recordReflection(
       observedAt: day ? (day === localDate ? new Date() : new Date(day + "T12:00:00Z")) : null,
       timePrecision: day ? "day" : "unknown",
       contextQuote: command.cue && message.includes(command.cue) ? command.cue : null,
-      ...assistantReflectionData(message, model, evidence)
+      ...assistantReflectionData(message, model, evidence, directEvidence)
     },
     select: { id: true }
   });
-  if (linkedEventId && evidence) {
+  if (directEvidence || (linkedEventId && evidence)) {
     if (!command.requestRefit) await enqueueHabitFitCheck(tx, {
       userId,
       habitId: habit.id,
@@ -226,12 +276,14 @@ async function recordReflection(
     });
   }
 
-  const linkage = day
+  const linkage = eventDay
     ? event?.completed
       ? "已核对对应日期的完成记录。"
       : "该日期没有对应的完成记录，感受没有强行关联事件。"
     : "没有明确日期，感受不会自动绑定今天的完成记录。";
-  const reply = evidence
+  const reply = directEvidence
+    ? `已保存你对「${habit.title}」的原话感受，并纳入本人自然启动记录。`
+    : evidence
     ? `已记录「${habit.title}」的感受。AI 根据你的原话暂定自然启动等级 ${evidence.level}/4；这只是待校验的解释，不是你亲自选择的评分。`
     : `已保存「${habit.title}」的原话感受。由于缺少明确依据，AI 没有擅自给出自然启动评分。`;
   return {
@@ -244,19 +296,21 @@ async function recordReflection(
 function assistantReflectionData(
   message: string,
   model: string,
-  evidence: ReturnType<typeof verifiedInitiationEvidence>
+  evidence: ReturnType<typeof verifiedInitiationEvidence>,
+  directEvidence: ReturnType<typeof directInitiationEvidence>
 ) {
   return {
     note: message.slice(0, 600),
-    sourceQuote: evidence?.quote ?? null,
-    initiationLevel: null,
+    sourceQuote: directEvidence?.quote ?? evidence?.quote ?? null,
+    initiationLevel: directEvidence?.level ?? null,
     aiConsent: true,
     aiStatus: "COMPLETED" as const,
-    aiLevel: evidence?.level ?? null,
+    aiLevel: directEvidence ? null : evidence?.level ?? null,
     aiConfidence: evidence?.confidence ?? null,
-    aiQuote: evidence?.quote ?? null,
+    aiQuote: directEvidence ? null : evidence?.quote ?? null,
     aiModelId: model.slice(0, 100),
-    aiPromptVersion: "conversation-intent-v1",
+    aiPromptVersion: directEvidence ? "literal-self-report-v1" : "conversation-intent-v1",
+    reviewStatus: directEvidence ? "user_confirmed" : "provisional",
     reviewedAt: new Date()
   };
 }

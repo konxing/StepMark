@@ -25,9 +25,7 @@ test("a long explanation survives the Provider parser and optional invalid mutat
   const result = parseAssistantProposalPayload({ ...command, reply: content, goalAction: { op: "invalid" } }, "fixture", true);
   assert.equal(result.goalAction, null);
   assert.equal(result.plan.intent, "chat");
-  assert.ok(result.plan.reply.length <= 500);
-  assert.match(result.plan.reply, /^先核对文件编码。.*…$/u);
-  assert.doesNotMatch(result.plan.reply, /[\uD800-\uDBFF]…$/u);
+  assert.equal(result.plan.reply, content);
   const sparse = parseAssistantProposalPayload({ ...command, reply: "开始学习",
     goalAction: { op: "create_goal", title: "学习编译" } }, "fixture");
   assert.equal(sparse.goalAction?.title, "学习编译");

@@ -1,6 +1,15 @@
 import { createHmac } from "node:crypto";
 import { z } from "zod";
 import type { AssistantHistory } from "@stepmark/contracts";
+import { abilityCatalog, abilityCodes } from "@stepmark/core";
+
+export const conversationalHabitPlanSchema = z.object({
+  abilityCode: z.enum(abilityCodes), subdimension: z.string().min(1).max(80), referenceScope: z.string().min(1).max(80),
+  minimumAction: z.string().min(2).max(180), mechanism: z.string().min(4).max(250),
+  frequency: z.string().min(2).max(120), feedback: z.string().min(2).max(180),
+  adjustment: z.string().min(2).max(180), goalTitle: z.string().min(2).max(180)
+}).strict().refine((plan) => abilityCatalog[plan.abilityCode].subdimensions.some(({ code }) => code === plan.subdimension) &&
+  abilityCatalog[plan.abilityCode].referenceScopes.some(({ code }) => code === plan.referenceScope));
 
 export type OwnedHabit = { id: string; title: string };
 export const commandSchema = z
@@ -22,23 +31,77 @@ export const commandSchema = z
     initiationLevel: z.number().int().min(0).max(4).nullable(),
     confidence: z.number().min(0).max(1),
     quote: z.string().max(180).nullable(),
-    reply: z.string().max(500),
+    reply: z.string().max(24000),
     /** AI may only request a refit review; it can never supply parameter values. */
-    requestRefit: z.boolean().default(false)
+    requestRefit: z.boolean().default(false),
+    habitPlan: conversationalHabitPlanSchema.nullable().optional(),
+    occurredOn: z.iso.date().nullable().optional()
   })
   .strict();
 export type ParsedAssistantCommand = z.infer<typeof commandSchema>;
 export type SafeAssistantCommand = ParsedAssistantCommand & { target: OwnedHabit | null };
 const question = /[?？]|(?:是不是|能不能|怎么做|如何|为什么|要不要)/u;
 const createWords = /(创建|添加|建立|养成|培养|开始坚持|帮我制定|我想每天|我打算每天|我想每周)/u;
+const deferHabitCreation = /(?:不要|别|不用|不必)(?:现在|立即|马上)?(?:创建|建立|添加|保存)|(?:确认|同意)(?:之后|以后|后)?再(?:创建|建立|添加|保存)|(?:先|只)(?:给|列出?|展示|重述|说说|整理).{0,12}(?:提案|建议|方案)/u;
+const assentWords = /^(?:好|好的|行|嗯|可以|就这样|就按这个|按这个做|同意|没问题|好啊|好呀|可以的)[。！!\s]*$/u;
+
+function priorHabitProposal(text: string, plan: Pick<ParsedAssistantCommand, "title" | "action">, history: AssistantHistory) {
+  if (!assentWords.test(text.trim())) return null;
+  // Background save receipts can follow the actual conversational proposal.
+  // They do not supersede the one proposal made since the preceding user turn.
+  let previousUser = -1;
+  for (let index = history.length - 1; index >= 0; index--) {
+    if (history[index]?.role === "user") { previousUser = index; break; }
+  }
+  const replies = history.slice(previousUser + 1).filter(({ role }) => role === "assistant").map(({ text }) => text);
+  const previous = replies.join("\n");
+  const labeledProposals = new Set([...previous.matchAll(/方案([一二三123])/gu)].map((match) => match[1]));
+  if (labeledProposals.size > 1 || /(?:另一个习惯|或者.{0,30}习惯|(?:两个|两种|多个|几个)(?:习惯|方案|选择))/u.test(previous)) return null;
+  const plainBlock = previous.replace(/\*\*/gu, "");
+  if ([...plainBlock.matchAll(/^\s*(?:[-*]\s*)?(?:习惯)?名称\s*[:：]/gmu)].length > 1 ||
+      [...plainBlock.matchAll(/^\s*(?:[-*]\s*)?具体行为\s*[:：]/gmu)].length > 1) return null;
+  const fields = replies.map((reply) => {
+    const plain = reply.replace(/\*\*/gu, "");
+    const titles = [...plain.matchAll(/^\s*(?:[-*]\s*)?(?:习惯)?名称\s*[:：]\s*([^\n]+)$/gmu)];
+    const actions = [...plain.matchAll(/^\s*(?:[-*]\s*)?具体行为\s*[:：]\s*([^\n]+)$/gmu)];
+    if (titles.length !== 1 || actions.length !== 1) return null;
+    const title = titles[0]![1]!.trim().replace(/^[「“]|[」”]$/gu, "");
+    const action = actions[0]![1]!.trim();
+    const cue = /^\s*(?:[-*]\s*)?触发(?:情境)?\s*[:：]\s*([^\n]+)$/mu.exec(plain)?.[1]?.trim();
+    return title.length >= 2 && title.length <= 180 && action.length >= 2 && action.length <= 500
+      ? { title, action, cue } : null;
+  }).filter((proposal) => proposal !== null);
+  if (fields.length === 1) return fields[0]!;
+  if (fields.length > 1 || !plan.title || !plan.action) return null;
+  return replies.filter((reply) => reply.includes(plan.title!) && reply.includes(plan.action!)).length === 1
+    ? { title: plan.title, action: plan.action, cue: undefined } : null;
+}
+
+export function acceptsPriorHabitProposal(text: string, plan: Pick<ParsedAssistantCommand, "title" | "action">, history: AssistantHistory) {
+  return priorHabitProposal(text, plan, history) !== null;
+}
+
+/** Distinct stated sessions share one daily scoring budget and remain separately editable. */
+export function conversationalOpportunityKey(day: string, text: string) {
+  const periods = [["morning", /早上|上午|清晨/u], ["afternoon", /下午|午后/u], ["evening", /晚上|傍晚|今晚/u], ["noon", /中午/u]] as const;
+  const period = periods.map(([name, pattern]) => ({ name, at: pattern.exec(text)?.index ?? Infinity }))
+    .sort((left, right) => left.at - right.at).find(({ at }) => Number.isFinite(at))?.name;
+  const ordinal = /第([一二三四五六七八九十\d]+)次/u.exec(text)?.[1];
+  if (!period && !ordinal) return `daily:${day}`;
+  return `session:${day}:${period ?? "day"}${ordinal ? `:${ordinal}` : ""}`;
+}
+
+export function assistantObservedDay(localDate: string, command: Pick<SafeAssistantCommand, "when" | "occurredOn">) {
+  return command.occurredOn ?? observationDay(localDate, command.when);
+}
 const doneWords =
-  /(做了|完成了|已完成|执行了|打卡了|读了|阅读了|跑了|练习了|坚持了|已经做|刚做完)/u;
+  /(做了|完成了|已完成|执行了|打卡了|读了|阅读了|跑了|练习了|坚持了|已经做|刚做完|列出了|提出了|检查了|比较了|验证了|核对了|写了|用了)/u;
 const missedWords = /(没做|没完成|没有完成|未执行|没执行|没打卡|忘记|忘了|没有做)/u;
 const noCueWords =
   /(没(?:有)?机会|没(?:有)?触发|(?:未遇到|没遇到|没(?:有)?出现)[^。！？!?]{0,12}(?:触发|机会|时机))/u;
 const opportunityWords =
-  /(有(?:过|个)?机会|本来可以|(?:遇到|等到)(?:了)?(?:预设的|约定的)?(?:触发|机会|时机))/u;
-const reflectionWords = /(感觉|感受|自然|不用思考|没想|纠结|犹豫|抗拒|费力|顺手|轻松|自然而然)/u;
+  /(有(?:过|个)?机会|本来可以|(?:遇到|等到)(?:了)?(?:预设的|约定的)?[^。！？!?，,；;]{0,12}(?:触发|机会|时机))/u;
+const reflectionWords = /(感觉|感受|自然|不用思考|没想|纠结|犹豫|抗拒|费力|顺手|轻松|自然而然|提醒|不假思索)/u;
 const completionPrefix = /^(?:我\s*)?(?:(今天|昨天)\s*)?(?:已经\s*)?(?:完成了|已完成|做了)\s*$/u;
 /**
  * Never let the AI's confident intent label turn a conditional example,
@@ -46,7 +109,7 @@ const completionPrefix = /^(?:我\s*)?(?:(今天|昨天)\s*)?(?:已经\s*)?(?:�
  * durable habit event. This is a conservative reject-only guard, not NLP.
  */
 const nonActualEventWords =
-  /(如果|假如|假设|假定|例如|比如|举个例子|打算|计划|想打卡|准备打卡|明天|后天|下周|下个月|将来|以后会|可能|也许|希望明天|我准备|模拟|演示|测试一下|先不要记录|别记录|不用记录|不要记)/u;
+  /(如果|假如|假设(?:一下|一个|你|我|自己|他|她|今天|明天|现在|接下来)|假定|例如|比如|举个例子|打算|计划|想打卡|准备打卡|明天|后天|下周|下个月|将来|以后会|可能|也许|希望明天|我准备|模拟|演示|测试一下|先不要记录|别记录|不用记录|不要记)/u;
 const thirdPartyActor =
   /(?:我的?朋友|我的?同事|同学|老师|别人|他|她|他们|她们)[^。！？!?]{0,24}(?:完成了|做了|执行了|阅读了|跑了|练了|练习了|没做|没完成)/u;
 const thirdPartyReflection =
@@ -130,10 +193,34 @@ export function authorizeAssistantCommand(
       : historyMatches;
   const target = all.length === 1 ? all[0]! : null;
   if (v.intent === "chat" || v.intent === "clarify") return { ...v, target: null };
+  if ((v.intent === "record_opportunity" || v.intent === "record_reflection") &&
+      !/\d{4}-\d{2}-\d{2}/u.test(userText)) {
+    const today = userText.includes("今天");
+    const yesterday = userText.includes("昨天");
+    if (today !== yesterday) v = { ...v, when: yesterday ? "yesterday" : "today", occurredOn: null };
+  }
+  if (v.occurredOn && !userText.includes(v.occurredOn)) {
+    const relativeDay = (v.when === "yesterday" && userText.includes("昨天")) ||
+      (v.when === "today" && userText.includes("今天"));
+    if (!relativeDay || /\d{4}-\d{2}-\d{2}/u.test(userText)) {
+      return clarification("请说明这条记录实际发生的日期。你可以使用 YYYY-MM-DD。");
+    }
+    // Resolve the user's stated relative day from the validated client calendar
+    // in the executor, rather than trusting the model's calculated ISO date.
+    v = { ...v, occurredOn: null };
+  }
   if (v.intent === "create_habit") {
+    if (deferHabitCreation.test(userText)) {
+      return clarification("本轮先讨论提案，尚未建立习惯。你明确同意后再保存。");
+    }
+    const acceptedProposal = priorHabitProposal(userText, v, history);
+    if (acceptedProposal) {
+      v = { ...v, title: acceptedProposal.title, action: acceptedProposal.action,
+        cue: acceptedProposal.cue ?? v.cue };
+    }
     if (
       question.test(userText) ||
-      !createWords.test(userText) ||
+      (!createWords.test(userText) && !acceptedProposal) ||
       !v.title?.trim() ||
       !v.action?.trim() ||
       v.title.trim().length < 2 ||
@@ -145,7 +232,7 @@ export function authorizeAssistantCommand(
       );
     // Never invent quantitative goals: an LLM must not turn "read daily"
     // into "read 10 pages" unless the user actually stated 10.
-    const userNumbers = new Set(userText.match(/\d+(?:\.\d+)?/g) ?? []);
+    const userNumbers = new Set((acceptedProposal ? historyText : userText).match(/\d+(?:\.\d+)?/g) ?? []);
     const proposedNumbers =
       (v.title + " " + v.action + " " + (v.cue ?? "")).match(/\d+(?:\.\d+)?/g) ?? [];
     if (proposedNumbers.some((n) => !userNumbers.has(n)))
@@ -172,7 +259,7 @@ export function authorizeAssistantCommand(
     // an execution write or select between multiple habits mentioned in it.
     const named = currentMatches.length
       ? currentMatches
-      : contextualReflection
+      : contextualReflection || historyMatches.length === 1
         ? historyMatches
         : [];
     if (named.length !== 1 || named[0]!.id !== target.id)
@@ -188,7 +275,9 @@ export function authorizeAssistantCommand(
     // selected habit. The regular ownership, date and event checks still apply.
     v = { ...v, intent: "record_opportunity", initiationLevel: null, quote: null };
   }
-  if (!currentNamesTarget && !contextualReflection)
+  const contextualAction = (v.intent === "record_opportunity" || v.intent === "record_reflection") && historyNamesTarget &&
+    historyMatches.length === 1 && currentMatches.length === 0;
+  if (!currentNamesTarget && !contextualReflection && !contextualAction)
     return clarification("为了避免把消息误写到另一项习惯，请在这句话里直接说出习惯的完整名称。");
   if (nonActualEventWords.test(userText) || thirdPartyActor.test(userText))
     return clarification(
@@ -205,10 +294,11 @@ export function authorizeAssistantCommand(
   )
     return clarification("日期不够确定。请说明这次是今天还是昨天的记录。");
   if (v.intent === "record_opportunity") {
+    const explicitDate = v.occurredOn && userText.includes(v.occurredOn);
     if (
-      !v.when ||
-      (v.when === "today" && !userText.includes("今天")) ||
-      (v.when === "yesterday" && !userText.includes("昨天"))
+      !explicitDate && (!v.when ||
+      (v.when === "today" && !/今天|上午|下午|早上|中午|晚上|今晚/u.test(userText)) ||
+      (v.when === "yesterday" && !userText.includes("昨天")))
     )
       return clarification(
         "我不会把未说明日期的消息默认记录为今天。请明确说出今天还是昨天发生的事情。"
@@ -240,7 +330,7 @@ export function authorizeAssistantCommand(
     // by the model, it must be explicitly grounded in the user's actual text.
     // Otherwise keep the note unlinked rather than silently picking today.
     if (
-      (v.when === "today" && !userText.includes("今天")) ||
+      (v.when === "today" && !/今天|上午|下午|早上|中午|晚上|今晚/u.test(userText)) ||
       (v.when === "yesterday" && !userText.includes("昨天")) ||
       (v.when === null && /(?:今天|昨天)/u.test(userText))
     )
@@ -266,6 +356,24 @@ export function verifiedInitiationEvidence(plan: SafeAssistantCommand, userText:
   )
     return null;
   return { level: plan.initiationLevel, quote: q, confidence: plan.confidence };
+}
+
+/** Only literal first-person automaticity statements have the direct self-report role. */
+export function directInitiationEvidence(userText: string) {
+  if (nonActualEventWords.test(userText) || thirdPartyReflection.test(userText)) return null;
+  const levels = [
+    { level: 4, pattern: /(?:现在|已经|我)?(?:不需要|不用|无需)(?:别人|他人)?提醒(?:就|也)(?:会|能|开始|去|做|这样做|这样想)[^。！？!?\n]{0,35}|(?:我|现在|已经)[^。！？!?\n]{0,12}(?:自然而然|不假思索|自动就|自然就)(?:开始|会|去|做)[^。！？!?\n]{0,25}/u },
+    { level: 3, pattern: /(?:我|现在|已经)[^。！？!?\n]{0,15}(?:大多|通常|基本)(?:很)?(?:自然|顺手)[^。！？!?\n]{0,20}/u },
+    { level: 2, pattern: /(?:我|现在)[^。！？!?\n]{0,15}(?:有点|稍微)(?:犹豫|费力)[^。！？!?\n]{0,20}/u },
+    { level: 1, pattern: /(?:我|现在)[^。！？!?\n]{0,15}(?:仍然|还是|每次都)(?:需要|要)(?:刻意|认真)(?:提醒|想一想|思考)[^。！？!?\n]{0,20}/u },
+    { level: 0, pattern: /(?:我|现在)[^。！？!?\n]{0,15}(?:强迫自己|很抗拒|非常费力)[^。！？!?\n]{0,20}/u }
+  ];
+  for (const { level, pattern } of levels) {
+    const quote = pattern.exec(userText)?.[0];
+    if (quote && /(?:就|也)(?:会|能)(?:继续|还是|仍然)?(?:拖延|犹豫|抗拒|忘记|忘了|不做|没做)|(?:并不|不算|不是|不太|仍不)(?:自然|自动|自发|顺手)/u.test(quote)) continue;
+    if (quote && !insideQuotation(userText, quote)) return { level, quote, confidence: 1 };
+  }
+  return null;
 }
 export function validateClientLocalDate(value: string, now = new Date()): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error("BAD_LOCAL_DATE");

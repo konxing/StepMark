@@ -14,6 +14,8 @@ const assistanceLabels: Record<string, string> = { independent: "独立完成", 
 const difficultyLabels: Record<string, string> = { easy: "基础任务", moderate: "常规任务", hard: "高要求任务" };
 const mae = z.object({ mae: z.number() });
 const reviewTargets = z.object({ abilityCodes: z.array(z.enum(abilityCodes)) });
+const reviewOutcome = z.object({ assessmentCount: z.number().int().nonnegative(),
+  assessmentNotice: z.object({ code: z.string().max(80), message: z.string().max(240) }).nullable() });
 const validationMetrics = z.object({ mode: z.literal("within_user"), inputRevisionHash: z.string(), comparisonKey: z.string().nullable(), targetCount: z.number(),
   practicePairs: z.number(), supported: z.boolean(),
   holdout: z.object({ legacyMedian: mae, noPractice: mae, engineeringPrior: mae }).nullable() });
@@ -47,11 +49,24 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
         select: { subjectId: true, status: true, requestedRevision: true, lastError: true, requestSource: true } }),
       tx.modelFitJob.findMany({ where: { userId, jobType: NATURAL_ABILITY_ASSESSMENT_JOB, modelCode: NATURAL_ABILITY_ASSESSMENT_MODEL,
         cancelRequestedAt: null, OR: [{ status: { in: ["PENDING", "CLAIMED"] } },
-          { status: "SKIPPED", lastError: NATURAL_ABILITY_ASSESSMENT_DEFERRED }] }, select: { inputPayload: true } })
+          { status: "SKIPPED", lastError: NATURAL_ABILITY_ASSESSMENT_DEFERRED },
+          { status: "DONE", updatedAt: { gte: new Date(asOf.getTime() - 7 * 86_400_000) },
+            result: { path: ["assessmentCount"], gte: 0 } }] },
+        orderBy: { updatedAt: "desc" }, take: 64, select: { inputPayload: true, status: true, result: true } })
     ]);
     const byCode = new Map(rows.map(({ subjectId, state }) => [subjectId, readGrowthSnapshot(state)]));
     const jobsByCode = new Map(jobs.map((job) => [job.subjectId, job]));
-    const awaitingReview = new Set(activeReviews.flatMap(({ inputPayload }) => reviewTargets.safeParse(inputPayload).data?.abilityCodes ?? []));
+    const awaitingReview = new Set(activeReviews.flatMap(({ inputPayload, status }) => status !== "DONE"
+      ? reviewTargets.safeParse(inputPayload).data?.abilityCodes ?? [] : []));
+    const reviewNotices = new Map<string, string | null>();
+    for (const review of activeReviews) {
+      if (review.status !== "DONE") continue;
+      const result = reviewOutcome.safeParse(review.result).data;
+      if (!result) continue;
+      for (const code of reviewTargets.safeParse(review.inputPayload).data?.abilityCodes ?? []) {
+        if (!reviewNotices.has(code)) reviewNotices.set(code, result.assessmentCount === 0 ? result.assessmentNotice?.message ?? null : null);
+      }
+    }
     const recentIds = options.details ? rows.flatMap(({ subjectId }) => {
       const job = jobsByCode.get(subjectId);
       return job && job.status !== "DONE" ? [] : byCode.get(subjectId)?.recentEvidence.map(({ id }) => id) ?? [];
@@ -82,6 +97,14 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
         tracks: [], pendingPractice: 0, displayScope: null, displaySubdimension: null };
       const selected = options.comparisonKey ? state.tracks.find(({ key }) => key === options.comparisonKey) : undefined;
       const summary = summarizeAbilityGrowth(state, day, selected);
+      const contributing = state.tracks.filter((track) => track.performanceBase !== null && summary.displayScope &&
+        sameScope(track, summary.displayScope) && (summary.overallScore !== null || track.key === summary.displayedTrack?.comparisonKey));
+      const trend = [...new Set(contributing.flatMap((track) => track.history.map(({ localDate }) => localDate)))].sort()
+        .flatMap((date) => {
+          const estimates = contributing.map((track) => track.history.filter(({ localDate }) => localDate <= date).at(-1)?.score);
+          return estimates.length && estimates.every((score): score is number => score !== undefined)
+            ? [{ date, score: estimates.reduce((sum, score) => sum + score, 0) / estimates.length }] : [];
+        });
       const tracks = state.tracks.flatMap((track) => track.performanceBase === null ? [] : [{
         subdimension: track.subdimension, label: subdimensions.find(({ code }) => code === track.subdimension)?.label ?? track.subdimension,
         score: track.performanceBase + track.pendingPractice, performanceBase: track.performanceBase, pendingPractice: track.pendingPractice,
@@ -113,7 +136,8 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
         legacyMae: metrics?.holdout?.legacyMedian.mae ?? null, noPracticeMae: metrics?.holdout?.noPractice.mae ?? null,
         practiceMae: metrics?.holdout?.engineeringPrior.mae ?? null } as const;
       const { displayScope: _scope, lastChange, ...publicSummary } = summary;
-      return { ...publicSummary, scope, tracks: options.details ? tracks : [], updating,
+      const assessmentNotice = summary.overallScore === null && !updating ? reviewNotices.get(abilityCode) : null;
+      return { ...publicSummary, scope, tracks: options.details ? tracks : [], updating, trend,
         model: { code: abilityGrowthModelCode, version: ABILITY_GROWTH_VERSION, validationLevel: "engineering_prior", calibrated: false },
         displayedTrack: summary.displayedTrack ? { ...summary.displayedTrack, assistance: scope?.assistance ?? "unknown" } : null,
         pendingPractice: summary.displayedTrack ? summary.pendingPractice : null,
@@ -123,6 +147,7 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
           snapshot?.reason === "source_correction" || snapshot?.reason === "model_revision" ? snapshot.reason : lastChange?.reason ?? null,
         note: job?.status === "FAILED" || job?.status === "CANCELLED"
           ? `${summary.note} 最新更新暂未完成。${snapshot ? "当前显示上一次结果。" : ""}` : summary.note,
+        ...(assessmentNotice ? { note: `${summary.note} ${assessmentNotice}` } : {}),
         evidence: visibleEvidence, relatedHabits, ...(options.details ? { validation } : {}) };
     });
   }, { isolationLevel: "RepeatableRead" });

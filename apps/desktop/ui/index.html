@@ -15,11 +15,23 @@
         <nav aria-label="主要导航" class="navigation">
           <button type="button" data-view="workspace" aria-current="page">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3c.7 5.2 2.8 7.3 8 8-5.2.7-7.3 2.8-8 8-.7-5.2-2.8-7.3-8-8 5.2-.7 7.3-2.8 8-8Zm7 0v4m-2-2h4M5 17v4m-2-2h4"/></svg>
-            AI 工作台
+            AI 对话
           </button>
-          <button type="button" data-view="habits">
+          <button id="sidebar-habits" type="button" data-view="habits">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 4c-7.6 0-12 3.8-12 9a5 5 0 0 0 5 5c5.2 0 9-4.4 9-14zM3 21 15 9"/></svg>
             习惯成长
+          </button>
+          <button id="sidebar-goals" type="button">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="m12 12 7-7"/></svg>
+            目标计划
+          </button>
+          <button id="sidebar-abilities" type="button">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19V9m5 10V5m6 14v-7m5 7V3M3 21h19"/></svg>
+            我的能力
+          </button>
+          <button id="sidebar-practices" type="button">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 20V4h14v16M8 8h8m-8 4h8m-8 4h4"/></svg>
+            自主实践
           </button>
           <button type="button" data-view="connections">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16M9 5v4m6 1v4m-6 1v4"/></svg>
@@ -35,15 +47,16 @@
       <main class="content">
         <section id="view-workspace" class="workspace" aria-labelledby="workspace-title">
           <header class="topline">
-            <h1 id="workspace-title">AI 工作台</h1>
+            <h1 id="workspace-title">AI 对话</h1>
             <div class="actions">
+              <button id="restore-history" type="button" class="quiet">恢复历史</button>
               <button id="open-ability-workspace" type="button" class="quiet" hidden>能力详情（网页）</button>
               <details id="display-settings" class="display-settings">
                 <summary class="quiet">显示设置</summary>
                 <div class="display-settings-body">
                   <label for="home-ability-visible"><input id="home-ability-visible" type="checkbox" checked disabled />显示能力概览</label>
                   <fieldset id="home-ability-selection" hidden>
-                    <legend>首页能力（选 1–4 项）</legend>
+                    <legend>首页能力（选 1–6 项）</legend>
                     <div id="home-ability-options"></div>
                   </fieldset>
                   <p id="home-ability-preference-status" class="status-line" role="status"></p>
@@ -108,7 +121,7 @@
                 </div>
                 <div class="entry-field">
                   <label for="question" id="composer-label">你的问题</label>
-                  <textarea id="question" name="question" maxlength="600" rows="2" placeholder="说说你希望解决什么，或希望得到什么成果。" required></textarea>
+                  <textarea id="question" name="question" maxlength="16000" rows="2" placeholder="说说你希望解决什么，或希望得到什么成果。" required></textarea>
                   <div class="composer-actions">
                     <button id="dictation" type="button" class="quiet dictation-button" aria-pressed="false" aria-describedby="dictation-status">
                       <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-4 0h8"/></svg>
@@ -116,6 +129,7 @@
                     </button>
                     <small id="dictation-status" role="status"></small>
                     <button id="new-assistant-request" type="button" class="quiet" hidden>发起新请求</button>
+                    <button id="stop-generation" type="button" class="quiet" hidden>停止生成</button>
                     <button id="send" type="submit" class="primary" aria-keyshortcuts="Control+Enter">交给 AI</button>
                   </div>
                 </div>

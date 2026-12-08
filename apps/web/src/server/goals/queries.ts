@@ -26,7 +26,7 @@ export async function listGoals(
 }
 
 export async function getGoalDetail(
-  db: Pick<GoalTx, "goal" | "goalStage" | "goalProgressEvidence" | "goalPlanRevision">,
+  db: Pick<GoalTx, "goal" | "goalStage" | "goalProgressEvidence" | "goalPlanRevision" | "goalLink" | "habit">,
   userId: string,
   goalId: string
 ) {
@@ -46,7 +46,12 @@ export async function getGoalDetail(
     take: 50
   });
 
-  return { goal, stages, evidence, planRevisions };
+  const links = await db.goalLink.findMany({ where: { goalId, targetType: "habit" }, take: 50,
+    select: { targetId: true } });
+  const linkedHabits = links.length ? await db.habit.findMany({
+    where: { userId, id: { in: links.map(link => link.targetId) } }, select: { id: true, title: true }
+  }) : [];
+  return { goal, stages, evidence, planRevisions, linkedHabits };
 }
 
 export async function listAssistantGoals(

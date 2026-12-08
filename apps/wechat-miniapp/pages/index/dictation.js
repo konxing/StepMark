@@ -6,7 +6,7 @@ const dictationHandlers = {
     if (this.dictation) return this.stopDictation();
     const { chatBusy, chatPending, chatConsentUser, chatInput } = this.data;
     if (chatBusy || chatPending || !chatConsentUser) return;
-    if (chatInput.length >= 600) {
+    if (chatInput.length >= 16000) {
       this.setData({ voiceStatus: "输入已达到长度上限，请先缩短草稿。" });
       return;
     }
@@ -27,8 +27,9 @@ const dictationHandlers = {
       run.heard = true;
       const separator = chatInput && !/\s$/u.test(chatInput) ? " " : "";
       const draft = chatInput + separator + text;
-      this.setData({ chatInput: draft.slice(0, 600).replace(/[\uD800-\uDBFF]$/u, "") });
-      return draft.length >= 600;
+      this.setData({ chatInput: draft.slice(0, 16000).replace(/[\uD800-\uDBFF]$/u, "") });
+      this.saveAssistantDraft?.();
+      return draft.length >= 16000;
     };
     const finish = (message) => {
       if (!current()) return;

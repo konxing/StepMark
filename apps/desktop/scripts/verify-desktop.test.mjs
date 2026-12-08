@@ -91,6 +91,8 @@ test("workbench starters guide the user's own task and preserve drafts and follo
       this.textContent = "";
       this.classList = { toggle() {} };
     }
+    set textContent(value) { this._text = value; this.children = []; }
+    get textContent() { return this._text + this.children.map(child=>child.textContent ?? "").join(""); }
     addEventListener(name, handler) {
       this.events[name] = handler;
     }
@@ -99,13 +101,26 @@ test("workbench starters guide the user's own task and preserve drafts and follo
     focus() {}
     scrollIntoView() {}
     append(...children) {
+      for (const child of children) child.parentNode = this;
       this.children.push(...children);
     }
     prepend(...children) {
       this.children.unshift(...children);
     }
     replaceChildren(...children) {
+      this._text = "";
+      for (const child of children) child.parentNode = this;
       this.children = children;
+    }
+    remove() {
+      if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(child=>child !== this);
+    }
+    querySelector(selector) {
+      for (const child of this.children) {
+        if (selector.startsWith(".") && child.className?.split(" ").includes(selector.slice(1))) return child;
+        const nested = child.querySelector?.(selector); if (nested) return nested;
+      }
+      return null;
     }
   }
   const html = read("ui/index.html");
@@ -137,6 +152,9 @@ test("workbench starters guide the user's own task and preserve drafts and follo
     }
   };
   let shouldFail = true;
+  let streamListener;
+  let holdStream = false;
+  let cancelStream;
   let speechChannel;
   let finishSpeech;
   let recoveredWork = null;
@@ -200,6 +218,7 @@ test("workbench starters guide the user's own task and preserve drafts and follo
     }
     if (command === "work_on_problem") {
       calls.push(structuredClone(args));
+      if (holdStream) return new Promise((resolve,reject) => {cancelStream=()=>reject({code:"ASSISTANT_REQUEST_CANCELLED",message:"已停止生成。"});});
       if (shouldFail) throw "StepMark assistant connection failed";
       if (habitChange) {
         habitChange();
@@ -208,12 +227,15 @@ test("workbench starters guide the user's own task and preserve drafts and follo
       }
       return result;
     }
+    if (command === "stop_assistant_generation") {cancelStream();return;}
     throw Error("Unexpected command: " + command);
   };
   const document = {
     getElementById: (id) => nodes.get(id),
     querySelectorAll: (selector) => ({ "[data-starter]": starters, "[data-view]": views }[selector] ?? []),
-    createElement: () => new Element()
+    createElement: () => new Element(),
+    createDocumentFragment: () => new Element(),
+    createTextNode: text => {const node=new Element();node.textContent=text;return node;}
   };
   const navigator = {
     clipboard: {
@@ -222,7 +244,9 @@ test("workbench starters guide the user's own task and preserve drafts and follo
       }
     }
   };
-  const globals = { document, navigator, window: { __TAURI__: { core: { invoke, Channel: class {} } } } };
+  const globals = { document, navigator, window: { __TAURI__: { core: { invoke, Channel: class {} },
+    event:{listen:async (name,listener)=>{streamListener=listener;return ()=>{streamListener=null;};}}
+  } } };
   for (const [name, value] of Object.entries(globals)) {
     const original = Object.getOwnPropertyDescriptor(globalThis, name);
     Object.defineProperty(globalThis, name, { configurable: true, value });
@@ -306,7 +330,7 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   recoveredWork = { ...result, decision: null, workEvidenceAdded: 0 };
   await submit();
   assert.equal(calls.length, writes, "recovering a saved receipt never posts another attempt");
-  assert.match(nodes.get("conversation").children.at(-1).children.at(-1).textContent, /0 条成长证据/);
+  assert.equal(nodes.get("conversation").children.at(-1).children[1].children[1].textContent, result.analysis);
 
   const goTo = (view) => views.find((button) => button.dataset.view === view).events.click();
   const firstCard = () => nodes.get("habit-list").children[0];
@@ -341,6 +365,23 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   goTo("habits");
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(habitReads, initialHabitReads + 2, "unchanged habits reuse the cached list");
+  goTo("workspace");
+  holdStream = true;
+  input.value = "继续解释这个问题";
+  const streaming = submit();
+  await new Promise(resolve=>setImmediate(resolve));
+  const streamingId = calls.at(-1).request.requestId;
+  streamListener({payload:{requestId:"an-unrelated-request",text:"other account"}});
+  streamListener({payload:{requestId:streamingId,text:"**正在逐步回答**\n```js\nconst 结果 = 1;\n```"}});
+  const streamingTurn = nodes.get("conversation").children.at(-1);
+  assert.match(streamingTurn.textContent,/正在逐步回答/);
+  assert.doesNotMatch(streamingTurn.textContent,/other account/);
+  assert.equal(nodes.get("stop-generation").hidden,false);
+  nodes.get("stop-generation").events.click();
+  await streaming;
+  assert.match(streamingTurn.textContent,/已停止生成/);
+  assert.equal(nodes.get("stop-generation").hidden,true);
+  assert.equal(input.disabled,false,"stopping returns the composer to an editable state");
 });
 
 test("desktop AI uses only the authenticated StepMark assistant and consent APIs", () => {

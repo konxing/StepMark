@@ -5,7 +5,7 @@ function freezeChatRequest(input, now = new Date()) {
   let timeZone;
   try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { /* Offset remains available. */ }
   return {
-    requestId: input.requestId, message: input.message, localDate,
+    requestId: input.requestId, message: input.message, localDate, responseMode: "conversation", stream: true,
     ...(timeZone ? { timeZone } : {}), timezoneOffsetMinutes: -now.getTimezoneOffset(),
     consentToAI: true, consentUserId: input.userId, includeGoalContext: true,
     ...(input.selectedGoalId ? { selectedGoalId: input.selectedGoalId } : {}),
@@ -16,8 +16,22 @@ function freezeChatRequest(input, now = new Date()) {
     practiceScope: "conversation-v1",
     ...(input.personalGrowth ? { personalGrowthContext: "summary-v1" } : {}),
     ...(input.selectedPractice ? { selectedPractice: { ...input.selectedPractice } } : {}),
-    history: input.history.map(({ role, text }) => ({ role, text }))
+    history: boundedChatHistory(input.history)
   };
+}
+
+function boundedChatHistory(messages) {
+  let remaining = 96000;
+  const history = [];
+  for (const item of messages.slice(-128).reverse()) {
+    if (item.excludeFromContext || item.id?.endsWith(":receipt")) continue;
+    const text = (item.modelText ?? item.text).trim().slice(0, 16000).replace(/[\uD800-\uDBFF]$/u, "");
+    if (!text) continue;
+    if (text.length > remaining) break;
+    remaining -= text.length;
+    history.unshift({ role: item.role, text });
+  }
+  return history;
 }
 
 function permitsOriginalRequest(pending, data, researchGrantAt) {
@@ -26,4 +40,4 @@ function permitsOriginalRequest(pending, data, researchGrantAt) {
     (!pending.body.recordGrowthEvidence || data.recordGrowthEvidence) && (!pending.body.personalGrowthContext || data.personalGrowth === true);
 }
 
-module.exports = { freezeChatRequest, permitsOriginalRequest };
+module.exports = { freezeChatRequest, permitsOriginalRequest, boundedChatHistory };

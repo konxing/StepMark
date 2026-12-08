@@ -17,7 +17,7 @@
   --warning: #805800;
   --danger: #b42318;
   --shadow: 0 12px 32px #19192022;
-  font: 15px/1.6 "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font: 14px/1.6 "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
   color: var(--ink);
   background: var(--page);
 }
@@ -67,7 +67,7 @@ svg {
 
 .app {
   display: grid;
-  grid-template-columns: clamp(180px, 19vw, 232px) minmax(0, 1fr);
+  grid-template-columns: clamp(180px, 17vw, 220px) minmax(0, 1fr);
   height: 100dvh;
   min-height: 340px;
 }
@@ -75,8 +75,8 @@ svg {
 .sidebar {
   display: flex;
   flex-direction: column;
-  gap: 32px;
-  padding: 24px 16px 16px;
+  gap: 24px;
+  padding: 24px 12px 16px;
   min-width: 0;
   background: var(--page);
   border-right: 1px solid var(--line);
@@ -278,6 +278,21 @@ svg {
 .deliverable-text { margin: 8px 0 0; font: inherit; }
 .output-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .reply .output-heading .quiet { min-height: 30px; font-size: .8667rem; }
+.assistant-answer { max-width: 100%; margin: 0; line-height: 1.85; }
+.assistant-answer p { margin: 0 0 .65em; white-space: pre-wrap; }
+.assistant-answer pre { overflow: auto; padding: 12px; border-radius: 10px; background: var(--surface-secondary, #eef1f5); white-space: pre; }
+.assistant-answer code { font-family: Consolas, monospace; font-size: .92em; }
+.assistant-answer .chat-table-scroll { overflow-x: auto; }
+.assistant-answer table { border-collapse: collapse; width: 100%; font-size: .92em; }
+.assistant-answer th,.assistant-answer td { padding: 8px 10px; border: 1px solid var(--border, #dce0e6); text-align: left; }
+.reply .output-heading > h3 { color: var(--muted); font-size: .8rem; letter-spacing: .01em; }
+.reply .output-heading > .quiet { padding: 3px 8px; color: var(--muted); font-size: .8rem; }
+.chat-content, .chat-scroll, .conversation, .turn { min-width: 0; }
+.chat-scroll { overflow-x: hidden; }
+.turn .receipt { line-height: 1.6; }
+.habit-plan-detail { margin-block: 8px; font-size: .8667rem; }
+.habit-plan-detail summary { color: var(--accent); cursor: pointer; }
+.habit-plan-detail > p { margin-top: 8px; color: var(--muted); line-height: 1.7; }
 .proposal {
   display: grid;
   gap: 8px;
@@ -481,3 +496,15 @@ svg {
 @media (prefers-reduced-motion: reduce) {
   .examples button, .primary, .quiet, .text-button, .segments button { transition: none; }
 }
+
+/* The conversation and its controls share the same compact reading surface. */
+.workspace .topline { min-height: 58px; border-bottom: 1px solid var(--line); }
+.chat-content { width: 100%; max-width: 880px; margin-inline: auto; }
+.composer-dock { background: var(--surface); border-top: 1px solid var(--line); }
+.composer-dock textarea { border-radius: 14px; background: var(--page); padding: 14px 16px; }
+.ability-summary { border-bottom: 1px solid var(--line); background: var(--surface); }
+.ability-summary-grid > div { border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; background: var(--page); }
+.ability-summary-grid strong { font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.ability-summary-grid dd > span:last-child { font-size: 11px; }
+.navigation button { min-height: 40px; border-radius: 10px; }
+.habit-card, .goal-card { border-radius: 14px; }

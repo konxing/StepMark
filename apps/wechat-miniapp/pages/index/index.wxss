@@ -273,6 +273,14 @@
 .chat-ai {
   padding-right: 8px;
 }
+.chat-bubble > text { display: block; max-width: 100%; }
+.chat-receipt { display: block; margin-top: 8px; color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
+.page .chat-copy { display: inline-block; min-height: 28px; margin: 6px 0 0; padding: 2px 6px; font-size: 12px; color: var(--text-secondary); }
+.habit-plan-detail > text { display: block; margin-top: 8px; line-height: 1.7; }
+.chat-rich-text { display: block; white-space: normal; }
+.chat-rich-scroll { box-sizing: border-box; width: 100%; margin: 8px 0 12px; white-space: normal; }
+.chat-rich-scroll rich-text { display: inline-block; min-width: 100%; }
+.chat-rich-code { padding: 12px; border-radius: 12px; background: var(--page); }
 .chat-bubble.chat-mine {
   width: fit-content;
   max-width: 85%;
@@ -606,3 +614,19 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Shared V4 surfaces keep mobile navigation and daily feedback within reach. */
+.page { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+.chat-workspace { border-radius: 18px; }
+.chat-toolbar { padding-bottom: 12px; border-bottom: 1px solid var(--separator); }
+.page-title { letter-spacing: -.5px; }
+.chat-feed { min-height: 220px; max-height: 54vh; }
+.chat-ai { background: var(--surface); border: 1px solid var(--separator); }
+.chat-mine { border-radius: 16px 16px 4px 16px; }
+.chat-compose { position: sticky; bottom: 0; z-index: 5; background: var(--surface); padding: 12px 0 calc(8px + env(safe-area-inset-bottom)); }
+.chat-textarea { box-sizing: border-box; width: 100%; border-radius: 14px; background: var(--page); padding: 14px; }
+.ability-overview-grid { gap: 8px; }
+.ability-overview-item { border: 1px solid var(--separator); border-radius: 12px; padding: 12px; }
+.ability-overview-score { font-variant-numeric: tabular-nums; letter-spacing: -.8px; }
+.mobile-shortcuts { gap: 6px; }
+.mobile-shortcuts button { border-radius: 12px; font-size: 13px; }

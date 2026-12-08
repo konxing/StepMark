@@ -101,3 +101,20 @@
   .dashboard-grid, .ability-evidence-grid { grid-template-columns: minmax(0, 1fr); }
   .goal-more > summary { min-height: 2.75rem; }
 }
+
+.workbench-view .dashboard-panel { border: 1px solid var(--separator); box-shadow: var(--shadow-soft); border-radius: 1rem; }
+.workbench-view .ability-evidence-grid { gap: 1rem; }
+.workbench-view .ability-evidence-card { padding: 1.125rem; border: 1px solid var(--separator); border-radius: .875rem; background: var(--surface); }
+.workbench-view .ability-evidence-card > h3 { margin-bottom: .5rem; font-size: .9375rem; }
+.workbench-view .ability-evidence-card > p > strong { font-size: 1.625rem; font-weight: 600; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+.workbench-view .ability-evidence-card small { font-size: .75rem; line-height: 1.7; }
+.workbench-view .goal-card { margin-top: .75rem; padding: 1rem; border: 1px solid var(--separator); border-radius: .875rem; background: var(--surface); }
+.workbench-view .goal-card h3 { font-size: 1rem; }
+.workbench-view .goal-card p { font-size: .875rem; }
+.workbench-view .goal-open { border-radius: .625rem; }
+.habit-plan-detail { margin-top: .75rem; color: var(--text); font-size: .875rem; }
+.habit-plan-detail summary { color: var(--accent); cursor: pointer; }
+.habit-plan-detail dl { display: grid; gap: .625rem; margin-block: .75rem; }
+.habit-plan-detail dl > div { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: .75rem; }
+.habit-plan-detail dt { color: var(--muted); }
+.habit-plan-detail dd { margin: 0; line-height: 1.7; }

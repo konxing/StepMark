@@ -407,11 +407,11 @@ async fn set_home_ability_visibility(visible: bool, user_id: String) -> Result<(
 
 #[tauri::command]
 async fn set_home_ability_selection(codes: Vec<String>, user_id: String) -> Result<(), String> {
-    if codes.is_empty() || codes.len() > 4 || codes.iter().enumerate().any(|(index, code)| {
+    if codes.is_empty() || codes.len() > 6 || codes.iter().enumerate().any(|(index, code)| {
         code.is_empty() || code.len() > 40 || !code.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
             || codes[..index].contains(code)
     }) {
-        return Err("请选择 1–4 项不同的能力".to_owned());
+        return Err("请选择 1–6 项不同的能力".to_owned());
     }
     let value = json!(codes).to_string();
     save_home_ability_preference(user_id, "home-ability-selection", &value).await
@@ -625,11 +625,15 @@ pub fn run() {
             ai_workspace::set_personal_growth_preference,
             ai_workspace::set_research_consent,
             ai_workspace::get_assistant_receipt,
+            ai_workspace::get_assistant_history,
+            ai_workspace::load_assistant_local_state,
+            ai_workspace::save_assistant_local_state,
             ai_workspace::confirm_growth_context,
             ai_workspace::confirm_assistant_practice,
             ai_workspace::confirm_goal_plan,
             open_growth_practices,
             ai_workspace::work_on_problem,
+            ai_workspace::stop_assistant_generation,
             dictation::start_dictation,
             dictation::stop_dictation
         ])

@@ -261,6 +261,15 @@ export function initializeGoalsPanel(invoke) {
   }
   el("show-habits").addEventListener("click", () => selectGrowthView("habits"));
   el("show-goals").addEventListener("click", () => selectGrowthView("goals"));
+  el("sidebar-habits").addEventListener("click", () => selectGrowthView("habits"));
+  el("sidebar-goals").addEventListener("click", () => {
+    el("sidebar-habits").click();
+    selectGrowthView("goals");
+  });
+  el("sidebar-abilities").addEventListener("click", () =>
+    void invoke("open_ability_workspace").catch(error => status("goal-status", String(error), true)));
+  el("sidebar-practices").addEventListener("click", () =>
+    void invoke("open_growth_practices").catch(error => status("goal-status", String(error), true)));
   el("goal-refresh").addEventListener("click", () => void reload());
   el("goal-more").addEventListener("click", () => void more());
   el("goal-workspace").addEventListener(

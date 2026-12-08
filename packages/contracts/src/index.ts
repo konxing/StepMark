@@ -45,13 +45,13 @@ export const assistantHistorySchema = z
     z
       .object({
         role: z.enum(["user", "assistant"]),
-        text: z.string().trim().min(1).max(300)
+        text: z.string().trim().min(1).max(16000)
       })
       .strict()
   )
-  .max(6)
+  .max(128)
   .superRefine((messages, ctx) => {
-    if (messages.reduce((total, message) => total + message.text.length, 0) > 1800) {
+    if (messages.reduce((total, message) => total + message.text.length, 0) > 96000) {
       ctx.addIssue({ code: "custom", message: "assistant history is too long" });
     }
   });

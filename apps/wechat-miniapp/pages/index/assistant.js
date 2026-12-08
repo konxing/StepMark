@@ -1,5 +1,6 @@
 const { getAccessToken } = require("./session");
 const { freezeChatRequest, permitsOriginalRequest } = require("./assistant-send-state");
+const { markdownBlocks } = require("../../lib/chat-markdown");
 const assistantEndpoint = "/api/v1/assistant";
 const activeResearchStatuses = new Set(["PENDING", "CLAIMED"]);
 const researchStatusLabels = {
@@ -83,6 +84,10 @@ function preferencesKey(userId) {
   return `stepmark:assistant-preferences:v1:${getApp().globalData.apiBase}:${userId}`;
 }
 
+function workspaceKey(userId) {
+  return `stepmark:assistant-workspace:v1:${getApp().globalData.apiBase}:${userId}`;
+}
+
 function readPreferences(userId) {
   try {
     const stored = wx.getStorageSync(preferencesKey(userId));
@@ -128,6 +133,11 @@ function updatePreferences(page, preferences) {
 
 const assistantHandlers = {
   resetAssistantSession(updatePage = true) {
+    this.saveAssistantDraft();
+    this.stopGrowthAnalysisPolling();
+    this.chatHistoryRead = null;
+    this.chatHistoryAccount = null;
+    this.pendingAnalysis = [];
     this.stopDictation?.(true, updatePage);
     this.stopResearchPolling();
     this.activeChatAttempt = null;
@@ -143,6 +153,7 @@ const assistantHandlers = {
     this.chatReadingHistory = false;
     if (updatePage) this.setData({
       chatPending: false, chatBusy: false, chatInput: "", chatFocus: false, selectedGoalId: "",
+      chatStopping: false,
       chatConsent: false, chatConsentUser: "", recordGrowthEvidence: false,
       researchConsent: false, researchBusy: false, researchDecision: null,
       personalGrowth: false, selectedPractice: null, practiceProposal: null, assistantPracticeBusy: false,
@@ -185,12 +196,148 @@ const assistantHandlers = {
         this.pendingChat.receiptOnly = true;
       }
       this.setData(next);
+      if (this.chatHistoryAccount !== status.userId) {
+        let saved;
+        try { saved = wx.getStorageSync(workspaceKey(status.userId)); } catch { /* The current page remains usable. */ }
+        this.pendingAnalysis = Array.isArray(saved?.pendingAnalysis) ? saved.pendingAnalysis : [];
+        if (!this.data.chatInput && typeof saved?.draft === "string") this.setData({ chatInput: saved.draft });
+        void this.restoreChatHistory();
+        this.resumeGrowthAnalysis();
+      }
     } catch {
       if (isCurrent()) this.setData({ chatAvailability: "unavailable" });
     }
   },
   onChatInput(e) {
-    if (!this.pendingChat && !this.dictation) this.setData({ chatInput: e.detail.value });
+    if (!this.pendingChat && !this.dictation) {
+      this.setData({ chatInput: e.detail.value });
+      this.saveAssistantDraft();
+    }
+  },
+  saveAssistantDraft() {
+    if (!this.data.chatConsentUser) return;
+    try { wx.setStorageSync(workspaceKey(this.data.chatConsentUser), {
+      draft: this.data.chatInput, pendingAnalysis: this.pendingAnalysis || []
+    }); } catch { /* Draft remains available while this page is open. */ }
+  },
+  async restoreChatHistory() {
+    if (this.data.chatBusy || !this.data.chatConsentUser) return;
+    const userId = this.data.chatConsentUser;
+    const token = getAccessToken();
+    const read = {};
+    const initialMessages = this.data.chatMessages;
+    this.chatHistoryRead = read;
+    const current = () => this.chatHistoryRead === read && token === getAccessToken() && userId === this.data.chatConsentUser;
+    this.setData({ chatHistoryBusy: true });
+    try {
+      const result = await this.api(`${assistantEndpoint}?view=history`, "GET");
+      if (!current() || result.userId !== userId || !Array.isArray(result.messages)) return;
+      if (this.data.chatBusy || this.data.chatMessages !== initialMessages) return;
+      const messages = result.messages.filter(item => ["user", "assistant"].includes(item.role) && typeof item.text === "string")
+        .map(item => ({ ...item, requestId: item.id.split(":")[0], isReceipt: item.id.endsWith(":receipt"),
+          excludeFromContext: item.id.endsWith(":receipt"), id: "chat-" + item.id.replace(/:/g, "-"),
+          ...(item.role === "assistant" && !item.id.endsWith(":receipt") ? { blocks: markdownBlocks(item.text) } : {}) }));
+      this.pendingAnalysis ||= [];
+      for (const requestId of result.pendingAnalysisIds || []) {
+        if (!this.pendingAnalysis.some(item => item.requestId === requestId)) this.pendingAnalysis.push({ requestId, sourceId: null });
+      }
+      this.saveAssistantDraft();
+      this.resumeGrowthAnalysis();
+      this.chatHistoryAccount = userId;
+      this.setData({ chatMessages: messages, chatBottomId: messages.at(-1)?.id || "", chatHasNewReply: false });
+    } catch {
+      if (current()) this.setData({ chatStatusKind: "warning", chatStatus: "暂时无法恢复历史，可稍后重试。" });
+    } finally { if (current()) this.setData({ chatHistoryBusy: false }); }
+  },
+  copyChatReply(event) {
+    const item = this.data.chatMessages.find(item => item.id === event.currentTarget.dataset.id);
+    if (item) wx.setClipboardData({ data: item.text });
+  },
+  stopChatGeneration() {
+    if (!this.data.chatBusy || !this.activeChatAttempt) return;
+    this.activeChatAttempt.stopped = true;
+    this.setData({ chatStopping: true, chatStatusKind: "notice", chatStatus: "正在停止生成…" });
+    this.activeChatTask?.abort();
+  },
+  stopGrowthAnalysisPolling() {
+    this.growthAnalysisGeneration = (this.growthAnalysisGeneration || 0) + 1;
+    for (const run of this.growthAnalysisRuns?.values() || []) {
+      run.finishWait?.();
+      run.task?.abort();
+    }
+    this.growthAnalysisRuns = new Map();
+  },
+  resumeGrowthAnalysis() {
+    for (const pending of this.pendingAnalysis || []) void this.pollGrowthAnalysis(pending);
+  },
+  async pollGrowthAnalysis(pending) {
+    this.growthAnalysisRuns ||= new Map();
+    if (this.growthAnalysisRuns.has(pending.requestId)) return;
+    const run = {};
+    this.growthAnalysisRuns.set(pending.requestId, run);
+    const generation = this.growthAnalysisGeneration || 0;
+    const token = getAccessToken();
+    const userId = this.data.chatConsentUser;
+    const current = () => generation === (this.growthAnalysisGeneration || 0) &&
+      token === getAccessToken() && userId === this.data.chatConsentUser && this.homeAbilityPageVisible !== false;
+    const receiptLine = (text) => this.setData({ chatMessages: this.data.chatMessages.map(item =>
+      item.role === "assistant" && item.requestId === pending.sourceId ? { ...item, receipt: text } : item) });
+    receiptLine("正在整理成长记录…");
+    try {
+      for (let attempt = 0; attempt < 60 && current(); attempt += 1) {
+        await new Promise(resolve => {
+          let timer;
+          run.finishWait = () => { clearTimeout(timer); run.finishWait = null; resolve(); };
+          timer = setTimeout(run.finishWait, Math.min(5000, 1200 + attempt * 250));
+        });
+        if (!current()) return;
+        try {
+          const value = await this.api(`${assistantEndpoint}?requestId=${encodeURIComponent(pending.requestId)}`, "GET",
+            undefined, true, task => { run.task = task; });
+          if (!current() || value.userId !== userId) return;
+          if (["failed", "cancelled"].includes(value.receiptState)) {
+            this.pendingAnalysis = this.pendingAnalysis.filter(item => item.requestId !== pending.requestId);
+            this.saveAssistantDraft();
+            receiptLine("成长记录暂未完成，可以继续对话后重试。");
+            return;
+          }
+          const result = value.receipt;
+          if (!result) continue;
+          this.pendingAnalysis = this.pendingAnalysis.filter(item => item.requestId !== pending.requestId);
+          this.saveAssistantDraft();
+          const lines = [];
+          if (result.change || result.progress) lines.push("习惯记录已更新");
+          if (result.goal) lines.push("目标已更新");
+          if (result.workEvidenceAdded > 0) lines.push(`已保存 ${result.workEvidenceAdded} 条成长证据`);
+          if (result.growthEvidence?.reviewPending) lines.push("能力评价已排队");
+          if (result.growthEvidence?.status === "needs_confirmation") lines.push("部分信息待确认");
+          const notice = result.analysisNotice || lines.join(" · ");
+          if (pending.sourceId) receiptLine(notice);
+          else if (notice && !this.data.chatMessages.some(item => item.isReceipt && item.requestId === pending.requestId)) {
+            this.appendChat("assistant", notice, { isReceipt: true, excludeFromContext: true, requestId: pending.requestId });
+          }
+          if (result.change || result.progress || result.workEvidenceAdded > 0 || result.growthEvidence?.reviewPending) this.noteAbilityEvidenceChange();
+          if (result.change || result.progress) await this.loadHabits();
+          if (!current()) return;
+          if (result.goal) await this.loadGoals();
+          if (!current()) return;
+          const habitId = result.change?.habitId || result.progress?.habitId;
+          if (habitId && this.data.selectedHabitId === habitId) await this.refreshHabitDetails(habitId);
+          if (!current()) return;
+          if (result.workEvidenceAdded && this.data.workEvidenceOpen) await this.loadWorkEvidence(0);
+          if (this.data.chatConsent && result.practiceProposal && !this.practiceAttempt) this.setData({ practiceProposal: result.practiceProposal });
+          if (this.data.chatConsent && result.goalPlanProposal && !this.goalPlanWrite) this.setData({ goalPlanProposal: result.goalPlanProposal });
+          const decision = presentResearchDecision(result.decision);
+          if (this.data.researchConsent && decision) {
+            this.setData({ researchDecision: decision });
+            this.researchReceiptRequestId = pending.requestId;
+            if (hasActiveResearch(decision)) void this.pollResearchDecision(pending.requestId, decision.decisionId, token);
+          }
+          return;
+        } catch { if (!current()) return; }
+      }
+      if (current()) receiptLine("成长记录仍在后台整理，重新进入后继续同步。");
+    } finally { if (this.growthAnalysisRuns.get(pending.requestId) === run) this.growthAnalysisRuns.delete(pending.requestId); }
   },
   onChatConsent(e) {
     updatePreferences(this, { chatConsent: e.detail.value === true });
@@ -231,7 +378,7 @@ const assistantHandlers = {
       result ??= await this.api(assistantEndpoint, "POST", attempted);
       if (!current()) return;
       if (!result.practice?.id) throw new Error("暂时无法确认实践已保存。");
-      this.appendChat("assistant", result.reply);
+      this.appendChat("assistant", result.reply, { excludeFromContext: true });
       this.practiceAttempt = null;
       this.setData({ assistantPracticeBusy: false, practiceProposal: null, chatStatus: "",
         selectedPractice: { id: result.practice.id, revision: result.practice.revision } });
@@ -266,15 +413,17 @@ const assistantHandlers = {
       if (current()) this.setData({ researchBusy: false });
     }
   },
-  appendChat(role, text) {
+  appendChat(role, text, metadata = {}) {
     const id = "chat-" + Date.now() + "-" + Math.floor(Math.random() * 1000000);
     const follow = role === "user" || !this.chatReadingHistory;
     if (role === "user") this.chatReadingHistory = false;
     this.setData({
-      chatMessages: this.data.chatMessages.concat([{ id, role, text }]).slice(-14),
+      chatMessages: this.data.chatMessages.concat([{ id, role, text,
+        ...(role === "assistant" && !metadata.isReceipt ? { blocks: markdownBlocks(text) } : {}), ...metadata }]).slice(-128),
       chatHasNewReply: !follow,
       ...(follow ? { chatBottomId: id } : {})
     });
+    return id;
   },
   onChatScroll({ detail: { scrollTop } }) {
     if (scrollTop < this.chatScrollTop) this.chatReadingHistory = true;
@@ -361,7 +510,7 @@ const assistantHandlers = {
     const message = this.pendingChat?.body.message ?? this.data.chatInput.trim();
     if (
       this.data.chatBusy || this.dictation || this.activeChatAttempt || !this.data.authenticated || !userId || !token ||
-      (!retry && (message.length < 2 || this.data.chatAvailability !== "ready" || !this.data.chatConsent))
+      (!retry && (message.length < 1 || this.data.chatAvailability !== "ready" || !this.data.chatConsent))
     ) {
       return;
     }
@@ -372,10 +521,7 @@ const assistantHandlers = {
       return;
     }
     if (!this.pendingChat) {
-      const history = this.data.chatMessages
-          .slice(-6)
-          .map(({ role, text }) => ({ role, text: text.trim().slice(0, 300).trimEnd() }))
-          .filter((item) => item.text);
+      const history = this.data.chatMessages;
       this.pendingChat = { token, receiptOnly: false, body: freezeChatRequest({
         message, requestId: this.newRequestId(), userId, history, selectedGoalId: this.data.selectedGoalId,
         researchConsent: this.data.researchConsent, researchGrantAt: this.researchGrantAt,
@@ -390,10 +536,23 @@ const assistantHandlers = {
     const current = () => this.activeChatAttempt === attempt && token === getAccessToken() &&
       this.data.chatConsentUser === userId;
     const started = (task) => { this.activeChatTask = task; };
+    const priorPartial = retry ? [...this.data.chatMessages].reverse().find(item =>
+      item.role === "assistant" && !item.isReceipt && item.requestId === requestId) : null;
+    let streamedId = priorPartial?.id || null;
+    let streamedText = priorPartial?.modelText || "";
+    const receive = ({kind, text}) => {
+      if (!current() || attempt.stopped || kind !== "delta") return;
+      streamedText += text;
+      if (!streamedId) streamedId = this.appendChat("assistant", streamedText, { requestId, modelText: streamedText, streaming: true });
+      else this.setData({ chatMessages: this.data.chatMessages.map(item => item.id === streamedId
+        ? { ...item, text: streamedText, modelText: streamedText, blocks: markdownBlocks(streamedText) } : item),
+        ...(!this.chatReadingHistory ? { chatBottomId: streamedId } : { chatHasNewReply: true }) });
+    };
     this.setData({
       chatBusy: true,
+      chatStopping: false,
       chatStatusKind: "notice",
-      chatStatus: "正在理解并检查记录…",
+      chatStatus: "AI 正在回复…",
       chatInput: message,
       chatFocus: false,
       chatPending: true
@@ -417,7 +576,7 @@ const assistantHandlers = {
           return;
         }
       }
-      if (!result) result = await this.api(assistantEndpoint, "POST", pending.body, true, started);
+      if (!result) result = await this.api(assistantEndpoint, "POST", pending.body, true, started, receive);
       if (!current()) return;
       if (typeof result.reply !== "string") throw new Error("AI 响应不完整");
       const decision = presentResearchDecision(result.decision);
@@ -442,10 +601,7 @@ const assistantHandlers = {
       }
       const followUp = researchVisible && typeof result.followUp === "string" ? result.followUp.trim() : "";
       const lines = [researchVisible ? result.reply : "这条请求已处理。研究授权已变化。"];
-      if (typeof result.workEvidenceAdded === "number") lines.push(
-        result.growthEvidence?.status === "duplicate" && !result.workEvidenceAdded
-          ? "已关联原行为，本次没有重复记录。" : `本次保存或更新了 ${result.workEvidenceAdded} 条成长证据。`
-      );
+      if (result.workEvidenceAdded > 0) lines.push(`已保存或更新 ${result.workEvidenceAdded} 条成长证据。`);
       if (result.growthEvidence?.status === "needs_confirmation") lines.push("部分信息待确认，可补充发生日期或对应的行为。");
       if (result.growthEvidence?.reviewPending) lines.push("能力评价已排队。");
       else if (result.growthEvidence?.reviewUnavailable) lines.push("材料已保存，能力评价暂未完成。");
@@ -453,10 +609,10 @@ const assistantHandlers = {
         lines.push("情境待确认，可在成长证据中查看。");
       }
       const reply = lines.join("\n");
-      this.appendChat(
-        "assistant",
-        followUp && !reply.includes(followUp) ? `${reply}\n${followUp}` : reply
-      );
+      const answer = followUp && !reply.includes(followUp) ? `${reply}\n${followUp}` : reply;
+      if (streamedId) this.setData({ chatMessages: this.data.chatMessages.map(item => item.id === streamedId
+        ? { ...item, text: answer, modelText: result.reply, blocks: markdownBlocks(answer), streaming: false } : item) });
+      else this.appendChat("assistant", answer, { requestId, modelText: result.reply });
       this.pendingChat = null;
       this.setData({
         chatStatus: "",
@@ -464,6 +620,13 @@ const assistantHandlers = {
         chatInput: "",
         selectedGoalId: ""
       });
+      if (result.analysisRequestId) {
+        const analysis = { requestId: result.analysisRequestId, sourceId: requestId };
+        this.pendingAnalysis ||= [];
+        if (!this.pendingAnalysis.some(item => item.requestId === analysis.requestId)) this.pendingAnalysis.push(analysis);
+        void this.pollGrowthAnalysis(analysis);
+      }
+      this.saveAssistantDraft();
       if (result.workEvidenceAdded || result.growthEvidence?.reviewPending || result.change || result.progress) {
         this.noteAbilityEvidenceChange();
       }
@@ -478,6 +641,19 @@ const assistantHandlers = {
       if (habitId) await this.refreshHabitDetails(habitId);
     } catch (e) {
       if (!current()) return;
+      if (attempt.stopped) {
+        this.pendingChat = null;
+        this.setData({ chatPending: false, chatInput: streamedText ? "" : message,
+          chatStatusKind: "notice", chatStatus: streamedText ? "已停止生成，部分回复已保留。" : "已停止生成。",
+          chatMessages: this.data.chatMessages.map(item => item.id === streamedId ? { ...item, streaming: false } : item) });
+        this.saveAssistantDraft();
+        return;
+      }
+      if (streamedId) {
+        pending.receiptOnly = true;
+        this.setData({ chatMessages: this.data.chatMessages.map(item => item.id === streamedId
+          ? { ...item, streaming: false, receipt: "连接中断，可查看原请求。" } : item) });
+      }
       if (e.code === "ASSISTANT_CONSENT_ACCOUNT_CHANGED") {
         this.resetAssistantSession();
         await this.loadChatAvailability();
@@ -511,7 +687,7 @@ const assistantHandlers = {
       if (this.activeChatAttempt === attempt) {
         this.activeChatAttempt = null;
         this.activeChatTask = null;
-        if (token === getAccessToken()) this.setData({ chatBusy: false });
+        if (token === getAccessToken()) this.setData({ chatBusy: false, chatStopping: false });
       }
     }
   },

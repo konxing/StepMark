@@ -10,7 +10,7 @@ import { sha256Text } from "./evidence-trace";
 import {
   readHabitAbilityLinks, readHabitPracticeContext, readOwnerPracticeAbilityCodes, type HabitPracticeContext
 } from "./habit-training-evidence";
-import { canGroundWorkEvidence, REPORTED_WORK_RUBRICS } from "./work-evidence";
+import { canGroundWorkEvidence, groundedWorkSource, REPORTED_WORK_RUBRICS } from "./work-evidence";
 import { readGrowthAssessmentAttribution, readGrowthMetadata } from "./work-evidence-context";
 import { workEvidenceAssessmentRevision } from "./work-evidence-assessment-revision";
 import { naturalWorkEpisodeKey } from "./work-evidence-identity";
@@ -40,6 +40,7 @@ const contextSchema = z.strictObject({
   support: z.array(support.extend({ sourceRef: z.uuid() })).min(1).max(5),
   limitations: z.array(z.string().max(180)).max(5),
   contribution: excerpt,
+  modelContribution: excerpt.optional(),
   assistanceEvidence: excerpt,
   referenceScope: scope,
   taskContext: scope,
@@ -81,9 +82,20 @@ const practiceProposal = z.strictObject({
 type PracticeLink = Awaited<ReturnType<typeof readHabitAbilityLinks>>[number];
 export type GroundedAbilityReview = {
   modelId: string;
-  assessments: (z.output<typeof assessmentProposal> & { level: number })[];
-  practice: (z.output<typeof practiceProposal> & { habitId: string; day: string; links: PracticeLink[] }) | null;
+  assessments: (z.output<typeof assessmentProposal> & { level: number; modelContribution?: string })[];
+  practice: (z.output<typeof practiceProposal> & { habitId: string; day: string; eventId?: string; links: PracticeLink[] }) | null;
+  assessmentNotice?: { code: string; message: string } | null;
+  assessmentIssues?: string[];
 };
+
+const assessmentNotices = {
+  no_assessable_performance: "AI 未从本次材料提出可评估的具体表现。可补充一段本人如何得出结论的过程或作品片段。",
+  invalid_proposal: "本次评估返回的格式不完整，暂未形成评分，可重试评估。",
+  unsupported_scope: "本次评估建议未匹配有效能力量规，暂未形成评分，可重试评估。",
+  ungrounded_contribution: "评估引用的本人贡献未能与已保存原文匹配。可补充自己实际完成的判断或修改。",
+  ungrounded_assistance: "评估引用的协作范围未能在已保存原文中核对。请说明本人、AI 和工具各完成了哪些部分。",
+  ungrounded_performance: "评估引用的实际表现未能在已保存原文中核对。可补充具体推理、作品或验证过程。"
+} as const;
 
 const workAbilities: Record<string, readonly (typeof abilityCodes)[number][]> = {
   thinking: ["thinking", "metacognition", "creativity"],
@@ -123,6 +135,20 @@ function groundedExcerpt(text: string, quote: string): boolean {
   return text.includes(quote) && canGroundWorkEvidence(quote) && !summaryOnly.test(quote);
 }
 
+export function canonicalContributionFromSupport(proposed: string, supportQuotes: readonly string[], fragments: readonly string[]) {
+  if (fragments.some((fragment) => groundedExcerpt(fragment, proposed))) return { contribution: proposed };
+  const ownAction = /(?:我|本人|自己)(?:亲自|自己)?(?:先|已经)?(?:提出|判断|比较|核对|验证|推导|证明|检查|排除|选择|决定|复验|整理|负责.{0,12}(?:比对|比较|判断|验证|复验|推导|检查))/u;
+  const literal = supportQuotes.find((quote) => ownAction.test(quote) && fragments.some((fragment) =>
+    groundedExcerpt(fragment, quote) && groundedWorkSource(fragment, quote, "action")));
+  if (literal) return { contribution: literal, modelContribution: proposed };
+  // A supplied proof need not repeat "I" in every equation. An explicit
+  // authorship statement can identify whose reasoning the literal support shows.
+  const ownsReasoning = /(?:上述|这些|这段|这份).{0,50}(?:推理|约束比较|反例|验收结论|判断|验证|论证).{0,30}(?:是我(?:自己)?(?:整理|推导|提出|完成)|由我(?:自己)?(?:负责|整理|完成))/u;
+  const attribution = fragments.find((quote) => ownsReasoning.test(quote) &&
+    groundedExcerpt(quote, quote) && groundedWorkSource(quote, quote, "reference"));
+  return attribution ? { contribution: attribution, modelContribution: proposed } : null;
+}
+
 export const naturalAbilitySourceSelect = {
   id: true, revision: true, assessmentRevision: true, reportDay: true, taskId: true, observedOn: true,
   domain: true, actionQuote: true, outcomeQuote: true, rubric: true, reviewStatus: true, context: true, taskDifficulty: true
@@ -151,12 +177,14 @@ export async function readNaturalAbilityAssessmentInput(
   const habit = metadata?.assessmentHabit;
   const event = habit?.day === occursOn || (!habit && revision > 0) ? await db.habitEvent.findFirst({
     where: { ...(habit ? { habitId: habit.id } : { context: { path: ["sourceRef", "evidenceId"], equals: row.id } }),
-      opportunityKey: `daily:${occursOn}`, habit: { userId, archivedAt: null }, eligible: true, completed: true, outcomeState: "DONE" },
+      ...(habit?.opportunityKey ? { opportunityKey: habit.opportunityKey } : { OR: [
+        { opportunityKey: `daily:${occursOn}` }, { opportunityKey: { startsWith: `session:${occursOn}:` } }
+      ] }), habit: { userId, archivedAt: null }, eligible: true, completed: true, outcomeState: "DONE" },
     orderBy: { id: "asc" },
-    select: { id: true, habitId: true, revision: true, habit: { select: { title: true } } }
+    select: { id: true, habitId: true, revision: true, opportunityKey: true, habit: { select: { title: true } } }
   }) : null;
   const links = event ? await readHabitAbilityLinks(db, userId, event.habitId) : [];
-  const practice = event && links.length ? { habitId: event.habitId, day: occursOn, eventId: event.id,
+  const practice = event && links.length ? { habitId: event.habitId, day: occursOn, eventId: event.id, opportunityKey: event.opportunityKey,
     eventRevision: event.revision, title: event.habit.title, links } : null;
   const clock: GrowthClock = {};
   const timeZone = metadata?.assessmentClock?.timeZone ?? metadata?.timing?.timeZone;
@@ -193,7 +221,7 @@ export async function reviewNaturalAbilityAssessment(
     const response = await withAiAdmission(db, "background", signal, (admission) => callAiJson(config, {
       admission, signal, beforeSend, timeoutMs: 20_000, maxTokens: 2000, maxResponseBytes: 16_000,
       messages: [
-        { role: "system", content: reviewInstructions },
+        { role: "system", content: reviewInstructions + "\nWhen the saved material contains an explicit personally performed action, include its exact first-person wording in support. Do not replace that source quote with a summary." },
         { role: "user", content: JSON.stringify({ sources: [{ sourceIndex: 0, occursOn, domain: source.domain,
           action: source.actionQuote, result: source.outcomeQuote, materials, statedAssistance, statedDifficulty }], rubrics, rubricVersion: abilityGrowthRubricVersion, taskContexts,
           practiceTargets: links.map(({ abilityCode, subdimension, referenceScope, reason }, index) =>
@@ -204,9 +232,16 @@ export async function reviewNaturalAbilityAssessment(
     const payload = z.object({ assessments: z.array(z.unknown()).max(6), practice: z.unknown().optional() }).safeParse(response);
     if (!payload.success) return null;
     const seen = new Set<string>();
+    let noticeCode: keyof typeof assessmentNotices = "no_assessable_performance";
+    const assessmentIssues = new Set<string>();
     const assessments = payload.data.assessments.flatMap((value) => {
-      const parsed = assessmentProposal.safeParse(value);
-      if (!parsed.success || parsed.data.level === null) return [];
+      const parsed = assessmentProposal.strip().safeParse(value);
+      if (!parsed.success) {
+        noticeCode = "invalid_proposal";
+        for (const issue of parsed.error.issues) assessmentIssues.add(`${issue.path.join(".")}:${issue.code}`);
+        return [];
+      }
+      if (parsed.data.level === null) return [];
       const item = parsed.data;
       const rubric = abilityCatalog[item.abilityCode];
       const key = JSON.stringify([item.sourceIndex, item.abilityCode, item.subdimension, item.referenceScope]);
@@ -215,12 +250,18 @@ export async function reviewNaturalAbilityAssessment(
           !rubric.subdimensions.some(({ code }) => code === item.subdimension) ||
           !rubric.referenceScopes.some(({ code }) => code === item.referenceScope) ||
           (item.abilityCode === "prediction" && ["prediction_accuracy", "calibration"].includes(item.subdimension)) ||
-          !grounded(item.contribution) || !saved(item.assistanceEvidence) ||
-          (statedAssistance !== null ? statedAssistance !== item.assistance : !assistanceMarkers[item.assistance].test(item.assistanceEvidence)) ||
-          (item.referenceScope === "spoken_communication" && !fragments.some((fragment) => /(?:口头|逐字稿|录音|口述|演讲|\btranscript\b)/iu.test(fragment))) ||
-          !item.support.every(({ excerpt }) => grounded(excerpt))) return [];
+          (item.referenceScope === "spoken_communication" && !fragments.some((fragment) => /(?:口头|逐字稿|录音|口述|演讲|\btranscript\b)/iu.test(fragment)))) {
+        noticeCode = "unsupported_scope"; return [];
+      }
+      if (!saved(item.assistanceEvidence) ||
+          (statedAssistance !== null ? statedAssistance !== item.assistance : !assistanceMarkers[item.assistance].test(item.assistanceEvidence))) {
+        noticeCode = "ungrounded_assistance"; return [];
+      }
+      if (!item.support.every(({ excerpt }) => grounded(excerpt))) { noticeCode = "ungrounded_performance"; return []; }
+      const contribution = canonicalContributionFromSupport(item.contribution, item.support.map(({ excerpt }) => excerpt), fragments);
+      if (!contribution) { noticeCode = "ungrounded_contribution"; return []; }
       seen.add(key);
-      return [{ ...item, level: parsed.data.level }];
+      return [{ ...item, ...contribution, level: parsed.data.level }];
     });
     const candidate = practiceProposal.safeParse(payload.data.practice);
     let practice: GroundedAbilityReview["practice"] = null;
@@ -231,11 +272,13 @@ export async function reviewNaturalAbilityAssessment(
           (!statedDifficulty || statedDifficulty === item.difficulty) &&
           grounded(item.action) && item.action !== target.title) {
         const keep = (quote: string | null) => quote && grounded(quote) ? quote : null;
-        practice = { ...item, habitId: target.habitId, day: target.day, links: targets, feedback: keep(item.feedback),
+        practice = { ...item, habitId: target.habitId, day: target.day, eventId: target.eventId, links: targets, feedback: keep(item.feedback),
           revisionExcerpt: keep(item.revisionExcerpt), taskFit: keep(item.taskFit) };
       }
     }
-    return { modelId: config.model.slice(0, 100), assessments, practice };
+    return { modelId: config.model.slice(0, 100), assessments, practice,
+      assessmentIssues: [...assessmentIssues].slice(0, 12),
+      assessmentNotice: assessments.length ? null : { code: noticeCode, message: assessmentNotices[noticeCode] } };
   } catch (error) {
     if (error instanceof AiCapacityError || signal.aborted || naturalAssessmentRetryDelay(error) !== null) throw error;
     return null;
@@ -277,7 +320,8 @@ export async function saveDerivedAbilityReview(
       episodeKey, rubricVersion: abilityGrowthRubricVersion, assessmentPolicyVersion: abilityGrowthPolicyVersion,
       modelId: review.modelId, promptVersion, evidenceTier: item.evidenceTier,
       support: item.support.map(({ excerpt, criterion }) => ({ sourceRef: source.id, excerpt, criterion })),
-      limitations: item.limitations, contribution: item.contribution, referenceScope: item.referenceScope,
+      limitations: item.limitations, contribution: item.contribution,
+      ...(item.modelContribution ? { modelContribution: item.modelContribution } : {}), referenceScope: item.referenceScope,
       assistanceEvidence: item.assistanceEvidence,
       taskContext: item.taskContext.slice(0, 80), occurredLocalDate: source.observedOn.toISOString().slice(0, 10),
       ...(clock?.timeZone !== undefined ? { timeZone: clock.timeZone } : {}),
@@ -302,7 +346,8 @@ export async function saveDerivedAbilityReview(
   const source = practice ? sources.get(practice.sourceIndex) : undefined;
   if (source?.observedOn?.toISOString().slice(0, 10) === practice?.day && source && practice) {
     const event = await tx.habitEvent.findFirst({
-      where: { habitId: practice.habitId, habit: { userId, archivedAt: null }, opportunityKey: `daily:${practice.day}`,
+      where: { habitId: practice.habitId, habit: { userId, archivedAt: null },
+        ...(practice.eventId ? { id: practice.eventId } : { opportunityKey: `daily:${practice.day}` }),
         eligible: true, completed: true, outcomeState: "DONE" },
       select: { id: true, revision: true, context: true }
     });

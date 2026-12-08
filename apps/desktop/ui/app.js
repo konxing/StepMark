@@ -3,6 +3,7 @@ import { initializeAbilitySummary } from "./ability-summary.js";
 import { initializeGoalsPanel } from "./goals.js";
 import { el, status, textElement } from "./dom.js";
 import { assistantErrorMessage, canRetryAssistantRequest, freezeAssistantRequest } from "./assistant-state.js";
+import { renderChatMarkdown } from "./chat-markdown.js";
 
 const invoke = window.__TAURI__?.core?.invoke;
 const navigation = [...document.querySelectorAll("[data-view]")];
@@ -22,6 +23,11 @@ let selectedPractice = null;
 let dictation = null;
 let abilitySummary;
 let accountPanel;
+let historyLoadedFor = null;
+let draftTimer;
+let generationRun = null;
+const pendingAnalysis = new Set();
+const activeAnalysis = new Set();
 const dictationHint = "使用 Windows 中文听写，文字可修改后再发送。";
 
 const researchStatusLabels = {
@@ -186,7 +192,7 @@ function syncConsentSummary(aiConsent) {
 }
 
 function syncWorkspace() {
-  const started = conversation.length > 0;
+  const started = conversation.length > 0 || Boolean(generationRun);
   const aiConsent = el("ai-consent").checked === true;
   el("conversation").hidden = !started;
   el("welcome").hidden = started;
@@ -205,6 +211,8 @@ function syncWorkspace() {
   el("send").disabled = !provider.userId || (!pendingRequest && (!provider.configured || !aiConsent)) || workBusy || providerBusy || Boolean(dictation);
   el("new-assistant-request").hidden = !pendingRequest;
   el("new-assistant-request").disabled = workBusy;
+  el("stop-generation").hidden = !workBusy || !generationRun;
+  el("stop-generation").disabled = generationRun?.stopped === true;
   for (const starter of starters) starter.disabled = workBusy;
   syncConsentSummary(aiConsent);
   syncTurnNavigation();
@@ -281,7 +289,7 @@ function syncProvider() {
     ? "暂时无法确认服务器状态，请在连接设置中重试。"
     : provider.reauthorize
     ? "当前凭据只可读取习惯。请在连接设置中重新授权桌面工作台。"
-    : provider.signedIn ? "当前服务器尚未配置 AI。请联系管理员完成配置。" : "连接 StepMark 账号即可使用 AI 工作台。";
+    : provider.signedIn ? "当前服务器尚未配置 AI。请联系管理员完成配置。" : "连接 StepMark 账号即可开始 AI 对话。";
   el("provider-label").textContent = el("connection-status").textContent;
   el("retry-ai").disabled = providerBusy || !invoke;
   el("growth-practices").disabled = !invoke;
@@ -308,11 +316,13 @@ async function readProvider() {
     provider.configured = result.configured === true;
     provider.signedIn = result.signedIn === true;
     const nextUser = typeof result.userId === "string" ? result.userId : null;
-    if (nextUser !== provider.userId) {
+    const changedAccount = nextUser !== provider.userId;
+    if (changedAccount) {
       selectedPractice = null;
       el("personal-growth-consent").checked = !!nextUser && result.personalGrowth === true;
     }
     provider.userId = nextUser;
+    if (changedAccount && nextUser) void restoreWorkspace(nextUser, generation);
     provider.reauthorize = result.reauthorizationRequired === true;
     provider.researchGranted = result.researchGranted === true;
     provider.researchGrantAt = result.researchGrantAt ?? null;
@@ -395,7 +405,15 @@ function addTurn({ question, result }) {
   turn.className = "turn";
   const reply = document.createElement("section");
   reply.className = "reply";
-  reply.append(textElement("h3", "分析"), textElement("p", result.analysis));
+  const output = textElement("div", "", "assistant-answer");
+  renderChatMarkdown(output,result.analysis);
+  const heading = document.createElement("div");
+  heading.className = "output-heading";
+  const copy = textElement("button", "复制回复", "quiet");
+  copy.type = "button";
+  copy.addEventListener("click", () => void copyOutput(copy, output));
+  heading.append(textElement("h3", "StepMark"), copy);
+  reply.append(heading, output);
   if (result.deliverable.trim()) {
     const deliverable = document.createElement("section");
     deliverable.className = "deliverable";
@@ -418,6 +436,108 @@ function addTurn({ question, result }) {
   turn.append(textElement("p", question, "question-bubble"), reply);
   el("conversation").append(turn);
   return turn;
+}
+
+function saveWorkspaceDraft() {
+  if (!invoke || !provider.userId) return;
+  void invoke("save_assistant_local_state", { userId: provider.userId,
+    state: { draft: el("question").value, pendingAnalysis: [...pendingAnalysis] } }).catch(() => {
+      status("work-status", "本机草稿未能保存，请保留当前窗口。", true);
+    });
+}
+
+async function restoreWorkspace(userId, generation) {
+  const local = await invoke("load_assistant_local_state", { userId }).catch(() => null);
+  if (generation !== accountGeneration || userId !== provider.userId) return;
+  if (!el("question").value && typeof local?.draft === "string") el("question").value = local.draft;
+  for (const id of local?.pendingAnalysis ?? []) pendingAnalysis.add(id);
+  await restoreHistory();
+  if (generation !== accountGeneration || userId !== provider.userId) return;
+  for (const requestId of pendingAnalysis) void watchGrowthAnalysis(requestId);
+}
+
+async function restoreHistory() {
+  if (!invoke || !provider.userId || workBusy) return;
+  const userId = provider.userId;
+  const generation = accountGeneration;
+  el("restore-history").disabled = true;
+  try {
+    const history = await invoke("get_assistant_history", { consentUserId: userId });
+    if (generation !== accountGeneration || userId !== provider.userId || !Array.isArray(history?.messages)) return;
+    for (const id of history.pendingAnalysisIds ?? []) pendingAnalysis.add(id);
+    if (historyLoadedFor === userId && conversation.length) return;
+    conversation.length = 0;
+    el("conversation").replaceChildren();
+    for (let index = 0; index < history.messages.length - 1; index += 1) {
+      const question = history.messages[index];
+      const answer = history.messages[index + 1];
+      if (question.role !== "user" || answer.role !== "assistant") continue;
+      const result = { analysis: answer.text, deliverable: "", nextStep: "", requestId: answer.id.split(":")[0] };
+      const completed = { question: question.text, result };
+      const turn = addTurn(completed);
+      const note = history.messages[index + 2];
+      if (note?.id?.endsWith(":receipt")) turn.append(textElement("p",note.text,"receipt receipt-success"));
+      conversation.push(completed);
+      index += 1;
+    }
+    historyLoadedFor = userId;
+    syncWorkspace();
+    window.requestAnimationFrame?.(() => { const scroll = el("chat-scroll"); scroll.scrollTop = scroll.scrollHeight; });
+  } catch {
+    if (generation === accountGeneration) status("work-status", "暂时无法恢复历史，可点“恢复历史”重试。", true);
+  } finally {
+    if (generation === accountGeneration) el("restore-history").disabled = false;
+  }
+}
+
+async function watchGrowthAnalysis(requestId, turn) {
+  if (activeAnalysis.has(requestId)) return;
+  activeAnalysis.add(requestId);
+  pendingAnalysis.add(requestId);
+  saveWorkspaceDraft();
+  const generation = accountGeneration;
+  const userId = provider.userId;
+  const line = turn ? textElement("p", "正在整理这次对话中的成长记录…", "receipt receipt-review") : null;
+  if (line) turn.append(line);
+  try {
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      await waitForResearchPoll(Math.min(5000, 1200 + attempt * 250));
+      if (generation !== accountGeneration || userId !== provider.userId) return;
+      try {
+        const value = await invoke("get_assistant_receipt", { requestId, consentUserId: userId });
+        if (generation !== accountGeneration || userId !== provider.userId) return;
+        if (["failed", "cancelled", "skipped"].includes(value?.receiptState)) {
+          pendingAnalysis.delete(requestId);
+          saveWorkspaceDraft();
+          if (line) line.textContent = "成长记录暂未完成，可以继续对话后重试。";
+          else status("work-status","上次后台分析未完成，对话已保留。可以继续交流后重试。",true);
+          return;
+        }
+        const result = value?.workResult;
+        if (!result) continue;
+        pendingAnalysis.delete(requestId);
+        saveWorkspaceDraft();
+        if (line) line.remove();
+        if (turn?.isConnected) {
+          if (result.analysisNotice) turn.append(textElement("p",result.analysisNotice,"receipt receipt-success"));
+          else {
+            presentGrowthReceipt(turn, result);
+            if (result.habitChanged) turn.append(textElement("p", "习惯记录已更新。", "receipt receipt-success"));
+          }
+          if (el("ai-consent").checked) {
+            presentPractice(turn, result.practiceProposal);
+            presentGoalPlan(turn, result.goalPlanProposal);
+          }
+        } else if (result.analysisNotice) status("work-status",result.analysisNotice);
+        if (result.habitChanged) accountPanel.invalidateHabits();
+        if (result.habitChanged || result.workEvidenceAdded > 0 || result.growthEvidence?.reviewPending) abilitySummary.invalidate();
+        document.dispatchEvent(new CustomEvent("goals-changed"));
+        if (researchConsent && result.decision) void watchResearchDecision(requestId, result.decision);
+        return;
+      } catch { /* A later poll can recover a transient connection failure. */ }
+    }
+    if (line) line.textContent = "成长记录仍在后台整理，重新进入后会继续同步。";
+  } finally { activeAnalysis.delete(requestId); }
 }
 
 function presentGoalPlan(turn, proposal) {
@@ -470,11 +590,8 @@ const contextLabels = {
 };
 
 function presentGrowthReceipt(turn, result) {
-  if (typeof result.workEvidenceAdded === "number") {
-    const noChange = result.growthEvidence?.status === "duplicate" ? "已关联原行为，本次没有重复记录。"
-      : "本次保存了 0 条成长证据。";
-    turn.append(textElement("p", result.workEvidenceAdded > 0
-      ? `已保存或更新 ${result.workEvidenceAdded} 条成长证据。` : noChange, "receipt receipt-success"));
+  if (result.workEvidenceAdded > 0) {
+    turn.append(textElement("p", `已保存或更新 ${result.workEvidenceAdded} 条成长证据。`, "receipt receipt-success"));
   }
   if (result.growthEvidence?.status === "needs_confirmation") {
     turn.append(textElement("p", "部分信息待确认。可以补充发生日期或说明是哪一次行动。", "receipt receipt-review"));
@@ -628,7 +745,27 @@ async function sendQuestion(event) {
         return;
       }
     }
-    result ??= await invoke("work_on_problem", { request: pending.request });
+    if (!result) {
+      const run = {requestId:pending.request.requestId,text:"",stopped:false};
+      generationRun = run;
+      run.turn = addTurn({question,result:{analysis:"正在生成…",deliverable:"",nextStep:""}});
+      run.output = run.turn.querySelector(".assistant-answer");
+      syncWorkspace();
+      const unlisten = await window.__TAURI__?.event?.listen("assistant-stream", event => {
+        if (generation !== accountGeneration || generationRun !== run || run.stopped || event.payload?.requestId !== run.requestId) return;
+        const follow = nearLatestTurn();
+        run.text += event.payload.text ?? "";
+        renderChatMarkdown(run.output,run.text);
+        if (follow) { const scroll=el("chat-scroll");scroll.scrollTop=scroll.scrollHeight; }
+      });
+      try {
+        if (run.stopped) throw {code:"ASSISTANT_REQUEST_CANCELLED",message:"已停止生成。"};
+        result = await invoke("work_on_problem", { request: pending.request });
+      }
+      finally { unlisten?.(); }
+      run.turn.remove();
+      if (generationRun === run) generationRun = null;
+    }
     if (generation !== accountGeneration) return;
     if (result.workEvidenceAdded > 0 || result.growthEvidence?.reviewPending || result.habitChanged) abilitySummary.invalidate();
     if (result.habitChanged) accountPanel.invalidateHabits();
@@ -650,6 +787,7 @@ async function sendQuestion(event) {
       while (list.children.length > maxVisibleTurns) list.firstChild?.remove();
     }
     input.value = "";
+    saveWorkspaceDraft();
     pendingRequest = null;
     status("work-status", "");
     if (researchConsent && result.requestId && result.decision) {
@@ -657,8 +795,25 @@ async function sendQuestion(event) {
     } else {
       presentResearchDecision(null);
     }
+    if (result.analysisRequestId) void watchGrowthAnalysis(result.analysisRequestId, turn);
   } catch (error) {
     if (generation !== accountGeneration) return;
+    const run = generationRun;
+    if (run?.stopped || error?.code === "ASSISTANT_REQUEST_CANCELLED") {
+      if (run?.text) {
+        const result = {analysis:run.text,deliverable:"",nextStep:"",requestId:run.requestId};
+        conversation.push({question,result});
+        run.turn.append(textElement("p","已停止生成。","receipt"));
+      } else run?.turn?.remove();
+      generationRun = null;
+      pendingRequest = null;
+      input.value = "";
+      saveWorkspaceDraft();
+      status("work-status","已停止生成。");
+      return;
+    }
+    run?.turn?.remove();
+    generationRun = null;
     if (["ASSISTANT_REQUEST_ALREADY_ATTEMPTED", "ASSISTANT_REQUEST_ID_REUSED",
          "ASSISTANT_RECEIPT_RECOVERY_REQUIRED", "RESEARCH_CONSENT_REVOKED", "ASSISTANT_RESEARCH_AUTHORIZATION_CHANGED",
          "ASSISTANT_CONSENT_ACCOUNT_CHANGED", "UNAUTHENTICATED"].includes(error?.code)) pending.receiptOnly = true;
@@ -676,12 +831,19 @@ async function sendQuestion(event) {
 }
 
 function resetWorkspaceAccount() {
+  if (generationRun) void invoke?.("stop_assistant_generation",{requestId:generationRun.requestId});
+  generationRun = null;
+  clearTimeout(draftTimer);
+  saveWorkspaceDraft();
   stopDictation(true);
   status("dictation-status", dictationHint);
   accountGeneration += 1;
   pendingRequest = null;
   selectedPractice = null;
   conversation.length = 0;
+  historyLoadedFor = null;
+  pendingAnalysis.clear();
+  activeAnalysis.clear();
   starterPrompt = "";
   providerBusy = false;
   researchBusy = false;
@@ -737,7 +899,7 @@ function initialize() {
       el("question").focus();
     });
   el("new-problem").addEventListener("click", () => {
-    if (workBusy || !window.confirm("当前对话只保留在这个窗口。确定要开启新问题吗？")) return;
+    if (workBusy) return;
     stopDictation(true);
     status("dictation-status", dictationHint);
     conversation.length = 0;
@@ -747,19 +909,31 @@ function initialize() {
     presentResearchDecision(null);
     el("conversation").replaceChildren();
     el("question").value = "";
+    saveWorkspaceDraft();
     status("work-status", "");
     syncWorkspace();
     el("question").focus();
   });
   el("composer").addEventListener("submit", sendQuestion);
+  el("restore-history").addEventListener("click", () => { historyLoadedFor = null; void restoreHistory(); });
+  el("question").addEventListener("input", () => {
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(saveWorkspaceDraft, 250);
+  });
   el("question").addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229 || el("send").disabled) return;
     event.preventDefault();
     el("composer").requestSubmit();
   });
   el("dictation").addEventListener("click", () => void toggleDictation());
+  el("stop-generation").addEventListener("click", () => {
+    if (!generationRun || generationRun.stopped) return;
+    generationRun.stopped = true;
+    syncWorkspace();
+    void invoke("stop_assistant_generation",{requestId:generationRun.requestId});
+  });
   status("dictation-status", dictationHint);
-  window.addEventListener?.("pagehide", () => stopDictation(true));
+  window.addEventListener?.("pagehide", () => { saveWorkspaceDraft(); stopDictation(true); });
   el("growth-practices").addEventListener("click", () => {
     if (invoke) void invoke("open_growth_practices").catch((error) => status("work-status", assistantErrorMessage(error), true));
   });

@@ -69,6 +69,15 @@ function habitDetails(invoke, habitId, expanded) {
           const target = training.abilityTargets?.find((item) => item.abilityCode === link.abilityCode);
           const subdimension = target?.subdimensions.find((item) => item.code === link.subdimension);
           detailsRows.push(textElement("p", `${target?.title ?? link.abilityCode} · ${subdimension?.label ?? link.subdimension} · ${link.reason}`));
+          if (link.plan) {
+            const plan = document.createElement("details");
+            plan.className = "habit-plan-detail";
+            plan.append(textElement("summary", "行动方案"));
+            for (const [key, label] of [["minimumAction", "最小行动"], ["frequency", "执行频率"], ["feedback", "反馈方式"], ["adjustment", "调整条件"]]) {
+              if (link.plan[key]) plan.append(textElement("p", `${label} · ${link.plan[key]}`));
+            }
+            detailsRows.push(plan);
+          }
         }
       }
       if (training?.recentPractices?.length) {

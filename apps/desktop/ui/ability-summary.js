@@ -1,10 +1,10 @@
 import { el, status, textElement } from "./dom.js";
 
 const defaults = [
-  { abilityCode: "thinking", title: "思维与问题解决" },
-  { abilityCode: "expression", title: "语言表达" },
-  { abilityCode: "observation", title: "观察与信息辨别" },
-  { abilityCode: "prediction", title: "判断与预测" }
+  { abilityCode: "thinking", title: "思维能力" },
+  { abilityCode: "expression", title: "表达能力" },
+  { abilityCode: "observation", title: "观察能力" },
+  { abilityCode: "prediction", title: "预测能力" }
 ];
 const statuses = { insufficient: "证据不足", forming: "初步估计", established: "已有多次表现支持" };
 
@@ -72,7 +72,7 @@ export function initializeAbilitySummary(invoke, { stopDictation, recheckSession
       checkbox.type = "checkbox";
       checkbox.dataset.abilityCode = item.abilityCode;
       checkbox.checked = rows.some((row) => row.abilityCode === item.abilityCode);
-      checkbox.disabled = visibility.disabled || (checkbox.checked ? rows.length === 1 : rows.length === 4);
+      checkbox.disabled = visibility.disabled || (checkbox.checked ? rows.length === 1 : rows.length === 6);
       checkbox.addEventListener("change", () => {
         const selectedCodes = rows.map((row) => row.abilityCode);
         const codes = checkbox.checked ? [...selectedCodes, item.abilityCode]
@@ -169,7 +169,7 @@ export function initializeAbilitySummary(invoke, { stopDictation, recheckSession
   }
 
   async function setSelection(codes, focusCode) {
-    if (!userId || saving || !codes.length || codes.length > 4) return;
+    if (!userId || saving || !codes.length || codes.length > 6) return;
     const request = generation;
     const previous = selection;
     saving = true;

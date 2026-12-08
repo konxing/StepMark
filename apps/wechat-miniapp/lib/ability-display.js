@@ -2,10 +2,10 @@ const abilitySummaryPath = "/api/v1/measurement-evidence?view=summary";
 const abilityDetailPath = "/api/v1/measurement-evidence";
 
 const defaults = [
-  { abilityCode: "thinking", title: "思维与问题解决" },
-  { abilityCode: "expression", title: "语言表达" },
-  { abilityCode: "observation", title: "观察与信息辨别" },
-  { abilityCode: "prediction", title: "判断与预测" }
+  { abilityCode: "thinking", title: "思维能力" },
+  { abilityCode: "expression", title: "表达能力" },
+  { abilityCode: "observation", title: "观察能力" },
+  { abilityCode: "prediction", title: "预测能力" }
 ];
 const defaultAbilityCodes = defaults.map((item) => item.abilityCode);
 const statuses = { insufficient: "证据不足", forming: "初步估计", established: "已有多次表现支持" };

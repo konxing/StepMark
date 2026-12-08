@@ -33,17 +33,18 @@
     <view class="mobile-shortcuts" aria-label="工作台导航">
       <button data-section="habits" bindtap="jumpToSection"><view class="icon-wrap"><image src="/icons/leaf.svg" mode="aspectFit" aria-hidden="true" /></view>习惯成长</button>
       <button data-section="goals" bindtap="jumpToSection"><view class="icon-wrap"><image src="/icons/target.svg" mode="aspectFit" aria-hidden="true" /></view>目标与计划</button>
-      <button data-section="practice" bindtap="jumpToSection"><view class="icon-wrap"><image src="/icons/training.svg" mode="aspectFit" aria-hidden="true" /></view>专项训练</button>
+      <button data-section="practice" bindtap="jumpToSection"><view class="icon-wrap"><image src="/icons/training.svg" mode="aspectFit" aria-hidden="true" /></view>自主实践</button>
     </view>
     <view class="chat-workspace" id="section-chat">
       <view class="chat-toolbar">
         <view class="chat-title">
           <view class="icon-wrap"><image src="/icons/spark.svg" mode="aspectFit" aria-hidden="true" /></view>
-          <view class="page-title">AI 工作台</view>
+          <view class="page-title">AI 对话</view>
         </view>
         <view wx:if="{{chatAvailability == 'ready'}}" class="chat-available">AI 可用</view>
       </view>
       <view class="ability-toolbar">
+        <button class="text-button" bindtap="restoreChatHistory" disabled="{{chatBusy || chatHistoryBusy}}">{{chatHistoryBusy ? '读取历史…' : '恢复历史'}}</button>
         <button class="text-button" bindtap="openAbilityDetail">能力详情</button>
         <button class="text-button" bindtap="toggleHomeAbilitySettings" aria-expanded="{{homeAbilitySettingsOpen}}">显示设置</button>
       </view>
@@ -54,7 +55,7 @@
             color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}" aria-label="显示能力概览" bindchange="changeHomeAbilityVisibility"/>
         </view>
         <view wx:if="{{homeAbilityVisible && homeAbilityOptions.length}}" class="ability-selection">
-          <text class="meta">首页能力（选 1–4 项）</text>
+          <text class="meta">首页能力（选 1–6 项）</text>
           <checkbox-group bindchange="changeHomeAbilitySelection">
             <label wx:for="{{homeAbilityOptions}}" wx:key="abilityCode">
               <checkbox value="{{item.abilityCode}}" checked="{{item.checked}}" disabled="{{item.disabled}}" />
@@ -119,18 +120,30 @@
       <scroll-view wx:if="{{chatMessages.length}}" class="chat-feed" scroll-y="true" scroll-into-view="{{chatBottomId}}"
         lower-threshold="32" bindscroll="onChatScroll" bindscrolltolower="onChatReachedLatest">
         <view wx:for="{{chatMessages}}" wx:key="id" id="{{item.id}}"
-          class="chat-bubble {{item.role == 'user' ? 'chat-mine' : 'chat-ai'}}">
-          <text selectable="true">{{item.text}}</text>
+          class="chat-bubble {{item.role == 'user' ? 'chat-mine' : 'chat-ai'}} {{item.isReceipt ? 'chat-receipt' : ''}}">
+          <block wx:if="{{item.role == 'assistant' && !item.isReceipt}}">
+            <block wx:for="{{item.blocks}}" wx:for-item="content" wx:key="id">
+              <scroll-view wx:if="{{content.scroll}}" scroll-x="true" class="chat-rich-scroll chat-rich-{{content.kind}}">
+                <rich-text nodes="{{content.nodes}}" user-select="true" />
+              </scroll-view>
+              <rich-text wx:else nodes="{{content.nodes}}" user-select="true" class="chat-rich-text" />
+            </block>
+          </block>
+          <text wx:else selectable="true">{{item.text}}</text>
+          <text wx:if="{{item.receipt}}" class="chat-receipt">{{item.receipt}}</text>
+          <text wx:if="{{item.streaming}}" class="chat-receipt">正在回复…</text>
+          <button wx:if="{{item.role == 'assistant' && !item.isReceipt}}" class="text-button chat-copy" data-id="{{item.id}}" bindtap="copyChatReply">复制回复</button>
         </view>
       </scroll-view>
       <button wx:if="{{chatHasNewReply}}" class="progress-button" bindtap="scrollToLatestChat">查看最新消息</button>
       <view class="chat-compose">
-        <textarea value="{{chatInput}}" maxlength="600" auto-height="true" disabled="{{chatBusy || chatPending || voiceActive}}"
+        <textarea value="{{chatInput}}" maxlength="16000" auto-height="true" disabled="{{chatBusy || chatPending || voiceActive}}"
           class="chat-textarea" focus="{{chatFocus}}" bindinput="onChatInput" bindblur="onChatBlur"
           cursor-spacing="84" adjust-position="true" show-confirm-bar="false"
           placeholder-class="input-placeholder" aria-label="输入给 AI 的消息"
           placeholder="输入你的问题，或用语音说一说…"/>
         <view class="chat-compose-actions">
+          <button wx:if="{{chatBusy}}" class="chat-stop" disabled="{{chatStopping}}" bindtap="stopChatGeneration">{{chatStopping ? '停止中…' : '停止生成'}}</button>
           <button class="chat-dictation {{voiceActive ? 'voice-active' : ''}}" bindtap="toggleDictation"
             disabled="{{chatBusy || chatPending || !chatConsentUser || voiceStopping}}">
             <view class="icon-wrap"><image src="/icons/mic.svg" mode="aspectFit" aria-hidden="true" /></view>{{voiceActive ? '停止' : '语音'}}
@@ -301,7 +314,7 @@
     </view>
 
     <button class="advanced-toggle" bindtap="toggleAdvanced" aria-expanded="{{showAdvanced}}">
-      {{showAdvanced ? '收起手动与专项功能' : '展开手动管理与专项训练'}}
+      {{showAdvanced ? '收起手动与专项功能' : '展开手动管理与自主实践'}}
     </button>
 
     <view wx:if="{{dueReviews.length>0}}" class="due-reviews">
@@ -313,7 +326,7 @@
       </view>
     </view>
     <block wx:if="{{showAdvanced}}">
-      <view class="section-title" id="section-practice">推理专项训练</view>
+      <view class="section-title" id="section-practice">推理自主实践</view>
       <text class="meta">可以直接选择题型练习。练习记录保存在个人训练历史中。</text>
       <button class="progress-button" bindtap="openPractice">
         {{practiceOpen ? '收起训练' : '开始 / 继续训练'}}
@@ -394,6 +407,13 @@
         <view wx:if="{{habitAbilityPractice.links.length}}" class="section-title">这个习惯练习什么</view>
         <view wx:for="{{habitAbilityPractice.links}}" wx:key="key" class="reflection-item">
           <text>{{item.title}}</text><text class="meta">{{item.reason}}</text>
+          <button wx:if="{{item.plan}}" class="text-button" data-key="{{item.key}}" bindtap="toggleHabitPlan">{{habitPlanOpen[item.key] ? '收起行动方案' : '行动方案'}}</button>
+          <view wx:if="{{item.plan && habitPlanOpen[item.key]}}" class="habit-plan-detail">
+            <text class="meta">最小行动 · {{item.plan.minimumAction}}</text>
+            <text class="meta">执行频率 · {{item.plan.frequency}}</text>
+            <text class="meta">反馈方式 · {{item.plan.feedback}}</text>
+            <text class="meta">调整条件 · {{item.plan.adjustment}}</text>
+          </view>
         </view>
         <view wx:if="{{habitAbilityPractice.recent.length}}" class="section-title">最近实际练习</view>
         <view wx:for="{{habitAbilityPractice.recent}}" wx:key="id" class="reflection-item">

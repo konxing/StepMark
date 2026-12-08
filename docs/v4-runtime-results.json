@@ -1,0 +1,1182 @@
+{
+  "mode": "real_http_controlled_acceptance",
+  "localDate": "2026-12-08",
+  "timeZone": "Asia/Shanghai",
+  "provider": "configured real AI provider",
+  "limits": [
+    "Controlled acceptance account, not an assessment of the real user's ability",
+    "A short run cannot prove long-term habit formation or personal calibration"
+  ],
+  "steps": [
+    {
+      "name": "hello",
+      "input": "你好",
+      "reply": "你好，我是 StepMark，你的个人成长伙伴。\n\n我们可以从一件具体的小事开始：你最近有没有想改善、但一直没稳定做起来的习惯？比如学习、运动、作息或专注方面。",
+      "replyCharacters": 80,
+      "receipt": {
+        "state": "not_requested"
+      },
+      "elapsedMs": 2300,
+      "status": "completed"
+    },
+    {
+      "name": "thinking_goal",
+      "input": "我想提升思维能力。请结合我的真实工作排查了解我，不要考试。你想先了解什么？",
+      "reply": "好，不考试，也不预设你的工作内容。我先了解一件最具体的事：\n\n你平时工作中，哪一类“需要动脑”的场合最让你觉得吃力或事后不满意？比如判断优先级、拆解复杂问题、做决策、写方案、跟人讨论时理清逻辑，或者复盘时发现漏了关键点。\n\n你可以举一个最近的真实例子，简单说下当时在做什么、卡在哪里就行。",
+      "replyCharacters": 144,
+      "receipt": {
+        "state": "committed",
+        "intent": "chat",
+        "change": null,
+        "growthEvidenceStatus": "none",
+        "workEvidenceAdded": 0,
+        "analysisNotice": null
+      },
+      "elapsedMs": 12022,
+      "status": "completed"
+    },
+    {
+      "name": "proof_and_proposal",
+      "input": "今天我整理了本次排障的具体推理原文：租约截止时间 D=t0+60000；发送前检查 t_now+T<D。由于 t_now>=t0，若 T=60000，则 t_now+60000>=D，任何新请求都无法进入。这与367ms快失败一致，所以不是45秒后上游才超时。修正时我提出T=45000，并保留15000ms给准入和连接；反例是准入已耗掉16秒时仍会被拒绝，因此应重新获得租约再发，不能取消校验。验证记录是正常请求得到11个片段、1263ms回复，同时仍保留并发限制。我用AI协作修改程序，但上述约束比较、反例和验收结论是我整理的本人贡献。请先给我一个小习惯提案，等我确认后再建立习惯和关联目标。",
+      "reply": "你这段推理里最值得固化的，不是结论本身，而是“先找反例再定方案”这个动作——你已经自然做了一次（准入耗掉16秒的反例），但它是临场发生的，还没变成稳定习惯。\n\n名称：反例先行\n具体行为：每次提出一个修正方案（如 T=45000）后，先写一句“什么情况下这个方案仍会失败”，再决定是否采用；若写不出反例，就标注“未找到反例”并说明已检查的边界。\n触发情境：在排障、改参数、定阈值或写验收结论前，方案刚成形的那一刻。\n最小动作：只写一行反例，不要求完整分析。\n作用机制：把“方案对不对”转成“方案在哪些边界失效”，提前暴露像“准入已耗16秒”这类隐藏约束，避免把局部验证当成全局正确。\n频率：每次提出修正方案时做一次，初期每天至少一次。\n反馈：一周后回看这些反例行，统计有几条真的改变了方案或验收条件。\n调整条件：若反例行长期写不出或流于形式，就缩小到只对“涉及时间、阈值、并发”的方案做；若发现反例常来自同一类边界，就把它升级成检查清单。\n\n如果你愿意，回复“好”，我就按这个提案帮你建立习惯并关联目标。",
+      "replyCharacters": 451,
+      "receipt": {
+        "state": "committed",
+        "intent": "chat",
+        "change": null,
+        "growthEvidenceStatus": "saved",
+        "workEvidenceAdded": 1,
+        "analysisNotice": "已记录 1 条成长证据。"
+      },
+      "elapsedMs": 12391,
+      "status": "completed"
+    },
+    {
+      "name": "single_character_assent",
+      "input": "好",
+      "reply": "收到。按你确认的提案，习惯内容保持原文如下：\n\n名称：反例先行\n具体行为：每次提出一个修正方案（如 T=45000）后，先写一句“什么情况下这个方案仍会失败”，再决定是否采用；若写不出反例，就标注“未找到反例”并说明已检查的边界。\n\n关联目标：提升思维能力，具体落在排障与方案修正时能主动暴露边界约束，而不是只验证正常路径。\n\n接下来你可以直接开始第一次：拿今天这个 T=45000 的方案，补写一句反例（你已有“准入耗16秒”那条，可以再想一条不同边界的），或者等下一次提出修正方案时执行。一周后回看反例行，看有几条真的改变了方案或验收条件。\n\n保存与关联由后台处理，实际回执以系统显示为准。",
+      "replyCharacters": 297,
+      "receipt": {
+        "state": "committed",
+        "intent": "create_habit",
+        "change": {
+          "kind": "habit_created",
+          "habitTitle": "反例先行"
+        },
+        "growthEvidenceStatus": "needs_confirmation",
+        "workEvidenceAdded": 0,
+        "analysisNotice": "已保存反例先行的记录。"
+      },
+      "elapsedMs": 10157,
+      "status": "completed"
+    },
+    {
+      "name": "morning",
+      "input": "今天上午我完成了“反例先行”：从网页真实入口发请求记录367ms容量错误，再对照60秒租约和60秒超时，判断是准入约束冲突。我用AI协作修改程序，但我自己负责复现、约束比较和验证结论。修改后经完整路径得到11个片段和1263ms回复。请记录上午这次独立实践，并根据具体材料评估本人贡献。",
+      "reply": "上午这次实践我按材料逐项对照，不额外推断：\n\n**已完成的“反例先行”动作**\n- 你从真实入口复现，拿到 367ms 容量错误这一事实，而不是只靠推测。\n- 你把 60 秒租约与 60 秒超时做约束比较，定位到准入约束冲突。\n- 修改后走完整路径验证，得到 11 个片段、1263ms 回复。\n\n**本人贡献评估（基于你提供的材料）**\n- 复现与事实采集：你负责。\n- 约束比较与冲突判断：你负责，这是本次推理的核心。\n- 验证结论：你负责。\n- 程序修改：AI 协作完成，你未主张为本人独立贡献。\n\n**关于“反例先行”本身**\n这次材料里体现的是“先复现事实、再做约束比较”，属于反例先行的前置动作；但提案要求的关键动作是“提出修正方案后写一句该方案仍会失败的情况”。上午记录中，明确的反例是此前那条“准入已耗16秒仍会被拒绝”。所以这次可记为：习惯动作部分完成，反例句本身尚未在上午材料中单独出现。\n\n**能力证据状态**\n目前证据集中在“约束冲突识别与完整路径验证”，样本为一次真实排障，尚不足以说明稳定能力，正在积累。\n\n记录与更新由后台处理，实际回执以系统显示为准。\n\n如果你愿意，下一步只做一件小事：对上午这个修改方案补写一句不同于“准入耗16秒”的反例，比如并发限制或租约重新获取时机上的边界。",
+      "replyCharacters": 557,
+      "receipt": {
+        "state": "committed",
+        "intent": "record_opportunity",
+        "change": {
+          "kind": "opportunity_recorded",
+          "habitTitle": "反例先行"
+        },
+        "growthEvidenceStatus": "needs_confirmation",
+        "workEvidenceAdded": 1,
+        "analysisNotice": "已保存反例先行的记录。\n已记录 1 条成长证据。"
+      },
+      "elapsedMs": 9858,
+      "status": "completed"
+    },
+    {
+      "name": "afternoon",
+      "input": "今天下午我又完成了“反例先行”，这是另一项实际排查：网页回复好后右侧没有习惯和目标。我先核对网页与后台保存回执，发现保存回执被当成最后一条AI回复，遮住了前面的提案。我提出将保存回执排除在提案语境外，再用单字好从网页复验，实际看到了习惯和关联目标。我用AI协作修改程序，但原因判断和复验由我自己负责。请单独记录下午这次，不要覆盖上午。",
+      "reply": "下午这次单独记录，不覆盖上午。\n\n**下午实践：反例先行**\n- 触发情境：网页回复正常，但右侧没有显示习惯和目标。\n- 你的原因判断：核对网页与后台保存回执，发现保存回执被当成最后一条 AI 回复，遮住了前面的提案。\n- 你的修正方案：将保存回执排除在提案语境之外。\n- 你的验证方式：用单字“好”从网页复验，实际看到习惯和关联目标。\n- 分工：原因判断与复验由你负责；程序修改为 AI 协作。\n\n**本人贡献评估（仅据材料）**\n- 现象复现与回执核对：你负责。\n- 根因判断（回执被误当最后一条 AI 回复）：你负责。\n- 修正方向提出与网页复验：你负责。\n- 程序修改：AI 协作，未主张为本人独立贡献。\n\n**与“反例先行”的对应**\n这次有明确的“方案可能仍失败”的检验意识：你没有停在“回复正常”，而是去核对保存回执与显示结果，并用单字“好”做端到端复验。但按提案原文，关键动作是“提出修正方案后写一句该方案仍会失败的情况”。下午材料中，这一句反例没有单独出现，因此记为：习惯动作部分完成，反例句待补。\n\n**能力证据状态**\n目前有两次真实排障样本：上午是约束冲突识别与完整路径验证，下午是显示链路根因判断与端到端复验。证据在积累，尚不足以判断稳定水平。\n\n记录与更新由后台处理，实际回执以系统显示为准。\n\n下一步仍只做一件小事：对下午这个修正方案补写一句反例，例如“保存回执被排除后，若提案本身也带保存回执样式，是否会被误排除”。",
+      "replyCharacters": 624,
+      "receipt": {
+        "state": "committed",
+        "intent": "record_opportunity",
+        "change": {
+          "kind": "opportunity_recorded",
+          "habitTitle": "反例先行"
+        },
+        "growthEvidenceStatus": "saved",
+        "workEvidenceAdded": 1,
+        "analysisNotice": "已保存反例先行的记录。\n已记录 1 条成长证据。"
+      },
+      "elapsedMs": 10585,
+      "status": "completed"
+    },
+    {
+      "name": "repeat_afternoon",
+      "input": "今天下午我又完成了“反例先行”，这是另一项实际排查：网页回复好后右侧没有习惯和目标。我先核对网页与后台保存回执，发现保存回执被当成最后一条AI回复，遮住了前面的提案。我提出将保存回执排除在提案语境外，再用单字好从网页复验，实际看到了习惯和关联目标。我用AI协作修改程序，但原因判断和复验由我自己负责。请单独记录下午这次，不要覆盖上午。",
+      "reply": "这条内容与上一条相同，我按“下午这次”单独记录，不覆盖上午，也不重复计为两次。\n\n**下午实践：反例先行**\n- 现象：网页回复正常，但右侧没有习惯和目标。\n- 你的核对：网页与后台保存回执。\n- 你的根因判断：保存回执被当成最后一条 AI 回复，遮住了前面的提案。\n- 你的修正方案：将保存回执排除在提案语境之外。\n- 你的复验：用单字“好”从网页复验，实际看到习惯和关联目标。\n- 分工：原因判断与复验由你负责；程序修改为 AI 协作。\n\n**本人贡献评估（仅据材料）**\n- 现象复现与回执核对：你负责。\n- 根因判断：你负责。\n- 修正方向提出与端到端复验：你负责。\n- 程序修改：AI 协作，未主张为本人独立贡献。\n\n**与习惯的对应**\n这次体现了“不只看回复正常，还核对显示结果并复验”的检验意识；但提案要求的关键动作是“提出修正方案后写一句该方案仍会失败的情况”，下午材料中这句反例仍未单独出现，记为习惯动作部分完成。\n\n**能力证据状态**\n目前两次真实样本：上午约束冲突识别与完整路径验证，下午显示链路根因判断与端到端复验。证据在积累，尚不足以判断稳定水平。\n\n记录与更新由后台处理，实际回执以系统显示为准。\n\n下一步只做一件小事：对下午方案补一句反例，例如“保存回执被排除后，若提案本身也带保存回执样式，是否会被误排除”。",
+      "replyCharacters": 572,
+      "receipt": {
+        "state": "committed",
+        "intent": "record_opportunity",
+        "change": null,
+        "growthEvidenceStatus": "saved",
+        "workEvidenceAdded": 1,
+        "analysisNotice": "已记录 1 条成长证据。"
+      },
+      "elapsedMs": 13057,
+      "status": "completed"
+    },
+    {
+      "name": "yesterday_missed",
+      "input": "昨天上午我遇到了排查机会，但忘了先跑真实入口，所以没有完成“反例先行”。请补记昨天上午这一次未完成的机会。",
+      "reply": "补记昨天上午这次未完成的机会，单独记录，不覆盖其他记录。\n\n**昨天上午：反例先行（未完成）**\n- 情境：遇到排查机会。\n- 实际发生：没有先跑真实入口。\n- 结果：本次“反例先行”未完成。\n- 原因：你自述为“忘了”，未提供更多原因，我不额外推断。\n\n**评估**\n- 这是一次漏做，不是反例失败，也不构成能力负面证据。\n- 与上午、下午两次完成记录分开计，不合并、不覆盖。\n\n**能力证据状态**\n目前完成样本两次，漏做一次。证据仍在积累，尚不足以判断稳定水平。\n\n**可调整的一点**\n漏做发生在“先跑真实入口”这个前置动作上，说明触发点可能不够显眼。若你愿意，可以把触发情境收窄为：一遇到排查机会，先只做“跑真实入口并记下结果”这一动作，再谈方案。是否调整，等你确认。\n\n记录与更新由后台处理，实际回执以系统显示为准。",
+      "replyCharacters": 364,
+      "receipt": {
+        "state": "committed",
+        "intent": "record_opportunity",
+        "change": {
+          "kind": "opportunity_recorded",
+          "habitTitle": "反例先行"
+        },
+        "growthEvidenceStatus": "none",
+        "workEvidenceAdded": 0,
+        "analysisNotice": "已保存反例先行的记录。"
+      },
+      "elapsedMs": 6960,
+      "status": "completed"
+    },
+    {
+      "name": "correct_yesterday",
+      "input": "更正：昨天上午“反例先行”其实完成了，我先跑了真实入口并记录了错误，只是刚才记错了。请更正昨天上午这一次为已完成，不新增另一次。",
+      "reply": "已按你的更正处理：昨天上午这一次改为已完成，不新增记录。\n\n**昨天上午：反例先行（已完成，更正后）**\n- 实际发生：你先跑了真实入口并记录了错误。\n- 原记录“未完成”作废，原因“忘了”不再成立。\n- 不新增另一次，不覆盖上午、下午两次记录。\n\n**当前记录状态**\n- 上午：已完成（约束冲突识别与完整路径验证）。\n- 下午：已完成（显示链路根因判断与端到端复验）。\n- 昨天上午：已完成（先跑真实入口并记录错误）。\n\n**能力证据状态**\n完成样本三次，无漏做记录。证据仍在积累，尚不足以判断稳定水平。\n\n记录与更新由后台处理，实际回执以系统显示为准。",
+      "replyCharacters": 280,
+      "receipt": {
+        "state": "committed",
+        "intent": "record_opportunity",
+        "change": {
+          "kind": "opportunity_recorded",
+          "habitTitle": "反例先行"
+        },
+        "growthEvidenceStatus": "none",
+        "workEvidenceAdded": 0,
+        "analysisNotice": "已保存反例先行的记录。"
+      },
+      "elapsedMs": 7993,
+      "status": "completed"
+    },
+    {
+      "name": "naturalization",
+      "input": "现在不需要提醒就会这样做。我说的是“反例先行”的自然启动感受，不是在补记新的执行，请记录我的原话感受。",
+      "reply": "记录你的原话感受，不作为新的执行记录：\n\n**原话感受**\n“现在不需要提醒就会这样做。”\n\n**归属**\n- 这是你对“反例先行”自然启动的主观感受，不是一次新的执行补记。\n- 不新增执行次数，不改变上午、下午、昨天上午三次已完成记录。\n\n**评估**\n- 感受层面：你报告该动作已能在无提醒下自然启动。\n- 证据层面：目前仍以三次真实样本为主，感受本身不单独作为能力结论；正在积累。\n\n记录与更新由后台处理，实际回执以系统显示为准。",
+      "replyCharacters": 218,
+      "receipt": {
+        "state": "committed",
+        "intent": "record_reflection",
+        "change": {
+          "kind": "reflection_recorded",
+          "habitTitle": "反例先行"
+        },
+        "growthEvidenceStatus": "none",
+        "workEvidenceAdded": 0,
+        "analysisNotice": "已保存反例先行的记录。"
+      },
+      "elapsedMs": 9719,
+      "status": "completed"
+    }
+  ],
+  "created": {
+    "habitTitle": "反例先行",
+    "goalTitle": "用反例检验修正方案，提升问题解决中的假设验证能力",
+    "goalStatus": "ACTIVE"
+  },
+  "final": {
+    "eventCount": 3,
+    "events": [
+      {
+        "opportunityKey": "session:2026-12-08:afternoon",
+        "eligible": true,
+        "completed": true,
+        "revision": 0
+      },
+      {
+        "opportunityKey": "session:2026-12-08:morning",
+        "eligible": true,
+        "completed": true,
+        "revision": 0
+      },
+      {
+        "opportunityKey": "session:2026-12-07:morning",
+        "eligible": true,
+        "completed": true,
+        "revision": 1
+      }
+    ],
+    "correctionAuditCount": 1,
+    "reflections": [
+      {
+        "initiationLevel": 4,
+        "aiLevel": null,
+        "sourceQuote": "现在不需要提醒就会这样做",
+        "reviewStatus": "user_confirmed"
+      }
+    ],
+    "progress": {
+      "reviewEnabled": true,
+      "policyVersion": "habit-progress-v3",
+      "progress": 57.4,
+      "repetitionSignal": 5.3,
+      "automaticitySignal": 100,
+      "evidenceLevel": "limited",
+      "stage": "developing",
+      "completedRepetitions": 3,
+      "eligibleOpportunities": 3,
+      "observedCompletionRate": 1,
+      "recentExecution": {
+        "eligible": 3,
+        "completed": 3,
+        "inconsistent": false
+      },
+      "evidenceCount": 1,
+      "aiAnnotationCount": 0,
+      "evidenceSpanDays": 0,
+      "evidenceStale": false,
+      "lastRatingAt": "2026-12-08T03:06:42.047Z",
+      "mostRecentAutomaticity": 100,
+      "reviewDue": false,
+      "reviewReason": "low_evidence",
+      "nextReviewAt": "2026-12-15T03:06:42.047Z",
+      "note": "Exploratory progress combines recorded repetitions and direct self-ratings. A sustained pattern of recorded missed opportunities limits the score. AI diary interpretations remain provisional. Ability change is evaluated with independent tasks.",
+      "legacyProgress": {
+        "policyVersion": "habit-progress-v3",
+        "progress": 57.4,
+        "repetitionSignal": 5.3,
+        "automaticitySignal": 100,
+        "evidenceLevel": "limited",
+        "stage": "developing",
+        "completedRepetitions": 3,
+        "eligibleOpportunities": 3,
+        "observedCompletionRate": 1,
+        "recentExecution": {
+          "eligible": 3,
+          "completed": 3,
+          "inconsistent": false
+        },
+        "evidenceCount": 1,
+        "aiAnnotationCount": 0,
+        "evidenceSpanDays": 0,
+        "evidenceStale": false,
+        "lastRatingAt": "2026-12-08T03:06:42.047Z",
+        "mostRecentAutomaticity": 100,
+        "reviewDue": false,
+        "reviewReason": "low_evidence",
+        "nextReviewAt": "2026-12-15T03:06:42.047Z",
+        "note": "Exploratory progress combines recorded repetitions and direct self-ratings. A sustained pattern of recorded missed opportunities limits the score. AI diary interpretations remain provisional. Ability change is evaluated with independent tasks."
+      },
+      "dynamics": {
+        "modelVersion": "habit-evidence-baseline-v1",
+        "initiation": {
+          "level": 4,
+          "median": 4,
+          "medianRange": [
+            4,
+            4
+          ],
+          "ewma": 4,
+          "trend": "unknown",
+          "evidenceDays": 1,
+          "stale": false
+        },
+        "execution": {
+          "level": null,
+          "median": null,
+          "medianRange": null,
+          "ewma": null,
+          "trend": "unknown",
+          "evidenceDays": 0,
+          "stale": false
+        },
+        "stability": {
+          "eligible": 3,
+          "completed": 3,
+          "rate": 1,
+          "wilsonLow": 0.43849391955098227,
+          "wilsonHigh": 1,
+          "recentEligible": 3,
+          "recentCompleted": 3
+        },
+        "context": {
+          "stability": "moderate",
+          "taggedOpportunities": 3,
+          "dominantTag": "morning"
+        },
+        "history": {
+          "eligible": 3,
+          "completed": 3
+        },
+        "lifecycle": "forming",
+        "evidenceLevel": "limited",
+        "uncertainty": 0.642,
+        "note": "启动与执行自动化、执行稳定性和历史实践量分别估计。未知结果与无触发机会不计为失败；没有新证据只增加不确定性。",
+        "display": {
+          "lifecycle": "形成中",
+          "initiation": "4 / 4",
+          "execution": "待记录"
+        }
+      },
+      "activeModelVersion": "habit-evidence-baseline-v1",
+      "shadowState": null,
+      "chatAutomaticity": null,
+      "aiAnnotationCountScope": "historical_unconfirmed_ai_only"
+    },
+    "abilities": [
+      {
+        "abilityCode": "thinking",
+        "title": "思维能力",
+        "scale": "0_100",
+        "overallScore": null,
+        "displayedTrack": null,
+        "evidenceStatus": "insufficient",
+        "stale": false,
+        "updating": false,
+        "coverage": {
+          "observed": 0,
+          "required": 5,
+          "labels": [],
+          "missingLabels": [
+            "问题分解",
+            "逻辑推理",
+            "抽象概括",
+            "假设验证",
+            "知识迁移"
+          ]
+        },
+        "independentTaskCount": 1,
+        "observedDayCount": 1,
+        "lastPerformanceAt": "2026-12-08",
+        "delta": {
+          "value": null,
+          "window": "7d",
+          "comparable": false
+        },
+        "model": {
+          "code": "ability-growth-index-v1",
+          "version": "1",
+          "validationLevel": "engineering_prior",
+          "calibrated": false
+        },
+        "pendingPractice": null,
+        "note": "在所覆盖任务、量规和辅助条件下，依据自然表现与有限练习预测得到的 0–100 表现估计。当前为未校准的工程估计，适用准确性仍待验证。",
+        "scope": {
+          "rubricVersion": "natural-ability-v1",
+          "difficulty": "moderate",
+          "assistance": "ai_assisted",
+          "referenceScope": "problem_solving",
+          "label": "实际问题分析与解决 · 常规任务 · AI 协作"
+        },
+        "tracks": [],
+        "trend": [],
+        "lastChangeReason": "source_correction",
+        "evidence": [],
+        "relatedHabits": []
+      },
+      {
+        "abilityCode": "expression",
+        "title": "表达能力",
+        "scale": "0_100",
+        "overallScore": null,
+        "displayedTrack": null,
+        "evidenceStatus": "insufficient",
+        "stale": false,
+        "updating": false,
+        "coverage": {
+          "observed": 0,
+          "required": 5,
+          "labels": [],
+          "missingLabels": [
+            "准确性",
+            "结构性",
+            "逻辑性",
+            "简洁性",
+            "受众适配"
+          ]
+        },
+        "independentTaskCount": 0,
+        "observedDayCount": 0,
+        "lastPerformanceAt": null,
+        "delta": {
+          "value": null,
+          "window": "7d",
+          "comparable": false
+        },
+        "model": {
+          "code": "ability-growth-index-v1",
+          "version": "1",
+          "validationLevel": "engineering_prior",
+          "calibrated": false
+        },
+        "pendingPractice": null,
+        "note": "在所覆盖任务、量规和辅助条件下，依据自然表现与有限练习预测得到的 0–100 表现估计。当前为未校准的工程估计，适用准确性仍待验证。",
+        "scope": null,
+        "tracks": [],
+        "trend": [],
+        "lastChangeReason": null,
+        "evidence": [],
+        "relatedHabits": []
+      },
+      {
+        "abilityCode": "observation",
+        "title": "观察能力",
+        "scale": "0_100",
+        "overallScore": null,
+        "displayedTrack": null,
+        "evidenceStatus": "insufficient",
+        "stale": false,
+        "updating": false,
+        "coverage": {
+          "observed": 0,
+          "required": 4,
+          "labels": [],
+          "missingLabels": [
+            "细节识别",
+            "异常发现",
+            "信息筛选",
+            "事实与推测区分"
+          ]
+        },
+        "independentTaskCount": 0,
+        "observedDayCount": 0,
+        "lastPerformanceAt": null,
+        "delta": {
+          "value": null,
+          "window": "7d",
+          "comparable": false
+        },
+        "model": {
+          "code": "ability-growth-index-v1",
+          "version": "1",
+          "validationLevel": "engineering_prior",
+          "calibrated": false
+        },
+        "pendingPractice": null,
+        "note": "在所覆盖任务、量规和辅助条件下，依据自然表现与有限练习预测得到的 0–100 表现估计。当前为未校准的工程估计，适用准确性仍待验证。",
+        "scope": null,
+        "tracks": [],
+        "trend": [],
+        "lastChangeReason": null,
+        "evidence": [],
+        "relatedHabits": []
+      },
+      {
+        "abilityCode": "prediction",
+        "title": "预测能力",
+        "scale": "0_100",
+        "overallScore": null,
+        "displayedTrack": null,
+        "evidenceStatus": "insufficient",
+        "stale": false,
+        "updating": false,
+        "coverage": {
+          "observed": 0,
+          "required": 5,
+          "labels": [],
+          "missingLabels": [
+            "因果判断",
+            "概率估计",
+            "预测准确性",
+            "校准程度",
+            "判断修正"
+          ]
+        },
+        "independentTaskCount": 0,
+        "observedDayCount": 0,
+        "lastPerformanceAt": null,
+        "delta": {
+          "value": null,
+          "window": "7d",
+          "comparable": false
+        },
+        "model": {
+          "code": "ability-growth-index-v1",
+          "version": "1",
+          "validationLevel": "engineering_prior",
+          "calibrated": false
+        },
+        "pendingPractice": null,
+        "note": "在所覆盖任务、量规和辅助条件下，依据自然表现与有限练习预测得到的 0–100 表现估计。当前为未校准的工程估计，适用准确性仍待验证。",
+        "scope": null,
+        "tracks": [],
+        "trend": [],
+        "lastChangeReason": null,
+        "evidence": [],
+        "relatedHabits": []
+      },
+      {
+        "abilityCode": "learning_memory",
+        "title": "学习能力",
+        "scale": "0_100",
+        "overallScore": null,
+        "displayedTrack": null,
+        "evidenceStatus": "insufficient",
+        "stale": false,
+        "updating": false,
+        "coverage": {
+          "observed": 0,
+          "required": 3,
+          "labels": [],
+          "missingLabels": [
+            "理解获取",
+            "延迟使用",
+            "知识迁移"
+          ]
+        },
+        "independentTaskCount": 0,
+        "observedDayCount": 0,
+        "lastPerformanceAt": null,
+        "delta": {
+          "value": null,
+          "window": "7d",
+          "comparable": false
+        },
+        "model": {
+          "code": "ability-growth-index-v1",
+          "version": "1",
+          "validationLevel": "engineering_prior",
+          "calibrated": false
+        },
+        "pendingPractice": null,
+        "note": "在所覆盖任务、量规和辅助条件下，依据自然表现与有限练习预测得到的 0–100 表现估计。当前为未校准的工程估计，适用准确性仍待验证。",
+        "scope": null,
+        "tracks": [],
+        "trend": [],
+        "lastChangeReason": null,
+        "evidence": [],
+        "relatedHabits": []
+      },
+      {
+        "abilityCode": "metacognition",
+        "title": "元认知",
+        "scale": "0_100",
+        "overallScore": null,
+        "displayedTrack": null,
+        "evidenceStatus": "insufficient",
+        "stale": false,
+        "updating": false,
+        "coverage": {
+          "observed": 0,
+          "required": 3,
+          "labels": [],
+          "missingLabels": [
+            "判断自身把握",
+            "发现自身错误",
+            "调整策略"
+          ]
+        },
+        "independentTaskCount": 0,
+        "observedDayCount": 0,
+        "lastPerformanceAt": null,
+        "delta": {
+          "value": null,
+          "window": "7d",
+          "comparable": false
+        },
+        "model": {
+          "code": "ability-growth-index-v1",
+          "version": "1",
+          "validationLevel": "engineering_prior",
+          "calibrated": false
+        },
+        "pendingPractice": null,
+        "note": "在所覆盖任务、量规和辅助条件下，依据自然表现与有限练习预测得到的 0–100 表现估计。当前为未校准的工程估计，适用准确性仍待验证。",
+        "scope": null,
+        "tracks": [],
+        "trend": [],
+        "lastChangeReason": null,
+        "evidence": [],
+        "relatedHabits": []
+      },
+      {
+        "abilityCode": "goal_execution",
+        "title": "执行能力",
+        "scale": "0_100",
+        "overallScore": null,
+        "displayedTrack": null,
+        "evidenceStatus": "insufficient",
+        "stale": false,
+        "updating": false,
+        "coverage": {
+          "observed": 0,
+          "required": 3,
+          "labels": [],
+          "missingLabels": [
+            "分解目标",
+            "交付质量",
+            "应对约束"
+          ]
+        },
+        "independentTaskCount": 0,
+        "observedDayCount": 0,
+        "lastPerformanceAt": null,
+        "delta": {
+          "value": null,
+          "window": "7d",
+          "comparable": false
+        },
+        "model": {
+          "code": "ability-growth-index-v1",
+          "version": "1",
+          "validationLevel": "engineering_prior",
+          "calibrated": false
+        },
+        "pendingPractice": null,
+        "note": "在所覆盖任务、量规和辅助条件下，依据自然表现与有限练习预测得到的 0–100 表现估计。当前为未校准的工程估计，适用准确性仍待验证。",
+        "scope": null,
+        "tracks": [],
+        "trend": [],
+        "lastChangeReason": null,
+        "evidence": [],
+        "relatedHabits": []
+      },
+      {
+        "abilityCode": "creativity",
+        "title": "创造能力",
+        "scale": "0_100",
+        "overallScore": null,
+        "displayedTrack": null,
+        "evidenceStatus": "insufficient",
+        "stale": false,
+        "updating": false,
+        "coverage": {
+          "observed": 0,
+          "required": 3,
+          "labels": [],
+          "missingLabels": [
+            "新颖性",
+            "多样性",
+            "有效性"
+          ]
+        },
+        "independentTaskCount": 1,
+        "observedDayCount": 1,
+        "lastPerformanceAt": "2026-12-08",
+        "delta": {
+          "value": null,
+          "window": "7d",
+          "comparable": false
+        },
+        "model": {
+          "code": "ability-growth-index-v1",
+          "version": "1",
+          "validationLevel": "engineering_prior",
+          "calibrated": false
+        },
+        "pendingPractice": null,
+        "note": "在所覆盖任务、量规和辅助条件下，依据自然表现与有限练习预测得到的 0–100 表现估计。当前为未校准的工程估计，适用准确性仍待验证。",
+        "scope": {
+          "rubricVersion": "natural-ability-v1",
+          "difficulty": "moderate",
+          "assistance": "ai_assisted",
+          "referenceScope": "solution_design",
+          "label": "有任务约束的方案设计 · 常规任务 · AI 协作"
+        },
+        "tracks": [],
+        "trend": [],
+        "lastChangeReason": "source_correction",
+        "evidence": [],
+        "relatedHabits": []
+      },
+      {
+        "abilityCode": "emotion_regulation",
+        "title": "情绪调节",
+        "scale": "0_100",
+        "overallScore": null,
+        "displayedTrack": null,
+        "evidenceStatus": "insufficient",
+        "stale": false,
+        "updating": false,
+        "coverage": {
+          "observed": 0,
+          "required": 3,
+          "labels": [],
+          "missingLabels": [
+            "识别情境与感受",
+            "选择策略",
+            "后续行为调节"
+          ]
+        },
+        "independentTaskCount": 0,
+        "observedDayCount": 0,
+        "lastPerformanceAt": null,
+        "delta": {
+          "value": null,
+          "window": "7d",
+          "comparable": false
+        },
+        "model": {
+          "code": "ability-growth-index-v1",
+          "version": "1",
+          "validationLevel": "engineering_prior",
+          "calibrated": false
+        },
+        "pendingPractice": null,
+        "note": "在所覆盖任务、量规和辅助条件下，依据自然表现与有限练习预测得到的 0–100 表现估计。当前为未校准的工程估计，适用准确性仍待验证。",
+        "scope": null,
+        "tracks": [],
+        "trend": [],
+        "lastChangeReason": null,
+        "evidence": [],
+        "relatedHabits": []
+      },
+      {
+        "abilityCode": "collaboration",
+        "title": "协作能力",
+        "scale": "0_100",
+        "overallScore": null,
+        "displayedTrack": null,
+        "evidenceStatus": "insufficient",
+        "stale": false,
+        "updating": false,
+        "coverage": {
+          "observed": 0,
+          "required": 3,
+          "labels": [],
+          "missingLabels": [
+            "对齐目标",
+            "本人贡献",
+            "协调与修复"
+          ]
+        },
+        "independentTaskCount": 0,
+        "observedDayCount": 0,
+        "lastPerformanceAt": null,
+        "delta": {
+          "value": null,
+          "window": "7d",
+          "comparable": false
+        },
+        "model": {
+          "code": "ability-growth-index-v1",
+          "version": "1",
+          "validationLevel": "engineering_prior",
+          "calibrated": false
+        },
+        "pendingPractice": null,
+        "note": "在所覆盖任务、量规和辅助条件下，依据自然表现与有限练习预测得到的 0–100 表现估计。当前为未校准的工程估计，适用准确性仍待验证。",
+        "scope": null,
+        "tracks": [],
+        "trend": [],
+        "lastChangeReason": null,
+        "evidence": [],
+        "relatedHabits": []
+      }
+    ],
+    "training": {
+      "abilityLinks": [
+        {
+          "abilityCode": "thinking",
+          "subdimension": "hypothesis_testing",
+          "referenceScope": "problem_solving",
+          "reason": "把“方案对不对”转成“方案在哪些边界失效”，提前暴露像“准入已耗16秒”这类隐藏约束，避免把局部验证当成全局正确。",
+          "plan": {
+            "minimumAction": "只写一行反例，不要求完整分析。",
+            "frequency": "每次提出修正方案时做一次，初期每天至少一次。",
+            "feedback": "一周后回看这些反例行，统计有几条真的改变了方案或验收条件。",
+            "adjustment": "若反例行长期写不出或流于形式，就缩小到只对“涉及时间、阈值、并发”的方案做；若发现反例常来自同一类边界，就把它升级成检查清单。"
+          },
+          "weight": 1,
+          "revision": 0,
+          "constructCode": "ability.thinking",
+          "updatedAt": "2026-12-08T03:05:43.483Z"
+        }
+      ],
+      "recentPractices": [],
+      "abilityTargets": [
+        {
+          "abilityCode": "thinking",
+          "title": "思维能力",
+          "referenceScopes": [
+            {
+              "code": "problem_solving",
+              "label": "实际问题分析与解决"
+            }
+          ],
+          "subdimensions": [
+            {
+              "code": "problem_decomposition",
+              "label": "问题分解"
+            },
+            {
+              "code": "logical_reasoning",
+              "label": "逻辑推理"
+            },
+            {
+              "code": "abstraction",
+              "label": "抽象概括"
+            },
+            {
+              "code": "hypothesis_testing",
+              "label": "假设验证"
+            },
+            {
+              "code": "knowledge_transfer",
+              "label": "知识迁移"
+            }
+          ]
+        },
+        {
+          "abilityCode": "expression",
+          "title": "表达能力",
+          "referenceScopes": [
+            {
+              "code": "written_communication",
+              "label": "书面表达"
+            },
+            {
+              "code": "spoken_communication",
+              "label": "口头表达"
+            }
+          ],
+          "subdimensions": [
+            {
+              "code": "accuracy",
+              "label": "准确性"
+            },
+            {
+              "code": "structure",
+              "label": "结构性"
+            },
+            {
+              "code": "coherence",
+              "label": "逻辑性"
+            },
+            {
+              "code": "concision",
+              "label": "简洁性"
+            },
+            {
+              "code": "audience_adaptation",
+              "label": "受众适配"
+            }
+          ]
+        },
+        {
+          "abilityCode": "observation",
+          "title": "观察能力",
+          "referenceScopes": [
+            {
+              "code": "source_review",
+              "label": "原材料查验"
+            }
+          ],
+          "subdimensions": [
+            {
+              "code": "detail_detection",
+              "label": "细节识别"
+            },
+            {
+              "code": "anomaly_detection",
+              "label": "异常发现"
+            },
+            {
+              "code": "information_selection",
+              "label": "信息筛选"
+            },
+            {
+              "code": "fact_inference_separation",
+              "label": "事实与推测区分"
+            }
+          ]
+        },
+        {
+          "abilityCode": "prediction",
+          "title": "预测能力",
+          "referenceScopes": [
+            {
+              "code": "resolved_forecasts",
+              "label": "有事前记录与结算结果的预测"
+            },
+            {
+              "code": "reasoning_under_uncertainty",
+              "label": "现实任务中的不确定性判断"
+            }
+          ],
+          "subdimensions": [
+            {
+              "code": "causal_reasoning",
+              "label": "因果判断"
+            },
+            {
+              "code": "probability_estimation",
+              "label": "概率估计"
+            },
+            {
+              "code": "prediction_accuracy",
+              "label": "预测准确性"
+            },
+            {
+              "code": "calibration",
+              "label": "校准程度"
+            },
+            {
+              "code": "judgment_revision",
+              "label": "判断修正"
+            }
+          ]
+        },
+        {
+          "abilityCode": "learning_memory",
+          "title": "学习能力",
+          "referenceScopes": [
+            {
+              "code": "applied_learning",
+              "label": "知识在实际任务中的使用"
+            }
+          ],
+          "subdimensions": [
+            {
+              "code": "comprehension",
+              "label": "理解获取"
+            },
+            {
+              "code": "delayed_use",
+              "label": "延迟使用"
+            },
+            {
+              "code": "transfer",
+              "label": "知识迁移"
+            }
+          ]
+        },
+        {
+          "abilityCode": "metacognition",
+          "title": "元认知",
+          "referenceScopes": [
+            {
+              "code": "task_reflection",
+              "label": "真实任务中的自我监控与复盘"
+            }
+          ],
+          "subdimensions": [
+            {
+              "code": "confidence_monitoring",
+              "label": "判断自身把握"
+            },
+            {
+              "code": "error_detection",
+              "label": "发现自身错误"
+            },
+            {
+              "code": "strategy_adjustment",
+              "label": "调整策略"
+            }
+          ]
+        },
+        {
+          "abilityCode": "goal_execution",
+          "title": "执行能力",
+          "referenceScopes": [
+            {
+              "code": "project_delivery",
+              "label": "真实目标与交付"
+            }
+          ],
+          "subdimensions": [
+            {
+              "code": "goal_decomposition",
+              "label": "分解目标"
+            },
+            {
+              "code": "delivery_quality",
+              "label": "交付质量"
+            },
+            {
+              "code": "constraint_handling",
+              "label": "应对约束"
+            }
+          ]
+        },
+        {
+          "abilityCode": "creativity",
+          "title": "创造能力",
+          "referenceScopes": [
+            {
+              "code": "solution_design",
+              "label": "有任务约束的方案设计"
+            }
+          ],
+          "subdimensions": [
+            {
+              "code": "novelty",
+              "label": "新颖性"
+            },
+            {
+              "code": "diversity",
+              "label": "多样性"
+            },
+            {
+              "code": "effectiveness",
+              "label": "有效性"
+            }
+          ]
+        },
+        {
+          "abilityCode": "emotion_regulation",
+          "title": "情绪调节",
+          "referenceScopes": [
+            {
+              "code": "situational_regulation",
+              "label": "本人提供的具体情境"
+            }
+          ],
+          "subdimensions": [
+            {
+              "code": "situation_awareness",
+              "label": "识别情境与感受"
+            },
+            {
+              "code": "strategy_selection",
+              "label": "选择策略"
+            },
+            {
+              "code": "behavior_regulation",
+              "label": "后续行为调节"
+            }
+          ]
+        },
+        {
+          "abilityCode": "collaboration",
+          "title": "协作能力",
+          "referenceScopes": [
+            {
+              "code": "shared_work",
+              "label": "实际分工与协作"
+            }
+          ],
+          "subdimensions": [
+            {
+              "code": "goal_alignment",
+              "label": "对齐目标"
+            },
+            {
+              "code": "contribution",
+              "label": "本人贡献"
+            },
+            {
+              "code": "coordination_repair",
+              "label": "协调与修复"
+            }
+          ]
+        }
+      ],
+      "target": null
+    },
+    "goalLinkRead": {
+      "linkedHabitCount": 1,
+      "nextAction": "只写一行反例，不要求完整分析。"
+    }
+  },
+  "status": "passed_functional_sequence_with_qualified_performances",
+  "assessmentRetry": {
+    "input": "今天补充当前选中的同一条排查材料，原结论是：这与367ms快失败一致，所以不是45秒后上游才超时。补充原文：我比较了t_now+60000与D=t0+60000，因为t_now>=t0，所以不可能满足严格小于。我提出T=45000，同时用准入已耗掉16秒这个反例检查边界，结论是重新获得租约而非取消校验。我用AI协作修改程序，但上述约束比较、反例和验收结论是我整理的本人贡献。请把这些原文合并到当前选中的旧记录并重新评估，不创建另一条事件。",
+    "status": "qualified_performances_saved",
+    "reply": "已把这段原文合并到当前选中的同一条租约排查记录，不创建另一条事件。\n\n**合并后的本人推理材料（仅据原文）**\n- 原结论：这与 367ms 快失败一致，所以不是 45 秒后上游才超时。\n- 约束比较：比较 t_now+60000 与 D=t0+60000；因 t_now>=t0，所以不可能满足严格小于。\n- 方案提出：T=45000。\n- 反例检查：用“准入已耗掉 16 秒”检查边界。\n- 反例后的结论：重新获得租约，而非取消校验。\n- 验收结论：由你整理。\n- AI 协作范围：AI 协作修改程序；约束比较、反例和验收结论为你整理的本人贡献。\n\n**重新评估（有原文依据的维度）**\n- 约束比较：不等式与前提明确，推理链完整。\n- 事实到结论：用 367ms 快失败排除“45 秒后上游超时”，属于用观测反推约束冲突。\n- 反例使用：反例改变了处理方式，不是形式化记录。\n- 验收结论：有本人整理依据，但原文未展开验收标准细节。\n\n**留空维度**\n- 长期稳定性：缺乏依据，留空。\n- 跨场景迁移：缺乏依据，留空。\n- 独立编码贡献：AI 承担代码修改，不评价为本人贡献。\n\n**能力证据状态**\n本次为同一条记录的材料合并，不增加样本数；证据在积累。\n\n记录与更新由后台处理，实际回执以系统显示为准。",
+    "receipt": {
+      "intent": "clarify",
+      "growthEvidenceStatus": "saved",
+      "entries": 1,
+      "reviewPending": true
+    },
+    "assessments": [
+      {
+        "abilityCode": "thinking",
+        "subdimension": "hypothesis_testing",
+        "behaviorLevel": 2,
+        "assistanceLevel": "ai_assisted",
+        "independentContribution": true,
+        "reviewStatus": "ai_reviewed"
+      },
+      {
+        "abilityCode": "thinking",
+        "subdimension": "problem_decomposition",
+        "behaviorLevel": 2,
+        "assistanceLevel": "ai_assisted",
+        "independentContribution": true,
+        "reviewStatus": "ai_reviewed"
+      },
+      {
+        "abilityCode": "creativity",
+        "subdimension": "effectiveness",
+        "behaviorLevel": 2,
+        "assistanceLevel": "ai_assisted",
+        "independentContribution": true,
+        "reviewStatus": "ai_reviewed"
+      },
+      {
+        "abilityCode": "thinking",
+        "subdimension": "logical_reasoning",
+        "behaviorLevel": 3,
+        "assistanceLevel": "ai_assisted",
+        "independentContribution": true,
+        "reviewStatus": "ai_reviewed"
+      }
+    ]
+  },
+  "abilityAssessmentStatus": "qualified_performances_saved",
+  "assessmentAttempts": [
+    {
+      "input": "今天就同一次租约排查补充本人推理材料，请更新原来的记录并重新评估，不新增事件。原记录中的结论是：这与367ms快失败一致，所以不是45秒后上游才超时。我比较了t_now+60000与D=t0+60000，因为t_now>=t0，所以即便刚拿到租约也不可能满足严格小于。我提出把T改成45000，同时用“准入已耗掉16秒后仍会被拒绝”这个反例检查边界，结论是重新获得租约而非取消校验。我用AI协作修改程序，AI承担具体代码修改，但上述约束比较、反例和验收结论是我整理的本人贡献。请保留AI协作范围，只评价上述有原文依据的判断与推理，缺乏依据的维度留空。",
+      "status": "no_qualified_performance",
+      "reply": "已按“同一次租约排查”更新原记录，不新增事件。\n\n**更新后的本人推理材料（仅据原文）**\n- 约束比较：比较 t_now+60000 与 D=t0+60000；因 t_now>=t0，即便刚拿到租约也不可能满足严格小于。\n- 结论修正：这与 367ms 快失败一致，所以不是 45 秒后上游才超时。\n- 方案提出：把 T 改为 45000。\n- 反例检查：用“准入已耗掉 16 秒后仍会被拒绝”检查边界。\n- 反例后的结论：重新获得租约，而非取消校验。\n- 验收结论：由你整理。\n- AI 协作范围：AI 承担具体代码修改；约束比较、反例和验收结论为你整理的本人贡献。\n\n**重新评估（有原文依据的维度）**\n- 约束比较：有明确不等式与前提，推理链完整。\n- 从事实到结论：用 367ms 快失败排除“45 秒后上游超时”，属于用观测反推约束冲突。\n- 反例使用：反例直接改变了处理方式（重新获得租约，而非取消校验），不是形式化记录。\n- 验收结论：有本人整理依据，但原文未展开验收标准细节。\n\n**留空维度**\n- 长期稳定性：缺乏依据，留空。\n- 跨场景迁移：缺乏依据，留空。\n- 独立编码贡献：AI 承担代码修改，不评价为本人贡献。\n\n**能力证据状态**\n本次为同一次事件的材料补充，不增加样本数；证据在积累。\n\n记录与更新由后台处理，实际回执以系统显示为准。",
+      "receipt": {
+        "intent": "clarify",
+        "growthEvidenceStatus": "needs_confirmation",
+        "entries": 0,
+        "reviewPending": false
+      },
+      "assessments": []
+    },
+    {
+      "input": "今天补充当前选中的同一条排查材料，原结论是：这与367ms快失败一致，所以不是45秒后上游才超时。补充原文：我比较了t_now+60000与D=t0+60000，因为t_now>=t0，所以不可能满足严格小于。我提出T=45000，同时用准入已耗掉16秒这个反例检查边界，结论是重新获得租约而非取消校验。我用AI协作修改程序，但上述约束比较、反例和验收结论是我整理的本人贡献。请把这些原文合并到当前选中的旧记录并重新评估，不创建另一条事件。",
+      "status": "qualified_performances_saved",
+      "reply": "已把这段原文合并到当前选中的同一条租约排查记录，不创建另一条事件。\n\n**合并后的本人推理材料（仅据原文）**\n- 原结论：这与 367ms 快失败一致，所以不是 45 秒后上游才超时。\n- 约束比较：比较 t_now+60000 与 D=t0+60000；因 t_now>=t0，所以不可能满足严格小于。\n- 方案提出：T=45000。\n- 反例检查：用“准入已耗掉 16 秒”检查边界。\n- 反例后的结论：重新获得租约，而非取消校验。\n- 验收结论：由你整理。\n- AI 协作范围：AI 协作修改程序；约束比较、反例和验收结论为你整理的本人贡献。\n\n**重新评估（有原文依据的维度）**\n- 约束比较：不等式与前提明确，推理链完整。\n- 事实到结论：用 367ms 快失败排除“45 秒后上游超时”，属于用观测反推约束冲突。\n- 反例使用：反例改变了处理方式，不是形式化记录。\n- 验收结论：有本人整理依据，但原文未展开验收标准细节。\n\n**留空维度**\n- 长期稳定性：缺乏依据，留空。\n- 跨场景迁移：缺乏依据，留空。\n- 独立编码贡献：AI 承担代码修改，不评价为本人贡献。\n\n**能力证据状态**\n本次为同一条记录的材料合并，不增加样本数；证据在积累。\n\n记录与更新由后台处理，实际回执以系统显示为准。",
+      "receipt": {
+        "intent": "clarify",
+        "growthEvidenceStatus": "saved",
+        "entries": 1,
+        "reviewPending": true
+      },
+      "assessments": [
+        {
+          "abilityCode": "thinking",
+          "subdimension": "hypothesis_testing",
+          "behaviorLevel": 2,
+          "assistanceLevel": "ai_assisted",
+          "independentContribution": true,
+          "reviewStatus": "ai_reviewed"
+        },
+        {
+          "abilityCode": "thinking",
+          "subdimension": "problem_decomposition",
+          "behaviorLevel": 2,
+          "assistanceLevel": "ai_assisted",
+          "independentContribution": true,
+          "reviewStatus": "ai_reviewed"
+        },
+        {
+          "abilityCode": "creativity",
+          "subdimension": "effectiveness",
+          "behaviorLevel": 2,
+          "assistanceLevel": "ai_assisted",
+          "independentContribution": true,
+          "reviewStatus": "ai_reviewed"
+        },
+        {
+          "abilityCode": "thinking",
+          "subdimension": "logical_reasoning",
+          "behaviorLevel": 3,
+          "assistanceLevel": "ai_assisted",
+          "independentContribution": true,
+          "reviewStatus": "ai_reviewed"
+        }
+      ]
+    }
+  ],
+  "validationConclusion": "Ten sequential real HTTP conversation steps passed; four AI-assisted rubric performances saved after source enrichment. Overall ability scores remain unassessed because there is only one independent task day."
+}

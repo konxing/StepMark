@@ -1,11 +1,12 @@
 import type { AbilityCode, AbilityScoreSummary } from "@stepmark/contracts";
 import type { AbilityReadStatus } from "./use-ability-evidence";
+import { abilityDisplayNames } from "./ability-labels";
 
 export const defaultHomeAbilities = [
-  ["thinking", "思维与问题解决"],
-  ["expression", "语言表达"],
-  ["observation", "观察与信息辨别"],
-  ["prediction", "判断与预测"]
+  ["thinking", "思维能力"],
+  ["expression", "表达能力"],
+  ["observation", "观察能力"],
+  ["prediction", "预测能力"]
 ] as const;
 
 export function formatAbilityScore(score: number | null, digits = 1) {
@@ -37,7 +38,7 @@ export default function AbilitySummary({
       <header className="home-abilities-header">
         <div>
           <h2 id="home-abilities-heading">能力概览</h2>
-          <p>日常表现估计 · 0–100</p>
+          <p>从日常表现中，了解自己</p>
         </div>
         <div className="home-abilities-actions">
           <a href="/dashboard#assessment-records" onClick={(event) => {
@@ -55,21 +56,35 @@ export default function AbilitySummary({
       {abilities && !hasScores && (
         <p className="home-abilities-status">正在了解你的能力。可比的日常作品、任务结果和复盘会逐步形成估计。</p>
       )}
-      <dl className="home-abilities-grid" aria-busy={status === "loading"}>
+      <dl className="home-abilities-grid" style={{ gridTemplateColumns: `repeat(${selectedCodes.length}, minmax(0, 1fr))` }} aria-busy={status === "loading"}>
         {selectedCodes.map((code) => {
           const item = abilities?.find((entry) => entry.abilityCode === code);
           const scaled = item?.scale === "0_100" ? item : null;
           const track = scaled?.overallScore == null ? scaled?.displayedTrack : null;
           const score = scaled?.overallScore ?? track?.score ?? null;
+          const trend = scaled?.trend ?? [];
+          const minimum = Math.min(...trend.map(({ score }) => score));
+          const maximum = Math.max(...trend.map(({ score }) => score));
+          const points = trend.map((point, index) => `${4 + index / Math.max(1, trend.length - 1) * 92},${27 - (point.score - minimum) / Math.max(2, maximum - minimum) * 22}`).join(" ");
           return (
             <div key={code}>
-              <dt>{item?.title ?? defaultHomeAbilities.find(([key]) => key === code)?.[1] ?? "能力"}</dt>
+              <dt>{abilityDisplayNames[code]}</dt>
               <dd>
                 {track && <small className="home-ability-track">{track.label}</small>}
                 <strong className={score === null ? "ability-unrated" : undefined}>
-                  {abilities ? formatAbilityScore(score) : "—"}
+                  {score === null ? "—" : score.toFixed(1)}
                 </strong>
+                {score !== null && <span className="home-ability-unit">/ 100</span>}
+                {scaled?.delta.comparable && scaled.delta.value !== null && (
+                  <span className="home-ability-delta" aria-label={`近七天变化 ${scaled.delta.value.toFixed(2)} 分`}>
+                    {scaled.delta.value > 0 ? "+" : ""}{scaled.delta.value.toFixed(2)}
+                    <span>近 7 天</span>
+                  </span>
+                )}
                 {scaled && <small>{abilityStatusLabel(scaled)}{track && ` · 已覆盖 ${scaled.coverage.observed}/${scaled.coverage.required} 项`}</small>}
+                {score !== null && trend.length > 1 && <svg className="home-ability-trend" viewBox="0 0 100 32" role="img" aria-label="近期已保存的能力估计趋势">
+                  <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>}
               </dd>
             </div>
           );

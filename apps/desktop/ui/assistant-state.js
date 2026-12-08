@@ -10,10 +10,16 @@ function newRequestId() {
 export function freezeAssistantRequest(question, conversation, preferences, now = new Date()) {
   const pad = (value) => String(value).padStart(2, "0");
   const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  const history = conversation.slice(-3).map(({ question, result }) => Object.freeze({
-    question,
-    result: Object.freeze({ analysis: result.analysis, deliverable: "", nextStep: "" })
-  }));
+  const history = [];
+  let remaining = 96000;
+  for (const { question, result } of conversation.slice(-64).reverse()) {
+    const userText = question.trim().slice(0, 16000).replace(/[\uD800-\uDBFF]$/u, "");
+    const answer = result.analysis.trim().slice(0, 16000).replace(/[\uD800-\uDBFF]$/u, "");
+    if (userText.length + answer.length > remaining) break;
+    remaining -= userText.length + answer.length;
+    history.unshift(Object.freeze({ question: userText,
+      result: Object.freeze({ analysis: answer, deliverable: "", nextStep: "" }) }));
+  }
   return Object.freeze({
     question, history: Object.freeze(history), localDate: date,
     timezoneOffsetMinutes: -now.getTimezoneOffset(),
