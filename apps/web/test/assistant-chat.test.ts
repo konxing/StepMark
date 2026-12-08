@@ -116,6 +116,13 @@ test("AI-only initiation code requires an exact quote; cannot impersonate human 
   assert.equal(verifiedInitiationEvidence(plan,text)?.level,4);
   assert.equal(verifiedInitiationEvidence({...plan,quote:"编造不存在的事实"},text),null);
   assert.equal(verifiedInitiationEvidence({...plan,confidence:.5},text),null);
+  const natural="我感觉睡前阅读开始时很自然";
+  const naturalPlan=authorizeAssistantCommand(template("record_reflection",{
+    habitId:habit.id,when:null,initiationLevel:3,quote:"开始时很自然"
+  }),natural,[habit]);
+  assert.equal(verifiedInitiationEvidence(naturalPlan,natural)?.level,3);
+  assert.equal(verifiedInitiationEvidence({...naturalPlan,initiationLevel:4},natural),null,
+    "natural starting alone does not support the highest spontaneous-initiation interpretation");
 });
 test("date resolution rejects calendar overflow and arbitrary backdating",()=>{
   const today=localDate();
@@ -347,7 +354,7 @@ test("undated reflection stays unlinked even when a different event happened tod
       completed:true,opportunityKey:"daily:"+localDate(),occurredAt:new Date(),source:"test"}});
     const generic="我感觉睡前阅读开始时很自然";
     const command=authorizeAssistantCommand(template("record_reflection",{
-      habitId:habit.id,when:null,initiationLevel:4,quote:"开始时很自然"
+      habitId:habit.id,when:null,initiationLevel:3,quote:"开始时很自然"
     }),generic,[{id:habit.id,title:habit.title}]);
     assert.equal(command.intent,"record_reflection");
     const result=await executeAssistantCommand({userId:a.id,requestId:randomUUID(),
@@ -357,7 +364,7 @@ test("undated reflection stays unlinked even when a different event happened tod
     const note=await db.habitReflection.findFirstOrThrow({where:{habitId:habit.id}});
     assert.equal(note.eventId,null);
     assert.equal(note.initiationLevel,null);
-    assert.equal(note.aiLevel,4);
+    assert.equal(note.aiLevel,3);
     assert.equal(await db.habitEvent.findUniqueOrThrow({where:{id:event.id}}).then(x=>x.completed),true);
   }finally{await db.user.deleteMany({where:{id:a.id}});}
 });

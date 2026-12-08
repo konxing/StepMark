@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
+import { upsertChatMessage, type ChatMessage } from "../src/app/dashboard/assistant-message-state";
 
 // Execute the component's actual async receipt/poll functions without mounting
 // a browser or issuing AI/DB requests. AST selection survives formatting edits.
 const source = ts.createSourceFile("chat.tsx",readFileSync(new URL("../src/app/dashboard/assistant-chat-panel.tsx",import.meta.url),"utf8"),
   ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
-const names = new Set(["watchAnalysis","watchResearchDecision","stopResearchPolling","validResearchDecision","hasActiveResearch"]);
+const names = new Set(["watchAnalysis","watchResearchDecision","stopResearchPolling","validResearchDecision","hasActiveResearch",
+  "attachReceipt","attachResearch"]);
 const functions:string[]=[];
 function visit(node:ts.Node) {
   if (ts.isFunctionDeclaration(node) && node.name && names.has(node.name.text)) functions.push(node.getText(source));
@@ -31,16 +33,24 @@ function harness(initial:ReturnType<typeof decision>,allowed=true) {
   const owner={current:"account-1"};
   const researchAllowed={current:allowed};
   const notices:string[]=[];
+  let messages:(ChatMessage & {receipt?:{decision?:ReturnType<typeof decision>}})[]=[{
+    id:"foreground-request:assistant",turnId:"foreground-request",role:"assistant",text:"已收到。"
+  }];
   let analysisRead=true;
   const context={
     owner,researchAllowed,analysisPolls:{current:new Set<string>()},researchPoll:{current:null},
+    analysisParents:{current:new Map([1,2,3,4].map(index=>[`analysis-request-${index}`,"foreground-request"]))},
+    upsertChatMessage,
     assistantEndpoint:"/api/v1/assistant",AbortController,
     setTimeout:(callback:()=>void)=>{callback();return 0;},
     waitForResearchPoll:async()=>{},
     sessionStorage:{setItem:(key:string,value:string)=>stored.set(key,value)},
     researchRequestKey:(value:string)=>`stepmark-assistant-research-request:${value}`,
     setResearchDecision:(value:unknown)=>shown.push(value),
-    setPracticeProposal:()=>{},setGoalPlanProposal:()=>{},setMessages:()=>{},
+    setMessages:(next:typeof messages|((current:typeof messages)=>typeof messages))=>{
+      messages=typeof next === "function" ? next(messages) : next;
+    },
+    window:{dispatchEvent(){}},Event:class {},onChanged:async()=>{},
     setNotice:(text:string)=>notices.push(text),
     fetch:async (url:string)=>{
       calls.push(url);
@@ -51,7 +61,7 @@ function harness(initial:ReturnType<typeof decision>,allowed=true) {
   };
   const api=vm.runInNewContext(script,context) as {watchAnalysis:(id:string,owner:string)=>Promise<void>;
     watchResearchDecision:(id:string,value:unknown,owner:string)=>Promise<void>};
-  return{...api,stored,shown,calls,owner,researchAllowed,notices};
+  return{...api,stored,shown,calls,owner,researchAllowed,notices,get messages(){return messages;}};
 }
 
 test("a queued analysis research receipt persists its own ID and polls through DONE",async()=>{
@@ -63,6 +73,11 @@ test("a queued analysis research receipt persists its own ID and polls through D
   assert.ok(run.calls.every(url=>url.includes("requestId=analysis-request-1")));
   assert.equal(run.calls.length,2);
   assert.equal(run.notices.length,0);
+  const attached=run.messages.filter(item=>item.id==="analysis-request-1:receipt");
+  assert.equal(attached.length,1,"polling updates the same attached receipt");
+  assert.equal(attached[0]!.turnId,"foreground-request");
+  assert.equal(attached[0]!.receipt?.decision?.outcomes[0]!.jobStatus,"DONE");
+  assert.equal(run.messages[0]!.text,"已收到。","the foreground answer remains intact");
 });
 
 test("already completed research is displayed and restored without starting another poll",async()=>{

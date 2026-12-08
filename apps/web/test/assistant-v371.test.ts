@@ -91,6 +91,11 @@ test("authorized habit context uses only the owner's fresh personal shadow state
   let parameterSource = "active";
   const db = {
     habitEvent: { findMany: async () => [] },
+    habitReflection: { findMany: async (input: unknown) => {
+      assert.deepEqual(input, { where: { habit: { userId: owner }, habitId: { in: [habit.id] },
+        aiPromptVersion: "literal-self-report-v1" }, distinct: ["habitId"], select: { habitId: true } });
+      return [];
+    } },
     predictionRecord: { fields: {}, findMany: async () => [] },
     modelValidationRun: { findMany: async () => [] },
     growthPractice: { findMany: async () => [] },
