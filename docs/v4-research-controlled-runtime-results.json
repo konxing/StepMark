@@ -1,0 +1,80 @@
+{
+  "provider": "controlled fixture, no external requests",
+  "status": "passed",
+  "conditions": {
+    "launcher": "start-site.mjs",
+    "controlledFixture": true,
+    "realExternalCalls": false,
+    "nativePinAvailable": true
+  },
+  "ordinary": {
+    "input": "嗯",
+    "reply": "已收到，可查看研究状态。",
+    "interventionJobs": 0
+  },
+  "conversation": {
+    "reply": "已收到，可查看研究状态。",
+    "streamed": true,
+    "hasAnalysisId": true,
+    "foregroundMs": 38
+  },
+  "research": {
+    "elapsedMs": 4891,
+    "receiptState": "committed",
+    "source": "api_llm",
+    "outcome": {
+      "kind": "request_research",
+      "reason": "goal_alignment",
+      "status": "queued",
+      "jobStatus": "DONE",
+      "targetRef": "[id]",
+      "jobRevision": 1,
+      "capabilityRef": "stepmark.research.intervention-rule-v1.intervention",
+      "resultSummary": {
+        "jobStatus": "DONE",
+        "modelCode": "intervention-rule-v1",
+        "modelVersion": "0.1.0",
+        "status": "OK",
+        "reasonCodes": [
+          "INTERVENTION_OUTCOME_WINDOW_OPEN"
+        ],
+        "forecastAvailable": false,
+        "scoreAvailable": false,
+        "score": null,
+        "uncertainty": "unknown",
+        "transfer": "not_applicable",
+        "causalClaim": false,
+        "decision": {
+          "decision": "recommend",
+          "selectedCandidateId": "task_decomposition",
+          "available": true
+        },
+        "outcomeScore": null
+      }
+    }
+  },
+  "jobs": [
+    {
+      "jobType": "conversation_analysis",
+      "status": "DONE",
+      "lastError": null
+    },
+    {
+      "jobType": "intervention_rule",
+      "status": "DONE",
+      "lastError": null
+    }
+  ],
+  "reload": {
+    "pendingAnalysisCount": 0,
+    "hasAnalysisReceiptMessage": false,
+    "hasResearchMetadata": false,
+    "observationScope": "History API only; browser reload recovery was verified separately through the real UI."
+  },
+  "ui": {
+    "visibleCompletedResult": true,
+    "reloadRecoveredCompletedResult": true,
+    "transport": "CUA Edge real UI, controlled provider",
+    "observedResult": "intervention completed, goal_alignment, task_decomposition, no causal claim"
+  }
+}

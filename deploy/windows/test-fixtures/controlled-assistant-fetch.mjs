@@ -1,7 +1,22 @@
 import { observeLoopbackServer } from "./loopback-health.mjs";
+import childProcess from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
 
 observeLoopbackServer(8080);
 const originalFetch = globalThis.fetch;
+const originalSpawn = childProcess.spawn;
+
+// The production launcher deliberately clears NODE_OPTIONS. Only this test-owned
+// preload carries the same controlled provider into its exact Worker child.
+childProcess.spawn = (command, args, options) => {
+  if (command === process.execPath && Array.isArray(args) &&
+      args.includes("scripts/run-model-fit-jobs.ts") && !args.includes(import.meta.url)) {
+    console.log("STEPMARK_CONTROLLED_WORKER_PRELOAD");
+    return originalSpawn(command, ["--import", import.meta.url, ...args], options);
+  }
+  return originalSpawn(command, args, options);
+};
+syncBuiltinESMExports();
 
 globalThis.fetch = async (input, init) => {
   const target = new URL(input instanceof Request ? input.url : String(input));

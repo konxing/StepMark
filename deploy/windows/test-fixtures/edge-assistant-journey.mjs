@@ -209,6 +209,44 @@ export async function verifyWebAssistantInEdge({ origin, cookie, message, goalId
     return requestId;
   } catch (error) {
     journeyFailed = true;
+    // Keep controlled CI failures actionable without logging cookies, input,
+    // account IDs or private provider payloads.
+    try {
+      const snapshot = await cdp?.call("Runtime.evaluate", { returnByValue: true, expression: `({
+        notice: Array.from(document.querySelectorAll('.assistant-notice')).map(e=>e.textContent).join(' ').slice(0,1400),
+        research: document.querySelector('[aria-label="本次研究任务"]')?.textContent.slice(0,1000) ?? null,
+        pointer: sessionStorage.getItem(${JSON.stringify("stepmark-assistant-research-request:" + userId)})
+      })` });
+      const ui = snapshot?.result?.value ?? null;
+      const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+      if (ui && !uuid.test(ui.pointer ?? "")) ui.pointer = null;
+      const deadline = Date.now() + 5000;
+      const readOwn = async (path) => {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) return null;
+        const response = await fetch(origin + path, { headers: { cookie },
+          signal: AbortSignal.timeout(Math.min(2000, remaining)) }).catch(() => null);
+        return response?.ok ? response.json().catch(() => null) : null;
+      };
+      const history = await readOwn("/api/v1/assistant?view=history");
+      const pendingAnalysisIds = (history?.pendingAnalysisIds ?? []).filter(id => uuid.test(id)).slice(-4);
+      const latest = history?.messages?.filter(item => item.role === "user").at(-1)?.id.split(":")[0];
+      const ids = [...new Set([...pendingAnalysisIds, ui?.pointer, latest].filter(id => uuid.test(id ?? "")))];
+      const receipts = [];
+      for (let index = 0; index < ids.length && index < 4; index++) {
+        const result = await readOwn("/api/v1/assistant?requestId=" + encodeURIComponent(ids[index]));
+        const analysisId = result?.receipt?.analysisRequestId;
+        if (uuid.test(analysisId ?? "") && !ids.includes(analysisId)) ids.push(analysisId);
+        const decision = result?.receipt?.decision ?? result?.decision;
+        receipts.push({ id: ids[index], receiptState: result?.receiptState ?? "unavailable",
+          analysisState: result?.analysisState, errorCode: result?.errorCode,
+          outcomes: decision?.outcomes?.slice(0,4).map(({ kind, status, jobStatus, errorCode }) =>
+            ({ kind, status, jobStatus, errorCode })) });
+      }
+      const diagnostic = JSON.stringify({ ui, pendingAnalysisIds, receipts });
+      console.error("STEPMARK_EDGE_FAILURE " + (diagnostic.length <= 4000 ? diagnostic
+        : JSON.stringify({ truncated: true, detail: diagnostic.slice(0,1800) })));
+    } catch { console.error("STEPMARK_EDGE_FAILURE unavailable"); }
     throw error;
   } finally {
     if (browserSocket) {
