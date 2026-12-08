@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assistantObservedDay, authorizeAssistantCommand, conversationalOpportunityKey, requestsHabitCreation, verifiedInitiationEvidence } from "../src/server/assistant-command";
+import { assistantObservedDay, authorizeAssistantCommand, conversationalOpportunityKey, readDisplayedHabitProposal, requestsHabitCreation, verifiedInitiationEvidence } from "../src/server/assistant-command";
 import { resolveOpportunityIdentity } from "../src/server/assistant-opportunity-identity";
 import { executeAssistantHabitAction } from "../src/server/assistant-habit-actions";
 import type { Prisma } from "../src/generated/prisma/client";
@@ -46,6 +46,20 @@ test("a background save receipt does not hide the one visible proposal and its l
     { role: "assistant", text: "名称：每日反思\n具体行为：睡前记录一条发现" }]).intent, "clarify");
   assert.equal(authorizeAssistantCommand(command, "好", [], [...history,
     { role: "user", text: "换个话题吧" }, { role: "assistant", text: "当然可以" }]).intent, "clarify");
+});
+
+test("a named growth goal is separate from the single habit name and behavior in its own section", () => {
+  const text = `## 成长目标\n\n**名称：** 事实与猜测分开\n\n三个阶段：\n- 第一阶段：能分开。\n- 第二阶段：能追问。\n- 第三阶段：能判断。\n\n## 习惯\n\n名称：${command.title}\n具体行为：${command.action}\n触发情境：${command.cue}`;
+  const history = [{ role: "assistant" as const, text }];
+  const displayed = readDisplayedHabitProposal(history);
+  assert.equal(displayed?.title, command.title);
+  assert.equal(displayed?.action, command.action);
+  assert.equal(displayed?.sourceText, text);
+  assert.equal(authorizeAssistantCommand(command, "好，就按这个来。", [], history).intent, "create_habit");
+  const other = "\n\n## 另一个方案\n名称：每日反思\n具体行为：睡前写下一条发现";
+  assert.equal(readDisplayedHabitProposal([{ role: "assistant", text: text + other }]), null);
+  const ambiguous = text.replace(`名称：${command.title}`, `名称：每日反思\n名称：${command.title}`);
+  assert.equal(readDisplayedHabitProposal([{ role: "assistant", text: ambiguous }], command), null);
 });
 
 test("accepted habit goal stages stay literal, complete and ordered through goal creation", async () => {

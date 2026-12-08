@@ -202,28 +202,27 @@ export default function GoalPanel({ revision, onViewHabit }: { revision: number;
           <p className="goal-empty">还没有目标。对 AI 说“我想……，帮我记下来”即可开始。</p>
         )}
         {active.map((goal) => (
-          <article className="goal-card" key={goal.id}>
+          <article className="goal-card goal-row" data-selected={detail?.goal.id === goal.id} key={goal.id}>
+            <div className="goal-row-copy">
             <header>
-              <h3>{goal.title}</h3>
+              <h3 title={goal.title}>{goal.title}</h3>
               <span className={`goal-status goal-status-${goal.status.toLowerCase()}`}>
                 {STATUS_LABELS[goal.status] ?? goal.status}
               </span>
             </header>
-            {goal.nextAction && <p className="goal-next">下一步 · {goal.nextAction}</p>}
-            <p>{progressText(goal)}</p>
-            {goal.derivedProgress?.percent != null &&
-              <progress className="workbench-progress" value={goal.derivedProgress.percent} max={100}
-                aria-label={`${goal.title}进度`} />}
-            {goal.derivedProgress?.latestProgressAtMs != null && <small>{latestText(goal)}</small>}
+            <p className="goal-row-next" title={goal.nextAction ?? progressText(goal)}>
+              {goal.nextAction ? `下一步 · ${goal.nextAction}` : progressText(goal)}
+            </p>
+            </div>
             <div className="goal-actions">
               <button type="button" className="goal-open" aria-expanded={detail?.goal.id === goal.id}
+                aria-label={`查看目标「${goal.title}」详情`} title="查看详情"
                 onClick={(event) => {
                   detailTrigger.current = event.currentTarget;
                   void openDetail(goal.id, false, true);
                 }}>
-                查看详情
+                详情
               </button>
-              <button type="button" className="text-button" onClick={() => discuss(goal)}>与 AI 讨论</button>
               <details className="goal-more" onBlur={(event) => {
                 if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
               }} onKeyDown={(event) => {
@@ -238,6 +237,7 @@ export default function GoalPanel({ revision, onViewHabit }: { revision: number;
                 menu.open = false;
                 menu.querySelector("summary")?.focus();
               }}>
+              <button type="button" onClick={() => discuss(goal)}>与 AI 讨论</button>
               {goal.status === "ACTIVE" && (
                 <button
                   type="button"
@@ -297,14 +297,17 @@ export default function GoalPanel({ revision, onViewHabit }: { revision: number;
           <summary>已完成、取消与归档（{inactive.length}）</summary>
           <div className="goal-list">
             {inactive.map((goal) => (
-              <article className="goal-card goal-card-inactive" key={goal.id}>
+              <article className="goal-card goal-row goal-card-inactive" data-selected={detail?.goal.id === goal.id} key={goal.id}>
+                <div className="goal-row-copy">
                 <header>
-                  <h3>{goal.title}</h3>
+                  <h3 title={goal.title}>{goal.title}</h3>
                   <span className="goal-status">{STATUS_LABELS[goal.status] ?? goal.status}</span>
                 </header>
-                <p>{progressText(goal)}</p>
+                <p className="goal-row-next" title={progressText(goal)}>{progressText(goal)}</p>
+                </div>
                 <div className="goal-actions">
-                  <button type="button" onClick={(event) => {
+                  <button type="button" className="goal-open" aria-expanded={detail?.goal.id === goal.id}
+                    aria-label={`查看目标「${goal.title}」详情`} onClick={(event) => {
                     detailTrigger.current = event.currentTarget;
                     void openDetail(goal.id, false, true);
                   }}>
@@ -337,6 +340,10 @@ export default function GoalPanel({ revision, onViewHabit }: { revision: number;
           {detail.goal.description && <p>{detail.goal.description}</p>}
           {detail.goal.completionCriterion && <p>完成标准：{detail.goal.completionCriterion}</p>}
           <p>{progressText(detail.goal)}</p>
+          {detail.goal.derivedProgress?.percent != null &&
+            <progress className="workbench-progress" value={detail.goal.derivedProgress.percent} max={100}
+              aria-label={`${detail.goal.title}进度`} />}
+          {detail.goal.derivedProgress?.latestProgressAtMs != null && <small className="goal-detail-updated">{latestText(detail.goal)}</small>}
           {detail.goal.nextAction && <p className="goal-next">下一步 · {detail.goal.nextAction}</p>}
           {Boolean(detail.linkedHabits?.length) && <div className="actions">
             <span>关联习惯</span>

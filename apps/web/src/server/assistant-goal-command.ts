@@ -105,6 +105,13 @@ export type SafeGoalAction = ParsedGoalAction & { followUp: string | null };
 
 const question = /[?？]|(?:是不是|要不要|怎么样|如何|为什么)/u;
 const recordWords = /(帮我记|记下来|记录一下|记住|帮我建|帮我添加|帮我定一个目标)/u;
+function requestsGoalCreation(text: string) {
+  const clauses = text.split(/[，,。！？!?；;\r\n]+/u);
+  const creation = /(?:添加|加入|放进|放到|保存|创建|建立)[^。！？!?；;]{0,24}(?:目标|列表)|(?:目标|列表)[^。！？!?；;]{0,24}(?:添加|加入|放进|放到|保存|创建|建立)/u;
+  const refusal = /(?:不要|别|不用|不想|不需要|暂不|先不|不允许)(?:现在|立即|马上|再)?(?:把[^，,]{1,180})?(?:添加|加入|放进|放到|保存|创建|建立)|(?:添加|加入|保存|创建|建立)[^，,]{0,12}(?:以后再|先等等|暂缓)/u;
+  if (clauses.some(clause => creation.test(clause) && refusal.test(clause))) return false;
+  return recordWords.test(text) || goalStatement.test(text) || clauses.some(clause => creation.test(clause));
+}
 const goalStatement =
   /(我想(要)?(?:读|学|研究|提高|完成|做|开发|掌握|练习|看完)|我要(?:读|学|做|完成|开发|掌握)|我准备(?:读|学|做|开发|开始)|我打算(?:长期)?(?:系统)?(?:学|读|研究|开发))/u;
 const hypothetical =
@@ -224,7 +231,7 @@ export function authorizeGoalAction(
   if (action.op === "create_goal") {
     if (question.test(userText) || hypothetical.test(userText) || thirdParty.test(userText))
       return none("这看起来是讨论或假设，我不会建立目标。");
-    if (!recordWords.test(userText) && !goalStatement.test(userText))
+    if (!requestsGoalCreation(userText))
       return none("如果只是随便聊聊，我不会把它记成目标。需要记录时可以说“帮我记下来”。");
     const title = action.title?.trim() ?? "";
     if (title.length < 2 || !titleGrounded(title, userText))

@@ -13,6 +13,23 @@ const goals = [
   { id: OTHER_ID, title: "读完《心理学导论》", status: "ACTIVE" }
 ];
 
+test("an explicit addition to the goal list is creation consent without a magic recording phrase", () => {
+  const proposal = raw({ op: "create_goal", title: "整理一篇读书笔记", goalType: "simple", progressMode: "open" });
+  for (const text of [
+    "请把“整理一篇读书笔记”添加到我的目标列表。完成标准是整理出一篇能回看来源的笔记，先不创建习惯，不设完成日期。",
+    "请添加目标：整理一篇读书笔记，先不创建习惯。",
+    "创建目标“整理一篇读书笔记”。"
+  ]) assert.equal(authorizeGoalAction(proposal, text, []).op, "create_goal");
+  for (const text of [
+    "不要把“整理一篇读书笔记”添加到目标列表。",
+    "先别添加目标“整理一篇读书笔记”。",
+    "如果添加目标“整理一篇读书笔记”。",
+    "同事想整理一篇读书笔记，请添加到目标列表。",
+    "能把“整理一篇读书笔记”添加到目标列表吗？",
+    "聊聊整理一篇读书笔记这个想法。"
+  ]) assert.equal(authorizeGoalAction(proposal, text, []).op, "none");
+});
+
 test("goal status changes and quantities require matching affirmative facts", () => {
   for (const text of [
     "学习 Linux 内核的目标还没完成。",

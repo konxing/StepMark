@@ -90,10 +90,13 @@ export function readDisplayedHabitProposal(history: AssistantHistory,
   const labeledProposals = new Set([...previous.matchAll(/方案([一二三123])/gu)].map((match) => match[1]));
   if (labeledProposals.size > 1 || /(?:另一个习惯|或者.{0,30}习惯|(?:两个|两种|多个|几个)(?:习惯|方案|选择))/u.test(previous)) return null;
   const plainBlock = previous.replace(/\*\*/gu, "");
-  if ([...plainBlock.matchAll(/^\s*(?:[-*]\s*)?(?:习惯)?名称\s*[:：]/gmu)].length > 1 ||
-      [...plainBlock.matchAll(/^\s*(?:[-*]\s*)?具体行为\s*[:：]/gmu)].length > 1) return null;
-  const fields = replies.map((reply) => {
-    const plain = reply.replace(/\*\*/gu, "");
+  const labeledTitles = [...plainBlock.matchAll(/^\s*(?:[-*]\s*)?(?:习惯)?名称\s*[:：]/gmu)];
+  const labeledActions = [...plainBlock.matchAll(/^\s*(?:[-*]\s*)?具体行为\s*[:：]/gmu)];
+  if (labeledActions.length > 1) return null;
+  const fields = replies.flatMap((reply) => reply.split(/(?=^\s{0,3}#{1,6}\s+)/mu).map(section => {
+    // A goal can have its own name. Pair only a habit's name and concrete
+    // behavior within one section, while retaining the full accepted plan.
+    const plain = section.replace(/\*\*/gu, "");
     const titles = [...plain.matchAll(/^\s*(?:[-*]\s*)?(?:习惯)?名称\s*[:：]\s*([^\n]+)$/gmu)];
     const actions = [...plain.matchAll(/^\s*(?:[-*]\s*)?具体行为\s*[:：]\s*([^\n]+)$/gmu)];
     if (titles.length !== 1 || actions.length !== 1) return null;
@@ -102,9 +105,9 @@ export function readDisplayedHabitProposal(history: AssistantHistory,
     const cue = /^\s*(?:[-*]\s*)?触发(?:情境)?\s*[:：]\s*([^\n]+)$/mu.exec(plain)?.[1]?.trim();
     return title.length >= 2 && title.length <= 180 && action.length >= 2 && action.length <= 500
       ? { title, action, cue, sourceText: reply } : null;
-  }).filter((proposal) => proposal !== null);
+  })).filter((proposal) => proposal !== null);
   if (fields.length === 1) return fields[0]!;
-  if (fields.length > 1 || !plan.title || !plan.action) return null;
+  if (fields.length > 1 || labeledTitles.length || labeledActions.length || !plan.title || !plan.action) return null;
   const matchingReplies = replies.filter((reply) => reply.includes(plan.title!) && reply.includes(plan.action!));
   return matchingReplies.length === 1
     ? { title: plan.title, action: plan.action, cue: undefined, sourceText: matchingReplies[0]! } : null;
