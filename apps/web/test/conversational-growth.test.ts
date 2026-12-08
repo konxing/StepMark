@@ -268,6 +268,22 @@ test("a stated yesterday uses the client calendar even when AI invents a nonlite
   assert.equal(authorizeAssistantCommand(raw, "2026-12-05上午有机会，但我没有完成多假设思考。", [habit]).intent, "clarify");
 });
 
+test("a date correction excludes the rejected day and revises the referenced occurrence", () => {
+  const eventId = "00000000-0000-4000-8000-000000000043";
+  const message = "多假设思考，刚才日期说错了，是昨天上午做的，不是今天上午。";
+  const raw = { ...command, intent: "record_opportunity", habitId: habit.id, status: "done", when: "today",
+    eventId, opportunityRelation: "correct", occurredOn: "2026-12-07" };
+  const allowed = authorizeAssistantCommand(raw, message, [habit]);
+  assert.equal(allowed.intent, "record_opportunity");
+  assert.equal(assistantObservedDay("2026-12-09", allowed), "2026-12-08");
+  const oldKey = "session:2026-12-09:morning";
+  assert.deepEqual(resolveOpportunityIdentity("session:2026-12-08:morning", message, [{ id: eventId, opportunityKey: oldKey }],
+    { eventId, relation: "correct" }), { kind: "existing", eventId, key: "session:2026-12-08:morning", refined: true });
+  for (const text of ["今天和昨天都完成了多假设思考。", "多假设思考不是今天，也不是昨天做的。", "多假设思考日期错了，昨天不是我做的。"])
+    assert.equal(authorizeAssistantCommand(raw, text, [habit]).intent, "clarify");
+  assert.equal(authorizeAssistantCommand({ ...raw, eventId: null }, message, [habit]).intent, "clarify");
+});
+
 test("a single leading stated narrative date survives omitted AI timing without guessing across conflicting dates", () => {
   const actionQuote = "我对照租约和请求超时，发现两个预算相等导致准入失败";
   const proposed = [{ op: "create", domain: "thinking", actionQuote }];

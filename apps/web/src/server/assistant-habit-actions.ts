@@ -19,10 +19,12 @@ import { createGoal } from "./goals/plan";
 import { refreshHabitShadowSnapshot } from "./quant-snapshots";
 import { invalidateHabitPredictionEvidence } from "./prediction-record-service";
 import { resolveOpportunityIdentity, refersToExistingOpportunity, isOpportunityCorrection, statesAdditionalOpportunity } from "./assistant-opportunity-identity";
+import { groundedHabitInitiationQuote } from "./habit-annotation-grounding";
 
 export type AssistantHabitResult = {
   reply: string;
   actionStatus?: "needs_clarification";
+  habitContext?: { habitId: string; habitTitle: string; eventId?: string };
   change: null | {
     kind: "habit_created" | "opportunity_recorded" | "reflection_recorded";
     habitId: string;
@@ -222,7 +224,8 @@ async function recordOpportunity(
   });
 
   const evidence = completed ? verifiedInitiationEvidence(command, message) : null;
-  const hasFeeling = completed && command.quote && message.includes(command.quote);
+  const hasFeeling = completed && command.quote && [0, 1, 2, 3, 4].some(level =>
+    groundedHabitInitiationQuote(message, command.quote!, level));
   let change: AssistantHabitResult["change"] = existing && !corrected
     ? null
     : { kind: "opportunity_recorded", habitId: habit.id, habitTitle: habit.title, eventId: event.id };
@@ -261,6 +264,7 @@ async function recordOpportunity(
   const state = completed ? "已执行" : eligible ? "有机会但未执行" : "没有出现触发情境";
   return {
     reply: `${corrected ? "已更正" : existing ? "已核对已有记录" : "已记录"}「${habit.title}」${day}${key.startsWith("session:") ? " 本次独立机会" : ""}，${state}。`,
+    habitContext: { habitId: habit.id, habitTitle: habit.title, eventId: event.id },
     change,
     progress: null
   };
@@ -315,9 +319,11 @@ async function recordReflection(
     : null;
   const evidence = verifiedInitiationEvidence(command, message);
   let linkedEventId = event?.completed && !existingReflection ? event.id : null;
-  if (event?.completed && existingReflection && evidence && canEnrichUnscoredConversationReflection(existingReflection)) {
-    // Keep the earlier vague feeling verbatim. Only its unscored event slot is
-    // superseded, in this same transaction; direct user ratings are never moved.
+  const authorizedFeeling = command.intent === "record_reflection" && command.target?.id === habit.id;
+  if (event?.completed && existingReflection && authorizedFeeling && canEnrichUnscoredConversationReflection(existingReflection)) {
+    // A feeling can be authorized even when no numeric interpretation passes.
+    // Keep the earlier note verbatim and supersede only its unscored event slot
+    // in this transaction; manual and already scored reflections are never moved.
     const released = await tx.habitReflection.updateMany({ where: {
       id: existingReflection.id, habitId: habit.id, eventId: event.id, revision: existingReflection.revision,
       initiationLevel: null, aiLevel: null, aiPromptVersion: "conversation-intent-v1", reviewStatus: "provisional"
@@ -360,6 +366,7 @@ async function recordReflection(
     : `已保存「${habit.title}」的原话感受。由于缺少明确依据，AI 没有擅自给出自然启动评分。`;
   return {
     reply: reply + linkage,
+    habitContext: { habitId: habit.id, habitTitle: habit.title, ...(linkedEventId ? { eventId: linkedEventId } : {}) },
     change: { kind: "reflection_recorded", habitId: habit.id, habitTitle: habit.title, reflectionId:created.id,
       ...(linkedEventId ? {eventId:linkedEventId} : {}) },
     progress: null

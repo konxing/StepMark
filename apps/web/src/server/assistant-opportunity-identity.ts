@@ -1,4 +1,4 @@
-import { canonicalOpportunityKey } from "./assistant-command";
+import { canonicalOpportunityKey, statesOpportunityDateCorrection } from "./assistant-command";
 
 export type OpportunityIdentityCandidate = { id: string; opportunityKey: string; aliases?: readonly string[] };
 export type OpportunityIdentity =
@@ -7,10 +7,10 @@ export type OpportunityIdentity =
   | { kind: "clarify" };
 
 export function refersToExistingOpportunity(message: string) {
-  return /(?:补充|重述|换句话说|同一(?:次|件)|那一次|那次|刚才那|更正|纠正|记错|其实|实际)/u.test(message);
+  return isOpportunityCorrection(message) || /(?:补充|重述|换句话说|同一(?:次|件)|那一次|那次|刚才那|更正|纠正|记错|其实|实际)/u.test(message);
 }
 export function isOpportunityCorrection(message: string) {
-  return /(?:更正|纠正|刚才记错|之前记错|实际|其实)/u.test(message);
+  return statesOpportunityDateCorrection(message) || /(?:更正|纠正|刚才记错|之前记错|实际|其实)/u.test(message);
 }
 export function statesAdditionalOpportunity(message: string) {
   return /(?:又[^。！？!?，,]{0,8}一次|另一次|再一次|新的一次|单独记录)/u.test(message);

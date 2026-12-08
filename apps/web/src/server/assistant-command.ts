@@ -209,6 +209,20 @@ export function canonicalOpportunityKey(key: string) {
 export function assistantObservedDay(localDate: string, command: Pick<SafeAssistantCommand, "when" | "occurredOn">) {
   return command.occurredOn ?? observationDay(localDate, command.when);
 }
+
+export function statesOpportunityDateCorrection(text: string) {
+  return /(?:日期|时间|日子)[^，,。！？!?；;]{0,8}(?:错|不对)|(?:更正|纠正|记错|写错)[^，,。！？!?；;]{0,8}(?:日期|时间|日子)/u.test(text);
+}
+
+/** A rejected date in “是昨天，不是今天” is not a second asserted day.
+ * With a calendar day present, 刚才 can describe the act of correcting it. */
+function statedRelativeOpportunityDay(text: string) {
+  const mentions = [...text.matchAll(/今天|昨天/gu)];
+  const asserted = new Set(mentions.filter(match => !/(?:不是|并非)\s*$/u.test(text.slice(0, match.index)))
+    .map(match => match[0]));
+  if (mentions.length) return asserted.size === 1 ? asserted.has("昨天") ? "yesterday" as const : "today" as const : undefined;
+  return /刚才|刚刚/u.test(text) ? "today" as const : undefined;
+}
 const doneWords =
   /(做了|完成了|已完成|执行了|打卡了|读了|阅读了|跑了|练习了|坚持了|已经做|刚做完|列出了|提出了|检查了|比较了|验证了|核对了|写了|用了)/u;
 const missedWords = /(没做|没完成|没有完成|未执行|没执行|没打卡|忘记|忘了|没有做)/u;
@@ -314,13 +328,11 @@ export function authorizeAssistantCommand(
   if (v.intent === "chat" || v.intent === "clarify") return { ...v, target: null };
   if ((v.intent === "record_opportunity" || v.intent === "record_reflection") &&
       !/\d{4}-\d{2}-\d{2}/u.test(userText)) {
-    const today = /今天|刚才|刚刚/u.test(userText);
-    const yesterday = userText.includes("昨天");
-    if (today !== yesterday) v = { ...v, when: yesterday ? "yesterday" : "today", occurredOn: null };
+    const statedDay = statedRelativeOpportunityDay(userText);
+    if (statedDay) v = { ...v, when: statedDay, occurredOn: null };
   }
   if (v.occurredOn && !userText.includes(v.occurredOn)) {
-    const relativeDay = (v.when === "yesterday" && userText.includes("昨天")) ||
-      (v.when === "today" && userText.includes("今天"));
+    const relativeDay = v.when === statedRelativeOpportunityDay(userText);
     if (!relativeDay || /\d{4}-\d{2}-\d{2}/u.test(userText)) {
       return clarification("请说明这条记录实际发生的日期。你可以使用 YYYY-MM-DD。");
     }
@@ -411,9 +423,10 @@ export function authorizeAssistantCommand(
       "这句看起来是在提问，我不会把它自动写成已执行记录。需要记录的话，请直接说“我今天完成了某某习惯”。"
     );
   if (
-    (userText.includes("昨天") && v.when !== "yesterday") ||
+    (/(?:今天|昨天)/u.test(userText) && !statedRelativeOpportunityDay(userText)) ||
+    (statedRelativeOpportunityDay(userText) && v.when !== statedRelativeOpportunityDay(userText)) ||
     (v.when === "yesterday" && !userText.includes("昨天")) ||
-    (userText.includes("今天") && v.when === "yesterday")
+    (v.when === "today" && statedRelativeOpportunityDay(userText) === "yesterday")
   )
     return clarification("日期不够确定。请说明这次是今天还是昨天的记录。");
   if (v.intent === "record_opportunity") {
@@ -430,9 +443,11 @@ export function authorizeAssistantCommand(
       return clarification(
         "我不确定你是否完成了这次行动，请说清楚“已完成”“有机会未做”或“没有触发机会”。"
       );
+    const datedCorrectionCompletion = v.eventId && v.opportunityRelation === "correct" && statesOpportunityDateCorrection(userText) &&
+      /(?:^|[，,。；;])\s*(?:实际|其实)?是(?:在)?(?:今天|昨天)[^，,。；;]{0,12}(?:做|完成)的/u.test(userText);
     if (
       v.status === "done" &&
-      (!doneWords.test(userText) || missedWords.test(userText) || noCueWords.test(userText))
+      ((!doneWords.test(userText) && !datedCorrectionCompletion) || missedWords.test(userText) || noCueWords.test(userText))
     )
       return clarification("我没有找到明确的“已经执行”证据，请直接告诉我是否完成了。");
     if (

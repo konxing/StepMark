@@ -8,9 +8,32 @@ import { boundConversationContext, readConversationContext } from "../src/server
 import { readHabitGrowthSummaries } from "../src/server/habit-growth-summary";
 import { presentAnalysisResult } from "../src/server/assistant-conversation-jobs";
 import { analyzeAssistantRequest } from "../src/server/assistant-analysis";
+import { readPreviousConversationHabit } from "../src/server/assistant-habit-event-context";
 
 const owner = randomUUID();
 const request: AssistantRequest = { requestId:randomUUID(),message:"好",localDate:"2026-12-07",consentToAI:true };
+
+test("only the exact preceding owned conversation receipt carries an unnamed habit", async () => {
+  const previous = randomUUID(), habit = { id: randomUUID(), title: "十分钟分栏" }, eventId = randomUUID();
+  const body: AssistantRequest = { ...request, responseMode: "conversation", message: "我补充的是同一次。",
+    historyRefs: [`${previous}:user`, `${previous}:assistant`], history: [{ role: "user", text: "这次开始很自然。" }] };
+  const receipt = { analysisIntent: "record_reflection", habitContext: { habitId: habit.id, habitTitle: habit.title, eventId } };
+  let result: unknown = { userMessage: body.history![0]!.text, analysisReceipt: receipt };
+  const db = { assistantAction: { findUnique: async ({ where }: any) => {
+    assert.deepEqual(where.userId_requestId, { userId: owner, requestId: previous });
+    return { intent: "conversation", result };
+  } } } as unknown as PrismaClient;
+  assert.deepEqual(await readPreviousConversationHabit(db, owner, body, [habit]), { ...habit, eventId });
+  result = { userMessage: "另一轮", analysisReceipt: receipt };
+  assert.equal(await readPreviousConversationHabit(db, owner, body, [habit]), undefined);
+  result = { userMessage: body.history![0]!.text, analysisReceipt: { ...receipt, actionStatus: "needs_clarification" } };
+  assert.equal(await readPreviousConversationHabit(db, owner, body, [habit]), undefined);
+  result = { userMessage: body.history![0]!.text, analysisReceipt: receipt };
+  assert.equal(await readPreviousConversationHabit(db, owner, body, []), undefined);
+  const other = { id: randomUUID(), title: "晚间阅读" };
+  assert.equal(await readPreviousConversationHabit(db, owner, { ...body, message: "晚间阅读今天做了。" }, [habit, other]), undefined);
+  assert.equal(await readPreviousConversationHabit(db, owner, { ...body, historyRefs: [] }, [habit]), undefined);
+});
 
 test("conversation fingerprints separate execution mode and keep delivery retry compatible", () => {
   process.env.AI_ASSISTANT_DIGEST_SECRET = "conversation-regression-fixture-secret";

@@ -34,7 +34,7 @@ import { groundAssistantPractice, issuePracticeProof, prepareAssistantPractice }
 import { findPracticeFeedbackEvidence } from "@/server/assistant-practice-actions";
 import { readAssistantPersonalContext } from "@/server/assistant-personal-context";
 import { readConversationContext } from "./assistant-conversation-history";
-import { completedConversationHabit, groundConversationReflectionEvent, readAssistantHabitEventContext } from "./assistant-habit-event-context";
+import { completedConversationHabit, groundConversationReflectionEvent, readAssistantHabitEventContext, readPreviousConversationHabit } from "./assistant-habit-event-context";
 import { PendingHabitCreation, readPendingHabitCreationContext, recoverHabitCreationHistory, waitForPendingHabitCreation } from "./assistant-conversation-dependency";
 
 import type { AssistantRequest } from "./assistant-request";
@@ -52,10 +52,13 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
     const habits = await listOwnHabits(ownerId);
     // Queued conversations already carry their foreground-time snapshot. Legacy
     // requests can resolve complete originals without reading future turns.
-    const history = body.responseMode === "conversation" ? await recoverHabitCreationHistory(db, ownerId, body, habits)
+    const savedHistory = body.responseMode === "conversation" ? await recoverHabitCreationHistory(db, ownerId, body, habits)
       : body.history?.length || body.historyRefs?.length
         ? await readConversationContext(db, ownerId, body.history, body.historyRefs,
             { asOf: contextAt, excludeRequestId: body.requestId }) : [];
+    const previousHabit = await readPreviousConversationHabit(db, ownerId, body, habits);
+    const history = previousHabit ? [...savedHistory, { role: "assistant" as const,
+      text: `上一轮已核对的习惯记录：「${previousHabit.title}」。` }] : savedHistory;
     const contextualBody = { ...body, history };
     const goals = body.includeGoalContext
       ? await listAssistantGoals(db, ownerId, {
@@ -79,7 +82,7 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
       const [growth, practice, habitEvents, pendingHabitPlans] = await Promise.all([
         prepareAssistantGrowth(db, ownerId, contextualBody, currentGrant, { habits, goals }),
         prepareAssistantPractice(db, ownerId, contextualBody),
-        readAssistantHabitEventContext(db, ownerId, body.localDate, body.message, habits, history),
+        readAssistantHabitEventContext(db, ownerId, body.localDate, body.message, habits, history, previousHabit?.eventId),
         readPendingHabitCreationContext(db, ownerId, contextualBody, habits)
       ]);
       const personalGrowth = await readAssistantPersonalContext(db, ownerId, contextualBody, goals, habits,

@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { PrismaClient } from "../src/generated/prisma/client";
+import type { Prisma, PrismaClient } from "../src/generated/prisma/client";
 import type { AssistantHistory } from "@stepmark/contracts";
 import { authorizeAssistantCommand, verifiedInitiationEvidence, type ParsedAssistantCommand } from "../src/server/assistant-command";
 import { completedConversationHabit, groundConversationReflectionEvent, readAssistantHabitEventContext } from "../src/server/assistant-habit-event-context";
-import { canEnrichUnscoredConversationReflection } from "../src/server/assistant-habit-actions";
+import { canEnrichUnscoredConversationReflection, executeAssistantHabitAction } from "../src/server/assistant-habit-actions";
 
 const owner = "00000000-0000-4000-8000-000000000001";
 const habit = { id: "00000000-0000-4000-8000-000000000002", title: "先列假设" };
@@ -92,4 +92,66 @@ test("a specific follow-up may take an unscored conversation event slot without 
   assert.equal(canEnrichUnscoredConversationReflection({ ...previous, initiationLevel: 2 }), false);
   assert.equal(canEnrichUnscoredConversationReflection({ ...previous, aiLevel: 3 }), false);
   assert.equal(canEnrichUnscoredConversationReflection({ ...previous, reviewStatus: "rejected" }), false);
+});
+
+test("an authorized ungraded feeling replaces only an unscored event slot and a completion quote creates no feeling slot", async () => {
+  const text = "这次开始得很自然。";
+  const allowed = authorizeAssistantCommand({ ...proposal, initiationLevel: 3, confidence: .72, quote: "开始得很自然" }, text, [habit], history);
+  assert.equal(allowed.intent, "record_reflection");
+  const command = groundConversationReflectionEvent(allowed, [{ ...event, followsCompletion: true }]);
+  assert.equal(verifiedInitiationEvidence(command, text), null);
+  let previous = { id: "prior-note", eventId: eventId as string | null, revision: 0, initiationLevel: null as number | null,
+    aiLevel: null as number | null, aiPromptVersion: "conversation-intent-v1", reviewStatus: "provisional", note: completedText };
+  const created: Record<string, unknown>[] = [];
+  let released = 0;
+  let priorPresent = true;
+  const tx = {
+    habit: { findFirst: async ({ where }: { where: { id: string; userId: string } }) => {
+      assert.equal(where.id, habit.id); assert.equal(where.userId, owner); return habit;
+    } },
+    habitEvent: {
+      findFirst: async ({ where }: { where: { id: string; habitId: string; habit: { userId: string }; completed: boolean } }) => {
+        assert.equal(where.id, eventId); assert.equal(where.habitId, habit.id);
+        assert.equal(where.habit.userId, owner); assert.equal(where.completed, true); return event;
+      },
+      findUnique: async () => event
+    },
+    habitReflection: {
+      count: async () => 0,
+      findUnique: async () => priorPresent ? previous : null,
+      updateMany: async ({ where }: { where: Record<string, unknown> }) => {
+        assert.equal(where.id, previous.id); assert.equal(where.habitId, habit.id); assert.equal(where.eventId, eventId);
+        assert.equal(where.revision, previous.revision); assert.equal(where.initiationLevel, null); assert.equal(where.aiLevel, null);
+        assert.equal(where.aiPromptVersion, "conversation-intent-v1"); assert.equal(where.reviewStatus, "provisional");
+        released++; previous.eventId = null; previous.reviewStatus = "superseded"; previous.revision++;
+        return { count: 1 };
+      },
+      create: async ({ data }: { data: Record<string, unknown> }) => { created.push(data); return { id: `note-${created.length}` }; }
+    }
+  } as unknown as Prisma.TransactionClient;
+  const args = { tx, userId: owner, localDate: "2026-12-08", message: text, command, model: "fixture" };
+  const result = await executeAssistantHabitAction(args);
+  assert.equal(result?.change?.eventId, eventId);
+  assert.equal(result?.habitContext?.eventId, eventId);
+  assert.equal(created[0]?.eventId, eventId);
+  assert.equal(created[0]?.note, text);
+  assert.equal(created[0]?.initiationLevel, null);
+  assert.equal(created[0]?.aiLevel, null);
+  assert.equal(previous.note, completedText);
+  assert.equal(previous.reviewStatus, "superseded");
+  assert.equal(previous.revision, 1);
+  for (const rating of [{ initiationLevel: 2, aiLevel: null }, { initiationLevel: null, aiLevel: 3 }]) {
+    previous = { ...previous, ...rating, eventId, reviewStatus: "provisional" };
+    assert.equal((await executeAssistantHabitAction(args))?.change?.eventId, undefined);
+    assert.equal(previous.eventId, eventId);
+  }
+  assert.equal(released, 1);
+  const before = created.length;
+  priorPresent = false;
+  const completion = authorizeAssistantCommand({ ...proposal, intent: "record_opportunity", status: "done", when: "yesterday",
+    initiationLevel: null, quote: completedText }, completedText, [habit]);
+  const repeat = await executeAssistantHabitAction({ ...args, command: completion, message: completedText });
+  assert.equal(created.length, before);
+  assert.equal(repeat?.change, null);
+  assert.equal(repeat?.habitContext?.eventId, eventId);
 });

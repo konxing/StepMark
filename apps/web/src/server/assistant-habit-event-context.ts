@@ -2,6 +2,32 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { observationDay, recentHabitContext, type OwnedHabit, type SafeAssistantCommand } from "./assistant-command";
 import type { AssistantHistory } from "@stepmark/contracts";
 import { isOpportunityCorrection } from "./assistant-opportunity-identity";
+import type { AssistantRequest } from "./assistant-request";
+
+/** Only the referenced preceding conversation's committed receipt can carry
+ * an unnamed target forward. Neither a global recent event nor client metadata
+ * can supply this identity. */
+export async function readPreviousConversationHabit(db: PrismaClient, userId: string, body: AssistantRequest,
+  habits: readonly OwnedHabit[]) {
+  const ref = body.historyRefs?.filter(value => value.endsWith(":user")).at(-1);
+  const previousUser = body.history?.filter(turn => turn.role === "user").at(-1)?.text;
+  if (body.responseMode !== "conversation" || !ref || !previousUser) return;
+  const row = await db.assistantAction.findUnique({
+    where: { userId_requestId: { userId, requestId: ref.slice(0, -5) } }, select: { intent: true, result: true }
+  });
+  const data = row?.result as { userMessage?: string; analysisReceipt?: {
+    analysisIntent?: string; actionStatus?: string;
+    habitContext?: { habitId?: string; habitTitle?: string; eventId?: string };
+    change?: { habitId?: string; habitTitle?: string; eventId?: string };
+  } } | undefined;
+  const receipt = data?.analysisReceipt;
+  if (row?.intent !== "conversation" || data?.userMessage !== previousUser || !receipt ||
+    receipt.actionStatus === "needs_clarification" || !["record_opportunity", "record_reflection", "check_progress"].includes(receipt.analysisIntent ?? "")) return;
+  const context = receipt.habitContext ?? receipt.change;
+  const habit = habits.find(habit => habit.id === context?.habitId && habit.title === context.habitTitle);
+  if (!habit || habits.some(other => body.message.includes(other.title) && other.id !== habit.id)) return;
+  return { ...habit, ...(context?.eventId ? { eventId: context.eventId } : {}) };
+}
 
 export type AssistantHabitEventContext = {
   id: string; habitId: string; opportunityKey: string; revision: number;
@@ -10,7 +36,8 @@ export type AssistantHabitEventContext = {
 
 /** Bounded owned events for the stated day, plus an exact prior-turn completion. */
 export async function readAssistantHabitEventContext(
-  db: PrismaClient, userId: string, localDate: string, message: string, habits: readonly OwnedHabit[], history: AssistantHistory = []
+  db: PrismaClient, userId: string, localDate: string, message: string, habits: readonly OwnedHabit[], history: AssistantHistory = [],
+  previousEventId?: string
 ): Promise<AssistantHabitEventContext[]> {
   const named = habits.filter(habit => message.includes(habit.title));
   let target = named.length ? named : recentHabitContext(history, habits);
@@ -30,12 +57,14 @@ export async function readAssistantHabitEventContext(
     habit: { userId, archivedAt: null }, habitId: target[0]!.id,
     ...(isOpportunityCorrection(message) ? {} : {
       OR: [{ opportunityKey: `daily:${day}` }, { opportunityKey: { startsWith: `session:${day}:` } },
-        ...(followsUndatedReply ? [{ context: { path: ["sourceQuote"], equals: previousUser! } }] : [])]
+        ...(followsUndatedReply ? [{ context: { path: ["sourceQuote"], equals: previousUser! } },
+          ...(previousEventId ? [{ id: previousEventId }] : [])] : [])]
     })
   }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 12,
   select: { id:true, habitId:true, opportunityKey:true, revision:true, eligible:true, completed:true, context:true } });
   const priorCompletions = rows.filter(row => row.completed && row.eligible && row.context &&
-    typeof row.context === "object" && !Array.isArray(row.context) && row.context.sourceQuote === previousUser);
+    typeof row.context === "object" && !Array.isArray(row.context) &&
+    (row.context.sourceQuote === previousUser || row.id === previousEventId));
   return rows.map(({ context, ...row }) => {
     const source = context && typeof context === "object" && !Array.isArray(context) && typeof context.sourceQuote === "string"
       ? context.sourceQuote : undefined;
