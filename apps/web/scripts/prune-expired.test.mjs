@@ -33,6 +33,10 @@ test("periodic retention retries failures and deletes only configured metadata",
   ]);
   assert.equal(queries[0][0],"BEGIN");
   assert.equal(queries.at(-1)[0],"COMMIT");
+  const receiptQuery=queries.find(([sql])=>sql.startsWith('DELETE FROM "AssistantAction"'))[0];
+  assert.match(receiptQuery,/receipt\."intent" <> 'conversation'/u);
+  assert.match(receiptQuery,/conversation\."userId" = receipt\."userId"/u);
+  assert.match(receiptQuery,/conversation\.result->>'analysisRequestId' = receipt\."requestId"::text/u);
   time+=day-1;
   await retention();
   assert.equal(attempts,2);

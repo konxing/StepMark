@@ -11,6 +11,7 @@ import { readChatAutomaticity } from "@/server/chat-automaticity";
 import { buildHabitDynamics } from "@/server/habit-dynamics";
 import { QUANT_MODELS } from "@/server/quant-models";
 import { ApiError, errorResponse, principalFromRequest } from "@/server/security";
+import { legacyHabitSourceIds, usableHabitSourceValue } from "@/server/habit-source-policy";
 export const runtime = "nodejs";
 /**
  * Owner scoping is mandatory. 120 recent direct ratings evaluated, 12 distinct days retained; no LLM call
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
       select: { id: true, reviewEnabled: true }
     });
     if (!habit) throw new ApiError(404, "NOT_FOUND");
-    const [counts, reflections, aiAnnotationCount, chatAutomaticity, events] = await Promise.all([
+    const [counts, reflections, aiAnnotationCount, chatAutomaticity, events, legacyHabits] = await Promise.all([
       readHabitOpportunityCounts(db, [id]),
       // Fetch DIRECT user-rated evidence independently. A large number of
       // recent AI-only notes must never push historical self-ratings out of
@@ -52,7 +53,8 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
           outcomeState: true,
           contextTag: true
         }
-      })
+      }),
+      legacyHabitSourceIds(db, p.userId, [id])
     ]);
     const { completed, eligible, lastCompletedAtMs, recentOpportunities } = counts.get(id)!;
     const progress = calculateHabitProgress({
@@ -76,7 +78,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
         observedAt: row.observedAt,
         timePrecision: row.timePrecision,
         opportunityKey: row.event?.opportunityKey ?? null,
-        initiationLevel: row.initiationLevel,
+        initiationLevel: row.aiPromptVersion === "literal-self-report-v1" ? null : row.initiationLevel,
         executionLevel: row.executionLevel
       }))
     });
@@ -108,7 +110,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
         dynamics,
         activeModelVersion: "habit-evidence-baseline-v1",
         shadowState:
-          shadowSnapshot && shadowModel
+          shadowSnapshot && shadowModel && usableHabitSourceValue(shadowSnapshot.state, legacyHabits.has(id))
             ? {
                 ...shadowState,
                 // Earlier @2 snapshots were also calculated at the last evidence date.

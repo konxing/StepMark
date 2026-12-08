@@ -11,7 +11,7 @@ type SendPermissions = {
 };
 
 export function freezeChatRequest(input: SendPermissions & {
-  message: string; history: AssistantHistory; selectedGoalId?: string | undefined;
+  message: string; history: AssistantHistory; historyRefs?: string[]; selectedGoalId?: string | undefined;
   selectedPractice?: PracticeReference | undefined; growthEvidenceTarget?: PracticeReference | undefined;
 }, now = new Date(), requestId = crypto.randomUUID()) {
   const localDate = [
@@ -30,7 +30,8 @@ export function freezeChatRequest(input: SendPermissions & {
     ...(input.selectedPractice ? { selectedPractice: { ...input.selectedPractice } } : {}),
     ...(input.recordEvidence && input.growthEvidenceTarget ? { growthEvidenceTarget: { ...input.growthEvidenceTarget } } : {}),
     ...(input.personalGrowth ? { personalGrowthContext: "summary-v1" as const } : {}),
-    history: input.history.map(({ role, text }) => ({ role, text }))
+    history: input.history.map(({ role, text }) => ({ role, text })),
+    ...(input.historyRefs?.length ? { historyRefs: [...input.historyRefs] } : {})
   };
 }
 

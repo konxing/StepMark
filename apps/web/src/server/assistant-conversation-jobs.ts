@@ -6,20 +6,50 @@ import { acquireAiAdmission, AiCapacityError } from "./ai-admission";
 import { ApiError } from "./security";
 import { requireMatchingAssistantRequest } from "./assistant-receipt";
 import type { JobHandler } from "./model-fit/contracts";
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { PendingHabitCreation } from "./assistant-conversation-dependency";
+import type { AssistantResult } from "./assistant-execute";
+
+export function presentAnalysisResult<T extends AssistantResult>(analyzed: T, conversationRequestId: string, message: string) {
+  const wrote = Boolean(analyzed.change || analyzed.goal || analyzed.progress || analyzed.workEvidenceAdded);
+  const needsClarification = analyzed.analysisIntent === "clarify" || analyzed.actionStatus === "needs_clarification";
+  const assent = /^(?:好|好的|可以|行|嗯|同意|就这样|就按这个)[。！!\s]*$/u.test(message);
+  const notice = [analyzed.change ? `已保存${analyzed.change.habitTitle}的记录。` : "",
+    analyzed.goal ? "目标已更新。" : "", analyzed.workEvidenceAdded ? `已记录 ${analyzed.workEvidenceAdded} 条成长证据。` : "",
+    needsClarification && !analyzed.change
+      ? `${wrote ? "仍有未保存的部分。" : "本次没有保存新的习惯或目标。"}${analyzed.reply}`
+      : !wrote && assent ? `本次没有保存新的习惯或目标。${analyzed.reply}` : ""].filter(Boolean).join("\n");
+  return { ...analyzed, conversationRequestId,
+    ...(analyzed.progress ? { analysisReply: analyzed.reply } : {}), ...(notice ? { analysisNotice: notice } : {}) };
+}
+
+async function retainAnalysisWithConversation(db: PrismaClient, userId: string, requestId: string, result: unknown) {
+  const where = { userId_requestId: { userId, requestId } };
+  const conversation = await db.assistantAction.findUnique({ where, select: { intent: true, result: true } });
+  if (conversation?.intent !== "conversation") return;
+  await db.assistantAction.update({ where, data: { result: JSON.parse(JSON.stringify({
+    ...(conversation.result as object), analysisReceipt: result
+  })) as Prisma.InputJsonValue } });
+}
 
 const payload = z.object({ body: assistantRequestSchema, sessionBinding: z.string() });
 export const conversationAnalysisHandler: JobHandler = {
   matches: job => job.jobType === CONVERSATION_ANALYSIS_JOB && job.modelCode === CONVERSATION_ANALYSIS_MODEL && job.subjectType === "conversation",
   available: true,
   terminalStatus: error => error instanceof ApiError && error.code === "ASSISTANT_RESEARCH_AUTHORIZATION_CHANGED" ? "CANCELLED" : undefined,
-  deferUntil: (error, now) => error instanceof AiCapacityError ? new Date(now.getTime() + error.retryAfter * 1000) : undefined,
+  deferUntil: (error, now) => error instanceof PendingHabitCreation ? error.retryAt
+    : error instanceof AiCapacityError ? new Date(now.getTime() + error.retryAfter * 1000) : undefined,
   prepare: ({ db, job, fence }) => ({
     run: async () => {
       const input = payload.parse(job.inputPayload);
       const receipt = await db.assistantAction.findUnique({ where: { userId_requestId: { userId:job.userId, requestId:input.body.requestId } } });
       if (receipt) {
         requireMatchingAssistantRequest(receipt,assistantRequestFingerprint(job.userId,input.body));
-        return receipt.result;
+        const result = presentAnalysisResult(receipt.result as AssistantResult, job.subjectId, input.body.message);
+        await db.assistantAction.update({ where: { userId_requestId: { userId: job.userId, requestId: input.body.requestId } },
+          data: { result: JSON.parse(JSON.stringify(result)) } });
+        await retainAnalysisWithConversation(db, job.userId, job.subjectId, result);
+        return result;
       }
       const owner = await db.user.findFirst({ where:{id:job.userId,deletedAt:null}, select:{id:true} });
       if (!owner) throw new Error("CONVERSATION_OWNER_UNAVAILABLE");
@@ -27,18 +57,14 @@ export const conversationAnalysisHandler: JobHandler = {
       try {
         const analyzed = await analyzeAssistantRequest(db, job.userId, input.body,
           assistantRequestFingerprint(job.userId, input.body), input.sessionBinding, fence.signal, permit);
-        const wrote = Boolean(analyzed.change || analyzed.goal || analyzed.progress || analyzed.workEvidenceAdded);
-        const needsClarification = "analysisIntent" in analyzed && analyzed.analysisIntent === "clarify";
-        const assent = /^(?:好|好的|可以|行|嗯|同意|就这样|就按这个)[。！!\s]*$/u.test(input.body.message);
-        const notice = [analyzed.change ? `已保存${analyzed.change.habitTitle}的记录。` : "",
-          analyzed.goal ? "目标已更新。" : "", analyzed.workEvidenceAdded ? `已记录 ${analyzed.workEvidenceAdded} 条成长证据。` : "",
-          !wrote && (needsClarification || assent) ? `本次没有保存新的习惯或目标。${analyzed.reply}` : ""].filter(Boolean).join("\n");
-        const result = { ...analyzed, ...(notice ? {analysisNotice:notice} : {}) };
+        const result = presentAnalysisResult(analyzed, job.subjectId, input.body.message);
         const stored = await db.assistantAction.findUnique({ where:{ userId_requestId:{userId:job.userId,requestId:input.body.requestId} }, select:{result:true} });
         await db.assistantAction.upsert({ where:{ userId_requestId:{userId:job.userId,requestId:input.body.requestId} },
           create:{ userId:job.userId,requestId:input.body.requestId,intent:"conversation_analysis",
             messageDigest:assistantRequestFingerprint(job.userId,input.body),result:JSON.parse(JSON.stringify(result)) },
           update:{result:{...(stored?.result as object ?? {}),...JSON.parse(JSON.stringify(result))}} });
+        await retainAnalysisWithConversation(db, job.userId, job.subjectId,
+          { ...(stored?.result as object ?? {}), ...result });
         return result;
       } finally { await permit.release(); }
     },

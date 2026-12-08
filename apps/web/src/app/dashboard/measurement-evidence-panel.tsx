@@ -39,7 +39,13 @@ function AbilityDetails({ item, onViewHabit, comparisonKey, onCompare }: {
     <article className="ability-evidence-card">
       <h3>{abilityDisplayNames[item.abilityCode]}</h3>
       <p><strong>{track && `${track.label} `}{formatAbilityScore(item.overallScore ?? track?.score ?? null, 2)}</strong></p>
-      <small>{abilityStatusLabel(item)} · 已覆盖 {item.coverage.observed}/{item.coverage.required} 项</small>
+      <small className="ability-current-state">{abilityStatusLabel(item)}</small>
+      <p className="ability-state-reason">{item.note}</p>
+      <p className="ability-next-step"><span>下一步</span>{awaitingEvidence.length
+        ? `补充${awaitingEvidence.slice(0, 2).join("、")}相关的真实任务和结果。`
+        : item.stale ? "补充近期同类任务的实际表现。" : "保留下一次行动、反馈与调整的具体材料。"}</p>
+      <details className="ability-card-detail"><summary>范围与证据数量</summary>
+      <small>已覆盖 {item.coverage.observed}/{item.coverage.required} 项</small>
       {track && <small>综合分尚在形成</small>}
       {item.scope && <small>范围 {item.scope.label}</small>}
       {item.coverage.labels.length > 0 && <small>已覆盖 {item.coverage.labels.join("、")}</small>}
@@ -52,6 +58,7 @@ function AbilityDetails({ item, onViewHabit, comparisonKey, onCompare }: {
       {item.delta.comparable && item.delta.value !== null && (
         <small>近 7 天 {item.delta.value > 0 ? "+" : ""}{item.delta.value.toFixed(2)} 分</small>
       )}
+      </details>
       {item.tracks.length > 0 && (
         <details className="ability-card-detail">
           <summary>查看各项表现和范围</summary>
@@ -104,7 +111,9 @@ function AbilityDetails({ item, onViewHabit, comparisonKey, onCompare }: {
           </ul>
         </details>
       )}
-      <small>模型版本 {item.model.version}{item.scope && ` · 量规 ${item.scope.rubricVersion}`}</small>
+      <details className="ability-card-detail"><summary>方法与版本</summary>
+        <small>模型版本 {item.model.version}{item.scope && ` · 量规 ${item.scope.rubricVersion}`}</small>
+      </details>
       {item.validation && (
         <details className="ability-card-detail">
           <summary>本人后续表现核验</summary>

@@ -31,7 +31,8 @@ export const assistantRequestSchema = z.strictObject({
   personalGrowthContext: z.literal("summary-v1").optional(),
   practiceScope: z.literal("conversation-v1").optional(),
   selectedPractice: z.strictObject({ id: z.uuid(), revision: z.int().min(0).max(2_147_483_647) }).optional(),
-  history: assistantHistorySchema.optional()
+  history: assistantHistorySchema.optional(),
+  historyRefs: z.array(z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:(?:user|assistant)$/iu)).max(128).optional()
 }).refine((input) => input.researchGrantAt === undefined || input.consentToResearch === true)
   .refine((input) => !input.growthEvidenceTarget ||
     (input.consentUserId && input.recordGrowthEvidence && input.growthEvidenceScope === "history-v1"))
@@ -59,6 +60,7 @@ export function assistantRequestFingerprint(ownerId: string, body: AssistantRequ
   // Delivery (streamed/buffered) may change on a retry. The execution mode may
   // not: a conversation receipt must never replay as an executed command.
   if (body.responseMode) normalized.push(["responseMode", body.responseMode]);
+  if (body.historyRefs) normalized.push(["historyRefs", body.historyRefs]);
   const digest = assistantMessageDigest(JSON.stringify(["assistant-request-v2", normalized]));
   return "v2." + Buffer.from(digest, "hex").toString("base64url");
 }

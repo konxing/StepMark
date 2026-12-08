@@ -12,6 +12,7 @@ import type { AssistantPracticeProposal, PracticeReference } from "@/lib/assista
 import type { AssistantGoalPlanProposal } from "@stepmark/contracts";
 import { AssistantGoalPlanCard } from "./assistant-goal-plan-card";
 import { ChatMarkdown } from "./chat-markdown";
+import { chatRequestHistory, mergeChatHistory, upsertChatMessage, type ChatMessage } from "./assistant-message-state";
 
 const assistantEndpoint = "/api/v1/assistant";
 const availabilityLabels = {
@@ -35,11 +36,13 @@ type Reply = {
   workEvidenceAdded?: number;
   growthEvidence?: { status: string; reviewPending?: boolean; reviewUnavailable?: boolean };
   goal?: unknown;
-  decision?: ResearchDecision;
-  practiceProposal?: AssistantPracticeProposal;
-  goalPlanProposal?: AssistantGoalPlanProposal;
+  decision?: ResearchDecision | undefined;
+  practiceProposal?: AssistantPracticeProposal | undefined;
+  goalPlanProposal?: AssistantGoalPlanProposal | undefined;
   analysisRequestId?: string;
   analysisNotice?: string;
+  analysisReply?: string;
+  conversationRequestId?: string;
 };
 type AssistantReply = Reply & { error?: { code: string } };
 type ResearchOutcome = {
@@ -56,7 +59,7 @@ type ResearchOutcome = {
   resultSummary?: unknown;
 };
 type ResearchDecision = { decisionId: string; outcomes: ResearchOutcome[] };
-type Bubble = { id: string; role: "assistant" | "user"; text: string };
+type Bubble = ChatMessage & { receipt?: Reply | undefined; analysisRequestId?: string };
 type ChatPreferences = { consent: boolean; recordEvidence: boolean; researchConsent: boolean; personalGrowth: boolean };
 const defaultPreferences: ChatPreferences = {
   consent: false,
@@ -140,6 +143,20 @@ function validResearchDecision(value: unknown): ResearchDecision | null {
     : null;
 }
 
+function ResearchCard({ decision }: { decision: ResearchDecision }) {
+  return <details className="assistant-research" aria-label="本次研究任务">
+    <summary>本次研究 · {hasActiveResearch(decision) ? "后台处理中" : "查看结果"}</summary>
+    <p>研究结果供进一步核对。</p>
+    {decision.outcomes.map((outcome, index) => <div key={outcome.jobId ?? `${outcome.capabilityRef}:${outcome.targetRef}:${index}`}>
+      <p>{outcome.capabilityRef} · {outcome.status === "queued" ? researchStatusLabels[outcome.jobStatus ?? "PENDING"] ?? "状态未知"
+        : outcome.status === "rejected" ? "未排队" : outcome.status === "no_action" ? "无需后台研究" : outcome.status}</p>
+      {outcome.modelVersion && <p>研究模型版本：{outcome.modelVersion}</p>}
+      {(outcome.errorCode || outcome.reason) && <p>原因：{outcome.errorCode ?? outcome.reason}</p>}
+      {researchResultText(outcome.resultSummary) && <p>{researchResultText(outcome.resultSummary)}</p>}
+    </div>)}
+  </details>;
+}
+
 function waitForResearchPoll(signal: AbortSignal, delayMs: number) {
   return new Promise<void>((resolve) => {
     if (signal.aborted) {
@@ -211,6 +228,9 @@ export default function AssistantChatPanel({
   onChanged: (habitId: string | null) => Promise<void>;
 }) {
   const [messages, setMessages] = useState<Bubble[]>([]);
+  const [historyCursor, setHistoryCursor] = useState<string | null>(null);
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const analysisParents = useRef(new Map<string, string>());
   const [historyHost, setHistoryHost] = useState<HTMLElement | null>(null);
   const analysisPolls = useRef(new Set<string>());
   const [draft, setDraft] = useState("");
@@ -219,8 +239,6 @@ export default function AssistantChatPanel({
   const [selectedGoalId, setSelectedGoalId] = useState<string>();
   const [selectedPractice, setSelectedPractice] = useState<PracticeReference>();
   const [growthEvidenceTarget, setGrowthEvidenceTarget] = useState<PracticeReference>();
-  const [practiceProposal, setPracticeProposal] = useState<AssistantPracticeProposal>();
-  const [goalPlanProposal, setGoalPlanProposal] = useState<AssistantGoalPlanProposal>();
   const [preferences, setPreferences] = useState(defaultPreferences);
   const [researchBusy, setResearchBusy] = useState(false);
   const [researchDecision, setResearchDecision] = useState<ResearchDecision | null>(null);
@@ -259,20 +277,85 @@ export default function AssistantChatPanel({
     const controller = new AbortController();
     const taskOwner = consentUser;
     try { setDraft(localStorage.getItem(`stepmark-chat-draft:${taskOwner}`) ?? ""); } catch {}
+    setHistoryBusy(true);
     void fetch(`${assistantEndpoint}?view=history`, { signal: controller.signal, cache: "no-store" }).then(async response => {
       if (!response.ok) return;
-      const data = await response.json() as { userId: string; messages: Bubble[]; pendingAnalysisIds?: string[] };
+      const data = await response.json() as { userId: string; messages: Bubble[]; pendingAnalysisIds?: string[]; nextCursor?: string | null };
       if (!controller.signal.aborted && owner.current === taskOwner && data.userId === taskOwner) {
-        setMessages(data.messages);
+        rememberAnalysisParents(data.messages);
+        setMessages(current => mergeChatHistory(current, data.messages));
+        setHistoryCursor(data.nextCursor ?? null);
         for (const requestId of data.pendingAnalysisIds ?? []) void watchAnalysis(requestId, taskOwner);
       }
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => {
+      if (!controller.signal.aborted && owner.current === taskOwner) setHistoryBusy(false);
+    });
     return () => controller.abort();
   }, [consentUser]);
   useEffect(() => {
     if (!consentUser) return;
     try { localStorage.setItem(`stepmark-chat-draft:${consentUser}`, draft); } catch {}
   }, [draft, consentUser]);
+
+  function rememberAnalysisParents(items: Bubble[]) {
+    for (const item of items) {
+      if (item.analysisRequestId) analysisParents.current.set(item.analysisRequestId, item.turnId ?? item.id.split(":")[0]!);
+      if (item.id.endsWith(":receipt") && item.turnId) analysisParents.current.set(item.id.split(":")[0]!, item.turnId);
+    }
+  }
+
+  async function loadEarlierHistory() {
+    if (!consentUser || !historyCursor || historyBusy) return;
+    const taskOwner = consentUser;
+    const scroll = transcript.current;
+    const height = scroll?.scrollHeight ?? 0;
+    const top = scroll?.scrollTop ?? 0;
+    setHistoryBusy(true);
+    try {
+      const response = await fetch(`${assistantEndpoint}?view=history&before=${encodeURIComponent(historyCursor)}`, { cache: "no-store" });
+      const data = await response.json() as { userId: string; messages: Bubble[]; nextCursor?: string | null };
+      if (!response.ok || owner.current !== taskOwner || data.userId !== taskOwner) return;
+      followsLatest.current = false;
+      rememberAnalysisParents(data.messages);
+      setMessages(current => mergeChatHistory(current, data.messages));
+      setHistoryCursor(data.nextCursor ?? null);
+      requestAnimationFrame(() => { if (scroll) scroll.scrollTop = top + scroll.scrollHeight - height; });
+    } catch { if (owner.current === taskOwner) setNotice("较早对话暂未读取，请重试。", "warning"); }
+    finally { if (owner.current === taskOwner) setHistoryBusy(false); }
+  }
+
+  function attachReceipt(requestId: string, receipt: Reply, text = receipt.analysisNotice ?? "") {
+    const turnId = receipt.conversationRequestId ?? analysisParents.current.get(requestId) ?? requestId;
+    analysisParents.current.set(requestId, turnId);
+    setMessages(current => upsertChatMessage(current, { id: `${requestId}:receipt`, turnId,
+      role: "assistant", kind: receipt.analysisReply ? "answer" : "status",
+      text: receipt.analysisReply ?? text, receipt }));
+  }
+
+  function dismissCard(messageId: string, field: "practiceProposal" | "goalPlanProposal", text?: string) {
+    setMessages(current => {
+      const parent = current.find(item => item.id === messageId);
+      const updated = current.map(item => item.id === messageId
+        ? { ...item, receipt: item.receipt ? { ...item.receipt, [field]: undefined } : undefined } : item);
+      return text && parent ? upsertChatMessage(updated, { id: `${messageId}:action-receipt`,
+        turnId: parent.turnId ?? parent.id.split(":")[0]!, role: "assistant", kind: "status", text }) : updated;
+    });
+  }
+
+  function clearCards() {
+    setMessages(current => current.map(item => item.receipt
+      ? { ...item, receipt: { ...item.receipt, practiceProposal: undefined, goalPlanProposal: undefined, decision: undefined } } : item));
+  }
+
+  function attachResearch(requestId: string, decision: ResearchDecision) {
+    const turnId = analysisParents.current.get(requestId) ?? requestId;
+    setMessages(current => {
+      const existing = current.find(item => item.id === `${requestId}:receipt`);
+      return upsertChatMessage(current, { id: `${requestId}:receipt`, turnId, role: "assistant", kind: "status",
+        text: existing?.text ?? "", ...existing,
+        receipt: { reply: "", change: null, progress: null, ...existing?.receipt, decision } });
+    });
+  }
 
   async function watchAnalysis(requestId: string, taskOwner: string) {
     if (analysisPolls.current.has(requestId)) return;
@@ -289,20 +372,16 @@ export default function AssistantChatPanel({
         const text = recovered.errorCode === "ASSISTANT_RESEARCH_AUTHORIZATION_CHANGED"
           ? "研究授权已变化，本次后台分析已取消。可重新授权后发送新的请求。"
           : "本次后台分析未完成，对话已保留。需要保存的内容可重新发送，系统会检查已有记录。";
-        setMessages(previous => [...previous.filter(item => item.id !== `${requestId}:receipt`),
-          {id:`${requestId}:receipt`,role:"assistant",text}]);
+        attachReceipt(requestId, {reply:"",change:null,progress:null}, text);
         return;
       }
       if (!recovered.receipt) continue;
       const receipt = recovered.receipt;
       void watchResearchDecision(requestId, receipt.decision ?? recovered.decision, taskOwner);
-      if (receipt.practiceProposal) setPracticeProposal(receipt.practiceProposal);
-      if (receipt.goalPlanProposal) setGoalPlanProposal(receipt.goalPlanProposal);
       const notes = receipt.analysisNotice ?? [receipt.change ? `已保存${receipt.change.habitTitle}的记录。` : "",
         receipt.goal ? "目标已更新。" : "", receipt.workEvidenceAdded ? `已记录 ${receipt.workEvidenceAdded} 条成长证据。` : ""]
         .filter(Boolean).join("\n");
-      if (notes) setMessages(previous => [...previous.filter(item => item.id !== `${requestId}:receipt`),
-        { id: `${requestId}:receipt`, role: "assistant", text: notes }]);
+      attachReceipt(requestId, receipt, notes);
       if (receipt.change || receipt.goal || receipt.progress || receipt.workEvidenceAdded) {
         window.dispatchEvent(new Event("stepmark-work-evidence-changed"));
         void onChanged(receipt.change?.habitId ?? receipt.progress?.habitId ?? null);
@@ -339,7 +418,7 @@ export default function AssistantChatPanel({
 
   useEffect(() => {
     if (visible && followsLatest.current && messages.length) goToLatest();
-  }, [visible, messages, busy, practiceProposal, goalPlanProposal, researchDecision]);
+  }, [visible, messages, busy, researchDecision]);
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     const id = query.get("practice");
@@ -379,7 +458,7 @@ export default function AssistantChatPanel({
           : null;
         if (controller.signal.aborted) return;
         if (owner.current && owner.current !== data.userId) {
-          setSelectedPractice(undefined); setGrowthEvidenceTarget(undefined); setPracticeProposal(undefined);
+          setSelectedPractice(undefined); setGrowthEvidenceTarget(undefined); clearCards();
         }
         owner.current = data.userId;
         researchGrantAt.current = research?.granted === true && typeof research.grantedAt === "string" ? research.grantedAt : undefined;
@@ -406,7 +485,7 @@ export default function AssistantChatPanel({
       const next = readPreferences(userId);
       researchAllowed.current = next.consent && next.researchConsent;
       setPreferences(next);
-      if (!next.consent || !next.personalGrowth) setPracticeProposal(undefined);
+      if (!next.consent || !next.personalGrowth) clearCards();
       setRetry((pending) => pending && !permitsOriginalRequest(pending, { ...next, userId, researchGrantAt: researchGrantAt.current })
         ? { ...pending, receiptOnly: true } : pending);
     };
@@ -425,9 +504,9 @@ export default function AssistantChatPanel({
     researchAllowed.current = next.consent && next.researchConsent;
     setPreferences(next);
     if (!next.recordEvidence) setGrowthEvidenceTarget(undefined);
-    if (!next.consent || (!next.personalGrowth && preferences.personalGrowth)) setPracticeProposal(undefined);
+    if (!next.consent || (!next.personalGrowth && preferences.personalGrowth)) clearCards();
     if (!next.consent || (!next.personalGrowth && preferences.personalGrowth) ||
-        (!next.researchConsent && preferences.researchConsent)) setGoalPlanProposal(undefined);
+        (!next.researchConsent && preferences.researchConsent)) clearCards();
     setRetry((pending) => pending && !permitsOriginalRequest(pending, { ...next, userId: consentUser, researchGrantAt: researchGrantAt.current })
       ? { ...pending, receiptOnly: true } : pending);
     setNotice("");
@@ -484,6 +563,7 @@ export default function AssistantChatPanel({
     try { sessionStorage.setItem(researchRequestKey(taskOwner), requestId); } catch {}
     stopResearchPolling();
     setResearchDecision(decision);
+    attachResearch(requestId, decision);
     if (!hasActiveResearch(decision)) return;
     const controller = new AbortController();
     researchPoll.current = { requestId, controller };
@@ -505,6 +585,7 @@ export default function AssistantChatPanel({
         const latest = validResearchDecision(body.decision);
         if (!latest || latest.decisionId !== decision.decisionId || !current()) continue;
         setResearchDecision(latest);
+        attachResearch(requestId, latest);
         if (!hasActiveResearch(latest)) {
           stopResearchPolling();
           return;
@@ -534,7 +615,8 @@ export default function AssistantChatPanel({
     activeRequest.current?.abort();
     activeRequest.current = null;
     setMessages([]);
-    setGoalPlanProposal(undefined);
+    analysisParents.current.clear();
+    setHistoryCursor(null);
     setRetry(null);
     setDraft("");
     setSelectedGoalId(undefined);
@@ -592,9 +674,9 @@ export default function AssistantChatPanel({
     const permissions = { userId: consentUser, ...preferences, researchGrantAt: researchGrantAt.current };
     const pending = retry ?? { body: freezeChatRequest({
       ...permissions, message, selectedGoalId, selectedPractice, growthEvidenceTarget,
-      history: messages.filter(item => !item.id.endsWith(":receipt")).slice(-32)
-        .map(({ role, text }) => ({ role, text: text.trim().slice(0, 2800).trimEnd() }))
-        .filter((item) => item.text)
+      history: chatRequestHistory(messages),
+      historyRefs: messages.filter(item => !item.kind || item.kind === "message")
+        .map(item => item.id).filter(id => /^[0-9a-f-]{36}:(?:user|assistant)$/iu.test(id)).slice(-128)
     }), receiptOnly: false };
     const requestId = pending.body.requestId;
     setRetry(pending);
@@ -604,7 +686,7 @@ export default function AssistantChatPanel({
     setDraft(message);
     if (!retry) {
       setMessages((previous) =>
-        [...previous, { id: crypto.randomUUID(), role: "user" as const, text: message }].slice(-128)
+        upsertChatMessage(previous, { id: `${requestId}:user`, turnId: requestId, role: "user" as const, text: message })
       );
     }
 
@@ -649,7 +731,7 @@ export default function AssistantChatPanel({
           const reader = response.body.getReader();
           const decoder = new TextDecoder();
           let buffer = "", text = "";
-          const streamingId = `${requestId}:streaming`;
+          const streamingId = `${requestId}:assistant`;
           while (true) {
             const chunk = await reader.read();
             if (chunk.done) break;
@@ -665,12 +747,11 @@ export default function AssistantChatPanel({
               if (event === "complete") data = payload;
               if (event === "delta" && current()) {
                 text += payload.text;
-                setMessages(previous => [...previous.filter(item => item.id !== streamingId), { id: streamingId, role: "assistant", text }]);
+                setMessages(previous => upsertChatMessage(previous, { id: streamingId, turnId: requestId, role: "assistant", text }));
               }
             }
           }
           reader.releaseLock();
-          setMessages(previous => previous.filter(item => item.id !== streamingId));
         } else data = (await response.json().catch(() => null)) as AssistantReply | null;
         if (!current()) return;
         const code = data?.error?.code;
@@ -710,6 +791,7 @@ export default function AssistantChatPanel({
         throw new Error("AI 返回的数据无效，请稍后重试。");
       }
       if (data.analysisRequestId) {
+        analysisParents.current.set(data.analysisRequestId, requestId);
         // Remember the async receipt before its decision exists, so a reload
         // can recover research that finished while this page was closed.
         if (pending.body.consentToResearch && researchAllowed.current) {
@@ -723,8 +805,6 @@ export default function AssistantChatPanel({
       setSelectedGoalId(undefined);
       setGrowthEvidenceTarget(undefined);
       const researchVisible = !pending.body.consentToResearch || researchAllowed.current;
-      if (researchVisible && data.practiceProposal) setPracticeProposal(data.practiceProposal);
-      if (researchVisible && data.goalPlanProposal) setGoalPlanProposal(data.goalPlanProposal);
       const followUp = researchVisible && typeof data.followUp === "string" ? data.followUp.trim() : "";
       const lines = [researchVisible ? data.reply : "这条请求已处理。研究授权已变化。"];
       if (typeof data.workEvidenceAdded === "number" && data.workEvidenceAdded > 0) {
@@ -736,12 +816,9 @@ export default function AssistantChatPanel({
       else if (data.growthEvidence?.reviewUnavailable) lines.push("材料已保存，能力评价暂未完成。");
       const reply = lines.join("\n");
       const assistantText = followUp && !reply.includes(followUp) ? `${reply}\n${followUp}` : reply;
-      setMessages((previous) =>
-        [
-          ...previous,
-          { id: crypto.randomUUID(), role: "assistant" as const, text: assistantText }
-        ].slice(-128)
-      );
+      setMessages(previous => upsertChatMessage(previous, { id: `${requestId}:assistant`, turnId: requestId,
+        role: "assistant", text: assistantText, ...(data.analysisRequestId ? { analysisRequestId: data.analysisRequestId } : {}),
+        ...(researchVisible ? { receipt: data } : {}) }));
       if (data.workEvidenceAdded) {
         setEvidenceRevision((value) => value + 1);
       }
@@ -788,6 +865,27 @@ export default function AssistantChatPanel({
     </label>
   );
 
+  function turnAttachments(item: Bubble) {
+    const receipt = item.receipt;
+    return <>
+      {item.kind === "status" && item.text && <p className="assistant-turn-status" role="status">{item.text}</p>}
+      {item.kind === "answer" && item.text && <div className="assistant-query-result"><small>当前记录</small><ChatMarkdown text={item.text} /></div>}
+      {consent && consentUser && receipt?.goalPlanProposal && <AssistantGoalPlanCard
+        proposal={receipt.goalPlanProposal} onDismiss={() => dismissCard(item.id, "goalPlanProposal")}
+        onSaved={() => { if (owner.current !== consentUser) return; dismissCard(item.id, "goalPlanProposal", "新计划已保存。");
+          void onChanged(null).catch(() => setNotice("新计划已保存，请刷新工作台。", "warning")); }} />}
+      {consent && consentUser && receipt?.practiceProposal && <AssistantPracticeCard proposal={receipt.practiceProposal}
+        ownerId={consentUser} onDismiss={() => dismissCard(item.id, "practiceProposal")}
+        onSaved={(reference, reply, workEvidenceChanged) => {
+          if (owner.current !== consentUser) return;
+          dismissCard(item.id, "practiceProposal", reply); setSelectedPractice(reference);
+          setEvidenceRevision(value => value + 1);
+          if (workEvidenceChanged) window.dispatchEvent(new Event("stepmark-work-evidence-changed"));
+        }} />}
+      {consent && researchConsent && receipt?.decision && <ResearchCard decision={receipt.decision} />}
+    </>;
+  }
+
   return (
     <section className="assistant-chat" aria-label="StepMark AI 对话">
       <div
@@ -801,6 +899,8 @@ export default function AssistantChatPanel({
         }}
       >
         <div className="assistant-transcript-content">
+          {historyCursor && <button type="button" className="text-button assistant-earlier" disabled={historyBusy}
+            onClick={() => void loadEarlierHistory()}>{historyBusy ? "正在读取…" : "加载更早对话"}</button>}
           {availability !== "ready" && (
             <div className="assistant-connection" data-state={availability}>
               <p role="status">{availabilityLabels[availability]}</p>
@@ -850,102 +950,29 @@ export default function AssistantChatPanel({
             </section>
           )}
           <div className="assistant-messages" role="log" aria-live="polite" aria-label="对话消息">
-            {messages.map((item) => (
-              <div
-                id={`chat-${item.id}`}
-                className={
-                  item.role === "user"
-                    ? "assistant-message assistant-message-user"
-                    : "assistant-message"
-                }
-                key={item.id}
-              >
+            {messages.filter(item => !["status", "answer"].includes(item.kind ?? "") && !item.id.endsWith(":receipt")).map(item => (
+              <div id={`chat-${item.id}`} className={item.role === "user" ? "assistant-message assistant-message-user" : "assistant-message"} key={item.id}>
                 <span className="visually-hidden">{item.role === "user" ? "你" : "AI"}</span>
                 <div className="assistant-bubble">{item.role === "assistant" ? <ChatMarkdown text={item.text} /> : messageContent(item.text)}</div>
-                {item.role === "assistant" && (
-                  <button
-                    type="button"
-                    className="text-button assistant-copy"
-                    aria-label="复制回复"
-                    onClick={() => void copyReply(item.text)}
-                  >
-                    复制
-                  </button>
-                )}
+                {item.role === "assistant" && <>
+                  <button type="button" className="text-button assistant-copy" aria-label="复制回复" onClick={() => void copyReply(item.text)}>复制</button>
+                  <div className="assistant-turn-attachments">
+                    {turnAttachments(item)}
+                    {messages.filter(attached => attached.id !== item.id && (attached.kind === "status" || attached.kind === "answer" || attached.id.endsWith(":receipt")) &&
+                      (attached.turnId ?? analysisParents.current.get(attached.id.split(":")[0]!)) === (item.turnId ?? item.id.split(":")[0]))
+                      .map(attached => <div key={attached.id} id={`chat-${attached.id}`}>{turnAttachments(attached)}</div>)}
+                  </div>
+                </>}
               </div>
             ))}
+            {messages.filter(item => (item.kind === "status" || item.kind === "answer" || item.id.endsWith(":receipt")) &&
+              !messages.some(parent => parent.id === `${item.turnId ?? analysisParents.current.get(item.id.split(":")[0]!)}:assistant`))
+              .map(item => <div className="assistant-turn-attachments" key={item.id}>{turnAttachments(item)}</div>)}
           </div>
           {busy && (
             <p className="assistant-chat-help" role="status">
               正在处理请求…
             </p>
-          )}
-          {consent && consentUser && goalPlanProposal && (
-            <AssistantGoalPlanCard
-              key={`${goalPlanProposal.goalId}:${goalPlanProposal.expectedRevision}`}
-              proposal={goalPlanProposal}
-              onDismiss={() => setGoalPlanProposal(undefined)}
-              onSaved={() => {
-                if (owner.current !== consentUser) return;
-                setGoalPlanProposal(undefined);
-                setNotice("新计划已保存。", "success");
-                void onChanged(null).catch(() =>
-                  setNotice("新计划已保存，请刷新工作台。", "warning")
-                );
-              }}
-            />
-          )}
-          {consent && consentUser && practiceProposal && (
-            <AssistantPracticeCard
-              key={practiceProposal.id}
-              proposal={practiceProposal}
-              ownerId={consentUser}
-              onDismiss={() => setPracticeProposal(undefined)}
-              onSaved={(reference, reply, workEvidenceChanged) => {
-                if (owner.current !== consentUser) return;
-                setPracticeProposal(undefined);
-                setSelectedPractice(reference);
-                setEvidenceRevision((value) => value + 1);
-                if (workEvidenceChanged) window.dispatchEvent(new Event("stepmark-work-evidence-changed"));
-                setMessages((items) =>
-                  [
-                    ...items,
-                    { id: crypto.randomUUID(), role: "assistant" as const, text: reply }
-                  ].slice(-16)
-                );
-              }}
-            />
-          )}
-          {researchDecision && (
-            <details className="assistant-research" aria-label="本次研究任务">
-              <summary>
-                本次研究 · {hasActiveResearch(researchDecision) ? "后台处理中" : "查看结果"}
-              </summary>
-              <p>研究结果供进一步核对。</p>
-              {researchDecision.outcomes.map((outcome, index) => (
-                <div
-                  key={outcome.jobId ?? `${outcome.capabilityRef}:${outcome.targetRef}:${index}`}
-                >
-                  <p>
-                    {outcome.capabilityRef} ·{" "}
-                    {outcome.status === "queued"
-                      ? (researchStatusLabels[outcome.jobStatus ?? "PENDING"] ?? "状态未知")
-                      : outcome.status === "rejected"
-                        ? "未排队"
-                        : outcome.status === "no_action"
-                          ? "无需后台研究"
-                          : outcome.status}
-                  </p>
-                  {outcome.modelVersion && <p>研究模型版本：{outcome.modelVersion}</p>}
-                  {(outcome.errorCode || outcome.reason) && (
-                    <p>原因：{outcome.errorCode ?? outcome.reason}</p>
-                  )}
-                  {researchResultText(outcome.resultSummary) && (
-                    <p>{researchResultText(outcome.resultSummary)}</p>
-                  )}
-                </div>
-              ))}
-            </details>
           )}
         </div>
       </div>
@@ -1055,7 +1082,7 @@ export default function AssistantChatPanel({
             </div>
           </div>
           <div className="assistant-composer-meta">
-            <p id="assistant-dictation-help" className="assistant-dictation-help" role="status">
+            {(dictating || dictationNotice || ["starting", "stopping"].includes(dictationPhase)) && <p id="assistant-dictation-help" className="assistant-dictation-help" role="status">
               {dictationNotice ||
                 (dictationPhase === "listening"
                   ? "正在听写，文字实时显示。"
@@ -1064,7 +1091,7 @@ export default function AssistantChatPanel({
                     : dictationPhase === "stopping"
                       ? "正在整理最后一段…"
                       : "语音由浏览器处理，发送前可编辑。")}
-            </p>
+            </p>}
             {consent && (
               <details
                 className="assistant-permissions"
@@ -1078,6 +1105,10 @@ export default function AssistantChatPanel({
                 <summary>管理授权</summary>
                 <div className="assistant-permissions-panel">
                   <h2>对话授权</h2>
+                  <p className="assistant-permission-summary">
+              AI 已授权 · 成长证据：{recordEvidence ? "开" : "关"} · 长期摘要：
+              {personalGrowth ? "开" : "关"} · 研究：{researchConsent ? "开" : "关"}
+            </p>
                   {consentControl}
                   <label className="assistant-consent">
                     <input
@@ -1119,12 +1150,7 @@ export default function AssistantChatPanel({
               </details>
             )}
           </div>
-          {consent && (
-            <p className="assistant-permission-summary">
-              AI 已授权 · 成长证据：{recordEvidence ? "开" : "关"} · 长期摘要：
-              {personalGrowth ? "开" : "关"} · 研究：{researchConsent ? "开" : "关"}
-            </p>
-          )}
+
         </form>
       </div>
 

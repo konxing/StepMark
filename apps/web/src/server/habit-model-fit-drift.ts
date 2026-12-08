@@ -6,6 +6,8 @@ import type { ModelFitQueueWriteDb } from "./model-fit-queue-budget";
 import { HABIT_MODEL_CODE, enqueueHabitFitCheck } from "./model-fit/enqueue";
 import { QUANT_MODELS } from "./quant-models";
 import { readHabitObservationSnapshot } from "./quant-snapshots";
+import { habitSelfRatingSource } from "./habit-service";
+import { legacyHabitSourceIds, usableHabitParameter, usableHabitSourceValue } from "./habit-source-policy";
 
 const MIN_DRIFT_DAYS = 8;
 /** Predeclared margin (nats) by which the incumbent must trail the naive baseline. */
@@ -34,24 +36,27 @@ async function evaluateHabitPredictionDrift(
 ): Promise<DriftEvaluation> {
   const asOf = new Date();
   const incumbent = { ...(definition.config as unknown as HabitStateParameters) };
-  const [snapshot, active, lastValidation] = await Promise.all([
+  const [snapshot, active, lastValidation, legacyHabits] = await Promise.all([
     readHabitObservationSnapshot(db, input.userId, input.habitId, 500, asOf.getTime()),
     db.personalModelParameter.findMany({ where: {
       userId: input.userId, scopeType: "habit", scopeId: input.habitId, status: "ACTIVE", modelVersion
-    }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { parameterKey: true, value: true } }),
+    }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { parameterKey: true, value: true, reason: true } }),
     db.modelValidationRun.findFirst({ where: {
       userId: input.userId, subjectType: "habit", subjectId: input.habitId,
       candidateModelVersion: modelVersion, testThrough: { lte: asOf },
       NOT: { reason: { startsWith: "shadow_chat_coded:" } }
-    }, orderBy: { testThrough: "desc" }, select: { testThrough: true } })
+    }, orderBy: { testThrough: "desc" }, select: { testThrough: true, metrics: true } }),
+    legacyHabitSourceIds(db, input.userId, [input.habitId])
   ]);
-  for (const { parameterKey, value } of active) {
+  const legacySourcePresent = legacyHabits.has(input.habitId);
+  for (const { parameterKey, value } of active.filter(row => usableHabitParameter(row, legacySourcePresent))) {
     if (parameterKey === "alpha" || parameterKey === "beta" || parameterKey === "rho") incumbent[parameterKey] = value;
   }
   const prepared = await prepareHabitModelFit(
     snapshot.historicalObservations.self_rating,
     definition.config as unknown as HabitStateParameters,
-    { incumbent, testedThrough: lastValidation?.testThrough?.getTime() ?? null },
+    { incumbent, testedThrough: lastValidation && usableHabitSourceValue(lastValidation.metrics, legacySourcePresent)
+      ? lastValidation.testThrough?.getTime() ?? null : null },
     runtime?.native,
     runtime?.control
   );
@@ -109,7 +114,7 @@ export async function enqueueHabitDriftChecks(
       const since = _min.fittedThrough ?? new Date(0);
       const newer = await db.habitReflection.findFirst({
         where: { habitId: scopeId, habit: { userId, archivedAt: null },
-          initiationLevel: { not: null }, createdAt: { gt: since } },
+          initiationLevel: { not: null }, ...habitSelfRatingSource, createdAt: { gt: since } },
         select: { id: true }
       });
       if (!newer) continue;

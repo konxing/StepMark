@@ -9,7 +9,6 @@ const invoke = window.__TAURI__?.core?.invoke;
 const navigation = [...document.querySelectorAll("[data-view]")];
 const starters = [...document.querySelectorAll("[data-starter]")];
 const conversation = [];
-const maxVisibleTurns = 50;
 const provider = { configured: false, signedIn: false, researchGranted: false, researchGrantAt: null, userId: null, reauthorize: false, readFailed: false };
 let providerBusy = false;
 let researchBusy = false;
@@ -25,6 +24,8 @@ let dictation = null;
 let abilitySummary;
 let accountPanel;
 let historyLoadedFor = null;
+let historyCursor = null;
+let conversationVersion = 0;
 let draftTimer;
 let generationRun = null;
 const pendingAnalysis = new Set();
@@ -427,8 +428,10 @@ async function copyOutput(button, output) {
 }
 
 function addTurn({ question, result }) {
+  const previous = result.requestId ? [...el("conversation").children].find(item => item.dataset.requestId === result.requestId) : null;
   const turn = document.createElement("article");
   turn.className = "turn";
+  if (result.requestId) turn.dataset.requestId = result.requestId;
   const reply = document.createElement("section");
   reply.className = "reply";
   const output = textElement("div", "", "assistant-answer");
@@ -460,6 +463,10 @@ function addTurn({ question, result }) {
     reply.append(next);
   }
   turn.append(textElement("p", question, "question-bubble"), reply);
+  if (previous) {
+    previous.replaceChildren(...turn.children);
+    return previous;
+  }
   el("conversation").append(turn);
   return turn;
 }
@@ -484,33 +491,48 @@ async function restoreWorkspace(userId, generation) {
   void restoreResearchReceipt();
 }
 
-async function restoreHistory() {
+async function restoreHistory(earlier = false) {
   if (!invoke || !provider.userId || workBusy) return;
   const userId = provider.userId;
   const generation = accountGeneration;
+  const version = conversationVersion;
   el("restore-history").disabled = true;
   try {
-    const history = await invoke("get_assistant_history", { consentUserId: userId });
+    const history = await invoke("get_assistant_history", { consentUserId: userId, before: earlier ? historyCursor : null });
     if (generation !== accountGeneration || userId !== provider.userId || !Array.isArray(history?.messages)) return;
     for (const id of history.pendingAnalysisIds ?? []) pendingAnalysis.add(id);
-    if (historyLoadedFor === userId && conversation.length) return;
-    conversation.length = 0;
-    el("conversation").replaceChildren();
+    if (workBusy || conversationVersion !== version) return;
+    const known = new Set(conversation.map(item => item.result.requestId));
+    const anchor = el("conversation").firstChild;
+    const loaded = [];
     for (let index = 0; index < history.messages.length - 1; index += 1) {
       const question = history.messages[index];
       const answer = history.messages[index + 1];
       if (question.role !== "user" || answer.role !== "assistant") continue;
       const result = { analysis: answer.text, deliverable: "", nextStep: "", requestId: answer.id.split(":")[0] };
+      if (known.has(result.requestId)) continue;
       const completed = { question: question.text, result };
       const turn = addTurn(completed);
+      if (anchor) el("conversation").insertBefore(turn, anchor);
+      if (answer.receipt) {
+        presentPractice(turn, answer.receipt.practiceProposal);
+        presentGoalPlan(turn, answer.receipt.goalPlanProposal);
+      }
       const note = history.messages[index + 2];
-      if (note?.id?.endsWith(":receipt")) turn.append(textElement("p",note.text,"receipt receipt-success"));
-      conversation.push(completed);
+      if (note?.id?.endsWith(":receipt")) {
+        if (note.kind === "answer") {
+          const answer = textElement("div", "", "receipt-query"); renderChatMarkdown(answer, note.text); turn.append(answer);
+        } else turn.append(textElement("p",note.text,"receipt receipt-success"));
+      }
+      loaded.push(completed);
       index += 1;
     }
+    conversation.unshift(...loaded);
+    historyCursor = history.nextCursor ?? null;
+    el("restore-history").textContent = historyCursor ? "加载更早对话" : "恢复历史";
     historyLoadedFor = userId;
     syncWorkspace();
-    window.requestAnimationFrame?.(() => { const scroll = el("chat-scroll"); scroll.scrollTop = scroll.scrollHeight; });
+    if (!earlier) window.requestAnimationFrame?.(() => { const scroll = el("chat-scroll"); scroll.scrollTop = scroll.scrollHeight; });
   } catch {
     if (generation === accountGeneration) status("work-status", "暂时无法恢复历史，可点“恢复历史”重试。", true);
   } finally {
@@ -545,10 +567,15 @@ async function watchGrowthAnalysis(requestId, turn) {
         }
         const result = value?.workResult;
         if (!result) continue;
+        if (!turn && result.conversationRequestId) turn = [...el("conversation").children]
+          .find(item => item.dataset.requestId === result.conversationRequestId);
         pendingAnalysis.delete(requestId);
         saveWorkspaceDraft();
         if (line) line.remove();
         if (turn?.isConnected) {
+          if (result.analysisReply) {
+            const answer = textElement("div", "", "receipt-query"); renderChatMarkdown(answer, result.analysisReply); turn.append(answer);
+          }
           if (result.analysisNotice) turn.append(textElement("p",result.analysisNotice,"receipt receipt-success"));
           else {
             presentGrowthReceipt(turn, result);
@@ -755,6 +782,7 @@ async function sendQuestion(event) {
   };
   const retry = Boolean(pendingRequest);
   if (!retry && (!preferences.ai || !provider.configured)) return;
+  conversationVersion += 1;
   pendingRequest ??= { request: freezeAssistantRequest(question, conversation, preferences), receiptOnly: false };
   const pending = pendingRequest;
   const generation = accountGeneration;
@@ -781,7 +809,7 @@ async function sendQuestion(event) {
     if (!result) {
       const run = {requestId:pending.request.requestId,text:"",stopped:false};
       generationRun = run;
-      run.turn = addTurn({question,result:{analysis:"正在生成…",deliverable:"",nextStep:""}});
+      run.turn = addTurn({question,result:{analysis:"正在生成…",deliverable:"",nextStep:"",requestId:run.requestId}});
       run.output = run.turn.querySelector(".assistant-answer");
       syncWorkspace();
       const unlisten = await window.__TAURI__?.event?.listen("assistant-stream", event => {
@@ -805,6 +833,7 @@ async function sendQuestion(event) {
     if (pending.request.consentToResearch && !researchConsent) {
       result = { ...result, analysis: "这条请求已处理。研究授权已变化。", decision: null, nextStep: "" };
     }
+    result = { ...result, requestId: pending.request.requestId };
     const completed = { question, result };
     followReply = conversation.length === 0 || nearLatestTurn();
     turn = addTurn(completed);
@@ -813,12 +842,9 @@ async function sendQuestion(event) {
       presentPractice(turn, result.practiceProposal);
       presentGoalPlan(turn, result.goalPlanProposal);
     }
-    conversation.push(completed);
-    if (conversation.length > maxVisibleTurns) {
-      conversation.splice(0, conversation.length - maxVisibleTurns);
-      const list = el("conversation");
-      while (list.children.length > maxVisibleTurns) list.firstChild?.remove();
-    }
+    const existingIndex = conversation.findIndex(item => item.result.requestId === result.requestId);
+    if (existingIndex < 0) conversation.push(completed);
+    else conversation[existingIndex] = completed;
     input.value = "";
     saveWorkspaceDraft();
     pendingRequest = null;
@@ -875,6 +901,8 @@ function resetWorkspaceAccount() {
   selectedPractice = null;
   conversation.length = 0;
   historyLoadedFor = null;
+  historyCursor = null;
+  conversationVersion += 1;
   pendingAnalysis.clear();
   activeAnalysis.clear();
   starterPrompt = "";
@@ -949,7 +977,7 @@ function initialize() {
     el("question").focus();
   });
   el("composer").addEventListener("submit", sendQuestion);
-  el("restore-history").addEventListener("click", () => { historyLoadedFor = null; void restoreHistory(); });
+  el("restore-history").addEventListener("click", () => { void restoreHistory(Boolean(historyCursor)); });
   el("question").addEventListener("input", () => {
     clearTimeout(draftTimer);
     draftTimer = setTimeout(saveWorkspaceDraft, 250);

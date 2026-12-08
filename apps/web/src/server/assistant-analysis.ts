@@ -8,7 +8,7 @@ import {
 } from "@/server/assistant-decision-application";
 import { hasAssistantRequestAttempt } from "@/server/assistant-request-claim";
 import { projectAssistantResult } from "@/server/assistant-receipt";
-import { authorizeAssistantCommand } from "@/server/assistant-command";
+import { authorizeAssistantCommand, requestsHabitCreation } from "@/server/assistant-command";
 import { authorizeConversationalGoalAction } from "@/server/assistant-goal-command";
 import { executeAssistantCommand } from "@/server/assistant-execute";
 import {
@@ -32,10 +32,14 @@ import { acquireAiAdmission, AiCapacityError } from "@/server/ai-admission";
 import { groundAssistantPractice, issuePracticeProof, prepareAssistantPractice } from "@/server/assistant-practice";
 import { findPracticeFeedbackEvidence } from "@/server/assistant-practice-actions";
 import { readAssistantPersonalContext } from "@/server/assistant-personal-context";
+import { readConversationContext } from "./assistant-conversation-history";
+import { readAssistantHabitEventContext } from "./assistant-habit-event-context";
+import { PendingHabitCreation, readPendingHabitCreationContext, waitForPendingHabitCreation } from "./assistant-conversation-dependency";
 
 import type { AssistantRequest } from "./assistant-request";
 import type { PrismaClient } from "@/generated/prisma/client";
 export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string, body: AssistantRequest, digest: string, sessionBinding: string, signal: AbortSignal, permit?: Awaited<ReturnType<typeof acquireAiAdmission>>, currentGrant?: Awaited<ReturnType<typeof readPersonalModelAiConsent>>) {
+    const contextAt = new Date();
     // A queued request may run after the persistent grant was revoked or renewed.
     // Recheck at execution, before preparing any research context or provider call.
     if (body.researchGrantAt) {
@@ -45,7 +49,13 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
       }
     }
     const habits = await listOwnHabits(ownerId);
-    const history = body.history ?? [];
+    // Queued conversations already carry their foreground-time snapshot. Legacy
+    // requests can resolve complete originals without reading future turns.
+    const history = body.responseMode === "conversation" ? body.history ?? []
+      : body.history?.length || body.historyRefs?.length
+        ? await readConversationContext(db, ownerId, body.history, body.historyRefs,
+            { asOf: contextAt, excludeRequestId: body.requestId }) : [];
+    const contextualBody = { ...body, history };
     const goals = body.includeGoalContext
       ? await listAssistantGoals(db, ownerId, {
           message: body.message,
@@ -65,11 +75,13 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
         goalRevisions: decision.goalRevisions,
         ...(decision.persistentGrantAtMs !== undefined ? { persistentGrantAtMs: decision.persistentGrantAtMs } : {})
       } : undefined;
-      const [growth, practice] = await Promise.all([
-        prepareAssistantGrowth(db, ownerId, body, currentGrant, { habits, goals }),
-        prepareAssistantPractice(db, ownerId, body)
+      const [growth, practice, habitEvents, pendingHabitPlans] = await Promise.all([
+        prepareAssistantGrowth(db, ownerId, contextualBody, currentGrant, { habits, goals }),
+        prepareAssistantPractice(db, ownerId, contextualBody),
+        readAssistantHabitEventContext(db, ownerId, body.localDate, body.message, habits, history),
+        readPendingHabitCreationContext(db, ownerId, contextualBody, habits)
       ]);
-      const personalGrowth = await readAssistantPersonalContext(db, ownerId, body, goals, habits,
+      const personalGrowth = await readAssistantPersonalContext(db, ownerId, contextualBody, goals, habits,
         practice ? Buffer.byteLength(JSON.stringify(practice), "utf8") : 0, history.at(-1)?.text);
       let decisionError: string | undefined;
       let providerCall: AiCompletionDiagnostics | undefined;
@@ -83,7 +95,10 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
         { signal: signal, ...(permit ? { admission: permit.admission } : {}), clock: {
           localDate: body.localDate, timeZone: body.timeZone, timezoneOffsetMinutes: body.timezoneOffsetMinutes
         }, ...(growth.prompt ? { growth: growth.prompt } : {}),
-          ...(practice ? { practice } : {}), ...(personalGrowth ? { personalGrowth } : {}), ...(decision ? {
+          ...(practice ? { practice } : {}), ...(habitEvents.length ? { habitEvents } : {}),
+          ...(pendingHabitPlans.length ? { pendingHabitPlans } : {}),
+          ...(body.responseMode === "conversation" ? { backgroundConversation: true } : {}),
+          ...(personalGrowth ? { personalGrowth } : {}), ...(decision ? {
           onCompletion: (diagnostics) => { providerCall = diagnostics; }
         } : {}) }
       ).finally(() => permit?.release()).catch((error: unknown) => {
@@ -95,7 +110,15 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
           when: null, initiationLevel: null, confidence: 0, quote: null, reply: "本次分析暂不可用。"
         }, assistantProviderConfig().model);
       });
+      await waitForPendingHabitCreation(db, ownerId, contextualBody, proposal.plan, habits);
       const allowed = authorizeAssistantCommand(proposal.plan, body.message, habits, history);
+      if (body.responseMode === "conversation" && proposal.plan.intent === "create_habit" &&
+          allowed.intent === "clarify" && !requestsHabitCreation(body.message, proposal.plan, history)) {
+        // The foreground already delivered the advice. A rejected attempt to
+        // create during a proposal-only discussion must not add a second form.
+        allowed.intent = "chat";
+        allowed.reply = proposal.plan.reply;
+      }
       const groundedPractice = groundAssistantPractice(proposal.practice, body.message, practice, body);
       if (allowed.intent === "clarify" && (groundedPractice || (body.includeGoalContext && proposal.goalAction))) {
         allowed.intent = "chat";
@@ -232,7 +255,7 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
         ...(practiceDraft ? { practiceProposal: practiceDraft } : {}), ...(goalPlanProposal ? { goalPlanProposal } : {})
       };
     } catch (error) {
-      if (error instanceof ApiError || error instanceof AiCapacityError) throw error;
+      if (error instanceof ApiError || error instanceof AiCapacityError || error instanceof PendingHabitCreation) throw error;
       const code = safeAiErrorCode(error);
       throw new ApiError(code === "AI_TIMEOUT" ? 504 : 502, code ?? "ASSISTANT_UNAVAILABLE");
     }

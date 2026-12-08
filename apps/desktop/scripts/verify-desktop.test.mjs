@@ -4,6 +4,29 @@ import { readdirSync, readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 const root = new URL("../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf8");
+
+test("a delayed desktop history read cannot replace a conversation started while it waited", async () => {
+  const source = read("ui/app.js");
+  const restore = source.match(/async function restoreHistory\(earlier = false\) \{[\s\S]*?\n\}/u)?.[0];
+  assert.ok(restore);
+  let release;
+  const ready = new Promise(resolve => { release = resolve; });
+  const current = { question: "new turn", result: { requestId: "new" } };
+  const button = { disabled: false };
+  const context = {
+    provider: { userId: "owner" }, accountGeneration: 1, conversationVersion: 0,
+    workBusy: false, conversation: [current], pendingAnalysis: new Set(),
+    invoke: async () => ready, el: () => button,
+    historyLoadedFor: null, historyCursor: null, status() {}
+  };
+  const pending = runInNewContext(`${restore}; restoreHistory()`, context);
+  context.conversationVersion += 1;
+  release({ messages: [{ role: "user", id: "old:user", text: "old" }, { role: "assistant", id: "old:assistant", text: "answer" }] });
+  await pending;
+  assert.equal(context.conversation.length, 1);
+  assert.equal(context.conversation[0], current);
+  assert.equal(button.disabled, false);
+});
 test("desktop uses bundled local assets with no remote scripts or network-capable webview", () => {
   const config = JSON.parse(read("src-tauri/tauri.conf.json"));
   assert.equal(config.build.frontendDist, "../ui");

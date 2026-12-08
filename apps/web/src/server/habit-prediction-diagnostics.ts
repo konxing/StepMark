@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 
-type DiagnosticsClient = Pick<PrismaClient, "predictionRecord">;
+type DiagnosticsClient = Pick<PrismaClient, "predictionRecord" | "habitReflection">;
 
 export type HabitPredictionModelDiagnostics = {
   modelCode: string;
@@ -66,9 +66,16 @@ export async function readHabitPredictionDiagnostics(
       modelCode: true,
       parameterVersion: true,
       ordinalLogLoss: true,
+      outcomeEvidenceId: true,
       targetThrough: true
     }
   });
+  const targetIds = rows.flatMap(row => row.outcomeEvidenceId ? [row.outcomeEvidenceId] : []);
+  const legacyTargets = targetIds.length ? await db.habitReflection.findMany({
+    where: { id: { in: targetIds }, habitId: input.habitId, habit: { userId: input.userId },
+      aiPromptVersion: "literal-self-report-v1" }, select: { id: true }
+  }) : [];
+  const excludedTargets = new Set(legacyTargets.map(row => row.id));
   const pendingCount = input.closedAsOf ? 0 : await db.predictionRecord.count({
     where: {
       userId: input.userId,
@@ -90,6 +97,7 @@ export async function readHabitPredictionDiagnostics(
   const scoredDays: DailyLosses = new Map();
   let lastScoredThrough: Date | null = null;
   for (const row of rows) {
+    if (row.outcomeEvidenceId && excludedTargets.has(row.outcomeEvidenceId)) continue;
     const loss = row.ordinalLogLoss;
     if (loss === null || !Number.isFinite(loss)) continue;
     const targetDay = row.targetThrough.toISOString().slice(0, 10);

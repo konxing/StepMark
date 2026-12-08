@@ -1,5 +1,5 @@
 import { analyzeAssistantRequest } from "@/server/assistant-analysis";
-import { conversationResponse, readConversationHistory, readConversationAnalysisState, readPendingConversationAnalyses } from "@/server/assistant-conversation";
+import { conversationResponse, readConversationHistoryPage, readConversationAnalysisState, readPendingConversationAnalyses } from "@/server/assistant-conversation";
 import { getDb } from "@/server/db";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -30,10 +30,11 @@ export async function GET(request: NextRequest) {
   try {
     const { userId } = await principalFromRequest(request);
     if (request.nextUrl.searchParams.get("view") === "history") {
-      const [messages, pendingAnalysisIds] = await Promise.all([
-        readConversationHistory(getDb(), userId), readPendingConversationAnalyses(getDb(), userId)
+      const [history, pendingAnalysisIds] = await Promise.all([
+        readConversationHistoryPage(getDb(), userId, request.nextUrl.searchParams.get("before") ?? undefined),
+        readPendingConversationAnalyses(getDb(), userId)
       ]);
-      return NextResponse.json({ userId, messages, pendingAnalysisIds }, { headers });
+      return NextResponse.json({ userId, ...history, pendingAnalysisIds }, { headers });
     }
     let configured = false;
     try {

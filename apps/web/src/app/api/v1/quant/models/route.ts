@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/server/db";
 import { errorResponse, principalFromRequest } from "@/server/security";
 import { ensureQuantModels } from "@/server/quant-snapshots";
+import { legacyHabitSourceIds, usableHabitParameter } from "@/server/habit-source-policy";
 
 export const runtime = "nodejs";
 
@@ -37,6 +38,7 @@ export async function GET(_request: NextRequest) {
         select: {
           scopeType: true,
           scopeId: true,
+          reason: true,
           parameterKey: true,
           value: true,
           posteriorSd: true,
@@ -46,8 +48,12 @@ export async function GET(_request: NextRequest) {
         }
       })
     ]);
+    const legacyHabits = await legacyHabitSourceIds(db, principal.userId,
+      activeParameters.filter(row => row.scopeType === "habit").map(row => row.scopeId));
+    const usableParameters = activeParameters.filter(row => row.scopeType !== "habit" ||
+      usableHabitParameter(row, legacyHabits.has(row.scopeId))).map(({ reason: _sourceReason, ...row }) => row);
     return NextResponse.json(
-      { models, validations, activeParameters },
+      { models, validations, activeParameters: usableParameters },
       {
         headers: { "Cache-Control": "private, no-store" }
       }

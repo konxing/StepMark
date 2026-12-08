@@ -8,6 +8,7 @@ import { goalActionSchema, type OwnedGoal, type ParsedGoalAction } from "./assis
 import type { AssistantHistory } from "@stepmark/contracts";
 import { z } from "zod";
 import { abilityCatalog } from "@stepmark/core";
+import type { AssistantHabitEventContext } from "./assistant-habit-event-context";
 import {
   decisionInstructions,
   decisionPromptView,
@@ -87,6 +88,9 @@ export async function proposeAssistantCommand(
     growth?: { report: GrowthReport; candidates: readonly GrowthCandidate[]; contextAllowed: boolean };
     practice?: PracticePrompt;
     personalGrowth?: PersonalGrowthSummary;
+    habitEvents?: readonly AssistantHabitEventContext[];
+    pendingHabitPlans?: readonly { requestId: string; title: string; action: string; cue?: string }[];
+    backgroundConversation?: boolean;
     clock?: { localDate: string; timeZone?: string | undefined; timezoneOffsetMinutes?: number | undefined };
   }
 ) {
@@ -104,9 +108,17 @@ export async function proposeAssistantCommand(
 Use reply to answer the actual question directly. Suggest a check, comparison, or next step when useful.
 Do not ask for records or make a practice proposal a condition for helping.
 Use a concise helpful reply within the output token budget. When the user declines questions, answer without asking or inviting another answer.
+${request?.backgroundConversation ? `This is BACKGROUND extraction after a separate foreground assistant has already answered naturally.
+Do not produce another general coaching question or reopen the foreground discussion.
+Requests for advice, discussion, or a habit proposal are chat, not permission to create a habit; an explicit request not to save stays chat.
+Use clarify/followUp only when an actual requested write, factual feedback, or status query is blocked by a specific missing fact.
+Do not turn a proposal-only discussion into "tell me what habit to establish". For chat, keep followUp=null.` : ""}
 Interpret the Chinese user's CURRENT message; only CURRENT message can authorize changes.
 Recent history may resolve which habit, goal or task the current message refers to, but history alone never authorizes a write.
 The CURRENT short assent (好/可以/行/就这样) authorizes the latest single clear habit proposal in the preceding assistant turn.
+For any natural response to that proposal, interpret acceptance, rejection or deferral in proposalResponse;
+quote the entire short CURRENT reply literally. Combined replies such as 好，就这样 and 是的，麻烦落实这个方案 can accept.
+Do not accept a refusal, delay, conditional wish, question or a discussion of an unrelated matter.
 For that assent use create_habit and copy its title and action LITERALLY from that assistant proposal, without rewriting either.
 Every create_habit must include habitPlan with abilityCode, subdimension and referenceScope using exact catalog IDs,
 minimumAction, mechanism, frequency, feedback, adjustment and goalTitle. The backend creates its linked goal; keep goalAction null for it.
@@ -124,6 +136,9 @@ Output EXACTLY one JSON object with all keys:
 "cue":null or string,"status":null or "done|missed|no_cue",
 "when":null or "today|yesterday","initiationLevel":null or integer 0..4,
 "occurredOn":null or "YYYY-MM-DD" only for an explicit stated historical date,
+"eventId":null or exact ownedEvents UUID only for a supported reference to an existing occurrence,
+"opportunityRelation":null or "new|same|enrich|correct",
+"proposalResponse":null or {"decision":"accept|reject|defer","quote":"entire exact current reply, up to 500 characters"},
 "habitPlan":null or {"abilityCode":"exact catalog ID","subdimension":"exact subdimension code","referenceScope":"exact reference scope code",
 "minimumAction":"smallest useful action","mechanism":"why this trains the ability","frequency":"stated cadence",
 "feedback":"observable feedback","adjustment":"when to change it","goalTitle":"meaningful linked growth goal"},
@@ -150,6 +165,13 @@ Create only for explicit requests to establish a concrete observable routine.
 Record actions only for explicit completed/missed/no-cue statements, NEVER hopes,
 predictions, hypothetical examples, or questions. Do not guess habit identity:
 if multiple habits, require the full habit title in the CURRENT message or an unambiguous direct answer to a preceding question naming one owned habit.
+pendingHabitPlans contains this owner's previously accepted habit plans whose background creation has not finished.
+They are NOT owned habits yet. Their requestId identifies a pending analysis request, NEVER a habitId.
+If the CURRENT message reports an actual completion, missed opportunity, no cue, or initiation feeling for one unambiguous pending plan,
+propose record_opportunity or record_reflection as appropriate, with habitId=null and title copied exactly from that pending plan.
+The server will wait for its creation and recheck the real habit before writing. Do not use clarify merely because its creation is pending.
+Do not create that plan again, claim it already exists, or use a pending requestId as an owned habit UUID.
+Keep the ordinary factual, date, refusal, and ambiguity checks; unrelated habits and tasks do not depend on these plans.
 Use check_progress only when the user asks to see existing progress.
 A statement that they completed a named habit today or yesterday is record_opportunity.
 When the CURRENT message directly answers a previous question about how starting a named habit felt,
@@ -164,6 +186,19 @@ For self-reports about naturally INITIATING a habit, label initiation only
 when a literal quote states initiation automaticity (0 forced, 1 strong deliberation,
 2 mildly hesitant, 3 mostly natural, 4 spontaneous without thinking).
 Do not infer proficiency from completion. If uncertain ask a brief clarifying question.
+Interpret the whole CURRENT statement, including negation, who acted, and past-versus-current contrasts.
+When these scopes conflict, keep initiationLevel and quote null and preserve the feeling in reply; do not extract a convenient high-level substring.
+An initiationLevel inferred from language is always a provisional AI interpretation, never a personally selected numeric self-rating.
+confidence measures certainty about the requested action, habit and event, not the strength of automaticity.
+A clear own-habit feeling can be saved as record_reflection with initiationLevel=null and quote=null; uncertainty about a numeric interpretation does not make the user's original feeling uncertain.
+For habit opportunities use ownedEvents only as bounded candidates. A retelling, added period, or correction of an existing occurrence
+uses that eventId and same/enrich/correct, with an explicit linking clause in the CURRENT message. An actual additional occurrence uses new.
+ownedEvents contains HABIT opportunities only. Work material, growthCandidates, and a task described in history are a different record domain;
+they do not establish that a habit opportunity already exists and cannot supply an eventId.
+When ownedEvents is empty and the CURRENT message explicitly reports the first completion for the habit, use opportunityRelation=new and eventId=null.
+"同一次排查" may refer to the same work task or material while this is its first habit opportunity. Do not infer same/enrich solely from that phrase.
+Use same/enrich/correct only for an actual existing habit opportunity supported by an ownedEvents candidate.
+Chinese and Arabic ordinals mean the same occurrence. A known morning and a known afternoon may be separate; unspecified time does not prove another occurrence.
 When useful, ask at most ONE neutral question about the most important missing evidence.
 For habit automaticity ask about how starting actually felt, not whether the user is good or disciplined.
 For ability evidence ask about the user's own reasoning, independent contribution, observed result,
@@ -297,6 +332,8 @@ Never invent facts, evidence, or practice IDs. Ask to identify an ambiguous prac
           ...(request?.personalGrowth ? { personalGrowthContext: request.personalGrowth } : {}),
           history,
           ownedHabits: habits.map((h) => ({ id: h.id, title: h.title })),
+          ...(request?.pendingHabitPlans?.length ? { pendingHabitPlans: request.pendingHabitPlans } : {}),
+          ownedEvents: request?.habitEvents ?? [],
           ownedGoals: goals.map((g) => ({
             id: g.id,
             title: g.title,

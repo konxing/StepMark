@@ -11,6 +11,7 @@ import {
 import { invalidateHabitPredictionEvidence } from "@/server/prediction-record-service";
 import { cancelHabitAnnotation, tracksHabitAnnotation } from "@/server/habit-reflection-jobs";
 import { lockGrowthEvidenceOwner } from "@/server/work-evidence-store";
+import { projectLanguageCodedReflection } from "@/server/chat-automaticity";
 import {
   ApiError,
   boundedJson,
@@ -44,7 +45,8 @@ async function target(request: NextRequest, context: Context) {
       timePrecision: true,
       observedAt: true,
       event: { select: { occurredAt: true } },
-      reviewStatus: true
+      reviewStatus: true,
+      aiPromptVersion: true
     }
   });
   if (!existing) throw new ApiError(404, "NOT_FOUND");
@@ -54,7 +56,7 @@ async function target(request: NextRequest, context: Context) {
 /** Add the user's own rating to a completed action without changing its note or AI annotation. */
 export async function POST(request: NextRequest, context: Context) {
   try {
-    const { id, reflectionId, userId } = await target(request, context);
+    const { id, reflectionId, existing, userId } = await target(request, context);
     const { initiationLevel } = await boundedJson(request, selfRatingSchema, 512);
     const db = getDb();
     const where = {
@@ -63,9 +65,28 @@ export async function POST(request: NextRequest, context: Context) {
       habit: { userId, archivedAt: null },
       event: { habitId: id, eligible: true, completed: true }
     };
-    const updated = await db.habitReflection.updateMany({
-      where: { ...where, initiationLevel: null },
-      data: { initiationLevel }
+    const updated = await db.$transaction(async tx => {
+      await lockGrowthEvidenceOwner(tx, userId);
+      const legacy = existing.aiPromptVersion === "literal-self-report-v1";
+      const data = { initiationLevel, aiPromptVersion: "owner-rating-v1", reviewStatus: "user_confirmed",
+        ...(legacy ? { revision: { increment: 1 } } : {}) };
+      const changed = await tx.habitReflection.updateMany({
+        where: { ...where, revision: existing.revision,
+          ...(legacy ? { aiPromptVersion: "literal-self-report-v1" } : { initiationLevel: null }) }, data
+      });
+      if (changed.count && legacy) {
+        await tx.auditLog.create({ data: { userId, action: "habit_reflection.correct", subject: reflectionId,
+          details: { previous: { initiationLevel:existing.initiationLevel,aiPromptVersion:existing.aiPromptVersion }, next:data,
+            revision:existing.revision+1 } } });
+        await invalidateHabitPredictionEvidence(tx, { userId, habitId:id, evidenceId:reflectionId,
+          previousAtMs:(existing.event?.occurredAt ?? existing.observedAt)?.getTime() ?? null, reason:"evidence_corrected" });
+      }
+      if (changed.count) {
+        await refreshHabitShadowSnapshot({ db: tx, userId, habitId: id, invalidateParameters: legacy });
+        await enqueueHabitFitCheck(tx, { userId, habitId: id, source: "new_evidence", scope: `rating:${reflectionId}` });
+        await enqueueHabitEvidenceResearch(tx, { userId, habitId: id, source: "new_evidence" });
+      }
+      return changed;
     });
     if (updated.count === 0) {
       const recorded = await db.habitReflection.findFirst({
@@ -75,19 +96,6 @@ export async function POST(request: NextRequest, context: Context) {
       if (!recorded) throw new ApiError(409, "SELF_RATING_REQUIRES_COMPLETED_ACTION");
       if (recorded.initiationLevel !== initiationLevel)
         throw new ApiError(409, "SELF_RATING_ALREADY_RECORDED");
-    } else {
-      await refreshHabitShadowSnapshot({ db, userId, habitId: id });
-      await enqueueHabitFitCheck(db, {
-        userId,
-        habitId: id,
-        source: "new_evidence",
-        scope: `rating:${reflectionId}`
-      });
-      await enqueueHabitEvidenceResearch(db, {
-        userId,
-        habitId: id,
-        source: "new_evidence"
-      });
     }
     return NextResponse.json({ initiationLevel }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
@@ -98,7 +106,7 @@ export async function POST(request: NextRequest, context: Context) {
 const clearedAnnotation = { aiConsent: false, aiStatus: "DISABLED" as const, aiLevel: null, aiConfidence: null,
   aiQuote: null, aiModelId: null, aiPromptVersion: null };
 
-const annotationState = { aiStatus: true, aiConsent: true, reviewedAt: true, revision: true } as const;
+const annotationState = { aiStatus: true, aiConsent: true, reviewedAt: true, revision: true, aiPromptVersion: true } as const;
 
 /** Revoke local processing and discard derived data. An upstream request may already have been sent. */
 export async function PATCH(request: NextRequest, context: Context) {
@@ -113,7 +121,9 @@ export async function PATCH(request: NextRequest, context: Context) {
         throw new ApiError(409, "AI_REQUEST_ALREADY_IN_FLIGHT");
       }
       if (row.aiConsent || row.aiStatus !== "DISABLED") await tx.habitReflection.updateMany({ where,
-        data: { ...clearedAnnotation, revision: { increment: 1 } } });
+        data: { ...clearedAnnotation,
+          ...(row.aiPromptVersion === "literal-self-report-v1" ? {aiPromptVersion:"literal-self-report-v1"} : {}),
+          revision: { increment: 1 } } });
       await cancelHabitAnnotation(tx, userId, reflectionId);
       if (row.aiStatus === "COMPLETED") await refreshHabitShadowSnapshot({ db: tx, userId, habitId: id });
       return row.reviewedAt !== null || ["PROCESSING", "COMPLETED", "FAILED"].includes(row.aiStatus);
@@ -204,7 +214,8 @@ async function correctReflection(request: NextRequest, context: Context) {
           timePrecision: true,
           observedAt: true,
           event: { select: { occurredAt: true } },
-          reviewStatus: true
+          reviewStatus: true,
+          aiPromptVersion: true
         }
       });
       if (!previous) throw new ApiError(404, "NOT_FOUND");
@@ -218,7 +229,14 @@ async function correctReflection(request: NextRequest, context: Context) {
         data.note = input.note;
         if (input.note !== previous.note) Object.assign(data, clearedAnnotation);
       }
-      if (input.initiationLevel !== undefined) data.initiationLevel = input.initiationLevel;
+      if (previous.aiPromptVersion === "literal-self-report-v1" && input.initiationLevel === undefined)
+        data.aiPromptVersion = "literal-self-report-v1";
+      if (input.initiationLevel !== undefined) {
+        data.initiationLevel = input.initiationLevel;
+        // This field is an explicit owner-selected number. Mere text/date edits
+        // cannot convert legacy automatic language coding into a self-rating.
+        data.aiPromptVersion = "owner-rating-v1";
+      }
       if (input.executionLevel !== undefined) data.executionLevel = input.executionLevel;
       if (input.timePrecision !== undefined) data.timePrecision = input.timePrecision;
       if (input.observedAt !== undefined)
@@ -278,11 +296,13 @@ async function correctReflection(request: NextRequest, context: Context) {
           timePrecision: true,
           observedAt: true,
           reviewStatus: true,
+          aiConsent: true,
+          aiPromptVersion: true,
           revision: true
         }
       });
     });
-    return NextResponse.json({ reflection: updated }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ reflection: projectLanguageCodedReflection(updated) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return errorResponse(error);
   }

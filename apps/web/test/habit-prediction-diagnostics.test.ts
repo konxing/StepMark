@@ -94,3 +94,22 @@ test("a legacy row with a missing loss does not count as a zero-error day", asyn
   assert.equal(diagnostics.lastScoredThrough, null);
   assert.deepEqual(diagnostics.models, []);
 });
+
+test("settled losses exclude an old automatic-language target but keep explicit owner outcomes", async () => {
+  const rows = [{ modelCode: "habit-state-space-v1", parameterVersion: "old", targetThrough: new Date(DAY),
+    ordinalLogLoss: 0, outcomeEvidenceId: "legacy-target" },
+  { modelCode: "habit-state-space-v1", parameterVersion: "current", targetThrough: new Date(2 * DAY),
+    ordinalLogLoss: 2, outcomeEvidenceId: "owner-target" }];
+  const db = fakeDb(rows, 0);
+  db.habitReflection = { findMany: async ({ where }: any) => {
+    assert.equal(where.habit.userId, userId);
+    assert.equal(where.habitId, habitId);
+    assert.equal(where.aiPromptVersion, "literal-self-report-v1");
+    assert.deepEqual(where.id.in, ["legacy-target", "owner-target"]);
+    return [{ id: "legacy-target" }];
+  } };
+  const summary = await readHabitPredictionDiagnostics(db, { userId, habitId });
+  assert.equal(summary.scoredCount, 1);
+  assert.equal(summary.meanLogLoss, 2);
+  assert.equal(summary.models[0]?.parameterVersion, "current");
+});

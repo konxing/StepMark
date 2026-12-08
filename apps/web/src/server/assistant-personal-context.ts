@@ -7,6 +7,8 @@ import { readAbilityGrowthSummaries } from "./ability-growth-summary";
 import { readHabitPredictionDiagnostics } from "./habit-prediction-diagnostics";
 import { readPracticePrediction } from "./growth-practice-store";
 import { QUANT_MODELS } from "./quant-models";
+import { readHabitGrowthSummaries } from "./habit-growth-summary";
+import { legacyHabitSourceIds, usableHabitSourceValue } from "./habit-source-policy";
 
 const DAY_MS = 86_400_000;
 const SUMMARY_LIMIT = 4 * 1024;
@@ -50,17 +52,23 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
     where: { goal: { userId: ownerId }, goalId: { in: relevantGoals.map(({ id }) => id) }, targetType: { in: ["habit", "ability"] } },
     orderBy: { id: "asc" }, take: 12, select: { targetId: true, targetType: true }
   }) : [];
-  const directlyNamedHabits = habits.filter(({ title }) => title && body.message.includes(title));
+  const currentNamedHabits = habits.filter(({ title }) => title && body.message.includes(title));
+  const previousNamedHabits = habits.filter(({ title }) => title && previousTurn.includes(title));
+  const directlyNamedHabits = currentNamedHabits.length ? currentNamedHabits
+    : previousNamedHabits.length === 1 ? previousNamedHabits : [];
   const relatedHabits = [...directlyNamedHabits, ...habits.filter((habit) => !directlyNamedHabits.includes(habit) &&
     links.some((link) => link.targetType === "habit" && link.targetId === habit.id))].slice(0, 2);
-  const abilityCodes = (Object.keys(abilityNames) as (keyof typeof abilityNames)[]).filter((code) =>
-    abilityNames[code].test(body.message) || links.some((link) => link.targetType === "ability" && link.targetId === code));
+  const allAbilityCodes = Object.keys(abilityNames) as (keyof typeof abilityNames)[];
+  const directlyNamedAbility = allAbilityCodes.some(code => abilityNames[code].test(body.message));
+  const asksAllAbilities = !directlyNamedAbility && /(?:我的|当前|各项|整体|所有|哪些|多少|为什么|为何).{0,8}能力|能力.{0,8}(?:分数|评分|状态|未评估|多少|怎么样)/u.test(body.message);
+  const abilityCodes = allAbilityCodes.filter((code) =>
+    abilityNames[code].test(body.message) || links.some((link) => link.targetType === "ability" && link.targetId === code) || asksAllAbilities);
   const habitIds = relatedHabits.map(({ id }) => id);
   const practiceRef = body.selectedPractice;
   const mentionedIds = (body.message.match(/\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/giu) ?? [])
     .slice(0, 4).map((id) => id.toLowerCase());
   const habitModel = { code: HABIT_SHADOW_MODEL.code, version: HABIT_SHADOW_MODEL.version };
-  const [abilities, events, forecastErrors, validations, snapshots, practiceRows] = await Promise.all([
+  const [abilities, events, forecastErrors, validations, snapshots, practiceRows, currentHabitGrowth, legacyHabits] = await Promise.all([
     abilityCodes.length ? readAbilityGrowthSummaries(db, ownerId, now) : [],
     habitIds.length ? db.habitEvent.findMany({ where: { habitId: { in: habitIds }, habit: { userId: ownerId },
       occurredAt: { gte: since, lte: now }, createdAt: { lte: now }, eligible: true,
@@ -70,7 +78,7 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
     habitIds.length ? db.modelValidationRun.findMany({ where: { userId: ownerId, subjectType: "habit", subjectId: { in: habitIds },
       testThrough: { lt: now }, candidateModelVersion: habitModel,
       NOT: { reason: { startsWith: "shadow_chat_coded:" } } },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 6, select: { subjectId: true, decision: true } }) : [],
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 6, select: { subjectId: true, decision: true, metrics: true } }) : [],
     Promise.all(habitIds.map((subjectId) => db.quantStateSnapshot.findFirst({ where: {
       userId: ownerId, subjectType: "habit", subjectId, modelVersion: habitModel, staleAt: null,
       evidenceThrough: { gte: new Date(now.getTime() - HABIT_EVIDENCE_MAX_AGE), lte: now }
@@ -79,7 +87,9 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
       userId: ownerId,
       ...(practiceRef ? { id: practiceRef.id, revision: practiceRef.revision } :
         mentionedIds.length ? { id: { in: mentionedIds } } : { evidence: { not: "" } })
-    }, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], take: 16, select: practiceFeedbackSelect })
+    }, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], take: 16, select: practiceFeedbackSelect }),
+    body.responseMode === "conversation" ? readHabitGrowthSummaries(db, ownerId, habitIds, now) : new Map(),
+    legacyHabitSourceIds(db, ownerId, habitIds)
   ]);
   const pinnedPractices = Boolean(practiceRef || mentionedIds.length);
   const practices = (pinnedPractices ? practiceRows : rankPracticesForMessage(practiceRows, body.message)).slice(0, 3);
@@ -91,7 +101,7 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
   const abilityRows = abilities.filter(({ abilityCode }) => abilityCodes.includes(abilityCode)).map((row) => ({
       abilityCode: row.abilityCode, status: row.evidenceStatus, independentTaskCount: row.independentTaskCount,
       stale: row.stale, updating: row.updating, scale: row.scale, validationLevel: row.model.validationLevel,
-      overallScore: row.overallScore, subdimension: row.overallScore === null && row.displayedTrack
+      overallScore: row.overallScore, reason: excerpt(row.note, 120), subdimension: row.overallScore === null && row.displayedTrack
         ? { label: row.displayedTrack.label, score: row.displayedTrack.score } : null,
       comparison: row.scope?.label ?? null,
       missing: row.stale || row.evidenceStatus === "insufficient" ? "recent_comparable_performance_tasks" : null
@@ -111,18 +121,20 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
       const forecast = forecastErrors[index];
       const snapshot = snapshots[index];
       const state = snapshot?.state;
-      const personalEstimate = state && typeof state === "object" && !Array.isArray(state) &&
+      const personalEstimate = usableHabitSourceValue(state, legacyHabits.has(id)) && state && typeof state === "object" && !Array.isArray(state) &&
         state.parameterSource === "active" && typeof state.mean === "number" && typeof state.variance === "number" &&
         snapshot?.evidenceThrough ? {
           mean: state.mean,
           standardDeviation: Math.sqrt(state.variance),
           ratedThrough: snapshot.evidenceThrough.toISOString().slice(0, 10)
         } : null;
-      return { id, title: excerpt(title, 90), recent: { observed: recent.length, completed: recent.filter((row) => row.completed).length },
+      return { id, title: excerpt(title, 90), ...(currentHabitGrowth.has(id) ? { current: currentHabitGrowth.get(id) } : {}),
+        recent: { observed: recent.length, completed: recent.filter((row) => row.completed).length },
         previous: { observed: previous.length, completed: previous.filter((row) => row.completed).length }, capped: events.length === 112,
         personalInitiationEstimate: personalEstimate,
         closedForecastError: forecast?.scoredCount ? { samples: forecast.scoredCount, meanLogLoss: forecast.meanLogLoss } : null,
-        heldOutVerdicts: validations.filter(({ subjectId }) => subjectId === id).slice(0, 3).map(({ decision }) => decision) };
+        heldOutVerdicts: validations.filter(({ subjectId, metrics }) => subjectId === id &&
+          usableHabitSourceValue(metrics, legacyHabits.has(id))).slice(0, 3).map(({ decision }) => decision) };
     });
   const summary = {
     goals: [] as typeof goalRows,

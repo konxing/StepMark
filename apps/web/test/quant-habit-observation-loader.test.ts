@@ -110,7 +110,11 @@ test("source queries bound evidence by occurrence, and chat requires consent and
   const linked = queries.find((query) => query.where.event?.is);
   const cutoff = { lte: new Date(nowMs) };
   assert.equal(chat.where.aiConsent, true);
-  assert.equal(chat.where.aiPromptVersion, "conversation-intent-v1");
+  assert.deepEqual(chat.where.OR, [
+    { initiationLevel:null, aiLevel:{not:null}, aiQuote:{not:null}, aiPromptVersion:"conversation-intent-v1" },
+    { initiationLevel:{not:null}, aiPromptVersion:"literal-self-report-v1" }
+  ]);
+  assert.deepEqual(linked.where.OR, [{ aiPromptVersion:null }, { aiPromptVersion:{not:"literal-self-report-v1"} }]);
   assert.deepEqual(chat.where.event, { eligible: true, completed: true, occurredAt: cutoff, createdAt: cutoff });
   assert.deepEqual(linked.where.createdAt, cutoff);
   assert.deepEqual(linked.where.event.is.createdAt, cutoff);

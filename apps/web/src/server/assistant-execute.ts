@@ -213,7 +213,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
       if ((command.intent !== "check_progress" && command.intent !== "chat" && command.intent !== "clarify") ||
           wroteEvidence || hasGoalAction || args.decide) {
         const receipt =
-          (wroteEvidence || args.decide) && !result.change && !result.progress && !result.goal
+          (wroteEvidence || args.decide) && !result.change && !result.progress && !result.goal && result.actionStatus !== "needs_clarification"
             ? { ...result, reply: "这条消息已处理。" }
             : result;
         await tx.assistantAction.create({

@@ -5,7 +5,7 @@
   grid-template-columns: 14.5rem minmax(0, 1fr);
   height: 100vh;
   height: 100dvh;
-  overflow: hidden;
+  overflow: clip;
   background: var(--page);
 }
 
@@ -444,6 +444,20 @@
   .home-abilities-grid dd { min-height: 2.625rem; }
   .home-abilities-grid strong { font-size: 1.375rem; }
   .home-abilities-status { margin-block: .25rem 0; }
-  .home-abilities-grid .home-ability-track { display: none; }
+  .home-abilities-grid .home-ability-track { display: block; }
   .home-abilities-grid .home-ability-delta { display: none; }
+}
+
+.home-abilities-expand, .home-abilities-compact { display: none; }
+@media (max-width: 47rem) {
+  .workbench-view-chat > .home-abilities { padding-block: .375rem; }
+  .home-abilities-expand { display: inline-flex; }
+  .home-abilities-compact { display: block; margin: 0; color: var(--muted); font-size: .75rem; }
+  .home-abilities[data-expanded="false"] > .home-abilities-grid,
+  .home-abilities[data-expanded="false"] > .home-abilities-status:not(.home-abilities-status-failed) { display: none; }
+  .home-abilities[data-expanded="true"] > .home-abilities-compact { display: none; }
+  .home-abilities-actions a, .home-abilities-actions button { min-height: 2rem; }
+  .home-abilities-grid { display: flex; overflow-x: auto; padding-bottom: .25rem; }
+  .home-abilities-grid > div { flex: 0 0 8.5rem; }
+  .home-abilities-grid dd { min-height: 2.25rem; }
 }

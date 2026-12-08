@@ -52,6 +52,7 @@ Page({
     chatHasNewReply: false,
     chatPending: false,
     chatHistoryBusy: false,
+      chatHistoryMore: false,
     chatStopping: false,
     voiceActive: false,
     voiceStopping: false,

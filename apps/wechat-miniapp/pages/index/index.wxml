@@ -119,6 +119,7 @@
       </view>
       <scroll-view wx:if="{{chatMessages.length}}" class="chat-feed" scroll-y="true" scroll-into-view="{{chatBottomId}}"
         lower-threshold="32" bindscroll="onChatScroll" bindscrolltolower="onChatReachedLatest">
+        <button wx:if="{{chatHistoryMore}}" class="text-button" data-earlier="yes" bindtap="restoreChatHistory" disabled="{{chatHistoryBusy}}">加载更早对话</button>
         <view wx:for="{{chatMessages}}" wx:key="id" id="{{item.id}}"
           class="chat-bubble {{item.role == 'user' ? 'chat-mine' : 'chat-ai'}} {{item.isReceipt ? 'chat-receipt' : ''}}">
           <block wx:if="{{item.role == 'assistant' && !item.isReceipt}}">
@@ -131,6 +132,10 @@
           </block>
           <text wx:else selectable="true">{{item.text}}</text>
           <text wx:if="{{item.receipt}}" class="chat-receipt">{{item.receipt}}</text>
+          <view wx:if="{{item.queryAnswer}}" class="chat-query-result">
+            <text class="chat-receipt">当前记录</text>
+            <block wx:for="{{item.queryBlocks}}" wx:for-item="query" wx:key="id"><rich-text nodes="{{query.nodes}}" user-select="true" /></block>
+          </view>
           <text wx:if="{{item.streaming}}" class="chat-receipt">正在回复…</text>
           <button wx:if="{{item.role == 'assistant' && !item.isReceipt}}" class="text-button chat-copy" data-id="{{item.id}}" bindtap="copyChatReply">复制回复</button>
         </view>

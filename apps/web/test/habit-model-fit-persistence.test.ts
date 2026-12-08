@@ -9,6 +9,7 @@ import {
 } from "../src/server/habit-model-fit-persistence";
 import { issueHabitPredictions } from "../src/server/prediction-record-service";
 import { sha256Text } from "../src/server/evidence-trace";
+import { HABIT_SOURCE_POLICY_VERSION, usableHabitParameter } from "../src/server/habit-source-policy";
 
 const DAY = 86_400_000;
 const userId = "00000000-0000-4000-8000-000000000001";
@@ -172,12 +173,14 @@ test("adoption supersedes exactly the keys that moved and refreshes the shadow s
     ["alpha", "rho"]
   );
   assert.ok(writes.parameters.every((row) => row.status === "ACTIVE"));
+  assert.ok(writes.parameters.every((row) => usableHabitParameter(row, true)));
   assert.equal(writes.invalidated, 1);
   assert.equal(writes.validations.length, 1);
   assert.equal(writes.validations[0].decision, "ADOPT");
   assert.equal(writes.validations[0].metrics.fitterVersion, "sparse-ordinal-v6");
   assert.equal(writes.validations[0].metrics.scoredDays, 12);
   assert.equal(writes.validations[0].metrics.aiStatus, "proposed");
+  assert.equal(writes.validations[0].metrics.sourcePolicyVersion, HABIT_SOURCE_POLICY_VERSION);
 });
 
 test("rejected candidates persist as REJECTED without superseding or refreshing", async () => {

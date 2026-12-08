@@ -21,6 +21,7 @@ import type { FitJobFence } from "./model-fit/contracts";
 import { readHabitObservationSnapshot } from "./quant-snapshots";
 import { canonicalJsonText, sha256Text } from "./evidence-trace";
 import { issueHabitPredictions } from "./prediction-record-service";
+import { legacyHabitSourceIds, usableHabitParameter, usableHabitSourceValue } from "./habit-source-policy";
 import {
   planHabitFitPersistence,
   writeHabitFit,
@@ -105,7 +106,7 @@ async function readInputs(db: ReadClient, input: HabitFitInput, model: ModelRef,
         modelVersion: model
       },
       orderBy: [{ parameterKey: "asc" }, { id: "asc" }],
-      select: { id: true, parameterKey: true, value: true }
+      select: { id: true, parameterKey: true, value: true, reason: true }
     }),
     db.personalModelParameter.findMany({
       where: {
@@ -120,6 +121,7 @@ async function readInputs(db: ReadClient, input: HabitFitInput, model: ModelRef,
       select: {
         id: true,
         scopeId: true,
+        reason: true,
         parameterKey: true,
         value: true,
         priorMean: true,
@@ -144,14 +146,16 @@ async function readInputs(db: ReadClient, input: HabitFitInput, model: ModelRef,
     })
   ]);
   if (!owned) throw new ApiError(404, "NOT_FOUND");
+  const legacyHabits = await legacyHabitSourceIds(db, input.userId, [input.habitId, ...userEstimates.map(row => row.scopeId)]);
+  const legacySourcePresent = legacyHabits.has(input.habitId);
   return {
     observations: snapshot.historicalObservations.self_rating,
     chatObservations: snapshot.historicalObservations.chat_coded,
     forecastObservations: snapshot.availableObservations.self_rating,
     evidence: snapshot.evidence,
-    active,
-    userEstimates,
-    recentValidations
+    active: active.filter(row => usableHabitParameter(row, legacySourcePresent)),
+    userEstimates: userEstimates.filter(row => usableHabitParameter(row, legacyHabits.has(row.scopeId))),
+    recentValidations: recentValidations.filter(row => usableHabitSourceValue(row.metrics, legacySourcePresent))
   };
 }
 

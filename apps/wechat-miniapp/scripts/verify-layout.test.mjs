@@ -28,6 +28,25 @@ runInNewContext(readFileSync(entry, "utf8"), {
 });
 const app = JSON.parse(readFileSync(resolve(root, "app.json"), "utf8"));
 
+test("history receipt metadata restores as a turn status and query answer, not an object string", () => {
+  const { restoreChatHistoryMessages } = createRequire(entry)(resolve(pageDir, "assistant.js"));
+  const proposal = { id: "practice-1", proof: "owner-bound-proof" };
+  const messages = restoreChatHistoryMessages([
+    { id: "turn:user", turnId: "turn", role: "user", text: "现在怎么样？", kind: "message" },
+    { id: "turn:assistant", turnId: "turn", role: "assistant", text: "我来核对。", kind: "message",
+      receipt: { analysisNotice: "记录已核对", analysisReply: "当前有 2 次真实记录。", practiceProposal: proposal } },
+    { id: "analysis:receipt", turnId: "turn", role: "assistant", text: "当前有 2 次真实记录。", kind: "answer" }
+  ]);
+  assert.equal(messages.length, 2, "legacy receipt compatibility must not duplicate the attached answer");
+  const assistant = messages[1];
+  assert.equal(assistant.receipt, "记录已核对");
+  assert.equal(assistant.queryAnswer, "当前有 2 次真实记录。");
+  assert.ok(assistant.queryBlocks.length);
+  assert.deepEqual(assistant.analysisReceipt.practiceProposal, proposal);
+  assert.equal(assistant.requestId, "turn");
+  assert.equal(assistant.id, "chat-turn-assistant");
+});
+
 function structuralTags(src) {
   const stack = [],
     found = new Map();

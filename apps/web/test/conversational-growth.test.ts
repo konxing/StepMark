@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assistantObservedDay, authorizeAssistantCommand, conversationalOpportunityKey, directInitiationEvidence } from "../src/server/assistant-command";
+import { assistantObservedDay, authorizeAssistantCommand, conversationalOpportunityKey, requestsHabitCreation, verifiedInitiationEvidence } from "../src/server/assistant-command";
+import { resolveOpportunityIdentity } from "../src/server/assistant-opportunity-identity";
+import { executeAssistantHabitAction } from "../src/server/assistant-habit-actions";
+import type { Prisma } from "../src/generated/prisma/client";
+import { habitSelfRatingEvidence } from "../src/server/habit-service";
+import { projectLanguageCodedReflection } from "../src/server/chat-automaticity";
 import { groundGrowthPlan, statedAiAssistance } from "../src/server/work-evidence-proposal";
 import { canonicalContributionFromSupport } from "../src/server/ability-assessment";
 
@@ -13,6 +18,12 @@ test("a short assent accepts one exact prior habit proposal and refuses ambiguou
   const history = [{ role: "assistant" as const,
     text: "建议建立「多假设思考」。遇到复杂问题时，先提出至少两种解释，再寻找区分它们的证据。愿意一起建立吗？" }];
   assert.equal(authorizeAssistantCommand(command, "好", [], history).intent, "create_habit");
+  assert.equal(requestsHabitCreation("请给一个具体的习惯方案。", command, history), false);
+  assert.equal(requestsHabitCreation("暂时不要建立习惯。", command, history), false);
+  assert.equal(requestsHabitCreation("好，就这样", command, history), true);
+  for (const assent of ["好，就这样", "好，就按这个来", "可以，帮我建起来"]) {
+    assert.equal(authorizeAssistantCommand(command, assent, [], history).intent, "create_habit", assent);
+  }
   assert.equal(authorizeAssistantCommand(command, "好", [], [{ ...history[0]!, text: "方案一：" + history[0]!.text }]).intent, "create_habit");
   assert.equal(authorizeAssistantCommand(command, "好", [], []).intent, "clarify");
   assert.equal(authorizeAssistantCommand(command, "先列一下提案，我确认后再建立", [], history).intent, "clarify");
@@ -47,19 +58,143 @@ test("morning and afternoon are independent opportunities and a repeat report ke
   assert.equal(authorizeAssistantCommand(raw, "下午完成了多假设思考", [habit]).intent, "record_opportunity");
 });
 
-test("literal natural initiation statements retain the self-report role without copying AI scores", () => {
-  assert.equal(directInitiationEvidence("现在不需要提醒就会这样做。")?.level, 4);
-  assert.equal(directInitiationEvidence("我现在通常自然开始。")?.level, 3);
-  assert.equal(directInitiationEvidence("感觉还可以。"), null);
-  assert.equal(directInitiationEvidence("如果我现在不需要提醒就会这样做。"), null);
-  assert.equal(directInitiationEvidence("他说“现在不需要提醒就会这样做”。"), null);
-  assert.equal(directInitiationEvidence("现在不用提醒就会拖延。"), null);
-  assert.equal(directInitiationEvidence("我现在不需要提醒就会犹豫，不是自然启动。"), null);
+test("natural initiation interpretations retain whole-statement provenance and refuse negated, past or other-person scopes", () => {
+  const interpreted = (text: string, level = 4) => verifiedInitiationEvidence({ ...command,
+    intent: "record_reflection", target: habit, initiationLevel: level, quote: text }, text);
+  assert.equal(interpreted("我现在不用提醒就会开始了。")?.level, 4);
+  assert.equal(interpreted("我现在通常自然开始。", 3)?.level, 3);
+  for (const text of ["感觉还可以。", "如果我现在不需要提醒就会开始。", "他说“现在不需要提醒就会开始”。",
+    "现在不用提醒就会拖延。", "我不是不用提醒就会开始，还是需要刻意提醒自己。",
+    "以前我不需要提醒就会开始，现在还是需要刻意提醒自己。", "他不需要提醒就会开始"]) {
+    assert.equal(interpreted(text), null, text);
+  }
   assert.equal(authorizeAssistantCommand({ ...command,intent:"record_opportunity",habitId:habit.id,status:"done",when:"today" },
     "假设现在我今天完成了多假设思考。",[habit]).intent,"clarify");
   const yesterday = { ...command, intent:"record_opportunity", habitId:habit.id, status:"done", when:"yesterday" };
   assert.equal(authorizeAssistantCommand(yesterday,"假设昨天完成了多假设思考。",[habit]).intent,"clarify");
   assert.equal(authorizeAssistantCommand(yesterday,"昨天完成了多假设思考。",[habit]).intent,"record_opportunity");
+});
+
+test("language-derived initiation stays provisional even when its literal statement is clear", async () => {
+  const text = "我现在不用提醒就会开始了。";
+  let saved: Record<string, unknown> | undefined;
+  const tx = { habit: { findFirst: async () => habit }, habitReflection: {
+    count: async () => 0,
+    create: async ({ data }: { data: Record<string, unknown> }) => { saved = data; return { id: "reflection" }; }
+  } } as unknown as Prisma.TransactionClient;
+  await executeAssistantHabitAction({ tx, userId: "owner", localDate: "2026-12-08", message: text, model: "fixture",
+    command: { ...command, intent: "record_reflection", target: habit, initiationLevel: 4, quote: text } });
+  assert.equal(saved?.initiationLevel, null);
+  assert.equal(saved?.aiLevel, 4);
+  assert.equal(saved?.reviewStatus, "provisional");
+  assert.equal(saved?.sourceQuote, text);
+  for (const ambiguous of ["我不是不用提醒就会开始，还是需要刻意提醒自己。",
+    "以前我不需要提醒就会开始，现在还是需要刻意提醒自己。"]){
+    await executeAssistantHabitAction({ tx, userId:"owner",localDate:"2026-12-08",message:ambiguous,model:"fixture",
+      command:{...command,intent:"record_reflection",target:habit,initiationLevel:4,quote:"不用提醒就会开始"}});
+    assert.equal(saved?.initiationLevel,null);
+    assert.equal(saved?.aiLevel,null);
+    assert.equal(saved?.sourceQuote,ambiguous);
+  }
+});
+
+test("legacy automatic language records cannot impersonate manual ratings after unrelated edits",()=>{
+  const row={note:"我现在不用提醒就会开始了。",initiationLevel:4,executionLevel:3,
+    aiConsent:true,aiPromptVersion:"literal-self-report-v1",revision:7,reviewStatus:"user_confirmed",
+    createdAt:new Date("2026-12-08T12:00:00Z"),observedAt:new Date("2026-12-08T12:00:00Z"),
+    timePrecision:"day",event:null};
+  assert.deepEqual(habitSelfRatingEvidence([row]),[]);
+  const displayed=projectLanguageCodedReflection(row);
+  assert.equal(displayed.initiationLevel,null);
+  assert.equal(displayed.aiLevel,4);
+  assert.equal(displayed.executionLevel,3);
+  assert.equal(displayed.reviewStatus,"provisional");
+  assert.equal(projectLanguageCodedReflection({...row,note:"我不是不用提醒就会开始，还是需要刻意提醒。"}).aiLevel,null);
+  assert.equal(projectLanguageCodedReflection({...row,aiConsent:false}).aiLevel,null);
+  assert.equal(habitSelfRatingEvidence([{...row,aiPromptVersion:"owner-rating-v1"}])[0]?.level,4);
+});
+
+test("same opportunity normalizes ordinals and refines one coarse event without merging independent periods", () => {
+  const day = "2026-12-08";
+  const second = conversationalOpportunityKey(day, "今天上午第二次完成了多假设思考");
+  assert.equal(second, conversationalOpportunityKey(day, "今天上午第2次完成了多假设思考"));
+  assert.equal(resolveOpportunityIdentity(second, "今天上午第2次完成了多假设思考",
+    [{ id: "old", opportunityKey: `session:${day}:morning:二` }]).kind, "existing");
+  const first = { id: "first", opportunityKey: `daily:${day}` };
+  assert.equal(resolveOpportunityIdentity(`session:${day}:morning`, "这是今天上午同一次排查机会", [],
+    {relation:"new"}).kind,"new");
+  assert.equal(resolveOpportunityIdentity(`session:${day}:morning`, "更正同一次排查机会", [],
+    {relation:"correct"}).kind,"clarify");
+  assert.equal(resolveOpportunityIdentity(`session:${day}:morning`, "补充同一次排查机会", [],
+    {relation:"same"}).kind,"clarify");
+  assert.equal(resolveOpportunityIdentity(`session:${day}:morning`, "今天上午完成了多假设思考", [],
+    {relation:"same"}).kind,"clarify");
+  const morning = conversationalOpportunityKey(day, "补充：今天上午完成了多假设思考");
+  assert.deepEqual(resolveOpportunityIdentity(morning, "补充：今天上午完成了多假设思考", [first]),
+    { kind: "existing", eventId: "first", key: morning, refined: true });
+  assert.equal(resolveOpportunityIdentity(morning, "今天上午完成了多假设思考", [first]).kind, "clarify");
+  assert.equal(resolveOpportunityIdentity(`session:${day}:morning:1`, "今天上午第1次完成了多假设思考", [first]).kind,"clarify");
+  assert.equal(resolveOpportunityIdentity(`session:${day}:afternoon`, "今天下午完成了多假设思考",
+    [{ id: "first", opportunityKey: morning }]).kind, "new");
+  assert.equal(resolveOpportunityIdentity(morning, "今天上午又完成了一次多假设思考",
+    [{ id: "first", opportunityKey: morning }]).kind, "clarify");
+  assert.equal(resolveOpportunityIdentity(`session:${day}:afternoon`, "补充：今天下午又完成了一次多假设思考", [first]).kind,"new");
+  const numberedMorning={id:"am1",opportunityKey:`session:${day}:morning:1`};
+  assert.equal(resolveOpportunityIdentity(`session:${day}:afternoon:2`, "今天下午第二次机会，我又完成了时序对照卡，这是另一个独立机会，不是上午那一次。",
+    [numberedMorning],{relation:"new"}).kind,"new");
+  assert.deepEqual(resolveOpportunityIdentity(`session:${day}:morning`, "今天上午做了，已完成",[numberedMorning],
+    {relation:"same",eventId:"am1"}),{kind:"existing",eventId:"am1",key:numberedMorning.opportunityKey,refined:false});
+  assert.equal(resolveOpportunityIdentity(`session:${day}:morning`, "今天上午做了，已完成",[numberedMorning],{relation:"same"}).kind,"clarify");
+  assert.equal(resolveOpportunityIdentity(`daily:${day}`, "重述今天做了多假设思考", [
+    { id: "am", opportunityKey: morning }, { id: "pm", opportunityKey: `session:${day}:afternoon` }
+  ]).kind, "clarify");
+  assert.deepEqual(resolveOpportunityIdentity("session:2026-12-07:morning", "更正刚才那次：实际是昨天上午完成的", [first],
+    {eventId:"first",relation:"correct"}),{kind:"existing",eventId:"first",key:"session:2026-12-07:morning",refined:true});
+  assert.equal(resolveOpportunityIdentity("session:2026-12-07:morning", "更正刚才那次：实际是昨天上午完成的", [first],
+    {eventId:"foreign",relation:"correct"}).kind,"clarify");
+});
+
+test("an ordinal retelling reuses the persisted event id without creating another occurrence",async()=>{
+  const day="2026-12-08",event={id:"event-2",opportunityKey:`session:${day}:morning:二`,eligible:true,completed:true,
+    outcomeState:"DONE",revision:0,occurredAt:new Date(day+"T12:00:00Z"),reflection:null,context:null};
+  let creates=0;
+  const tx={habit:{findFirst:async()=>habit},habitEvent:{findUnique:async()=>null,findMany:async()=>[event],
+    create:async()=>{creates++;throw new Error("duplicate event");}}}as unknown as Prisma.TransactionClient;
+  const result=await executeAssistantHabitAction({tx,userId:"owner",localDate:day,message:"今天上午第2次完成了多假设思考",
+    model:"fixture",command:{...command,intent:"record_opportunity",habitId:habit.id,target:habit,status:"done",when:"today"}});
+  assert.equal(creates,0);
+  assert.equal(result?.change,null);
+  assert.match(result?.reply??"",/已核对已有记录/u);
+  const exact={...event,opportunityKey:`session:${day}:morning`};
+  const exactTx={habit:{findFirst:async()=>habit},habitEvent:{findUnique:async()=>exact,findMany:async()=>[exact]}}as unknown as Prisma.TransactionClient;
+  const another=await executeAssistantHabitAction({tx:exactTx,userId:"owner",localDate:day,message:"今天上午又完成了一次多假设思考",
+    model:"fixture",command:{...command,intent:"record_opportunity",habitId:habit.id,target:habit,status:"done",when:"today"}});
+  assert.match(another?.reply??"",/请说明时段或次序/u);
+  assert.equal(another?.actionStatus,"needs_clarification");
+});
+
+test("semantic acceptance is grounded in the complete current reply and bound to the shown plan",()=>{
+  const history=[{role:"assistant" as const,text:`名称：${command.title}\n具体行为：${command.action}`}];
+  const reply="是的，麻烦落实这个方案";
+  assert.equal(authorizeAssistantCommand({...command,proposalResponse:{decision:"accept",quote:reply}},reply,[],history).intent,"create_habit");
+  assert.equal(authorizeAssistantCommand({...command,proposalResponse:{decision:"accept",quote:"是的"}},reply,[],history).intent,"clarify");
+  assert.equal(authorizeAssistantCommand({...command,proposalResponse:{decision:"accept",quote:"好，但先别建立"}},"好，但先别建立",[],history).intent,"clarify");
+  assert.equal(authorizeAssistantCommand({...command,proposalResponse:{decision:"defer",quote:"好"}},"好",[],history).intent,"clarify");
+  for(const reply of ["好，但不要直接创建这个习惯","我不想建立这个习惯"]){
+    const rejected={...command,proposalResponse:{decision:"defer" as const,quote:reply}};
+    assert.equal(authorizeAssistantCommand(rejected,reply,[],history).intent,"clarify");
+    assert.equal(requestsHabitCreation(reply,rejected,history),false);
+  }
+});
+
+test("the latest named habit question wins over older topics and a wrong model habit cannot override it", () => {
+  const other = { id: "00000000-0000-4000-8000-000000000042", title: "每日复盘" };
+  const history = [{ role: "assistant" as const, text: "每日复盘今天怎么样？" },
+    { role: "user" as const, text: "说完了，接下来聊多假设思考" },
+    { role: "assistant" as const, text: "多假设思考今天怎么样？" }];
+  const raw = { ...command, intent: "record_opportunity", habitId: habit.id, status: "done", when: "today" };
+  assert.equal(authorizeAssistantCommand(raw, "今天上午做了", [habit, other], history).target?.id, habit.id);
+  assert.equal(authorizeAssistantCommand({ ...raw, habitId: other.id }, "今天上午做了", [habit, other], history).intent, "clarify");
 });
 
 test("a stated yesterday uses the client calendar even when AI invents a nonliteral ISO date", () => {

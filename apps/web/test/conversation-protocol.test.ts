@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "../src/generated/prisma/client";
 import { assistantRequestFingerprint, assistantRequestSchema, type AssistantRequest } from "../src/server/assistant-request";
-import { readConversationHistory, readConversationAnalysisState } from "../src/server/assistant-conversation";
+import { readConversationHistory, readConversationHistoryPage, readConversationAnalysisState } from "../src/server/assistant-conversation";
+import { boundConversationContext, readConversationContext } from "../src/server/assistant-conversation-history";
+import { readHabitGrowthSummaries } from "../src/server/habit-growth-summary";
+import { presentAnalysisResult } from "../src/server/assistant-conversation-jobs";
 import { analyzeAssistantRequest } from "../src/server/assistant-analysis";
 
 const owner = randomUUID();
@@ -21,7 +24,8 @@ test("conversation fingerprints separate execution mode and keep delivery retry 
 });
 
 test("durable history keeps newest whole turns within native UTF-8 response budget", async () => {
-  const rows = [0,1,2].map(i => ({requestId:randomUUID(), result:{userMessage:`${i}：`+"中".repeat(16000),reply:"文".repeat(24000)}}));
+  const rows = [0,1,2].map(i => ({id:randomUUID(),createdAt:new Date(Date.now()-i*1000),requestId:randomUUID(),
+    result:{userMessage:`${i}：`+"中".repeat(15998),reply:"文".repeat(24000)}}));
   const db = {assistantAction:{findMany:async (input:{where:{userId:string}}) => {
     assert.equal(input.where.userId,owner); return rows;
   }}} as unknown as PrismaClient;
@@ -30,6 +34,79 @@ test("durable history keeps newest whole turns within native UTF-8 response budg
   assert.equal(messages[0]!.text,rows[0]!.result.userMessage);
   assert.equal(messages[1]!.text,rows[0]!.result.reply);
   assert.ok(Buffer.byteLength(JSON.stringify(messages),"utf8") < 192*1024);
+});
+
+test("history continues before the last consumed turn without repeating the first page", async () => {
+  const rows = Array.from({length:67},(_,index)=>({id:randomUUID(),requestId:randomUUID(),
+    createdAt:new Date(Date.UTC(2026,11,8,12,0,0)-index*1000),result:{userMessage:`user-${index}`,reply:`assistant-${index}`}}));
+  const db={assistantAction:{findMany:async ({where,take}:any)=>{
+    assert.equal(where.userId,owner);assert.equal(where.intent,"conversation");
+    const before=where.OR?.[0]?.createdAt?.lt as Date|undefined;
+    return rows.filter(row=>!before||row.createdAt<before).slice(0,take);
+  }}} as unknown as PrismaClient;
+  const first=await readConversationHistoryPage(db,owner);
+  assert.equal(first.hasMore,true);assert.ok(first.nextCursor);
+  const earlier=await readConversationHistoryPage(db,owner,first.nextCursor!);
+  assert.equal(earlier.hasMore,false);
+  const ids=[...first.messages,...earlier.messages].map(message=>message.id);
+  assert.equal(ids.length,134);assert.equal(new Set(ids).size,134);
+});
+
+test("owner-scoped history references restore material beyond a client prefix and keep the tail", async()=>{
+  const id=randomUUID(),end="末尾事实：预算只剩37分钟。";
+  const original="这是材料。".repeat(900)+end;
+  const asOf=new Date("2026-12-08T12:00:00.000Z");
+  const db={assistantAction:{findMany:async ({where}:any)=>{
+    assert.equal(where.userId,owner);assert.deepEqual(where.requestId.in,[id]);
+    assert.equal(where.requestId.not,request.requestId);assert.deepEqual(where.createdAt,{lte:asOf});
+    return[{id:randomUUID(),requestId:id,createdAt:new Date(asOf.getTime()-1000),result:{userMessage:original,reply:"请接着说。"}}];
+  }}} as unknown as PrismaClient;
+  const context=await readConversationContext(db,owner,[{role:"user",text:original.slice(0,2800)}],[`${id}:user`],
+    {asOf,excludeRequestId:request.requestId});
+  assert.equal(context.length,1);assert.equal(context[0]!.text,original);assert.ok(context[0]!.text.endsWith(end));
+  const bounded=boundConversationContext(Array.from({length:8},(_,index)=>({role:"user" as const,text:`${index}:`+"x".repeat(15998)})));
+  assert.equal(bounded.length,6);assert.equal(bounded.at(-1)!.text.startsWith("7:"),true);
+});
+
+test("an archived query answer remains attached to its conversation after receipt expiry",async()=>{
+  const analysisId=randomUUID();
+  const row={id:randomUUID(),createdAt:new Date(),requestId:request.requestId,result:{userMessage:"现在怎么样？",reply:"让我核对当前记录。",
+    analysisRequestId:analysisId,analysisReceipt:{reply:"真实查询结果",analysisReply:"已记录3次完成，证据有限。",progress:{repetitions:3}}}};
+  const db={assistantAction:{findMany:async({where}:any)=>where.intent?[row]:[]},
+    modelFitJob:{findMany:async()=>[]}} as unknown as PrismaClient;
+  const page=await readConversationHistoryPage(db,owner);
+  assert.equal(page.messages[2]!.kind,"answer");assert.equal(page.messages[2]!.turnId,request.requestId);
+  assert.equal(page.messages[2]!.text,"已记录3次完成，证据有限。");
+  assert.deepEqual(page.messages[1]!.receipt?.progress,{repetitions:3});
+  assert.equal(page.retention.conversation,"until_account_data_deletion");
+});
+
+test("the compact habit state keeps real opportunities separate from unknown automaticity",async()=>{
+  const habitId=randomUUID();
+  const db={habit:{findMany:async({where}:any)=>{
+    assert.equal(where.userId,owner);assert.deepEqual(where.id.in,[habitId]);
+    return[{id:habitId,action:"完整练习",cue:"打开文档",reviewEnabled:true,reflections:[],
+      associations:[{context:{plan:{minimumAction:"先写一个假设",feedback:"反馈触发和结果"}}}]}];
+  }},$queryRaw:async()=>[{habitId,eligible:4,completed:3,lastCompletedAt:new Date("2026-12-07T12:00:00Z"),recentEligible:4,recentCompleted:3}]} as unknown as PrismaClient;
+  const state=(await readHabitGrowthSummaries(db,owner,[habitId],new Date("2026-12-08T12:00:00Z"))).get(habitId)!;
+  assert.equal(state.phase,"collecting_evidence");assert.equal(state.evidenceLevel,"insufficient");
+  assert.equal(state.completed,3);assert.equal(state.eligible,4);assert.equal(state.ratedDays,0);
+  assert.equal(state.minimumAction,"先写一个假设");assert.equal(state.trigger,"打开文档");
+  assert.ok(state.progress<45);
+});
+
+test("a saved work source does not hide an unresolved habit clarification in the same turn",()=>{
+  for(const analysisIntent of ["clarify","record_opportunity"] as const){
+    const result=presentAnalysisResult({reply:"还需要确认这条反馈对应的习惯。",change:null,progress:null,
+      workEvidenceAdded:1,analysisIntent,actionStatus:"needs_clarification"},request.requestId,"今天上午完成了时序对照卡。");
+    assert.equal(result.conversationRequestId,request.requestId);
+    assert.match(result.analysisNotice!,/已记录 1 条成长证据/u);
+    assert.match(result.analysisNotice!,/仍有未保存的部分/u);
+    assert.match(result.analysisNotice!,/还需要确认这条反馈对应的习惯/u);
+  }
+  const complete=presentAnalysisResult({reply:"这条任务材料已保存。",change:null,progress:null,
+    workEvidenceAdded:1,analysisIntent:"chat"},request.requestId,"补充这份材料。");
+  assert.doesNotMatch(complete.analysisNotice!,/未保存/u);
 });
 
 test("analysis status is owner scoped and never exposes provider exception text", async () => {

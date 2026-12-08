@@ -3,7 +3,7 @@ import {fileURLToPath} from "node:url";
 import {resolve} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
 
-/** Delete expired authentication and replay-control metadata, not habits or assessments.
+/** Delete expired authentication and replay-control metadata, not conversations, habits or assessments.
  * The SQL is fixed and parameterized; return only aggregate counts.
  */
 export async function pruneExpired(pool,now=new Date()){
@@ -21,7 +21,11 @@ export async function pruneExpired(pool,now=new Date()){
       ["loginCodes",'DELETE FROM "LoginCode" WHERE "expiresAt" < $1',now],
       ["expiredTokens",'DELETE FROM "VerificationToken" WHERE "expiresAt" < $1',older],
       ["oldSessions",'DELETE FROM "Session" WHERE "expiresAt" < $1 OR "revokedAt" < $1',older],
-      ["expiredAssistantReceipts",'DELETE FROM "AssistantAction" WHERE "createdAt" < $1',receiptCutoff]
+      ["expiredAssistantReceipts",`DELETE FROM "AssistantAction" AS receipt
+        WHERE receipt."createdAt" < $1 AND receipt."intent" <> 'conversation'
+          AND NOT EXISTS (SELECT 1 FROM "AssistantAction" AS conversation
+            WHERE conversation."userId" = receipt."userId" AND conversation."intent" = 'conversation'
+              AND conversation.result->>'analysisRequestId' = receipt."requestId"::text)`,receiptCutoff]
     ]){
       const result=await client.query(query,[cutoff]);
       counts[key]=result.rowCount;

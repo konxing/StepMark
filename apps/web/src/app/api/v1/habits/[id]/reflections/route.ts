@@ -12,6 +12,7 @@ import {
   requireSameOrigin
 } from "@/server/security";
 import { isAiProviderConfigured } from "@/server/ai-gateway";
+import { projectLanguageCodedReflection } from "@/server/chat-automaticity";
 import { refreshHabitShadowSnapshot } from "@/server/quant-snapshots";
 import {
   enqueueHabitEvidenceResearch,
@@ -58,7 +59,7 @@ export async function GET(request: NextRequest, ctx: Context) {
       }
     });
     return NextResponse.json(
-      { reflections: rows },
+      { reflections: rows.map(projectLanguageCodedReflection) },
       { headers: { "Cache-Control": "private, no-store" } }
     );
   } catch (error) {

@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { z } from "zod";
 import type { AssistantHistory } from "@stepmark/contracts";
 import { abilityCatalog, abilityCodes } from "@stepmark/core";
+import { currentOwnHabitInitiationStatement, groundedHabitInitiationQuote } from "./habit-annotation-grounding";
 
 export const conversationalHabitPlanSchema = z.object({
   abilityCode: z.enum(abilityCodes), subdimension: z.string().min(1).max(80), referenceScope: z.string().min(1).max(80),
@@ -12,6 +13,9 @@ export const conversationalHabitPlanSchema = z.object({
   abilityCatalog[plan.abilityCode].referenceScopes.some(({ code }) => code === plan.referenceScope));
 
 export type OwnedHabit = { id: string; title: string };
+const proposalResponseSchema = z.object({
+  decision: z.enum(["accept", "reject", "defer"]), quote: z.string().trim().min(1).max(500)
+}).strict();
 export const commandSchema = z
   .object({
     intent: z.enum([
@@ -35,18 +39,36 @@ export const commandSchema = z
     /** AI may only request a refit review; it can never supply parameter values. */
     requestRefit: z.boolean().default(false),
     habitPlan: conversationalHabitPlanSchema.nullable().optional(),
-    occurredOn: z.iso.date().nullable().optional()
+    occurredOn: z.iso.date().nullable().optional(),
+    eventId: z.uuid().nullable().optional(),
+    opportunityRelation: z.enum(["new", "same", "enrich", "correct"]).nullable().optional(),
+    proposalResponse: proposalResponseSchema.nullable().optional()
   })
   .strict();
 export type ParsedAssistantCommand = z.infer<typeof commandSchema>;
 export type SafeAssistantCommand = ParsedAssistantCommand & { target: OwnedHabit | null };
 const question = /[?？]|(?:是不是|能不能|怎么做|如何|为什么|要不要)/u;
 const createWords = /(创建|添加|建立|养成|培养|开始坚持|帮我制定|我想每天|我打算每天|我想每周)/u;
-const deferHabitCreation = /(?:不要|别|不用|不必)(?:现在|立即|马上)?(?:创建|建立|添加|保存)|(?:确认|同意)(?:之后|以后|后)?再(?:创建|建立|添加|保存)|(?:先|只)(?:给|列出?|展示|重述|说说|整理).{0,12}(?:提案|建议|方案)/u;
-const assentWords = /^(?:好|好的|行|嗯|可以|就这样|就按这个|按这个做|同意|没问题|好啊|好呀|可以的)[。！!\s]*$/u;
+const deferHabitCreation = /(?:不要|别|不用|不必|先别|暂不)(?:现在|立即|马上)?(?:创建|建立|添加|保存)|(?:确认|同意)(?:之后|以后|后)?再(?:创建|建立|添加|保存)|(?:先|只)(?:给|列出?|展示|重述|说说|整理).{0,12}(?:提案|建议|方案)/u;
+const assentClause = /^(?:好(?:的|啊|呀)?|行|嗯|可以(?:的)?|同意|没问题|就这样|就按这个(?:来|做)?|按这个做|帮我(?:建起来|建立|创建|保存)(?:这个(?:习惯|方案))?)$/u;
 
-function priorHabitProposal(text: string, plan: Pick<ParsedAssistantCommand, "title" | "action">, history: AssistantHistory) {
-  if (!assentWords.test(text.trim())) return null;
+function acceptsDisplayedProposal(text: string) {
+  if (deferHabitCreation.test(text) || /[?？]|(?:先不|暂缓|以后再|等等|还没同意|不同意)/u.test(text)) return false;
+  const clauses = text.trim().split(/[，,。.!！；;\s]+/u).filter(Boolean);
+  return clauses.length > 0 && clauses.every(clause => assentClause.test(clause));
+}
+
+type ProposalResponse = z.infer<typeof proposalResponseSchema>;
+
+function priorHabitProposal(text: string, plan: Pick<ParsedAssistantCommand, "title" | "action"> &
+  { proposalResponse?: ProposalResponse | null | undefined }, history: AssistantHistory) {
+  // Semantics identifies acceptance; the server still checks its full current
+  // quote and binds only the one displayed plan. Legacy short replies remain valid.
+  if (plan.proposalResponse && plan.proposalResponse.decision !== "accept") return null;
+  const semanticAcceptance = plan.proposalResponse?.decision === "accept" &&
+    plan.proposalResponse.quote === text.trim() && !deferHabitCreation.test(text) &&
+    !/[?？]|(?:不同意|先不|先别|暂缓|以后再|还没同意|不要|别建)/u.test(text);
+  if (!semanticAcceptance && !acceptsDisplayedProposal(text)) return null;
   // Background save receipts can follow the actual conversational proposal.
   // They do not supersede the one proposal made since the preceding user turn.
   let previousUser = -1;
@@ -81,14 +103,62 @@ export function acceptsPriorHabitProposal(text: string, plan: Pick<ParsedAssista
   return priorHabitProposal(text, plan, history) !== null;
 }
 
+/** The accepted object is the latest one actually shown, never an older plan guessed by the model. */
+export function readAcceptedHabitProposal(text: string, history: AssistantHistory, proposalResponse?: ProposalResponse | null) {
+  return priorHabitProposal(text, { title: null, action: null, ...(proposalResponse ? {proposalResponse} : {}) }, history);
+}
+
+/** A request for advice alone is not an instruction to save a habit. */
+export function requestsHabitCreation(text: string, plan: ParsedAssistantCommand, history: AssistantHistory) {
+  return plan.proposalResponse?.decision !== "reject" && plan.proposalResponse?.decision !== "defer" &&
+    !deferHabitCreation.test(text) && !question.test(text) &&
+    (createWords.test(text) || priorHabitProposal(text, plan, history) !== null);
+}
+
+export function recentHabitContext(history: AssistantHistory, habits: readonly OwnedHabit[]) {
+  for (let index = history.length - 1; index >= 0; index--) {
+    const turn = history[index]!;
+    const matches = habits.filter(habit => turn.text.includes(habit.title));
+    if (matches.length) return matches;
+    // A question naming one owned habit can carry a short direct answer. Do
+    // not keep searching older topics once the latest user has changed topic.
+    if (turn.role === "user") {
+      const accepted = readAcceptedHabitProposal(turn.text, history.slice(0, index));
+      return accepted ? habits.filter(habit => habit.title === accepted.title) : [];
+    }
+  }
+  return [];
+}
+
 /** Distinct stated sessions share one daily scoring budget and remain separately editable. */
 export function conversationalOpportunityKey(day: string, text: string) {
   const periods = [["morning", /早上|上午|清晨/u], ["afternoon", /下午|午后/u], ["evening", /晚上|傍晚|今晚/u], ["noon", /中午/u]] as const;
   const period = periods.map(([name, pattern]) => ({ name, at: pattern.exec(text)?.index ?? Infinity }))
     .sort((left, right) => left.at - right.at).find(({ at }) => Number.isFinite(at))?.name;
-  const ordinal = /第([一二三四五六七八九十\d]+)次/u.exec(text)?.[1];
+  const ordinal = normalizeOpportunityOrdinal(/第([零〇一二两三四五六七八九十百\d]+)次/u.exec(text)?.[1]);
   if (!period && !ordinal) return `daily:${day}`;
   return `session:${day}:${period ?? "day"}${ordinal ? `:${ordinal}` : ""}`;
+}
+
+export function normalizeOpportunityOrdinal(value: string | undefined) {
+  if (!value) return undefined;
+  if (/^\d+$/u.test(value)) return Number.isSafeInteger(Number(value)) ? String(Number(value)) : value;
+  const digits: Record<string, number> = { 零:0, 〇:0, 一:1, 二:2, 两:2, 三:3, 四:4, 五:5, 六:6, 七:7, 八:8, 九:9 };
+  if (!/[十百]/u.test(value) && [...value].every(character => digits[character] !== undefined))
+    return String(Number([...value].map(character => digits[character]).join("")));
+  let total = 0, digit = 0;
+  for (const character of value) {
+    if (character === "十" || character === "百") { total += (digit || 1) * (character === "十" ? 10 : 100); digit = 0; }
+    else if (digits[character] !== undefined) digit = digits[character]!;
+    else return value;
+  }
+  return String(total + digit);
+}
+
+export function canonicalOpportunityKey(key: string) {
+  const match = /^(session:\d{4}-\d{2}-\d{2}:[a-z]+):([^:]+)$/u.exec(key);
+  const ordinal = normalizeOpportunityOrdinal(match?.[2]);
+  return match && ordinal !== undefined ? `${match[1]}:${ordinal}` : key;
 }
 
 export function assistantObservedDay(localDate: string, command: Pick<SafeAssistantCommand, "when" | "occurredOn">) {
@@ -113,7 +183,7 @@ const nonActualEventWords =
 const thirdPartyActor =
   /(?:我的?朋友|我的?同事|同学|老师|别人|他|她|他们|她们)[^。！？!?]{0,24}(?:完成了|做了|执行了|阅读了|跑了|练了|练习了|没做|没完成)/u;
 const thirdPartyReflection =
-  /(?:我的?朋友|我的?同事|同学|老师|别人|他|她|他们|她们)[^。！？!?]{0,24}(?:感觉|感受|自然|不用思考|没想|纠结|犹豫|抗拒|费力|顺手|轻松)/u;
+  /(?:我的?朋友|我的?同事|同学|老师|别人|他|她|他们|她们)[^。！？!?]{0,24}(?:感觉|感受|自然|不用思考|没想|纠结|犹豫|抗拒|费力|顺手|轻松|提醒|启动|开始)/u;
 const quotationPairs = new Map([
   ["“", "”"],
   ["「", "」"],
@@ -185,7 +255,7 @@ export function authorizeAssistantCommand(
   let v = parsed.data;
   const historyText = history.map((message) => message.text).join("\n");
   const currentMatches = habits.filter((habit) => userText.includes(habit.title));
-  const historyMatches = habits.filter((habit) => historyText.includes(habit.title));
+  const historyMatches = recentHabitContext(history, habits);
   const all = v.habitId
     ? habits.filter((x) => x.id === v.habitId)
     : currentMatches.length
@@ -210,7 +280,7 @@ export function authorizeAssistantCommand(
     v = { ...v, occurredOn: null };
   }
   if (v.intent === "create_habit") {
-    if (deferHabitCreation.test(userText)) {
+    if (v.proposalResponse?.decision === "reject" || v.proposalResponse?.decision === "defer" || deferHabitCreation.test(userText)) {
       return clarification("本轮先讨论提案，尚未建立习惯。你明确同意后再保存。");
     }
     const acceptedProposal = priorHabitProposal(userText, v, history);
@@ -247,7 +317,7 @@ export function authorizeAssistantCommand(
   }
   if (!target) return clarification("请说清楚是哪一项习惯，比如直接提到它的名字。");
   const currentNamesTarget = userText.includes(target.title);
-  const historyNamesTarget = historyText.includes(target.title);
+  const historyNamesTarget = historyMatches.some(habit => habit.id === target.id);
   const contextualReflection =
     v.intent === "record_reflection" &&
     historyNamesTarget &&
@@ -345,6 +415,12 @@ export function authorizeAssistantCommand(
   }
   return clarification("这项操作暂时不支持；我不会修改其他数据。");
 }
+function currentOwnInitiationStatement(userText: string) {
+  // Preserve ambiguous notes rather than extracting one convenient substring
+  // across a different person, historical contrast or negated claim.
+  return !nonActualEventWords.test(userText) && currentOwnHabitInitiationStatement(userText);
+}
+
 export function verifiedInitiationEvidence(plan: SafeAssistantCommand, userText: string) {
   const q = plan.quote?.trim();
   if (
@@ -352,29 +428,13 @@ export function verifiedInitiationEvidence(plan: SafeAssistantCommand, userText:
     plan.confidence < 0.75 ||
     !q ||
     q.length < 3 ||
-    !userText.includes(q)
+    !userText.includes(q) || !currentOwnInitiationStatement(userText) ||
+    !groundedHabitInitiationQuote(userText, q, plan.initiationLevel)
   )
     return null;
   return { level: plan.initiationLevel, quote: q, confidence: plan.confidence };
 }
 
-/** Only literal first-person automaticity statements have the direct self-report role. */
-export function directInitiationEvidence(userText: string) {
-  if (nonActualEventWords.test(userText) || thirdPartyReflection.test(userText)) return null;
-  const levels = [
-    { level: 4, pattern: /(?:现在|已经|我)?(?:不需要|不用|无需)(?:别人|他人)?提醒(?:就|也)(?:会|能|开始|去|做|这样做|这样想)[^。！？!?\n]{0,35}|(?:我|现在|已经)[^。！？!?\n]{0,12}(?:自然而然|不假思索|自动就|自然就)(?:开始|会|去|做)[^。！？!?\n]{0,25}/u },
-    { level: 3, pattern: /(?:我|现在|已经)[^。！？!?\n]{0,15}(?:大多|通常|基本)(?:很)?(?:自然|顺手)[^。！？!?\n]{0,20}/u },
-    { level: 2, pattern: /(?:我|现在)[^。！？!?\n]{0,15}(?:有点|稍微)(?:犹豫|费力)[^。！？!?\n]{0,20}/u },
-    { level: 1, pattern: /(?:我|现在)[^。！？!?\n]{0,15}(?:仍然|还是|每次都)(?:需要|要)(?:刻意|认真)(?:提醒|想一想|思考)[^。！？!?\n]{0,20}/u },
-    { level: 0, pattern: /(?:我|现在)[^。！？!?\n]{0,15}(?:强迫自己|很抗拒|非常费力)[^。！？!?\n]{0,20}/u }
-  ];
-  for (const { level, pattern } of levels) {
-    const quote = pattern.exec(userText)?.[0];
-    if (quote && /(?:就|也)(?:会|能)(?:继续|还是|仍然)?(?:拖延|犹豫|抗拒|忘记|忘了|不做|没做)|(?:并不|不算|不是|不太|仍不)(?:自然|自动|自发|顺手)/u.test(quote)) continue;
-    if (quote && !insideQuotation(userText, quote)) return { level, quote, confidence: 1 };
-  }
-  return null;
-}
 export function validateClientLocalDate(value: string, now = new Date()): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error("BAD_LOCAL_DATE");
   const d = new Date(value + "T12:00:00.000Z");

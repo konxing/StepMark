@@ -88,6 +88,22 @@ function workspaceKey(userId) {
   return `stepmark:assistant-workspace:v1:${getApp().globalData.apiBase}:${userId}`;
 }
 
+function restoreChatHistoryMessages(items) {
+  const parentMetadata = new Set(items.filter(item => item.role === "assistant" && item.receipt &&
+    typeof item.receipt === "object" && !Array.isArray(item.receipt)).map(item => item.turnId || item.id.split(":")[0]));
+  return items.filter(item => ["user", "assistant"].includes(item.role) && typeof item.text === "string" &&
+    !(item.id.endsWith(":receipt") && parentMetadata.has(item.turnId))).map(item => {
+      const metadata = item.receipt && typeof item.receipt === "object" && !Array.isArray(item.receipt) ? item.receipt : null;
+      const isReceipt = item.id.endsWith(":receipt");
+      return { ...item, requestId: item.turnId || item.id.split(":")[0], isReceipt,
+        excludeFromContext: isReceipt, id: "chat-" + item.id.replace(/:/g, "-"),
+        receipt: typeof item.receipt === "string" ? item.receipt : typeof metadata?.analysisNotice === "string" ? metadata.analysisNotice : "",
+        ...(metadata ? { analysisReceipt: metadata } : {}),
+        ...(typeof metadata?.analysisReply === "string" ? { queryAnswer: metadata.analysisReply, queryBlocks: markdownBlocks(metadata.analysisReply) } : {}),
+        ...(item.role === "assistant" && !isReceipt ? { blocks: markdownBlocks(item.text) } : {}) };
+    });
+}
+
 function readPreferences(userId) {
   try {
     const stored = wx.getStorageSync(preferencesKey(userId));
@@ -144,6 +160,7 @@ const assistantHandlers = {
     this.stopGrowthAnalysisPolling();
     this.chatHistoryRead = null;
     this.chatHistoryAccount = null;
+    this.chatHistoryCursor = null;
     this.pendingAnalysis = [];
     this.stopDictation?.(true, updatePage);
     this.stopResearchPolling();
@@ -168,7 +185,7 @@ const assistantHandlers = {
       personalGrowth: false, selectedPractice: null, practiceProposal: null, assistantPracticeBusy: false,
       goalPlanProposal: null, goalPlanBusy: false,
       workEvidenceItems: [], workEvidenceSummary: [], workEvidenceNext: null, workEvidenceBusy: false,
-      chatMessages: [], chatBottomId: "", chatHasNewReply: false, chatStatus: "",
+      chatMessages: [], chatBottomId: "", chatHasNewReply: false, chatHistoryMore: false, chatStatus: "",
       consentOpen: false, researchDetailsOpen: false
     });
   },
@@ -232,23 +249,19 @@ const assistantHandlers = {
         ? { requestId: this.researchReceiptRequestId, grantAt: this.researchReceiptGrantAt } : null
     }); } catch { /* Draft remains available while this page is open. */ }
   },
-  async restoreChatHistory() {
+  async restoreChatHistory(event) {
     if (this.data.chatBusy || !this.data.chatConsentUser) return;
     const userId = this.data.chatConsentUser;
     const token = getAccessToken();
     const read = {};
-    const initialMessages = this.data.chatMessages;
+    const earlier = event?.currentTarget?.dataset?.earlier === "yes";
     this.chatHistoryRead = read;
     const current = () => this.chatHistoryRead === read && token === getAccessToken() && userId === this.data.chatConsentUser;
     this.setData({ chatHistoryBusy: true });
     try {
-      const result = await this.api(`${assistantEndpoint}?view=history`, "GET");
+      const result = await this.api(`${assistantEndpoint}?view=history${earlier && this.chatHistoryCursor ? "&before=" + encodeURIComponent(this.chatHistoryCursor) : ""}`, "GET");
       if (!current() || result.userId !== userId || !Array.isArray(result.messages)) return;
-      if (this.data.chatBusy || this.data.chatMessages !== initialMessages) return;
-      const messages = result.messages.filter(item => ["user", "assistant"].includes(item.role) && typeof item.text === "string")
-        .map(item => ({ ...item, requestId: item.id.split(":")[0], isReceipt: item.id.endsWith(":receipt"),
-          excludeFromContext: item.id.endsWith(":receipt"), id: "chat-" + item.id.replace(/:/g, "-"),
-          ...(item.role === "assistant" && !item.id.endsWith(":receipt") ? { blocks: markdownBlocks(item.text) } : {}) }));
+      const messages = restoreChatHistoryMessages(result.messages);
       this.pendingAnalysis ||= [];
       for (const requestId of result.pendingAnalysisIds || []) {
         if (!this.pendingAnalysis.some(item => item.requestId === requestId)) this.pendingAnalysis.push({ requestId, sourceId: null });
@@ -256,7 +269,12 @@ const assistantHandlers = {
       this.saveAssistantDraft();
       this.resumeGrowthAnalysis();
       this.chatHistoryAccount = userId;
-      this.setData({ chatMessages: messages, chatBottomId: messages.at(-1)?.id || "", chatHasNewReply: false });
+      this.chatHistoryCursor = result.nextCursor || null;
+      const merged = new Map(messages.map(item => [item.id, item]));
+      for (const item of this.data.chatMessages) merged.set(item.id, { ...merged.get(item.id), ...item });
+      const combined = [...merged.values()];
+      this.setData({ chatMessages: combined, chatHistoryMore: Boolean(this.chatHistoryCursor),
+        ...(!earlier && !this.data.chatBusy ? { chatBottomId: combined.at(-1)?.id || "", chatHasNewReply: false } : {}) });
     } catch {
       if (current()) this.setData({ chatStatusKind: "warning", chatStatus: "暂时无法恢复历史，可稍后重试。" });
     } finally { if (current()) this.setData({ chatHistoryBusy: false }); }
@@ -317,6 +335,7 @@ const assistantHandlers = {
           }
           const result = value.receipt;
           if (!result) continue;
+          pending.sourceId ||= result.conversationRequestId;
           if (researchGranted) this.acceptResearchDecision(pending.requestId, value.decision ?? result.decision,
             { token, userId, grantAt: researchGrantAt });
           this.pendingAnalysis = this.pendingAnalysis.filter(item => item.requestId !== pending.requestId);
@@ -328,6 +347,9 @@ const assistantHandlers = {
           if (result.growthEvidence?.reviewPending) lines.push("能力评价已排队");
           if (result.growthEvidence?.status === "needs_confirmation") lines.push("部分信息待确认");
           const notice = result.analysisNotice || lines.join(" · ");
+          if (result.analysisReply && pending.sourceId) this.setData({ chatMessages: this.data.chatMessages.map(item =>
+            item.role === "assistant" && item.requestId === pending.sourceId
+              ? { ...item, queryAnswer: result.analysisReply, queryBlocks: markdownBlocks(result.analysisReply) } : item) });
           if (pending.sourceId) receiptLine(notice);
           else if (notice && !this.data.chatMessages.some(item => item.isReceipt && item.requestId === pending.requestId)) {
             this.appendChat("assistant", notice, { isReceipt: true, excludeFromContext: true, requestId: pending.requestId });
@@ -424,12 +446,14 @@ const assistantHandlers = {
     }
   },
   appendChat(role, text, metadata = {}) {
-    const id = "chat-" + Date.now() + "-" + Math.floor(Math.random() * 1000000);
+    const id = metadata.requestId && !metadata.isReceipt
+      ? "chat-" + metadata.requestId + "-" + role
+      : "chat-" + Date.now() + "-" + Math.floor(Math.random() * 1000000);
     const follow = role === "user" || !this.chatReadingHistory;
     if (role === "user") this.chatReadingHistory = false;
     this.setData({
-      chatMessages: this.data.chatMessages.concat([{ id, role, text,
-        ...(role === "assistant" && !metadata.isReceipt ? { blocks: markdownBlocks(text) } : {}), ...metadata }]).slice(-128),
+      chatMessages: this.data.chatMessages.filter(item => item.id !== id).concat([{ id, role, text,
+        ...(role === "assistant" && !metadata.isReceipt ? { blocks: markdownBlocks(text) } : {}), ...metadata }]),
       chatHasNewReply: !follow,
       ...(follow ? { chatBottomId: id } : {})
     });
@@ -597,7 +621,7 @@ const assistantHandlers = {
       chatFocus: false,
       chatPending: true
     });
-    if (!retry) this.appendChat("user", message);
+    if (!retry) this.appendChat("user", message, { requestId });
     try {
       let result;
       if (retry) {
@@ -834,4 +858,4 @@ const assistantHandlers = {
   }
 };
 
-module.exports = { assistantHandlers };
+module.exports = { assistantHandlers, restoreChatHistoryMessages };

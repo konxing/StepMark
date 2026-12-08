@@ -44,6 +44,10 @@ pub(crate) struct WorkResult {
     analysis_request_id: Option<String>,
     #[serde(default)]
     analysis_notice: Option<String>,
+    #[serde(default)]
+    analysis_reply: Option<String>,
+    #[serde(default)]
+    conversation_request_id: Option<String>,
 }
 
 impl WorkResult {
@@ -308,9 +312,17 @@ pub(crate) async fn get_assistant_receipt(request_id: String, consent_user_id: O
 }
 
 #[tauri::command]
-pub(crate) async fn get_assistant_history(consent_user_id: String) -> Result<Value, WorkspaceError> {
+pub(crate) async fn get_assistant_history(consent_user_id: String, before: Option<String>) -> Result<Value, WorkspaceError> {
     let token = require_workspace_token()?;
-    let history = api_get(&format!("{ASSISTANT_PATH}?view=history"), &token).await?;
+    let mut path = format!("{ASSISTANT_PATH}?view=history");
+    if let Some(cursor) = before {
+        if cursor.len() > 500 || !cursor.bytes().all(|value| value.is_ascii_alphanumeric() || value == b'-' || value == b'_') {
+            return Err(WorkspaceError::new("INVALID_HISTORY_CURSOR", "历史位置无效，请重新恢复历史。"));
+        }
+        path.push_str("&before=");
+        path.push_str(&cursor);
+    }
+    let history = api_get(&path, &token).await?;
     if history["userId"].as_str() != Some(consent_user_id.as_str()) {
         return Err(WorkspaceError::new("ASSISTANT_CONSENT_ACCOUNT_CHANGED", "账号已切换，请重新连接。"));
     }
@@ -535,6 +547,8 @@ fn work_result(value: &Value, request_id: String) -> Result<WorkResult, Workspac
         goal_plan_proposal: value.get("goalPlanProposal").filter(|value| value.is_object()).cloned(),
         analysis_request_id: value["analysisRequestId"].as_str().map(str::to_owned),
         analysis_notice: value["analysisNotice"].as_str().map(str::to_owned),
+        analysis_reply: value["analysisReply"].as_str().map(str::to_owned),
+        conversation_request_id: value["conversationRequestId"].as_str().map(str::to_owned),
     }
     .validate().map_err(|message| WorkspaceError::new("ASSISTANT_STATUS_UNKNOWN", message))
 }
@@ -567,6 +581,8 @@ mod tests {
             goal_plan_proposal: None,
             analysis_request_id: None,
             analysis_notice: None,
+            analysis_reply: None,
+            conversation_request_id: None,
         }
     }
 

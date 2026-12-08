@@ -95,13 +95,13 @@ async function annotate(attempt: QueueAttempt, judge: typeof judgeHabitNote) {
   const { lease, reflection } = attemptScope(attempt);
   const startedAt = new Date();
   const jobFence = () => ({ ...lease, requestedRevision: job.requestedRevision, cancelRequestedAt: null, claimExpiresAt: { gt: new Date() } });
-  let prepared: { habitId: string; note: string } | undefined;
+  let prepared: { habitId: string; note: string; legacyLanguageSource: boolean } | undefined;
   try {
     const result = await withAiAdmission(db, "background", fence.signal, async (admission) => {
       const row = await db.$transaction(async (tx) => {
         await lockGrowthEvidenceOwner(tx, job.userId);
         if (fence.signal.aborted || !await tx.modelFitJob.findFirst({ where: jobFence(), select: { id: true } })) throw unavailable();
-        const note = await tx.habitReflection.findFirst({ where: reflection, select: { note: true, habitId: true, aiStatus: true } });
+        const note = await tx.habitReflection.findFirst({ where: reflection, select: { note: true, habitId: true, aiStatus: true, aiPromptVersion: true } });
         if (!note?.note) throw unavailable();
         if (note.aiStatus === "PROCESSING") {
           await tx.habitReflection.updateMany({ where: { ...reflection, aiStatus: "PROCESSING" }, data: { aiStatus: "FAILED" } });
@@ -111,7 +111,7 @@ async function annotate(attempt: QueueAttempt, judge: typeof judgeHabitNote) {
         const changed = await tx.habitReflection.updateMany({ where: { ...reflection, aiStatus: "PENDING" },
           data: { aiStatus: "PROCESSING", reviewedAt: startedAt } });
         if (!changed.count) throw unavailable();
-        return { habitId: note.habitId, note: note.note };
+        return { habitId: note.habitId, note: note.note, legacyLanguageSource: note.aiPromptVersion === "literal-self-report-v1" };
       });
       if (!row) throw new Error(failed);
       prepared = row;
@@ -125,7 +125,8 @@ async function annotate(attempt: QueueAttempt, judge: typeof judgeHabitNote) {
       await lockGrowthEvidenceOwner(tx, job.userId);
       if (fence.signal.aborted) throw unavailable();
       const changed = await tx.habitReflection.updateMany({ where: { ...reflection, aiStatus: "PROCESSING", reviewedAt: startedAt },
-        data: annotationFields(result, new Date()) });
+        data: { ...annotationFields(result, new Date()),
+          ...(prepared?.legacyLanguageSource ? { aiPromptVersion: "literal-self-report-v1" } : {}) } });
       if (!changed.count || !prepared) throw unavailable();
       await refreshHabitShadowSnapshot({ db: tx, userId: job.userId, habitId: prepared.habitId });
       const completed = await finishClaim(tx, { job, lease }, { requireJobIdentity: true,

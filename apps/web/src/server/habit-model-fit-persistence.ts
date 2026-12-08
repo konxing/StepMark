@@ -11,6 +11,7 @@ import {
 import type { Prisma } from "@/generated/prisma/client";
 import type { QuantModelDefinition } from "./quant-models";
 import { ensureModelVersion, refreshHabitShadowSnapshot } from "./quant-snapshots";
+import { HABIT_SOURCE_POLICY_VERSION, habitParameterReason } from "./habit-source-policy";
 
 const DAY = 86_400_000;
 
@@ -157,7 +158,7 @@ export async function writeHabitFit(
         evidenceCount: result.fit.evidenceCount,
         fittedThrough: asDate(result.window.trainThrough),
         status: plan.status,
-        reason: result.validation.reason
+        reason: habitParameterReason(result.validation.reason)
       }))
   });
   await tx.modelValidationRun.create({
@@ -172,6 +173,7 @@ export async function writeHabitFit(
       testFrom: asDate(result.window.testFrom),
       testThrough: asDate(result.window.testThrough),
       metrics: {
+        sourcePolicyVersion: HABIT_SOURCE_POLICY_VERSION,
         observationSource: "self_rating",
         candidate: result.candidate,
         baselines: result.baselines,
@@ -211,6 +213,7 @@ export async function writeHabitFit(
         testFrom: asDate(shadow.window.testFrom),
         testThrough: asDate(shadow.window.testThrough),
         metrics: {
+          sourcePolicyVersion: HABIT_SOURCE_POLICY_VERSION,
           observationSource: "chat_coded",
           candidate: shadow.candidate,
           baselines: shadow.baselines,

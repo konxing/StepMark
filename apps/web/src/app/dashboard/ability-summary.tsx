@@ -1,6 +1,7 @@
 import type { AbilityCode, AbilityScoreSummary } from "@stepmark/contracts";
 import type { AbilityReadStatus } from "./use-ability-evidence";
 import { abilityDisplayNames } from "./ability-labels";
+import { useState } from "react";
 
 export const defaultHomeAbilities = [
   ["thinking", "思维能力"],
@@ -31,16 +32,19 @@ export default function AbilitySummary({
   onHide: () => void;
   onRetry: () => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const hasScores = abilities?.some((item) => item.scale === "0_100" &&
-    (item.overallScore != null || item.displayedTrack != null));
+    item.overallScore != null);
   return (
-    <section className="home-abilities" aria-labelledby="home-abilities-heading">
+    <section className="home-abilities" data-expanded={expanded} aria-labelledby="home-abilities-heading">
       <header className="home-abilities-header">
         <div>
           <h2 id="home-abilities-heading">能力概览</h2>
           <p>从日常表现中，了解自己</p>
         </div>
         <div className="home-abilities-actions">
+          <button type="button" className="text-button home-abilities-expand" aria-expanded={expanded}
+            onClick={() => setExpanded(value => !value)}>{expanded ? "收起" : `${selectedCodes.length} 项 · 展开`}</button>
           <a href="/dashboard#assessment-records" onClick={(event) => {
             if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey &&
                 !event.altKey && location.pathname === "/dashboard") {
@@ -53,6 +57,9 @@ export default function AbilitySummary({
           </button>
         </div>
       </header>
+      <p className="home-abilities-compact">{status === "loading" ? "正在读取能力状态"
+        : status === "failed" ? abilities ? "更新未成功，保留上次能力状态" : "暂时无法读取能力状态"
+        : hasScores ? "能力状态已更新" : "正在积累真实表现，整体能力暂未评估"}</p>
       {abilities && !hasScores && (
         <p className="home-abilities-status">正在了解你的能力。可比的日常作品、任务结果和复盘会逐步形成估计。</p>
       )}
@@ -61,7 +68,7 @@ export default function AbilitySummary({
           const item = abilities?.find((entry) => entry.abilityCode === code);
           const scaled = item?.scale === "0_100" ? item : null;
           const track = scaled?.overallScore == null ? scaled?.displayedTrack : null;
-          const score = scaled?.overallScore ?? track?.score ?? null;
+          const score = scaled?.overallScore ?? null;
           const trend = scaled?.trend ?? [];
           const minimum = Math.min(...trend.map(({ score }) => score));
           const maximum = Math.max(...trend.map(({ score }) => score));
@@ -70,7 +77,7 @@ export default function AbilitySummary({
             <div key={code}>
               <dt>{abilityDisplayNames[code]}</dt>
               <dd>
-                {track && <small className="home-ability-track">{track.label}</small>}
+                {track && <small className="home-ability-track">已有专项表现 · 查看详情</small>}
                 <strong className={score === null ? "ability-unrated" : undefined}>
                   {score === null ? "—" : score.toFixed(1)}
                 </strong>

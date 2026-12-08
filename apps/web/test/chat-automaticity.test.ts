@@ -30,3 +30,15 @@ test("silence changes freshness, not the ordinal observation",()=>{
   assert.equal(result?.medianLow,4);
   assert.equal(result?.stale,true);
 });
+
+test("named sessions stay one provisional observation per day and legacy language remains AI coded",()=>{
+  const base=row("2026-11-24",4,"我现在不用提醒就会开始了","不用提醒就会开始");
+  const legacy={...base,initiationLevel:4,aiLevel:null,aiQuote:null,aiPromptVersion:"literal-self-report-v1",
+    event:{...base.event!,opportunityKey:"session:2026-11-24:morning:2"}};
+  const result=summarizeChatAutomaticity([legacy,{...legacy,event:{...legacy.event,opportunityKey:"session:2026-11-24:afternoon"}}],now);
+  assert.equal(result?.days,1);
+  assert.equal(result?.medianLow,4);
+  assert.equal(summarizeChatAutomaticity([{...legacy,note:"以前我不需要提醒就会开始，现在还是需要刻意提醒自己。"}],now),null);
+  assert.equal(summarizeChatAutomaticity([{...base,note:"我现在不用提醒就会开始了"+"。补充材料".repeat(150)}],now),null,
+    "a capped note cannot stand in for the complete statement when deriving a numerical chat observation");
+});

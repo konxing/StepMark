@@ -2,8 +2,10 @@ import type { Prisma } from "@/generated/prisma/client";
 import { QUANT_MODELS, type QuantModelDefinition } from "./quant-models";
 import { calculateHabitShadowState, deriveHabitStateObservations } from "./quant-habit-state";
 import { deriveHistoricalSourcedObservations, deriveSourcedObservations } from "./quant-habit-observation-source";
-import { groundedChatInitiation } from "./chat-automaticity";
+import { groundedChatInitiation, habitChatInitiationSources } from "./chat-automaticity";
+import { habitSelfRatingSource } from "./habit-service";
 import type { HabitStateParameters } from "@stepmark/core";
+import { HABIT_SOURCE_POLICY_VERSION, legacyHabitSourceIds, usableHabitParameter } from "./habit-source-policy";
 
 export type QuantDb = Pick<
   Prisma.TransactionClient,
@@ -78,7 +80,7 @@ export async function readHabitSelfRatings(
   window: { from?: Date; through: Date; knownBy?: Date }
 ) {
   const knownBy = window.knownBy ? { createdAt: { lte: window.knownBy } } : {};
-  const where = { habitId, habit: { userId }, initiationLevel: { not: null }, ...knownBy };
+  const where = { habitId, habit: { userId }, initiationLevel: { not: null }, ...habitSelfRatingSource, ...knownBy };
   const occurredAt = { ...(window.from ? { gte: window.from } : {}), lte: window.through };
   const [linked, standalone] = await Promise.all([
     db.habitReflection.findMany({
@@ -168,13 +170,10 @@ export async function readHabitObservationSnapshot(
         habitId,
         habit: { userId },
         createdAt: { lte: through },
-        initiationLevel: null,
+        ...habitChatInitiationSources,
         aiStatus: "COMPLETED",
         aiConsent: true,
-        aiLevel: { not: null },
-        aiQuote: { not: null },
         note: { not: null },
-        aiPromptVersion: "conversation-intent-v1",
         event: { eligible: true, completed: true, occurredAt: { lte: through }, createdAt: { lte: through } }
       },
       orderBy: [{ event: { occurredAt: "desc" } }, { id: "desc" }],
@@ -187,6 +186,8 @@ export async function readHabitObservationSnapshot(
         note: true,
         aiQuote: true,
         aiLevel: true,
+        initiationLevel: true,
+        aiPromptVersion: true,
         event: { select: { id: true, revision: true, occurredAt: true, opportunityKey: true, ...eventAvailabilityFields } }
       }
     })
@@ -266,7 +267,7 @@ export async function refreshHabitShadowSnapshot(input: {
       data: { status: "PENDING_REFIT", reason: "evidence_corrected_or_deleted" }
     });
   }
-  const [observations, parameters] = await Promise.all([
+  const [observations, parameters, legacyHabits] = await Promise.all([
     loadHabitStateObservations(input.db, input.userId, input.habitId, 120),
     input.db.personalModelParameter.findMany({
       where: {
@@ -276,13 +277,15 @@ export async function refreshHabitShadowSnapshot(input: {
         modelVersionId: model.id,
         status: "ACTIVE"
       },
-      select: { parameterKey: true, value: true }
-    })
+      select: { parameterKey: true, value: true, reason: true }
+    }),
+    legacyHabitSourceIds(input.db, input.userId, [input.habitId])
   ]);
   const state = calculateHabitShadowState(
     observations,
     definition.config as unknown as HabitStateParameters,
-    Object.fromEntries(parameters.map((row) => [row.parameterKey, row.value]))
+    Object.fromEntries(parameters.filter(row => usableHabitParameter(row, legacyHabits.has(input.habitId)))
+      .map((row) => [row.parameterKey, row.value]))
   );
   await invalidateSubjectSnapshots({
     db: input.db,
@@ -300,7 +303,7 @@ export async function refreshHabitShadowSnapshot(input: {
       subjectType: "habit",
       subjectId: input.habitId,
       modelVersionId: model.id,
-      state,
+      state: { ...state, sourcePolicyVersion: HABIT_SOURCE_POLICY_VERSION },
       evidenceThrough: state.lastEvidenceAtMs === null ? null : new Date(state.lastEvidenceAtMs)
     }
   });

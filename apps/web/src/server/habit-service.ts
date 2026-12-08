@@ -7,10 +7,18 @@ import { z } from "zod";
 /** Active habits must be visible in the standard web/desktop list. */
 export const MAX_ACTIVE_HABITS = 50;
 
+/** Legacy automatic language coding was never an explicit numerical self-rating. */
+export const habitSelfRatingSource = { OR: [
+  { aiPromptVersion: null }, { aiPromptVersion: { not: "literal-self-report-v1" } }
+] } satisfies Prisma.HabitReflectionWhereInput;
+
 export const recentHabitSelfRatings = {
   where: {
     AND: [
-      { OR: [{ initiationLevel: { not: null } }, { executionLevel: { not: null } }] },
+      { OR: [
+        { AND: [{ initiationLevel: { not: null } }, habitSelfRatingSource] },
+        { executionLevel: { not: null } }
+      ] },
       {
         OR: [
           { eventId: null, observedAt: { not: null }, timePrecision: { in: ["exact", "day"] } },
@@ -30,6 +38,7 @@ export const recentHabitSelfRatings = {
     sourceQuote: true,
     contextQuote: true,
     reviewStatus: true,
+    aiPromptVersion: true,
     confidence: true,
     revision: true,
     event: { select: { occurredAt: true, opportunityKey: true } }
@@ -44,6 +53,7 @@ export function habitSelfRatingEvidence(
     observedAt: Date | null;
     timePrecision: string;
     initiationLevel: number | null;
+    aiPromptVersion?: string | null;
     event: { occurredAt: Date; opportunityKey: string } | null;
   }[]
 ): InitiationEvidence[] {
@@ -53,7 +63,7 @@ export function habitSelfRatingEvidence(
     const observedAt =
       row.event?.occurredAt ??
       (row.timePrecision === "day" || row.timePrecision === "exact" ? row.observedAt : null);
-    if (level === null || !observedAt) continue;
+    if (level === null || !observedAt || row.aiPromptVersion === "literal-self-report-v1") continue;
     // A late entry should not make a historical linked action look recent.
     const opportunityKey = row.event?.opportunityKey;
     const datedOpportunity = /^(?:daily|session):(\d{4}-\d{2}-\d{2})(?::|$)/u.exec(opportunityKey ?? "")?.[1];

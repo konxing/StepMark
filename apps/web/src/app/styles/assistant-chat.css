@@ -90,6 +90,13 @@
 .assistant-messages { display: grid; gap: 1.75rem; }
 .assistant-messages:empty { display: none; }
 .assistant-message { min-width: 0; }
+.assistant-turn-attachments { margin-top: .375rem; }
+.assistant-turn-status { margin: .25rem 0; padding-left: .625rem; border-left: 2px solid var(--accent); color: var(--muted); font-size: .75rem; white-space: pre-line; }
+.assistant-query-result { margin-top: .5rem; padding: .75rem; border-radius: .625rem; background: var(--page); }
+.assistant-query-result > small { color: var(--accent); font-size: .75rem; }
+.assistant-earlier { align-self: center; margin-bottom: 1rem; font-size: .8125rem; }
+.assistant-turn-attachments .assistant-research { margin-top: .375rem; padding-block: .25rem; font-size: .75rem; }
+.assistant-turn-attachments :is(.assistant-proposal,.assistant-goal-draft) { margin-top: .625rem; }
 
 .assistant-bubble {
   width: fit-content;
@@ -323,8 +330,12 @@
   .assistant-empty-icon { width: 2.75rem; height: 2.75rem; border-radius: .875rem; }
   .assistant-empty p { font-size: .875rem; }
   .assistant-suggestions { margin-top: 1rem; }
-  .assistant-compose { grid-template-columns: minmax(0, 1fr); }
+  .assistant-compose { grid-template-columns: minmax(0, 1fr) auto; gap: .25rem; }
   .assistant-compose textarea { font-size: 1rem; }
+  .assistant-compose-actions { gap: .125rem; }
+  .assistant-compose-actions button { padding-inline: .375rem; gap: .125rem; }
+  .assistant-compose-actions svg { width: .875rem; height: .875rem; }
+  .assistant-footer { padding-bottom: calc(.375rem + env(safe-area-inset-bottom, 0px)); }
   .assistant-compose-actions button, .assistant-permissions > summary, .assistant-inline-actions a { min-height: 2.75rem; }
   .assistant-copy { min-height: 2.75rem; }
   .assistant-consent { min-height: 2.75rem; }

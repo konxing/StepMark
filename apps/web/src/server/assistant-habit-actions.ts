@@ -3,7 +3,6 @@ import { calculateHabitProgress } from "@stepmark/core";
 import {
   assistantObservedDay,
   conversationalOpportunityKey,
-  directInitiationEvidence,
   verifiedInitiationEvidence,
   type SafeAssistantCommand
 } from "./assistant-command";
@@ -20,13 +19,17 @@ import { refreshHabitAbilityPractice, replaceHabitAbilityLinks } from "./habit-t
 import { createGoal } from "./goals/plan";
 import { refreshHabitShadowSnapshot } from "./quant-snapshots";
 import { invalidateHabitPredictionEvidence } from "./prediction-record-service";
+import { resolveOpportunityIdentity, refersToExistingOpportunity, isOpportunityCorrection, statesAdditionalOpportunity } from "./assistant-opportunity-identity";
 
 export type AssistantHabitResult = {
   reply: string;
+  actionStatus?: "needs_clarification";
   change: null | {
     kind: "habit_created" | "opportunity_recorded" | "reflection_recorded";
     habitId: string;
     habitTitle: string;
+    eventId?: string;
+    reflectionId?: string;
   };
   progress: null | {
     habitId: string;
@@ -135,27 +138,68 @@ async function recordOpportunity(
   const opportunityKey = conversationalOpportunityKey(day, message);
   const where = { habitId_opportunityKey: { habitId: habit.id, opportunityKey } };
   let existing = await tx.habitEvent.findUnique({ where, include: { reflection: { select: { id: true } } } });
+  let key = opportunityKey;
+  let refined = false;
+  if (!existing || statesAdditionalOpportunity(message) ||
+      (command.eventId && command.eventId !== existing.id && refersToExistingOpportunity(message))) {
+    const candidates = await tx.habitEvent.findMany({ where: { habitId: habit.id,
+      OR: [{ opportunityKey: `daily:${day}` }, { opportunityKey: { startsWith: `session:${day}:` } },
+        ...(command.eventId && command.opportunityRelation === "correct" && isOpportunityCorrection(message)
+          ? [{ id:command.eventId }] : [])] },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 51,
+      include: { reflection: { select: { id: true } } } });
+    const identity = candidates.length > 50 ? { kind: "clarify" as const }
+      : resolveOpportunityIdentity(opportunityKey, message, candidates.map(event => {
+        const context = event.context && typeof event.context === "object" && !Array.isArray(event.context) ? event.context : {};
+        return { id: event.id, opportunityKey: event.opportunityKey,
+          aliases: Array.isArray(context.opportunityAliases) ? context.opportunityAliases.filter((value): value is string => typeof value === "string") : [] };
+      }), { eventId: command.eventId ?? null, relation: command.opportunityRelation ?? null });
+    if (identity.kind === "clarify") return {
+      reply: `这次是补充或更正「${habit.title}」已有的哪次记录，还是另一件真实机会？请说明时段或次序，我不会增加未核对的次数。`,
+      change: null, progress: null, actionStatus:"needs_clarification"
+    };
+    if (identity.kind === "existing") {
+      existing = candidates.find(event => event.id === identity.eventId)!;
+      key = identity.key;
+      refined = identity.refined;
+    }
+  }
   let corrected = false;
 
-  if (existing && (existing.completed !== completed || existing.eligible !== eligible)) {
-    if (/(?:更正|纠正|刚才记错|之前记错|实际|其实)/u.test(message)) {
+  const statusChanged = existing && (existing.completed !== completed || existing.eligible !== eligible);
+  if (existing && (statusChanged || refined)) {
+    if (!statusChanged || isOpportunityCorrection(message)) {
       const outcomeState = completed ? "DONE" : eligible ? "MISSED" : "NO_CUE";
+      const context = existing.context && typeof existing.context === "object" && !Array.isArray(existing.context) ? existing.context : {};
+      const aliases = Array.isArray(context.opportunityAliases) ? context.opportunityAliases.filter((value): value is string => typeof value === "string") : [];
+      const previousDay = /^(?:daily|session):(\d{4}-\d{2}-\d{2})/u.exec(existing.opportunityKey)?.[1];
+      const movedDay = refined && previousDay !== day;
+      const occurredAt = movedDay ? (day === localDate ? new Date() : new Date(day + "T12:00:00.000Z")) : existing.occurredAt;
       const updated = await tx.habitEvent.updateMany({ where: { id: existing.id, revision: existing.revision,
-        habit: { userId, archivedAt: null } }, data: { eligible, completed, outcomeState, revision: { increment: 1 } } });
+        habit: { userId, archivedAt: null } }, data: { eligible, completed, outcomeState,
+        ...(refined ? { opportunityKey: key, contextTag: key.split(":").slice(2).join(":"), context: {
+          ...context, opportunityAliases: movedDay ? [] : [...new Set([...aliases, existing.opportunityKey])],
+          timingAmendmentQuote: message.slice(0, 16000) }, occurredAt } : {}), revision: { increment: 1 } } });
       if (updated.count !== 1) throw new ApiError(409, "STALE_OPPORTUNITY_REVISION");
       await tx.habitEventCorrection.create({ data: { eventId: existing.id, revision: existing.revision + 1,
         previousEligible: existing.eligible, previousCompleted: existing.completed,
         updatedEligible: eligible, updatedCompleted: completed, previousOutcomeState: existing.outcomeState,
-        updatedOutcomeState: outcomeState, source: "assistant" } });
+        updatedOutcomeState: outcomeState, ...(refined ? { contextTag: "timing_refined" } : {}), source: "assistant" } });
+      if (refined) await tx.auditLog.create({ data: { userId, action:"habit_event.correct_identity", subject:existing.id,
+        details:{ previous:{opportunityKey:existing.opportunityKey,occurredAt:existing.occurredAt.toISOString()},
+          next:{opportunityKey:key,occurredAt:occurredAt.toISOString()},quote:message.slice(0,16000),revision:existing.revision+1 } } });
+      if (movedDay) await tx.habitReflection.updateMany({ where:{eventId:existing.id},
+        data:{observedAt:occurredAt,timePrecision:"day"} });
       await invalidateHabitPredictionEvidence(tx, { userId, habitId, evidenceId: existing.reflection?.id ?? existing.id,
-        previousAtMs: existing.occurredAt.getTime(), reason: "evidence_corrected" });
+        previousAtMs: existing.occurredAt.getTime(), nextAtMs: occurredAt.getTime(), reason: "evidence_corrected" });
       await refreshHabitShadowSnapshot({ db: tx, userId, habitId, invalidateParameters: true });
       await refreshHabitAbilityPractice(tx, userId, habitId);
-      existing = { ...existing, eligible, completed, outcomeState, revision: existing.revision + 1 };
+      existing = { ...existing, eligible, completed, outcomeState, occurredAt, opportunityKey: key, revision: existing.revision + 1 };
       corrected = true;
     } else {
       return {
         reply: `${day} 的「${habit.title}」已有不同状态。请说明要“更正”哪次执行，我会保留审计历史。`,
+        actionStatus:"needs_clarification",
         change: null,
         progress: null
       };
@@ -165,38 +209,40 @@ async function recordOpportunity(
   const event = existing ?? await tx.habitEvent.create({
     data: {
       habitId: habit.id,
-      opportunityKey,
+      opportunityKey: key,
       eligible,
       completed,
       occurredAt: day === localDate ? new Date() : new Date(day + "T12:00:00.000Z"),
       source: "assistant",
-      contextTag: opportunityKey.startsWith("session:") ? opportunityKey.split(":").slice(2).join(":") : null,
+      contextTag: key.startsWith("session:") ? key.split(":").slice(2).join(":") : null,
+      context: { sourceQuote: message.slice(0, 16000) },
       outcomeState: completed ? "DONE" : eligible ? "MISSED" : "NO_CUE"
     },
     select: { id: true }
   });
 
   const evidence = completed ? verifiedInitiationEvidence(command, message) : null;
-  const directEvidence = completed ? directInitiationEvidence(message) : null;
+  const hasFeeling = completed && command.quote && message.includes(command.quote);
   let change: AssistantHabitResult["change"] = existing && !corrected
     ? null
-    : { kind: "opportunity_recorded", habitId: habit.id, habitTitle: habit.title };
+    : { kind: "opportunity_recorded", habitId: habit.id, habitTitle: habit.title, eventId: event.id };
   if (
-    (evidence || directEvidence) &&
+    (evidence || hasFeeling) &&
     (!existing ||
       !(await tx.habitReflection.findUnique({
         where: { eventId: existing.id },
         select: { id: true }
       })))
   ) {
-    await tx.habitReflection.create({
+    const reflection = await tx.habitReflection.create({
       data: {
         habitId: habit.id,
         eventId: event.id,
-        ...assistantReflectionData(message, model, evidence, directEvidence)
-      }
+        ...assistantReflectionData(message, model, evidence)
+      },
+      select: { id:true }
     });
-    change = { kind: "reflection_recorded", habitId: habit.id, habitTitle: habit.title };
+    change = { kind: "reflection_recorded", habitId: habit.id, habitTitle: habit.title, eventId:event.id, reflectionId:reflection.id };
     if (!command.requestRefit) await enqueueHabitFitCheck(tx, {
       userId,
       habitId: habit.id,
@@ -214,7 +260,7 @@ async function recordOpportunity(
   }
   const state = completed ? "已执行" : eligible ? "有机会但未执行" : "没有出现触发情境";
   return {
-    reply: `${corrected ? "已更正" : existing ? "已核对已有记录" : "已记录"}「${habit.title}」${day}${opportunityKey.startsWith("session:") ? " 本次独立机会" : ""}，${state}。`,
+    reply: `${corrected ? "已更正" : existing ? "已核对已有记录" : "已记录"}「${habit.title}」${day}${key.startsWith("session:") ? " 本次独立机会" : ""}，${state}。`,
     change,
     progress: null
   };
@@ -235,12 +281,25 @@ async function recordReflection(
   // A present-tense self-report is observed today, but only an explicit event date can bind a completion.
   const eventDay = command.when || command.occurredOn ? assistantObservedDay(localDate, command) : null;
   const day = eventDay ?? localDate;
-  const event = eventDay
+  let event = eventDay
     ? await tx.habitEvent.findUnique({
         where: { habitId_opportunityKey: { habitId: habit.id, opportunityKey: conversationalOpportunityKey(eventDay, message) } },
         select: { id: true, completed: true }
       })
     : null;
+  if (eventDay && !event) {
+    const candidates = await tx.habitEvent.findMany({ where: { habitId: habit.id,
+      OR: [{ opportunityKey: `daily:${eventDay}` }, { opportunityKey: { startsWith: `session:${eventDay}:` } }] },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 51,
+      select: { id:true, completed:true, opportunityKey:true, context:true } });
+    const identity = candidates.length > 50 ? { kind: "clarify" as const } : resolveOpportunityIdentity(
+      conversationalOpportunityKey(eventDay, message), message, candidates.map(candidate => {
+        const context = candidate.context && typeof candidate.context === "object" && !Array.isArray(candidate.context) ? candidate.context : {};
+        return { id:candidate.id, opportunityKey:candidate.opportunityKey,
+          aliases:Array.isArray(context.opportunityAliases) ? context.opportunityAliases.filter((value): value is string => typeof value === "string") : [] };
+      }), {eventId:command.eventId ?? null, relation:command.opportunityRelation ?? null});
+    if (identity.kind === "existing") event = candidates.find(candidate => candidate.id === identity.eventId) ?? null;
+  }
   const existingReflection = event?.completed
     ? await tx.habitReflection.findUnique({
         where: { eventId: event.id },
@@ -248,7 +307,6 @@ async function recordReflection(
       })
     : null;
   const evidence = verifiedInitiationEvidence(command, message);
-  const directEvidence = directInitiationEvidence(message);
   const linkedEventId = event?.completed && !existingReflection ? event.id : null;
 
   const created = await tx.habitReflection.create({
@@ -258,11 +316,11 @@ async function recordReflection(
       observedAt: day ? (day === localDate ? new Date() : new Date(day + "T12:00:00Z")) : null,
       timePrecision: day ? "day" : "unknown",
       contextQuote: command.cue && message.includes(command.cue) ? command.cue : null,
-      ...assistantReflectionData(message, model, evidence, directEvidence)
+      ...assistantReflectionData(message, model, evidence)
     },
     select: { id: true }
   });
-  if (directEvidence || (linkedEventId && evidence)) {
+  if (linkedEventId && evidence) {
     if (!command.requestRefit) await enqueueHabitFitCheck(tx, {
       userId,
       habitId: habit.id,
@@ -281,14 +339,13 @@ async function recordReflection(
       ? "已核对对应日期的完成记录。"
       : "该日期没有对应的完成记录，感受没有强行关联事件。"
     : "没有明确日期，感受不会自动绑定今天的完成记录。";
-  const reply = directEvidence
-    ? `已保存你对「${habit.title}」的原话感受，并纳入本人自然启动记录。`
-    : evidence
+  const reply = evidence
     ? `已记录「${habit.title}」的感受。AI 根据你的原话暂定自然启动等级 ${evidence.level}/4；这只是待校验的解释，不是你亲自选择的评分。`
     : `已保存「${habit.title}」的原话感受。由于缺少明确依据，AI 没有擅自给出自然启动评分。`;
   return {
     reply: reply + linkage,
-    change: { kind: "reflection_recorded", habitId: habit.id, habitTitle: habit.title },
+    change: { kind: "reflection_recorded", habitId: habit.id, habitTitle: habit.title, reflectionId:created.id,
+      ...(linkedEventId ? {eventId:linkedEventId} : {}) },
     progress: null
   };
 }
@@ -296,21 +353,20 @@ async function recordReflection(
 function assistantReflectionData(
   message: string,
   model: string,
-  evidence: ReturnType<typeof verifiedInitiationEvidence>,
-  directEvidence: ReturnType<typeof directInitiationEvidence>
+  evidence: ReturnType<typeof verifiedInitiationEvidence>
 ) {
   return {
     note: message.slice(0, 600),
-    sourceQuote: directEvidence?.quote ?? evidence?.quote ?? null,
-    initiationLevel: directEvidence?.level ?? null,
+    sourceQuote: message.slice(0, 600),
+    initiationLevel: null,
     aiConsent: true,
     aiStatus: "COMPLETED" as const,
-    aiLevel: directEvidence ? null : evidence?.level ?? null,
+    aiLevel: evidence?.level ?? null,
     aiConfidence: evidence?.confidence ?? null,
-    aiQuote: directEvidence ? null : evidence?.quote ?? null,
+    aiQuote: evidence?.quote ?? null,
     aiModelId: model.slice(0, 100),
-    aiPromptVersion: directEvidence ? "literal-self-report-v1" : "conversation-intent-v1",
-    reviewStatus: directEvidence ? "user_confirmed" : "provisional",
+    aiPromptVersion: "conversation-intent-v1",
+    reviewStatus: "provisional",
     reviewedAt: new Date()
   };
 }
@@ -367,9 +423,11 @@ async function checkProgress(
           : `${chatAutomaticity.medianLow}–${chatAutomaticity.medianHigh}`
       }/4，来自 ${chatAutomaticity.days} 个实际执行日。${chatAutomaticity.stale ? "这是历史证据。" : ""}`
     : "";
+  const phase = { collecting_evidence:"积累证据中", developing:"形成中", maintaining:"维持中",
+    review_due:"需要复查", needs_fresh_evidence:"需要新的感受证据" }[status.stage];
 
   return {
-    reply: `「${habit.title}」${execution}${feedback}${freshness}${chatSignal}${consistency}`,
+    reply: `「${habit.title}」当前阶段：${phase}。${execution}${feedback}${freshness}${chatSignal}${consistency}这是根据实际记录与本人自评形成的探索性进展，不是养成概率。AI 感受解释仍待校验，能力变化还需要可比任务的证据。`,
     change: null,
     progress: {
       habitId: habit.id,

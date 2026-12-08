@@ -54,6 +54,7 @@ type Habit = {
   cue: string | null;
   action: string;
   createdAt: string;
+  growth?: { phase: string; minimumAction: string | null; trigger?: string | null; note: string } | null;
   _count: { events: number; checks: number };
 };
 type DueHabitReview = {
@@ -664,12 +665,17 @@ export default function DashboardClient({ email, userId }: { email: string; user
                     {habits.map((h) => (
                       <div className="habit-row" key={h.id}>
                         <div className="habit-row-heading"><span className="habit-row-icon"><WorkbenchIcon name="leaf" /></span><h3>{h.title}</h3></div>
-                        <p>{h.action}</p>
-                        {h.cue && <small>情境：{h.cue}</small>}
+                        {h.growth && <span className="habit-formation-stage">{{ collecting_evidence: "积累证据", developing: "形成中", maintaining: "保持中",
+                          review_due: "待复查", needs_fresh_evidence: "待近期反馈" }[h.growth.phase] ?? "待观察"}</span>}
+                        <div className="habit-row-plan">
+                          <p><span>触发情境</span>{h.growth?.trigger || h.cue || "可与 AI 一起明确触发情境"}</p>
+                          <p><span>{h.growth?.minimumAction ? "最小行动" : "当前行动"}</span>{h.growth?.minimumAction || h.action}</p>
+                        </div>
                         <div className="habit-actions habit-opportunity-actions">
-                          <button disabled={busy} onClick={() => recordOpportunity(h.id, "done")}>
-                            已执行
-                          </button>
+                          <button disabled={busy} onClick={() => window.dispatchEvent(new CustomEvent("stepmark-chat-compose", {
+                            detail: { text: `关于「${h.title}」，这次的完成情况、机会和遇到的困难是：` }
+                          }))}>反馈近况</button>
+                          {showManual && <button className="text-button" disabled={busy} onClick={() => recordOpportunity(h.id, "done")}>已执行</button>}
                           {showManual && (
                             <button
                               disabled={busy}
