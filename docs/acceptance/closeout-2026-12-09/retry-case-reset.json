@@ -1,0 +1,22 @@
+{
+  "source": "Normal product soft archives of isolated simulated failed cases; original records retained, never a table deletion",
+  "records": [
+    {
+      "source": "Normal product soft archive; isolated simulated failed-case object retained in history, no table deletion",
+      "archivedHabitId": "ca31e964-0ccf-4869-82fa-c9c523890990",
+      "title": "出处便签",
+      "completedRepetitionsBefore": 0,
+      "reflectionsBefore": 0,
+      "httpStatus": 200,
+      "reason": "Repeat the same delayed-creation case after fixing pre-provider dependency waiting; prior failed attempts remain separate evidence."
+    },
+    {
+      "archivedHabitId": "f58ce5df-2915-43f9-85a9-e1a98d4d71d6",
+      "title": "收尾两行",
+      "completedRepetitionsBefore": 1,
+      "reflectionsBefore": 0,
+      "httpStatus": 200,
+      "reason": "Repeat the captured same-plan candidate ambiguity after its repair. This old event remains separate failure evidence and is not used to claim retry deduplication."
+    }
+  ]
+}

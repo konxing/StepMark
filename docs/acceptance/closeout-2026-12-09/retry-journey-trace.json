@@ -1,0 +1,235 @@
+{
+  "source": "Actual isolated runtime: one scoped local 503, then real DeepSeek responses; normal owned API objects are the acceptance proof",
+  "codeSha": "391971789533c7e7faae2a4b6f405f2233817624",
+  "controlledFailure": {
+    "message": "好，就按这个来。",
+    "messageHash": "d59896a5cb23cf440cf4b235875fca4924ff9b7c8a3cd7bb00da505749189231",
+    "injectedAt": "2026-12-08T18:09:45.732Z",
+    "scope": "fixed repeated-plan candidate full journey",
+    "httpStatus": 503,
+    "upstreamRequestSent": false
+  },
+  "requests": [
+    {
+      "name": "B1_fixed_accept",
+      "requestId": "80942f1f-a604-4f15-9ebb-d849c0289072",
+      "analysisRequestId": "2fa85ac4-f7e8-4a64-bd9c-3ff27563759d",
+      "job": {
+        "id": "b198a14c-7569-40b9-8081-b70c84e27f9c",
+        "subjectId": "80942f1f-a604-4f15-9ebb-d849c0289072",
+        "status": "DONE",
+        "attempts": 2,
+        "createdAt": "2026-12-08T18:09:45.363Z",
+        "lastError": null
+      },
+      "receipt": {
+        "reply": "收到，按这份方案来：习惯“收尾两行”，关联已有目标“辨认理解变化”，按学习结束事件触发、不固定每天、不设阶段。创建与保存由后台处理，实际结果以系统回执为准。\n已建立「收尾两行」，并关联成长目标「辨认理解变化」。以后直接告诉我实际执行和感受即可。",
+        "change": {
+          "kind": "habit_created",
+          "habitId": "cdd15095-1237-4c18-bc75-ab6e766a4e08",
+          "habitTitle": "收尾两行"
+        },
+        "followUp": null,
+        "progress": null,
+        "analysisIntent": "create_habit",
+        "analysisNotice": "已保存收尾两行的记录。",
+        "growthEvidence": {
+          "status": "none",
+          "entries": []
+        },
+        "workEvidenceAdded": 0,
+        "conversationRequestId": "80942f1f-a604-4f15-9ebb-d849c0289072"
+      }
+    },
+    {
+      "name": "B1_fixed_done",
+      "requestId": "0829d3ec-ecdf-45a6-a51b-82ddcaa4cb67",
+      "analysisRequestId": "e395b42d-a2a4-4f25-8b0c-718804568bed",
+      "job": {
+        "id": "03879ca7-25ba-4721-9ead-b0869e63ae0d",
+        "subjectId": "0829d3ec-ecdf-45a6-a51b-82ddcaa4cb67",
+        "status": "DONE",
+        "attempts": 1,
+        "createdAt": "2026-12-08T18:09:46.582Z",
+        "lastError": null
+      },
+      "receipt": {
+        "reply": "好，记下：今天上午做了一次「收尾两行」。想确认一个点：这次写的两行，是指向同一处认识变化（原来以为 X，现在知道 Y），还是两行各说各的？\n已记录「收尾两行」2026-12-09 本次独立机会，已执行。",
+        "change": {
+          "kind": "opportunity_recorded",
+          "eventId": "4ddba190-0a80-4c15-a063-5b689d0f1a8c",
+          "habitId": "cdd15095-1237-4c18-bc75-ab6e766a4e08",
+          "habitTitle": "收尾两行"
+        },
+        "followUp": null,
+        "progress": null,
+        "habitContext": {
+          "eventId": "4ddba190-0a80-4c15-a063-5b689d0f1a8c",
+          "habitId": "cdd15095-1237-4c18-bc75-ab6e766a4e08",
+          "habitTitle": "收尾两行"
+        },
+        "analysisIntent": "record_opportunity",
+        "analysisNotice": "已保存收尾两行的记录。",
+        "growthEvidence": {
+          "status": "none",
+          "entries": []
+        },
+        "workEvidenceAdded": 0,
+        "conversationRequestId": "0829d3ec-ecdf-45a6-a51b-82ddcaa4cb67"
+      }
+    },
+    {
+      "name": "B1_fixed_feeling",
+      "requestId": "0b9781fe-3e08-446a-af68-2cc81960da12",
+      "analysisRequestId": "b93aed42-4aa8-4b00-815f-b96cf962e3e2",
+      "job": {
+        "id": "09f6f44b-5a38-430d-a830-3068c655e869",
+        "subjectId": "0b9781fe-3e08-446a-af68-2cc81960da12",
+        "status": "DONE",
+        "attempts": 1,
+        "createdAt": "2026-12-08T18:09:47.509Z",
+        "lastError": null
+      },
+      "receipt": {
+        "reply": "记下：这次“收尾两行”启动很自然，不用刻意提醒。这是对今天上午那一次的感受补充，不另算一次。\n\n想确认一个点：这次写的两行，是指向同一处认识变化（原来以为 X，现在知道 Y），还是两行各说各的？\n已保存「收尾两行」的原话感受。由于缺少明确依据，AI 没有擅自给出自然启动评分。已核对对应日期的完成记录。",
+        "change": {
+          "kind": "reflection_recorded",
+          "eventId": "4ddba190-0a80-4c15-a063-5b689d0f1a8c",
+          "habitId": "cdd15095-1237-4c18-bc75-ab6e766a4e08",
+          "habitTitle": "收尾两行",
+          "reflectionId": "16144406-a107-40e6-b8b3-a9edf3367307"
+        },
+        "followUp": null,
+        "progress": null,
+        "habitContext": {
+          "eventId": "4ddba190-0a80-4c15-a063-5b689d0f1a8c",
+          "habitId": "cdd15095-1237-4c18-bc75-ab6e766a4e08",
+          "habitTitle": "收尾两行"
+        },
+        "analysisIntent": "record_reflection",
+        "analysisNotice": "已保存收尾两行的记录。",
+        "growthEvidence": {
+          "status": "none",
+          "entries": []
+        },
+        "workEvidenceAdded": 0,
+        "conversationRequestId": "0b9781fe-3e08-446a-af68-2cc81960da12"
+      }
+    }
+  ],
+  "providerContexts": [
+    {
+      "message": "好，就按这个来。",
+      "sentAt": "2026-12-08T18:10:16.109Z",
+      "receivedAt": "2026-12-08T18:10:17.514Z",
+      "httpStatus": 200,
+      "returnedModel": "deepseek-flash",
+      "providerResponseId": "520b6329-548e-4306-9924-ef00bc20b9cf",
+      "ownedHabits": [
+        {
+          "id": "9d072720-5da2-484d-92c3-a3647aa0da8b",
+          "title": "先写问题"
+        },
+        {
+          "id": "18efa912-51e7-4af6-9ab1-033ceb87f8fa",
+          "title": "出处便签"
+        },
+        {
+          "id": "cac77db8-2e3b-48f2-a4b6-392fd0c14b1b",
+          "title": "反证便签"
+        },
+        {
+          "id": "a9b36ab0-732b-4c38-bdab-a6d595ee7d41",
+          "title": "事实与猜测分栏"
+        }
+      ],
+      "conversationHabit": null,
+      "pendingPlans": [],
+      "ownedEvents": []
+    },
+    {
+      "message": "今天上午做了。",
+      "sentAt": "2026-12-08T18:10:22.794Z",
+      "receivedAt": "2026-12-08T18:10:23.728Z",
+      "httpStatus": 200,
+      "returnedModel": "deepseek-flash",
+      "providerResponseId": "5b98ea05-874a-4705-ad21-dbb662a8789d",
+      "ownedHabits": [
+        {
+          "id": "cdd15095-1237-4c18-bc75-ab6e766a4e08",
+          "title": "收尾两行"
+        },
+        {
+          "id": "9d072720-5da2-484d-92c3-a3647aa0da8b",
+          "title": "先写问题"
+        },
+        {
+          "id": "18efa912-51e7-4af6-9ab1-033ceb87f8fa",
+          "title": "出处便签"
+        },
+        {
+          "id": "cac77db8-2e3b-48f2-a4b6-392fd0c14b1b",
+          "title": "反证便签"
+        },
+        {
+          "id": "a9b36ab0-732b-4c38-bdab-a6d595ee7d41",
+          "title": "事实与猜测分栏"
+        }
+      ],
+      "conversationHabit": {
+        "id": "cdd15095-1237-4c18-bc75-ab6e766a4e08",
+        "title": "收尾两行"
+      },
+      "pendingPlans": [],
+      "ownedEvents": []
+    },
+    {
+      "message": "这次开始得很自然。",
+      "sentAt": "2026-12-08T18:10:23.870Z",
+      "receivedAt": "2026-12-08T18:10:25.166Z",
+      "httpStatus": 200,
+      "returnedModel": "deepseek-flash",
+      "providerResponseId": "d8259b87-353c-4aa0-a0d0-b446d6ea0091",
+      "ownedHabits": [
+        {
+          "id": "cdd15095-1237-4c18-bc75-ab6e766a4e08",
+          "title": "收尾两行"
+        },
+        {
+          "id": "9d072720-5da2-484d-92c3-a3647aa0da8b",
+          "title": "先写问题"
+        },
+        {
+          "id": "18efa912-51e7-4af6-9ab1-033ceb87f8fa",
+          "title": "出处便签"
+        },
+        {
+          "id": "cac77db8-2e3b-48f2-a4b6-392fd0c14b1b",
+          "title": "反证便签"
+        },
+        {
+          "id": "a9b36ab0-732b-4c38-bdab-a6d595ee7d41",
+          "title": "事实与猜测分栏"
+        }
+      ],
+      "conversationHabit": {
+        "id": "cdd15095-1237-4c18-bc75-ab6e766a4e08",
+        "title": "收尾两行",
+        "eventId": "4ddba190-0a80-4c15-a063-5b689d0f1a8c"
+      },
+      "pendingPlans": [],
+      "ownedEvents": [
+        {
+          "id": "4ddba190-0a80-4c15-a063-5b689d0f1a8c",
+          "habitId": "cdd15095-1237-4c18-bc75-ab6e766a4e08",
+          "opportunityKey": "session:2026-12-09:morning",
+          "revision": 0,
+          "eligible": true,
+          "completed": true,
+          "sourceQuote": "今天上午做了。",
+          "followsCompletion": true
+        }
+      ]
+    }
+  ]
+}

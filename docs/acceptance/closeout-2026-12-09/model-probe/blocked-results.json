@@ -1,0 +1,1062 @@
+{
+  "schema_version": 1,
+  "batch_id": "981b9565-4d56-49bc-8381-21a1a8973be5",
+  "status": "config_blocked",
+  "blocking_assessor_role": "new_assessor",
+  "blocked_reason": {
+    "code": "ASSESSOR_USAGE_POLICY_INCOMPATIBLE",
+    "message": "The designated Token Plan does not permit this custom-backend/noninteractive batch assessment use. No request was attempted; no usage-based replacement was selected.",
+    "source_url": "https://platform.qianwenai.com/docs/token-plan/token-plan-permissions-and-usage"
+  },
+  "planned_positions": 16,
+  "executed_positions": 0,
+  "api_attempts": 0,
+  "valid_responses": 0,
+  "confirmed_refusals": 0,
+  "parse_failures": 0,
+  "transport_failures": 0,
+  "not_executed_positions": 16,
+  "accepted_result": "not_verified",
+  "results": [
+    {
+      "run_id": "981b9565-4d56-49bc-8381-21a1a8973be5:case_01:old_assessor:2",
+      "attempt_id": null,
+      "sample_id": "case_01",
+      "assessor_role": "old_assessor",
+      "repeat_index": 2,
+      "order_index": 1,
+      "status": "not_executed",
+      "execution_status": "config_blocked",
+      "blocking_assessor_role": "new_assessor",
+      "blocked_reason": {
+        "code": "ASSESSOR_USAGE_POLICY_INCOMPATIBLE",
+        "message": "The designated Token Plan does not permit this custom-backend/noninteractive batch assessment use. No request was attempted; no usage-based replacement was selected.",
+        "source_url": "https://platform.qianwenai.com/docs/token-plan/token-plan-permissions-and-usage"
+      },
+      "api_attempts": 0,
+      "attempts": [],
+      "executed_at": null,
+      "code_sha": "1e288cc14400c26a114f62e15f8198f8715deaa2",
+      "provider_profile": "deepseek_current_baseline",
+      "requested_model_id": "deepseek-flash",
+      "returned_model_id": null,
+      "deployment_revision": null,
+      "assessment_protocol_id": null,
+      "planned_assessment_protocol": {
+        "id": "ai:5545a392e13b0075c69ca2989a3ef75c7b739bc7236b6e7dd8bb615a1c4b73d7",
+        "modelId": "deepseek-flash",
+        "deploymentId": "948f1ecb6b48f91adc4e110d0351cd172b16450e9936d358992e0dfad7b863f3",
+        "deploymentVersion": "unversioned",
+        "promptVersion": "stepmark-fixed-material-probe-prepare-v1",
+        "policyVersion": "1",
+        "rubricVersion": "natural-ability-v1"
+      },
+      "fixture_hash": "7a5dc8ce75e63023941200115e1fc49fbd36cd926eadb246f90a1f9ecca62881",
+      "model_input_hash": "394f8dac66f91f93b9ed6c603731e94d617985790dd85737b7ab9b28ed994512",
+      "prepared_model_payload_hash": "ba959428ada1a363d4f02a90a6ceccba54d3fc6629a63ff54aac66b6ac46ddad",
+      "actual_prompt_version": "stepmark-fixed-material-probe-prepare-v1",
+      "actual_prompt_hash": "1522d63f9ce4bcd2d4cb0dae7183fe69bd20c2c71c0cb0b3b067b8bfa9af6e03",
+      "prompt_status": "frozen_not_sent",
+      "planned_request_parameters": {
+        "temperature": 0,
+        "max_tokens": 2000,
+        "thinking": {
+          "type": "disabled"
+        },
+        "response_format": {
+          "type": "json_object"
+        },
+        "stream": false
+      },
+      "actual_request_parameters": null,
+      "parameter_compatibility": "not_verified_no_request",
+      "request_body_hash": "28c627b50710c4afac174feec806b626a60b99e91dd7682bbb3fb001933cb165",
+      "request_body_status": "prepared_not_sent",
+      "http_status": null,
+      "provider_request_id": null,
+      "elapsed_ms": null,
+      "usage": null,
+      "raw_response": null,
+      "parsed_assessments": null,
+      "accepted_result": {
+        "status": "not_verified",
+        "reason": "No response or production normalization was executed."
+      },
+      "error": null
+    },
+    {
+      "run_id": "981b9565-4d56-49bc-8381-21a1a8973be5:case_04:old_assessor:1",
+      "attempt_id": null,
+      "sample_id": "case_04",
+      "assessor_role": "old_assessor",
+      "repeat_index": 1,
+      "order_index": 2,
+      "status": "not_executed",
+      "execution_status": "config_blocked",
+      "blocking_assessor_role": "new_assessor",
+      "blocked_reason": {
+        "code": "ASSESSOR_USAGE_POLICY_INCOMPATIBLE",
+        "message": "The designated Token Plan does not permit this custom-backend/noninteractive batch assessment use. No request was attempted; no usage-based replacement was selected.",
+        "source_url": "https://platform.qianwenai.com/docs/token-plan/token-plan-permissions-and-usage"
+      },
+      "api_attempts": 0,
+      "attempts": [],
+      "executed_at": null,
+      "code_sha": "1e288cc14400c26a114f62e15f8198f8715deaa2",
+      "provider_profile": "deepseek_current_baseline",
+      "requested_model_id": "deepseek-flash",
+      "returned_model_id": null,
+      "deployment_revision": null,
+      "assessment_protocol_id": null,
+      "planned_assessment_protocol": {
+        "id": "ai:5545a392e13b0075c69ca2989a3ef75c7b739bc7236b6e7dd8bb615a1c4b73d7",
+        "modelId": "deepseek-flash",
+        "deploymentId": "948f1ecb6b48f91adc4e110d0351cd172b16450e9936d358992e0dfad7b863f3",
+        "deploymentVersion": "unversioned",
+        "promptVersion": "stepmark-fixed-material-probe-prepare-v1",
+        "policyVersion": "1",
+        "rubricVersion": "natural-ability-v1"
+      },
+      "fixture_hash": "7a5dc8ce75e63023941200115e1fc49fbd36cd926eadb246f90a1f9ecca62881",
+      "model_input_hash": "9b9112573ca33f9377665fe686956c3650202bb191242f35fde39aba3d0b1b3e",
+      "prepared_model_payload_hash": "29f16a2f7b827b0d0829e0ba0dbdda62b7ed6f8297a140f3c75e86952f5f635e",
+      "actual_prompt_version": "stepmark-fixed-material-probe-prepare-v1",
+      "actual_prompt_hash": "3eb00b548be3321c4118f87b949b60347266aa47a8952534befb7a353b990106",
+      "prompt_status": "frozen_not_sent",
+      "planned_request_parameters": {
+        "temperature": 0,
+        "max_tokens": 2000,
+        "thinking": {
+          "type": "disabled"
+        },
+        "response_format": {
+          "type": "json_object"
+        },
+        "stream": false
+      },
+      "actual_request_parameters": null,
+      "parameter_compatibility": "not_verified_no_request",
+      "request_body_hash": "6afe88fc4ffcc3c0628a9b48df4fa5af892f856891ab05de3e70501916d3ef50",
+      "request_body_status": "prepared_not_sent",
+      "http_status": null,
+      "provider_request_id": null,
+      "elapsed_ms": null,
+      "usage": null,
+      "raw_response": null,
+      "parsed_assessments": null,
+      "accepted_result": {
+        "status": "not_verified",
+        "reason": "No response or production normalization was executed."
+      },
+      "error": null
+    },
+    {
+      "run_id": "981b9565-4d56-49bc-8381-21a1a8973be5:case_01:new_assessor:1",
+      "attempt_id": null,
+      "sample_id": "case_01",
+      "assessor_role": "new_assessor",
+      "repeat_index": 1,
+      "order_index": 3,
+      "status": "not_executed",
+      "execution_status": "config_blocked",
+      "blocking_assessor_role": "new_assessor",
+      "blocked_reason": {
+        "code": "ASSESSOR_USAGE_POLICY_INCOMPATIBLE",
+        "message": "The designated Token Plan does not permit this custom-backend/noninteractive batch assessment use. No request was attempted; no usage-based replacement was selected.",
+        "source_url": "https://platform.qianwenai.com/docs/token-plan/token-plan-permissions-and-usage"
+      },
+      "api_attempts": 0,
+      "attempts": [],
+      "executed_at": null,
+      "code_sha": "1e288cc14400c26a114f62e15f8198f8715deaa2",
+      "provider_profile": "qwen_token_plan",
+      "requested_model_id": "qwen4-max",
+      "returned_model_id": null,
+      "deployment_revision": null,
+      "assessment_protocol_id": null,
+      "planned_assessment_protocol": {
+        "id": "ai:2dcba2b393ffd0e3b1551177141a9059e6fdb36ea45c2a6b327a4fec5a20945d",
+        "modelId": "qwen4-max",
+        "deploymentId": "7291052f277ce6e2e0445244437ac58e569327e791030ee81bfe8f46a7485792",
+        "deploymentVersion": "unversioned",
+        "promptVersion": "stepmark-fixed-material-probe-prepare-v1",
+        "policyVersion": "1",
+        "rubricVersion": "natural-ability-v1"
+      },
+      "fixture_hash": "7a5dc8ce75e63023941200115e1fc49fbd36cd926eadb246f90a1f9ecca62881",
+      "model_input_hash": "394f8dac66f91f93b9ed6c603731e94d617985790dd85737b7ab9b28ed994512",
+      "prepared_model_payload_hash": "ba959428ada1a363d4f02a90a6ceccba54d3fc6629a63ff54aac66b6ac46ddad",
+      "actual_prompt_version": "stepmark-fixed-material-probe-prepare-v1",
+      "actual_prompt_hash": "1522d63f9ce4bcd2d4cb0dae7183fe69bd20c2c71c0cb0b3b067b8bfa9af6e03",
+      "prompt_status": "frozen_not_sent",
+      "planned_request_parameters": {
+        "temperature": 0,
+        "max_completion_tokens": 2000,
+        "enable_thinking": false,
+        "response_format": {
+          "type": "json_object"
+        },
+        "stream": false
+      },
+      "actual_request_parameters": null,
+      "parameter_compatibility": "not_verified_no_request",
+      "request_body_hash": "f9465138ed8411a31eca25af6052c4cbf18514b4331483bdbe7f6f97712db0bf",
+      "request_body_status": "prepared_not_sent",
+      "http_status": null,
+      "provider_request_id": null,
+      "elapsed_ms": null,
+      "usage": null,
+      "raw_response": null,
+      "parsed_assessments": null,
+      "accepted_result": {
+        "status": "not_verified",
+        "reason": "No response or production normalization was executed."
+      },
+      "error": null
+    },
+    {
+      "run_id": "981b9565-4d56-49bc-8381-21a1a8973be5:case_01:new_assessor:2",
+      "attempt_id": null,
+      "sample_id": "case_01",
+      "assessor_role": "new_assessor",
+      "repeat_index": 2,
+      "order_index": 4,
+      "status": "not_executed",
+      "execution_status": "config_blocked",
+      "blocking_assessor_role": "new_assessor",
+      "blocked_reason": {
+        "code": "ASSESSOR_USAGE_POLICY_INCOMPATIBLE",
+        "message": "The designated Token Plan does not permit this custom-backend/noninteractive batch assessment use. No request was attempted; no usage-based replacement was selected.",
+        "source_url": "https://platform.qianwenai.com/docs/token-plan/token-plan-permissions-and-usage"
+      },
+      "api_attempts": 0,
+      "attempts": [],
+      "executed_at": null,
+      "code_sha": "1e288cc14400c26a114f62e15f8198f8715deaa2",
+      "provider_profile": "qwen_token_plan",
+      "requested_model_id": "qwen4-max",
+      "returned_model_id": null,
+      "deployment_revision": null,
+      "assessment_protocol_id": null,
+      "planned_assessment_protocol": {
+        "id": "ai:2dcba2b393ffd0e3b1551177141a9059e6fdb36ea45c2a6b327a4fec5a20945d",
+        "modelId": "qwen4-max",
+        "deploymentId": "7291052f277ce6e2e0445244437ac58e569327e791030ee81bfe8f46a7485792",
+        "deploymentVersion": "unversioned",
+        "promptVersion": "stepmark-fixed-material-probe-prepare-v1",
+        "policyVersion": "1",
+        "rubricVersion": "natural-ability-v1"
+      },
+      "fixture_hash": "7a5dc8ce75e63023941200115e1fc49fbd36cd926eadb246f90a1f9ecca62881",
+      "model_input_hash": "394f8dac66f91f93b9ed6c603731e94d617985790dd85737b7ab9b28ed994512",
+      "prepared_model_payload_hash": "ba959428ada1a363d4f02a90a6ceccba54d3fc6629a63ff54aac66b6ac46ddad",
+      "actual_prompt_version": "stepmark-fixed-material-probe-prepare-v1",
+      "actual_prompt_hash": "1522d63f9ce4bcd2d4cb0dae7183fe69bd20c2c71c0cb0b3b067b8bfa9af6e03",
+      "prompt_status": "frozen_not_sent",
+      "planned_request_parameters": {
+        "temperature": 0,
+        "max_completion_tokens": 2000,
+        "enable_thinking": false,
+        "response_format": {
+          "type": "json_object"
+        },
+        "stream": false
+      },
+      "actual_request_parameters": null,
+      "parameter_compatibility": "not_verified_no_request",
+      "request_body_hash": "f9465138ed8411a31eca25af6052c4cbf18514b4331483bdbe7f6f97712db0bf",
+      "request_body_status": "prepared_not_sent",
+      "http_status": null,
+      "provider_request_id": null,
+      "elapsed_ms": null,
+      "usage": null,
+      "raw_response": null,
+      "parsed_assessments": null,
+      "accepted_result": {
+        "status": "not_verified",
+        "reason": "No response or production normalization was executed."
+      },
+      "error": null
+    },
+    {
+      "run_id": "981b9565-4d56-49bc-8381-21a1a8973be5:case_02:new_assessor:2",
+      "attempt_id": null,
+      "sample_id": "case_02",
+      "assessor_role": "new_assessor",
+      "repeat_index": 2,
+      "order_index": 5,
+      "status": "not_executed",
+      "execution_status": "config_blocked",
+      "blocking_assessor_role": "new_assessor",
+      "blocked_reason": {
+        "code": "ASSESSOR_USAGE_POLICY_INCOMPATIBLE",
+        "message": "The designated Token Plan does not permit this custom-backend/noninteractive batch assessment use. No request was attempted; no usage-based replacement was selected.",
+        "source_url": "https://platform.qianwenai.com/docs/token-plan/token-plan-permissions-and-usage"
+      },
+      "api_attempts": 0,
+      "attempts": [],
+      "executed_at": null,
+      "code_sha": "1e288cc14400c26a114f62e15f8198f8715deaa2",
+      "provider_profile": "qwen_token_plan",
+      "requested_model_id": "qwen4-max",
+      "returned_model_id": null,
+      "deployment_revision": null,
+      "assessment_protocol_id": null,
+      "planned_assessment_protocol": {
+        "id": "ai:2dcba2b393ffd0e3b1551177141a9059e6fdb36ea45c2a6b327a4fec5a20945d",
+        "modelId": "qwen4-max",
+        "deploymentId": "7291052f277ce6e2e0445244437ac58e569327e791030ee81bfe8f46a7485792",
+        "deploymentVersion": "unversioned",
+        "promptVersion": "stepmark-fixed-material-probe-prepare-v1",
+        "policyVersion": "1",
+        "rubricVersion": "natural-ability-v1"
+      },
+      "fixture_hash": "7a5dc8ce75e63023941200115e1fc49fbd36cd926eadb246f90a1f9ecca62881",
+      "model_input_hash": "e2318a1deb0a4012b804d0fd8952eb76ab92d908b777b06e249d12759c349256",
+      "prepared_model_payload_hash": "bebf461a233fd64fe6e0adf193ccba823b22f5bd3bdfa6230a93c5e88b721af0",
+      "actual_prompt_version": "stepmark-fixed-material-probe-prepare-v1",
+      "actual_prompt_hash": "dd94e13f63bba9081ccaf796bfc3ac9d06e6b1acfb96f1958dedd4f45ed7c079",
+      "prompt_status": "frozen_not_sent",
+      "planned_request_parameters": {
+        "temperature": 0,
+        "max_completion_tokens": 2000,
+        "enable_thinking": false,
+        "response_format": {
+          "type": "json_object"
+        },
+        "stream": false
+      },
+      "actual_request_parameters": null,
+      "parameter_compatibility": "not_verified_no_request",
+      "request_body_hash": "921d5b59b63b64ae3c012032bcd135c193172c97541fd43bac8756b035f4e7e7",
+      "request_body_status": "prepared_not_sent",
+      "http_status": null,
+      "provider_request_id": null,
+      "elapsed_ms": null,
+      "usage": null,
+      "raw_response": null,
+      "parsed_assessments": null,
+      "accepted_result": {
+        "status": "not_verified",
+        "reason": "No response or production normalization was executed."
+      },
+      "error": null
+    },
+    {
+      "run_id": "981b9565-4d56-49bc-8381-21a1a8973be5:case_03:old_assessor:2",
+      "attempt_id": null,
+      "sample_id": "case_03",
+      "assessor_role": "old_assessor",
+      "repeat_index": 2,
+      "order_index": 6,
+      "status": "not_executed",
+      "execution_status": "config_blocked",
+      "blocking_assessor_role": "new_assessor",
+      "blocked_reason": {
+        "code": "ASSESSOR_USAGE_POLICY_INCOMPATIBLE",
+        "message": "The designated Token Plan does not permit this custom-backend/noninteractive batch assessment use. No request was attempted; no usage-based replacement was selected.",
+        "source_url": "https://platform.qianwenai.com/docs/token-plan/token-plan-permissions-and-usage"
+      },
+      "api_attempts": 0,
+      "attempts": [],
+      "executed_at": null,
+      "code_sha": "1e288cc14400c26a114f62e15f8198f8715deaa2",
+      "provider_profile": "deepseek_current_baseline",
+      "requested_model_id": "deepseek-flash",
+      "returned_model_id": null,
+      "deployment_revision": null,
+      "assessment_protocol_id": null,
+      "planned_assessment_protocol": {
+        "id": "ai:5545a392e13b0075c69ca2989a3ef75c7b739bc7236b6e7dd8bb615a1c4b73d7",
+        "modelId": "deepseek-flash",
+        "deploymentId": "948f1ecb6b48f91adc4e110d0351cd172b16450e9936d358992e0dfad7b863f3",
+        "deploymentVersion": "unversioned",
+        "promptVersion": "stepmark-fixed-material-probe-prepare-v1",
+        "policyVersion": "1",
+        "rubricVersion": "natural-ability-v1"
+      },
+      "fixture_hash": "7a5dc8ce75e63023941200115e1fc49fbd36cd926eadb246f90a1f9ecca62881",
+      "model_input_hash": "8636751cbeceea8b58389999ef5960f7d5a72a8e42d72228720b54b4f964e281",
+      "prepared_model_payload_hash": "6796dd0aedaeabee75a9303e455e3c4bb40646e941b7e483811e8ceb26475200",
+      "actual_prompt_version": "stepmark-fixed-material-probe-prepare-v1",
+      "actual_prompt_hash": "b6acedf437285212d7624e23534b9eb75d80ed336b45594c4fdeb70d63496e22",
+      "prompt_status": "frozen_not_sent",
+      "planned_request_parameters": {
+        "temperature": 0,
+        "max_tokens": 2000,
+        "thinking": {
+          "type": "disabled"
+        },
+        "response_format": {
+          "type": "json_object"
+        },
+        "stream": false
+      },
+      "actual_request_parameters": null,
+      "parameter_compatibility": "not_verified_no_request",
+      "request_body_hash": "e53850dd0b75f6511836fcb21f31db322a4cf4d6bc3196ecdd8eaf20f36d0996",
+      "request_body_status": "prepared_not_sent",
+      "http_status": null,
+      "provider_request_id": null,
+      "elapsed_ms": null,
+      "usage": null,
+      "raw_response": null,
+      "parsed_assessments": null,
+      "accepted_result": {
+        "status": "not_verified",
+        "reason": "No response or production normalization was executed."
+      },
+      "error": null
+    },
+    {
+      "run_id": "981b9565-4d56-49bc-8381-21a1a8973be5:case_03:new_assessor:2",
+      "attempt_id": null,
+      "sample_id": "case_03",
+      "assessor_role": "new_assessor",
+      "repeat_index": 2,
+      "order_index": 7,
+      "status": "not_executed",
+      "execution_status": "config_blocked",
+      "blocking_assessor_role": "new_assessor",
+      "blocked_reason": {
+        "code": "ASSESSOR_USAGE_POLICY_INCOMPATIBLE",
+        "message": "The designated Token Plan does not permit this custom-backend/noninteractive batch assessment use. No request was attempted; no usage-based replacement was selected.",
+        "source_url": "https://platform.qianwenai.com/docs/token-plan/token-plan-permissions-and-usage"
+      },
+      "api_attempts": 0,
+      "attempts": [],
+      "executed_at": null,
+      "code_sha": "1e288cc14400c26a114f62e15f8198f8715deaa2",
+      "provider_profile": "qwen_token_plan",
+      "requested_model_id": "qwen4-max",
+      "returned_model_id": null,
+      "deployment_revision": null,
+      "assessment_protocol_id": null,
+      "planned_assessment_protocol": {
+        "id": "ai:2dcba2b393ffd0e3b1551177141a9059e6fdb36ea45c2a6b327a4fec5a20945d",
+        "modelId": "qwen4-max",
+        "deploymentId": "7291052f277ce6e2e0445244437ac58e569327e791030ee81bfe8f46a7485792",
+        "deploymentVersion": "unversioned",
+        "promptVersion": "stepmark-fixed-material-probe-prepare-v1",
+        "policyVersion": "1",
+        "rubricVersion": "natural-ability-v1"
+      },
+      "fixture_hash": "7a5dc8ce75e63023941200115e1fc49fbd36cd926eadb246f90a1f9ecca62881",
+      "model_input_hash": "8636751cbeceea8b58389999ef5960f7d5a72a8e42d72228720b54b4f964e281",
+      "prepared_model_payload_hash": "6796dd0aedaeabee75a9303e455e3c4bb40646e941b7e483811e8ceb26475200",
+      "actual_prompt_version": "stepmark-fixed-material-probe-prepare-v1",
+      "actual_prompt_hash": "b6acedf437285212d7624e23534b9eb75d80ed336b45594c4fdeb70d63496e22",
+      "prompt_status": "frozen_not_sent",
+      "planned_request_parameters": {
+        "temperature": 0,
+        "max_completion_tokens": 2000,
+        "enable_thinking": false,
+        "response_format": {
+          "type": "json_object"
+        },
+        "stream": false
+      },
+      "actual_request_parameters": null,
+      "parameter_compatibility": "not_verified_no_request",
+      "request_body_hash": "87f0b164c4cf29af58cefd3361c6453e2cb64daac5e39a25e2ff2cb625fddb67",
+      "request_body_status": "prepared_not_sent",
+      "http_status": null,
+      "provider_request_id": null,
+      "elapsed_ms": null,
+      "usage": null,
+      "raw_response": null,
+      "parsed_assessments": null,
+      "accepted_result": {
+        "status": "not_verified",
+        "reason": "No response or production normalization was executed."
+      },
+      "error": null
+    },
+    {
+      "run_id": "981b9565-4d56-49bc-8381-21a1a8973be5:case_02:old_assessor:1",
+      "attempt_id": null,
+      "sample_id": "case_02",
+      "assessor_role": "old_assessor",
+      "repeat_index": 1,
+      "order_index": 8,
+      "status": "not_executed",
+      "execution_status": "config_blocked",
+      "blocking_assessor_role": "new_assessor",
+      "blocked_reason": {
+        "code": "ASSESSOR_USAGE_POLICY_INCOMPATIBLE",
+        "message": "The designated Token Plan does not permit this custom-backend/noninteractive batch assessment use. No request was attempted; no usage-based replacement was selected.",
+        "source_url": "https://platform.qianwenai.com/docs/token-plan/token-plan-permissions-and-usage"
+      },
+      "api_attempts": 0,
+      "attempts": [],
+      "executed_at": null,
+      "code_sha": "1e288cc14400c26a114f62e15f8198f8715deaa2",
+      "provider_profile": "deepseek_current_baseline",
+      "requested_model_id": "deepseek-flash",
+      "returned_model_id": null,
+      "deployment_revision": null,
+      "assessment_protocol_id": null,
+      "planned_assessment_protocol": {
+        "id": "ai:5545a392e13b0075c69ca2989a3ef75c7b739bc7236b6e7dd8bb615a1c4b73d7",
+        "modelId": "deepseek-flash",
+        "deploymentId": "948f1ecb6b48f91adc4e110d0351cd172b16450e9936d358992e0dfad7b863f3",
+        "deploymentVersion": "unversioned",
+        "promptVersion": "stepmark-fixed-material-probe-prepare-v1",
+        "policyVersion": "1",
+        "rubricVersion": "natural-ability-v1"
+      },
+      "fixture_hash": "7a5dc8ce75e63023941200115e1fc49fbd36cd926eadb246f90a1f9ecca62881",
+      "model_input_hash": "e2318a1deb0a4012b804d0fd8952eb76ab92d908b777b06e249d12759c349256",
+      "prepared_model_payload_hash": "bebf461a233fd64fe6e0adf193ccba823b22f5bd3bdfa6230a93c5e88b721af0",
+      "actual_prompt_version": "stepmark-fixed-material-probe-prepare-v1",
+      "actual_prompt_hash": "dd94e13f63bba9081ccaf796bfc3ac9d06e6b1acfb96f1958dedd4f45ed7c079",
+      "prompt_status": "frozen_not_sent",
+      "planned_request_parameters": {
+        "temperature": 0,
+        "max_tokens": 2000,
+        "thinking": {
+          "type": "disabled"
+        },
+        "response_format": {
+          "type": "json_object"
+        },
+        "stream": false
+      },
+      "actual_request_parameters": null,
+      "parameter_compatibility": "not_verified_no_request",
+      "request_body_hash": "c379bf5a724985e2dd21d2ca4ec45938a087378a357b87d6272dca91d2ac6421",
+      "request_body_status": "prepared_not_sent",
+      "http_status": null,
+      "provider_request_id": null,
+      "elapsed_ms": null,
+      "usage": null,
+      "raw_response": null,
+      "parsed_assessments": null,
+      "accepted_result": {
+        "status": "not_verified",
+        "reason": "No response or production normalization was executed."
+      },
+      "error": null
+    },
+    {
+      "run_id": "981b9565-4d56-49bc-8381-21a1a8973be5:case_03:new_assessor:1",
+      "attempt_id": null,
+      "sample_id": "case_03",
+      "assessor_role": "new_assessor",
+      "repeat_index": 1,
+      "order_index": 9,
+      "status": "not_executed",
+      "execution_status": "config_blocked",
+      "blocking_assessor_role": "new_assessor",
+      "blocked_reason": {
+        "code": "ASSESSOR_USAGE_POLICY_INCOMPATIBLE",
+        "message": "The designated Token Plan does not permit this custom-backend/noninteractive batch assessment use. No request was attempted; no usage-based replacement was selected.",
+        "source_url": "https://platform.qianwenai.com/docs/token-plan/token-plan-permissions-and-usage"
+      },
+      "api_attempts": 0,
+      "attempts": [],
+      "executed_at": null,
+      "code_sha": "1e288cc14400c26a114f62e15f8198f8715deaa2",
+      "provider_profile": "qwen_token_plan",
+      "requested_model_id": "qwen4-max",
+      "returned_model_id": null,
+      "deployment_revision": null,
+      "assessment_protocol_id": null,
+      "planned_assessment_protocol": {
+        "id": "ai:2dcba2b393ffd0e3b1551177141a9059e6fdb36ea45c2a6b327a4fec5a20945d",
+        "modelId": "qwen4-max",
+        "deploymentId": "7291052f277ce6e2e0445244437ac58e569327e791030ee81bfe8f46a7485792",
+        "deploymentVersion": "unversioned",
+        "promptVersion": "stepmark-fixed-material-probe-prepare-v1",
+        "policyVersion": "1",
+        "rubricVersion": "natural-ability-v1"
+      },
+      "fixture_hash": "7a5dc8ce75e63023941200115e1fc49fbd36cd926eadb246f90a1f9ecca62881",
+      "model_input_hash": "8636751cbeceea8b58389999ef5960f7d5a72a8e42d72228720b54b4f964e281",
+      "prepared_model_payload_hash": "6796dd0aedaeabee75a9303e455e3c4bb40646e941b7e483811e8ceb26475200",
+      "actual_prompt_version": "stepmark-fixed-material-probe-prepare-v1",
+      "actual_prompt_hash": "b6acedf437285212d7624e23534b9eb75d80ed336b45594c4fdeb70d63496e22",
+      "prompt_status": "frozen_not_sent",
+      "planned_request_parameters": {
+        "temperature": 0,
+        "max_completion_tokens": 2000,
+        "enable_thinking": false,
+        "response_format": {
+          "type": "json_object"
+        },
+        "stream": false
+      },
+      "actual_request_parameters": null,
+      "parameter_compatibility": "not_verified_no_request",
+      "request_body_hash": "87f0b164c4cf29af58cefd3361c6453e2cb64daac5e39a25e2ff2cb625fddb67",
+      "request_body_status": "prepared_not_sent",
+      "http_status": null,
+      "provider_request_id": null,
+      "elapsed_ms": null,
+      "usage": null,
+      "raw_response": null,
+      "parsed_assessments": null,
+      "accepted_result": {
+        "status": "not_verified",
+        "reason": "No response or production normalization was executed."
+      },
+      "error": null
+    },
+    {
+      "run_id": "981b9565-4d56-49bc-8381-21a1a8973be5:case_02:old_assessor:2",
+      "attempt_id": null,
+      "sample_id": "case_02",
+      "assessor_role": "old_assessor",
+      "repeat_index": 2,
+      "order_index": 10,
+      "status": "not_executed",
+      "execution_status": "config_blocked",
+      "blocking_assessor_role": "new_assessor",
+      "blocked_reason": {
+        "code": "ASSESSOR_USAGE_POLICY_INCOMPATIBLE",
+        "message": "The designated Token Plan does not permit this custom-backend/noninteractive batch assessment use. No request was attempted; no usage-based replacement was selected.",
+        "source_url": "https://platform.qianwenai.com/docs/token-plan/token-plan-permissions-and-usage"
+      },
+      "api_attempts": 0,
+      "attempts": [],
+      "executed_at": null,
+      "code_sha": "1e288cc14400c26a114f62e15f8198f8715deaa2",
+      "provider_profile": "deepseek_current_baseline",
+      "requested_model_id": "deepseek-flash",
+      "returned_model_id": null,
+      "deployment_revision": null,
+      "assessment_protocol_id": null,
+      "planned_assessment_protocol": {
+        "id": "ai:5545a392e13b0075c69ca2989a3ef75c7b739bc7236b6e7dd8bb615a1c4b73d7",
+        "modelId": "deepseek-flash",
+        "deploymentId": "948f1ecb6b48f91adc4e110d0351cd172b16450e9936d358992e0dfad7b863f3",
+        "deploymentVersion": "unversioned",
+        "promptVersion": "stepmark-fixed-material-probe-prepare-v1",
+        "policyVersion": "1",
+        "rubricVersion": "natural-ability-v1"
+      },
+      "fixture_hash": "7a5dc8ce75e63023941200115e1fc49fbd36cd926eadb246f90a1f9ecca62881",
+      "model_input_hash": "e2318a1deb0a4012b804d0fd8952eb76ab92d908b777b06e249d12759c349256",
+      "prepared_model_payload_hash": "bebf461a233fd64fe6e0adf193ccba823b22f5bd3bdfa6230a93c5e88b721af0",
+      "actual_prompt_version": "stepmark-fixed-material-probe-prepare-v1",
+      "actual_prompt_hash": "dd94e13f63bba9081ccaf796bfc3ac9d06e6b1acfb96f1958dedd4f45ed7c079",
+      "prompt_status": "frozen_not_sent",
+      "planned_request_parameters": {
+        "temperature": 0,
+        "max_tokens": 2000,
+        "thinking": {
+          "type": "disabled"
+        },
+        "response_format": {
+          "type": "json_object"
+        },
+        "stream": false
+      },
+      "actual_request_parameters": null,
+      "parameter_compatibility": "not_verified_no_request",
+      "request_body_hash": "c379bf5a724985e2dd21d2ca4ec45938a087378a357b87d6272dca91d2ac6421",
+      "request_body_status": "prepared_not_sent",
+      "http_status": null,
+      "provider_request_id": null,
+      "elapsed_ms": null,
+      "usage": null,
+      "raw_response": null,
+      "parsed_assessments": null,
+      "accepted_result": {
+        "status": "not_verified",
+        "reason": "No response or production normalization was executed."
+      },
+      "error": null
+    },
+    {
+      "run_id": "981b9565-4d56-49bc-8381-21a1a8973be5:case_02:new_assessor:1",
+      "attempt_id": null,
+      "sample_id": "case_02",
+      "assessor_role": "new_assessor",
+      "repeat_index": 1,
+      "order_index": 11,
+      "status": "not_executed",
+      "execution_status": "config_blocked",
+      "blocking_assessor_role": "new_assessor",
+      "blocked_reason": {
+        "code": "ASSESSOR_USAGE_POLICY_INCOMPATIBLE",
+        "message": "The designated Token Plan does not permit this custom-backend/noninteractive batch assessment use. No request was attempted; no usage-based replacement was selected.",
+        "source_url": "https://platform.qianwenai.com/docs/token-plan/token-plan-permissions-and-usage"
+      },
+      "api_attempts": 0,
+      "attempts": [],
+      "executed_at": null,
+      "code_sha": "1e288cc14400c26a114f62e15f8198f8715deaa2",
+      "provider_profile": "qwen_token_plan",
+      "requested_model_id": "qwen4-max",
+      "returned_model_id": null,
+      "deployment_revision": null,
+      "assessment_protocol_id": null,
+      "planned_assessment_protocol": {
+        "id": "ai:2dcba2b393ffd0e3b1551177141a9059e6fdb36ea45c2a6b327a4fec5a20945d",
+        "modelId": "qwen4-max",
+        "deploymentId": "7291052f277ce6e2e0445244437ac58e569327e791030ee81bfe8f46a7485792",
+        "deploymentVersion": "unversioned",
+        "promptVersion": "stepmark-fixed-material-probe-prepare-v1",
+        "policyVersion": "1",
+        "rubricVersion": "natural-ability-v1"
+      },
+      "fixture_hash": "7a5dc8ce75e63023941200115e1fc49fbd36cd926eadb246f90a1f9ecca62881",
+      "model_input_hash": "e2318a1deb0a4012b804d0fd8952eb76ab92d908b777b06e249d12759c349256",
+      "prepared_model_payload_hash": "bebf461a233fd64fe6e0adf193ccba823b22f5bd3bdfa6230a93c5e88b721af0",
+      "actual_prompt_version": "stepmark-fixed-material-probe-prepare-v1",
+      "actual_prompt_hash": "dd94e13f63bba9081ccaf796bfc3ac9d06e6b1acfb96f1958dedd4f45ed7c079",
+      "prompt_status": "frozen_not_sent",
+      "planned_request_parameters": {
+        "temperature": 0,
+        "max_completion_tokens": 2000,
+        "enable_thinking": false,
+        "response_format": {
+          "type": "json_object"
+        },
+        "stream": false
+      },
+      "actual_request_parameters": null,
+      "parameter_compatibility": "not_verified_no_request",
+      "request_body_hash": "921d5b59b63b64ae3c012032bcd135c193172c97541fd43bac8756b035f4e7e7",
+      "request_body_status": "prepared_not_sent",
+      "http_status": null,
+      "provider_request_id": null,
+      "elapsed_ms": null,
+      "usage": null,
+      "raw_response": null,
+      "parsed_assessments": null,
+      "accepted_result": {
+        "status": "not_verified",
+        "reason": "No response or production normalization was executed."
+      },
+      "error": null
+    },
+    {
+      "run_id": "981b9565-4d56-49bc-8381-21a1a8973be5:case_04:old_assessor:2",
+      "attempt_id": null,
+      "sample_id": "case_04",
+      "assessor_role": "old_assessor",
+      "repeat_index": 2,
+      "order_index": 12,
+      "status": "not_executed",
+      "execution_status": "config_blocked",
+      "blocking_assessor_role": "new_assessor",
+      "blocked_reason": {
+        "code": "ASSESSOR_USAGE_POLICY_INCOMPATIBLE",
+        "message": "The designated Token Plan does not permit this custom-backend/noninteractive batch assessment use. No request was attempted; no usage-based replacement was selected.",
+        "source_url": "https://platform.qianwenai.com/docs/token-plan/token-plan-permissions-and-usage"
+      },
+      "api_attempts": 0,
+      "attempts": [],
+      "executed_at": null,
+      "code_sha": "1e288cc14400c26a114f62e15f8198f8715deaa2",
+      "provider_profile": "deepseek_current_baseline",
+      "requested_model_id": "deepseek-flash",
+      "returned_model_id": null,
+      "deployment_revision": null,
+      "assessment_protocol_id": null,
+      "planned_assessment_protocol": {
+        "id": "ai:5545a392e13b0075c69ca2989a3ef75c7b739bc7236b6e7dd8bb615a1c4b73d7",
+        "modelId": "deepseek-flash",
+        "deploymentId": "948f1ecb6b48f91adc4e110d0351cd172b16450e9936d358992e0dfad7b863f3",
+        "deploymentVersion": "unversioned",
+        "promptVersion": "stepmark-fixed-material-probe-prepare-v1",
+        "policyVersion": "1",
+        "rubricVersion": "natural-ability-v1"
+      },
+      "fixture_hash": "7a5dc8ce75e63023941200115e1fc49fbd36cd926eadb246f90a1f9ecca62881",
+      "model_input_hash": "9b9112573ca33f9377665fe686956c3650202bb191242f35fde39aba3d0b1b3e",
+      "prepared_model_payload_hash": "29f16a2f7b827b0d0829e0ba0dbdda62b7ed6f8297a140f3c75e86952f5f635e",
+      "actual_prompt_version": "stepmark-fixed-material-probe-prepare-v1",
+      "actual_prompt_hash": "3eb00b548be3321c4118f87b949b60347266aa47a8952534befb7a353b990106",
+      "prompt_status": "frozen_not_sent",
+      "planned_request_parameters": {
+        "temperature": 0,
+        "max_tokens": 2000,
+        "thinking": {
+          "type": "disabled"
+        },
+        "response_format": {
+          "type": "json_object"
+        },
+        "stream": false
+      },
+      "actual_request_parameters": null,
+      "parameter_compatibility": "not_verified_no_request",
+      "request_body_hash": "6afe88fc4ffcc3c0628a9b48df4fa5af892f856891ab05de3e70501916d3ef50",
+      "request_body_status": "prepared_not_sent",
+      "http_status": null,
+      "provider_request_id": null,
+      "elapsed_ms": null,
+      "usage": null,
+      "raw_response": null,
+      "parsed_assessments": null,
+      "accepted_result": {
+        "status": "not_verified",
+        "reason": "No response or production normalization was executed."
+      },
+      "error": null
+    },
+    {
+      "run_id": "981b9565-4d56-49bc-8381-21a1a8973be5:case_04:new_assessor:1",
+      "attempt_id": null,
+      "sample_id": "case_04",
+      "assessor_role": "new_assessor",
+      "repeat_index": 1,
+      "order_index": 13,
+      "status": "not_executed",
+      "execution_status": "config_blocked",
+      "blocking_assessor_role": "new_assessor",
+      "blocked_reason": {
+        "code": "ASSESSOR_USAGE_POLICY_INCOMPATIBLE",
+        "message": "The designated Token Plan does not permit this custom-backend/noninteractive batch assessment use. No request was attempted; no usage-based replacement was selected.",
+        "source_url": "https://platform.qianwenai.com/docs/token-plan/token-plan-permissions-and-usage"
+      },
+      "api_attempts": 0,
+      "attempts": [],
+      "executed_at": null,
+      "code_sha": "1e288cc14400c26a114f62e15f8198f8715deaa2",
+      "provider_profile": "qwen_token_plan",
+      "requested_model_id": "qwen4-max",
+      "returned_model_id": null,
+      "deployment_revision": null,
+      "assessment_protocol_id": null,
+      "planned_assessment_protocol": {
+        "id": "ai:2dcba2b393ffd0e3b1551177141a9059e6fdb36ea45c2a6b327a4fec5a20945d",
+        "modelId": "qwen4-max",
+        "deploymentId": "7291052f277ce6e2e0445244437ac58e569327e791030ee81bfe8f46a7485792",
+        "deploymentVersion": "unversioned",
+        "promptVersion": "stepmark-fixed-material-probe-prepare-v1",
+        "policyVersion": "1",
+        "rubricVersion": "natural-ability-v1"
+      },
+      "fixture_hash": "7a5dc8ce75e63023941200115e1fc49fbd36cd926eadb246f90a1f9ecca62881",
+      "model_input_hash": "9b9112573ca33f9377665fe686956c3650202bb191242f35fde39aba3d0b1b3e",
+      "prepared_model_payload_hash": "29f16a2f7b827b0d0829e0ba0dbdda62b7ed6f8297a140f3c75e86952f5f635e",
+      "actual_prompt_version": "stepmark-fixed-material-probe-prepare-v1",
+      "actual_prompt_hash": "3eb00b548be3321c4118f87b949b60347266aa47a8952534befb7a353b990106",
+      "prompt_status": "frozen_not_sent",
+      "planned_request_parameters": {
+        "temperature": 0,
+        "max_completion_tokens": 2000,
+        "enable_thinking": false,
+        "response_format": {
+          "type": "json_object"
+        },
+        "stream": false
+      },
+      "actual_request_parameters": null,
+      "parameter_compatibility": "not_verified_no_request",
+      "request_body_hash": "5da6dd22d00ab9e57fc5d98cd96cb9bbeab0ec4289a97648acade4b7dd0dd8df",
+      "request_body_status": "prepared_not_sent",
+      "http_status": null,
+      "provider_request_id": null,
+      "elapsed_ms": null,
+      "usage": null,
+      "raw_response": null,
+      "parsed_assessments": null,
+      "accepted_result": {
+        "status": "not_verified",
+        "reason": "No response or production normalization was executed."
+      },
+      "error": null
+    },
+    {
+      "run_id": "981b9565-4d56-49bc-8381-21a1a8973be5:case_03:old_assessor:1",
+      "attempt_id": null,
+      "sample_id": "case_03",
+      "assessor_role": "old_assessor",
+      "repeat_index": 1,
+      "order_index": 14,
+      "status": "not_executed",
+      "execution_status": "config_blocked",
+      "blocking_assessor_role": "new_assessor",
+      "blocked_reason": {
+        "code": "ASSESSOR_USAGE_POLICY_INCOMPATIBLE",
+        "message": "The designated Token Plan does not permit this custom-backend/noninteractive batch assessment use. No request was attempted; no usage-based replacement was selected.",
+        "source_url": "https://platform.qianwenai.com/docs/token-plan/token-plan-permissions-and-usage"
+      },
+      "api_attempts": 0,
+      "attempts": [],
+      "executed_at": null,
+      "code_sha": "1e288cc14400c26a114f62e15f8198f8715deaa2",
+      "provider_profile": "deepseek_current_baseline",
+      "requested_model_id": "deepseek-flash",
+      "returned_model_id": null,
+      "deployment_revision": null,
+      "assessment_protocol_id": null,
+      "planned_assessment_protocol": {
+        "id": "ai:5545a392e13b0075c69ca2989a3ef75c7b739bc7236b6e7dd8bb615a1c4b73d7",
+        "modelId": "deepseek-flash",
+        "deploymentId": "948f1ecb6b48f91adc4e110d0351cd172b16450e9936d358992e0dfad7b863f3",
+        "deploymentVersion": "unversioned",
+        "promptVersion": "stepmark-fixed-material-probe-prepare-v1",
+        "policyVersion": "1",
+        "rubricVersion": "natural-ability-v1"
+      },
+      "fixture_hash": "7a5dc8ce75e63023941200115e1fc49fbd36cd926eadb246f90a1f9ecca62881",
+      "model_input_hash": "8636751cbeceea8b58389999ef5960f7d5a72a8e42d72228720b54b4f964e281",
+      "prepared_model_payload_hash": "6796dd0aedaeabee75a9303e455e3c4bb40646e941b7e483811e8ceb26475200",
+      "actual_prompt_version": "stepmark-fixed-material-probe-prepare-v1",
+      "actual_prompt_hash": "b6acedf437285212d7624e23534b9eb75d80ed336b45594c4fdeb70d63496e22",
+      "prompt_status": "frozen_not_sent",
+      "planned_request_parameters": {
+        "temperature": 0,
+        "max_tokens": 2000,
+        "thinking": {
+          "type": "disabled"
+        },
+        "response_format": {
+          "type": "json_object"
+        },
+        "stream": false
+      },
+      "actual_request_parameters": null,
+      "parameter_compatibility": "not_verified_no_request",
+      "request_body_hash": "e53850dd0b75f6511836fcb21f31db322a4cf4d6bc3196ecdd8eaf20f36d0996",
+      "request_body_status": "prepared_not_sent",
+      "http_status": null,
+      "provider_request_id": null,
+      "elapsed_ms": null,
+      "usage": null,
+      "raw_response": null,
+      "parsed_assessments": null,
+      "accepted_result": {
+        "status": "not_verified",
+        "reason": "No response or production normalization was executed."
+      },
+      "error": null
+    },
+    {
+      "run_id": "981b9565-4d56-49bc-8381-21a1a8973be5:case_04:new_assessor:2",
+      "attempt_id": null,
+      "sample_id": "case_04",
+      "assessor_role": "new_assessor",
+      "repeat_index": 2,
+      "order_index": 15,
+      "status": "not_executed",
+      "execution_status": "config_blocked",
+      "blocking_assessor_role": "new_assessor",
+      "blocked_reason": {
+        "code": "ASSESSOR_USAGE_POLICY_INCOMPATIBLE",
+        "message": "The designated Token Plan does not permit this custom-backend/noninteractive batch assessment use. No request was attempted; no usage-based replacement was selected.",
+        "source_url": "https://platform.qianwenai.com/docs/token-plan/token-plan-permissions-and-usage"
+      },
+      "api_attempts": 0,
+      "attempts": [],
+      "executed_at": null,
+      "code_sha": "1e288cc14400c26a114f62e15f8198f8715deaa2",
+      "provider_profile": "qwen_token_plan",
+      "requested_model_id": "qwen4-max",
+      "returned_model_id": null,
+      "deployment_revision": null,
+      "assessment_protocol_id": null,
+      "planned_assessment_protocol": {
+        "id": "ai:2dcba2b393ffd0e3b1551177141a9059e6fdb36ea45c2a6b327a4fec5a20945d",
+        "modelId": "qwen4-max",
+        "deploymentId": "7291052f277ce6e2e0445244437ac58e569327e791030ee81bfe8f46a7485792",
+        "deploymentVersion": "unversioned",
+        "promptVersion": "stepmark-fixed-material-probe-prepare-v1",
+        "policyVersion": "1",
+        "rubricVersion": "natural-ability-v1"
+      },
+      "fixture_hash": "7a5dc8ce75e63023941200115e1fc49fbd36cd926eadb246f90a1f9ecca62881",
+      "model_input_hash": "9b9112573ca33f9377665fe686956c3650202bb191242f35fde39aba3d0b1b3e",
+      "prepared_model_payload_hash": "29f16a2f7b827b0d0829e0ba0dbdda62b7ed6f8297a140f3c75e86952f5f635e",
+      "actual_prompt_version": "stepmark-fixed-material-probe-prepare-v1",
+      "actual_prompt_hash": "3eb00b548be3321c4118f87b949b60347266aa47a8952534befb7a353b990106",
+      "prompt_status": "frozen_not_sent",
+      "planned_request_parameters": {
+        "temperature": 0,
+        "max_completion_tokens": 2000,
+        "enable_thinking": false,
+        "response_format": {
+          "type": "json_object"
+        },
+        "stream": false
+      },
+      "actual_request_parameters": null,
+      "parameter_compatibility": "not_verified_no_request",
+      "request_body_hash": "5da6dd22d00ab9e57fc5d98cd96cb9bbeab0ec4289a97648acade4b7dd0dd8df",
+      "request_body_status": "prepared_not_sent",
+      "http_status": null,
+      "provider_request_id": null,
+      "elapsed_ms": null,
+      "usage": null,
+      "raw_response": null,
+      "parsed_assessments": null,
+      "accepted_result": {
+        "status": "not_verified",
+        "reason": "No response or production normalization was executed."
+      },
+      "error": null
+    },
+    {
+      "run_id": "981b9565-4d56-49bc-8381-21a1a8973be5:case_01:old_assessor:1",
+      "attempt_id": null,
+      "sample_id": "case_01",
+      "assessor_role": "old_assessor",
+      "repeat_index": 1,
+      "order_index": 16,
+      "status": "not_executed",
+      "execution_status": "config_blocked",
+      "blocking_assessor_role": "new_assessor",
+      "blocked_reason": {
+        "code": "ASSESSOR_USAGE_POLICY_INCOMPATIBLE",
+        "message": "The designated Token Plan does not permit this custom-backend/noninteractive batch assessment use. No request was attempted; no usage-based replacement was selected.",
+        "source_url": "https://platform.qianwenai.com/docs/token-plan/token-plan-permissions-and-usage"
+      },
+      "api_attempts": 0,
+      "attempts": [],
+      "executed_at": null,
+      "code_sha": "1e288cc14400c26a114f62e15f8198f8715deaa2",
+      "provider_profile": "deepseek_current_baseline",
+      "requested_model_id": "deepseek-flash",
+      "returned_model_id": null,
+      "deployment_revision": null,
+      "assessment_protocol_id": null,
+      "planned_assessment_protocol": {
+        "id": "ai:5545a392e13b0075c69ca2989a3ef75c7b739bc7236b6e7dd8bb615a1c4b73d7",
+        "modelId": "deepseek-flash",
+        "deploymentId": "948f1ecb6b48f91adc4e110d0351cd172b16450e9936d358992e0dfad7b863f3",
+        "deploymentVersion": "unversioned",
+        "promptVersion": "stepmark-fixed-material-probe-prepare-v1",
+        "policyVersion": "1",
+        "rubricVersion": "natural-ability-v1"
+      },
+      "fixture_hash": "7a5dc8ce75e63023941200115e1fc49fbd36cd926eadb246f90a1f9ecca62881",
+      "model_input_hash": "394f8dac66f91f93b9ed6c603731e94d617985790dd85737b7ab9b28ed994512",
+      "prepared_model_payload_hash": "ba959428ada1a363d4f02a90a6ceccba54d3fc6629a63ff54aac66b6ac46ddad",
+      "actual_prompt_version": "stepmark-fixed-material-probe-prepare-v1",
+      "actual_prompt_hash": "1522d63f9ce4bcd2d4cb0dae7183fe69bd20c2c71c0cb0b3b067b8bfa9af6e03",
+      "prompt_status": "frozen_not_sent",
+      "planned_request_parameters": {
+        "temperature": 0,
+        "max_tokens": 2000,
+        "thinking": {
+          "type": "disabled"
+        },
+        "response_format": {
+          "type": "json_object"
+        },
+        "stream": false
+      },
+      "actual_request_parameters": null,
+      "parameter_compatibility": "not_verified_no_request",
+      "request_body_hash": "28c627b50710c4afac174feec806b626a60b99e91dd7682bbb3fb001933cb165",
+      "request_body_status": "prepared_not_sent",
+      "http_status": null,
+      "provider_request_id": null,
+      "elapsed_ms": null,
+      "usage": null,
+      "raw_response": null,
+      "parsed_assessments": null,
+      "accepted_result": {
+        "status": "not_verified",
+        "reason": "No response or production normalization was executed."
+      },
+      "error": null
+    }
+  ]
+}

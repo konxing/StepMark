@@ -1,0 +1,26 @@
+{
+  "old_assessor": {
+    "provider_profile": "deepseek_current_baseline",
+    "designation_basis": "Operator-designated current baseline; not a claim about historical upstream weights.",
+    "endpoint_identity": "https://api.deepseek.com/chat/completions",
+    "configured_base_url": null,
+    "requested_model_id": "deepseek-flash",
+    "configured_deployment_revision": "unversioned",
+    "configuration_status": "baseline_identified_not_called",
+    "blocked_reason": null
+  },
+  "new_assessor": {
+    "provider_profile": "qwen_token_plan",
+    "designation_basis": "User-designated Qwen4-Max Token Plan configuration.",
+    "endpoint_identity": "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1/chat/completions",
+    "configured_base_url": "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
+    "requested_model_id": "qwen4-max",
+    "configured_deployment_revision": null,
+    "configuration_status": "usage_policy_blocked",
+    "blocked_reason": {
+      "code": "ASSESSOR_USAGE_POLICY_INCOMPATIBLE",
+      "message": "The designated Token Plan does not permit this custom-backend/noninteractive batch assessment use. No request was attempted; no usage-based replacement was selected.",
+      "source_url": "https://platform.qianwenai.com/docs/token-plan/token-plan-permissions-and-usage"
+    }
+  }
+}

@@ -1,0 +1,1985 @@
+{
+  "source": "Normal manager stop and start, normal account login, bounded paged owner business API reads; no database test or restore",
+  "codeSha": "391971789533c7e7faae2a4b6f405f2233817624",
+  "buildId": "ZbTxXMpFWaZucwt3xEJIH",
+  "before": {
+    "readAt": "2026-12-08T18:15:31.796Z",
+    "codeSha": "391971789533c7e7faae2a4b6f405f2233817624",
+    "buildId": "ZbTxXMpFWaZucwt3xEJIH",
+    "habits": [
+      {
+        "id": "18efa912-51e7-4af6-9ab1-033ceb87f8fa",
+        "title": "出处便签"
+      },
+      {
+        "id": "9d072720-5da2-484d-92c3-a3647aa0da8b",
+        "title": "先写问题"
+      },
+      {
+        "id": "a9b36ab0-732b-4c38-bdab-a6d595ee7d41",
+        "title": "事实与猜测分栏"
+      },
+      {
+        "id": "cac77db8-2e3b-48f2-a4b6-392fd0c14b1b",
+        "title": "反证便签"
+      },
+      {
+        "id": "cdd15095-1237-4c18-bc75-ab6e766a4e08",
+        "title": "收尾两行"
+      }
+    ],
+    "goals": [
+      {
+        "id": "19c7e39a-eb8c-4291-8fe7-d03c1d305ddc",
+        "title": "明确学习问题"
+      },
+      {
+        "id": "28fd159c-02c4-4359-9d57-a35a5e09bbbc",
+        "title": "完成一份项目说明"
+      },
+      {
+        "id": "2992dcf4-a51a-48ea-82ea-da626ef7be08",
+        "title": "整理一篇读书笔记"
+      },
+      {
+        "id": "29d38946-7938-4e7a-b18e-3eed3c3c166d",
+        "title": "准备周末分享"
+      },
+      {
+        "id": "430414cb-b12e-4f7f-bac4-ecc63d43d2e8",
+        "title": "事实与猜测分开"
+      },
+      {
+        "id": "50233c31-f8f3-4226-b6a7-08ef835a5fcf",
+        "title": "阅读并摘录一章"
+      },
+      {
+        "id": "71496b16-35b2-40c2-933f-633b0212fd86",
+        "title": "整理学习资料"
+      },
+      {
+        "id": "923b16c9-39b5-41b5-b7fb-07f8dc14186b",
+        "title": "辨认理解变化"
+      },
+      {
+        "id": "a8bb459b-8c3b-4f5c-b7cb-292b025230dc",
+        "title": "验证一个假设"
+      },
+      {
+        "id": "c4023cfb-cc53-4bdb-966b-902742deac98",
+        "title": "收集可检验的反证"
+      },
+      {
+        "id": "dfa5e1f9-b8da-4feb-a9a9-10906be3eeb0",
+        "title": "保留引用来源"
+      },
+      {
+        "id": "e9a63493-e19e-492a-b6d8-e662d0d38f28",
+        "title": "复盘一次讨论"
+      }
+    ],
+    "events": [
+      {
+        "id": "0bd2a1f5-549e-4712-9aa0-cbfc34621044",
+        "habitId": "a9b36ab0-732b-4c38-bdab-a6d595ee7d41",
+        "opportunityKey": "session:2026-12-08:morning",
+        "revision": 1,
+        "eligible": true,
+        "completed": true
+      },
+      {
+        "id": "10b231a6-e66b-47d9-9376-e070fd451598",
+        "habitId": "9d072720-5da2-484d-92c3-a3647aa0da8b",
+        "opportunityKey": "session:2026-12-09:morning",
+        "revision": 0,
+        "eligible": true,
+        "completed": true
+      },
+      {
+        "id": "4ddba190-0a80-4c15-a063-5b689d0f1a8c",
+        "habitId": "cdd15095-1237-4c18-bc75-ab6e766a4e08",
+        "opportunityKey": "session:2026-12-09:morning",
+        "revision": 0,
+        "eligible": true,
+        "completed": true
+      },
+      {
+        "id": "98bd08f8-520a-454d-baba-e2bb84e82e8d",
+        "habitId": "18efa912-51e7-4af6-9ab1-033ceb87f8fa",
+        "opportunityKey": "session:2026-12-09:morning",
+        "revision": 0,
+        "eligible": true,
+        "completed": true
+      },
+      {
+        "id": "c8929696-dab5-4d2e-b409-f53e3d57d2b5",
+        "habitId": "18efa912-51e7-4af6-9ab1-033ceb87f8fa",
+        "opportunityKey": "session:2026-12-09:afternoon",
+        "revision": 0,
+        "eligible": true,
+        "completed": true
+      },
+      {
+        "id": "f013befc-34ce-4b8b-846b-7ab2f74a9d4b",
+        "habitId": "f58ce5df-2915-43f9-85a9-e1a98d4d71d6",
+        "opportunityKey": "session:2026-12-09:morning",
+        "revision": 0,
+        "eligible": true,
+        "completed": true
+      }
+    ],
+    "corrections": [
+      {
+        "id": "750e9eec-7528-4520-a72f-f05d99103e96",
+        "eventId": "0bd2a1f5-549e-4712-9aa0-cbfc34621044",
+        "revision": 1
+      }
+    ],
+    "reflections": [
+      {
+        "habitId": "18efa912-51e7-4af6-9ab1-033ceb87f8fa",
+        "title": "出处便签",
+        "reflections": [
+          {
+            "id": "c1188b90-5e5c-43b7-9b26-c36bbdc5ee1f",
+            "eventId": "c8929696-dab5-4d2e-b409-f53e3d57d2b5",
+            "revision": 0,
+            "reviewStatus": "provisional",
+            "observedAt": "2026-12-08T17:50:23.050Z",
+            "sourceQuote": "这次开始得很自然，不用刻意提醒。",
+            "initiationLevel": null,
+            "aiLevel": null
+          }
+        ]
+      },
+      {
+        "habitId": "9d072720-5da2-484d-92c3-a3647aa0da8b",
+        "title": "先写问题",
+        "reflections": []
+      },
+      {
+        "habitId": "a9b36ab0-732b-4c38-bdab-a6d595ee7d41",
+        "title": "事实与猜测分栏",
+        "reflections": [
+          {
+            "id": "8c1fa144-6d85-418c-b5eb-f5caaa903a23",
+            "eventId": "0bd2a1f5-549e-4712-9aa0-cbfc34621044",
+            "revision": 0,
+            "reviewStatus": "provisional",
+            "observedAt": "2026-12-08T12:00:00.000Z",
+            "sourceQuote": "事实与猜测分栏今天上午那次，开始时不需要反复想，启动很自然。",
+            "initiationLevel": null,
+            "aiLevel": null
+          },
+          {
+            "id": "acd113e5-132a-4f7e-a1f1-5f9f8bec4fdd",
+            "eventId": null,
+            "revision": 1,
+            "reviewStatus": "superseded",
+            "observedAt": "2026-12-08T17:19:36.833Z",
+            "sourceQuote": "这次开始得很自然。",
+            "initiationLevel": null,
+            "aiLevel": null
+          }
+        ]
+      },
+      {
+        "habitId": "cac77db8-2e3b-48f2-a4b6-392fd0c14b1b",
+        "title": "反证便签",
+        "reflections": []
+      },
+      {
+        "habitId": "cdd15095-1237-4c18-bc75-ab6e766a4e08",
+        "title": "收尾两行",
+        "reflections": [
+          {
+            "id": "16144406-a107-40e6-b8b3-a9edf3367307",
+            "eventId": "4ddba190-0a80-4c15-a063-5b689d0f1a8c",
+            "revision": 0,
+            "reviewStatus": "provisional",
+            "observedAt": "2026-12-08T18:10:25.187Z",
+            "sourceQuote": "这次开始得很自然。",
+            "initiationLevel": null,
+            "aiLevel": null
+          }
+        ]
+      }
+    ],
+    "messages": [
+      {
+        "id": "004be654-c373-4f5c-a6ae-e64daf61b492:assistant",
+        "turnId": "004be654-c373-4f5c-a6ae-e64daf61b492",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "004be654-c373-4f5c-a6ae-e64daf61b492:user",
+        "turnId": "004be654-c373-4f5c-a6ae-e64daf61b492",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "008cbdff-6880-45a2-ba1b-a8d052a30c85:receipt",
+        "turnId": "568516bd-0c99-46dd-9fb6-cba62898f8dc",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "021772ba-e059-4ab7-a97c-e1ff7aea9026:assistant",
+        "turnId": "021772ba-e059-4ab7-a97c-e1ff7aea9026",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "021772ba-e059-4ab7-a97c-e1ff7aea9026:user",
+        "turnId": "021772ba-e059-4ab7-a97c-e1ff7aea9026",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "036f4bb4-fa7f-4051-a72b-16ba4a89f92e:assistant",
+        "turnId": "036f4bb4-fa7f-4051-a72b-16ba4a89f92e",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "036f4bb4-fa7f-4051-a72b-16ba4a89f92e:user",
+        "turnId": "036f4bb4-fa7f-4051-a72b-16ba4a89f92e",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "0829d3ec-ecdf-45a6-a51b-82ddcaa4cb67:assistant",
+        "turnId": "0829d3ec-ecdf-45a6-a51b-82ddcaa4cb67",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "0829d3ec-ecdf-45a6-a51b-82ddcaa4cb67:user",
+        "turnId": "0829d3ec-ecdf-45a6-a51b-82ddcaa4cb67",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "09274364-fcd4-49e2-8b8d-f0847cd7e9af:assistant",
+        "turnId": "09274364-fcd4-49e2-8b8d-f0847cd7e9af",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "09274364-fcd4-49e2-8b8d-f0847cd7e9af:user",
+        "turnId": "09274364-fcd4-49e2-8b8d-f0847cd7e9af",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "0b9781fe-3e08-446a-af68-2cc81960da12:assistant",
+        "turnId": "0b9781fe-3e08-446a-af68-2cc81960da12",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "0b9781fe-3e08-446a-af68-2cc81960da12:user",
+        "turnId": "0b9781fe-3e08-446a-af68-2cc81960da12",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "0cd68f6d-687c-442b-a306-dd2cd96bdfaf:receipt",
+        "turnId": "2df76dcd-fbc0-4dfc-b7cb-51ab2c2ef586",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "0e142cd8-5ade-47a0-95cc-11aeafaf37f1:assistant",
+        "turnId": "0e142cd8-5ade-47a0-95cc-11aeafaf37f1",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "0e142cd8-5ade-47a0-95cc-11aeafaf37f1:user",
+        "turnId": "0e142cd8-5ade-47a0-95cc-11aeafaf37f1",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "12bb78ef-0428-40c1-b812-53d867464c8a:assistant",
+        "turnId": "12bb78ef-0428-40c1-b812-53d867464c8a",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "12bb78ef-0428-40c1-b812-53d867464c8a:user",
+        "turnId": "12bb78ef-0428-40c1-b812-53d867464c8a",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "1347d8cd-dd0d-46ae-9220-11573dba59e5:assistant",
+        "turnId": "1347d8cd-dd0d-46ae-9220-11573dba59e5",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "1347d8cd-dd0d-46ae-9220-11573dba59e5:user",
+        "turnId": "1347d8cd-dd0d-46ae-9220-11573dba59e5",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "177da75c-2c03-4583-9f80-b8636561c609:assistant",
+        "turnId": "177da75c-2c03-4583-9f80-b8636561c609",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "177da75c-2c03-4583-9f80-b8636561c609:user",
+        "turnId": "177da75c-2c03-4583-9f80-b8636561c609",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "197f7f5b-c7bf-4e29-a25e-1701bd02a65f:receipt",
+        "turnId": "b56f594f-6db8-4721-a032-463998d709bb",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "1d83703a-8dfa-4c90-beba-3845445220fe:assistant",
+        "turnId": "1d83703a-8dfa-4c90-beba-3845445220fe",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "1d83703a-8dfa-4c90-beba-3845445220fe:user",
+        "turnId": "1d83703a-8dfa-4c90-beba-3845445220fe",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "1f668edd-b9cc-4f6a-ba15-f4d563b4e4b8:receipt",
+        "turnId": "09274364-fcd4-49e2-8b8d-f0847cd7e9af",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "21229fd9-6b0a-4458-86b3-a035b30eec6d:assistant",
+        "turnId": "21229fd9-6b0a-4458-86b3-a035b30eec6d",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "21229fd9-6b0a-4458-86b3-a035b30eec6d:user",
+        "turnId": "21229fd9-6b0a-4458-86b3-a035b30eec6d",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "2200fad1-6be7-475a-b1ec-aa4dc0b24a01:assistant",
+        "turnId": "2200fad1-6be7-475a-b1ec-aa4dc0b24a01",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "2200fad1-6be7-475a-b1ec-aa4dc0b24a01:user",
+        "turnId": "2200fad1-6be7-475a-b1ec-aa4dc0b24a01",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "262ebf4b-f8e6-4a80-85ed-f8efaa637073:assistant",
+        "turnId": "262ebf4b-f8e6-4a80-85ed-f8efaa637073",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "262ebf4b-f8e6-4a80-85ed-f8efaa637073:user",
+        "turnId": "262ebf4b-f8e6-4a80-85ed-f8efaa637073",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "2cf970ee-a0fc-4830-8fbb-a0ef78efec3b:assistant",
+        "turnId": "2cf970ee-a0fc-4830-8fbb-a0ef78efec3b",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "2cf970ee-a0fc-4830-8fbb-a0ef78efec3b:user",
+        "turnId": "2cf970ee-a0fc-4830-8fbb-a0ef78efec3b",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "2df76dcd-fbc0-4dfc-b7cb-51ab2c2ef586:assistant",
+        "turnId": "2df76dcd-fbc0-4dfc-b7cb-51ab2c2ef586",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "2df76dcd-fbc0-4dfc-b7cb-51ab2c2ef586:user",
+        "turnId": "2df76dcd-fbc0-4dfc-b7cb-51ab2c2ef586",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "2ebb7cf2-656b-438d-8660-ca587f5619c0:assistant",
+        "turnId": "2ebb7cf2-656b-438d-8660-ca587f5619c0",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "2ebb7cf2-656b-438d-8660-ca587f5619c0:user",
+        "turnId": "2ebb7cf2-656b-438d-8660-ca587f5619c0",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "2fa85ac4-f7e8-4a64-bd9c-3ff27563759d:receipt",
+        "turnId": "80942f1f-a604-4f15-9ebb-d849c0289072",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "303b166e-bfd8-4ac6-b028-3642c3a331fb:assistant",
+        "turnId": "303b166e-bfd8-4ac6-b028-3642c3a331fb",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "303b166e-bfd8-4ac6-b028-3642c3a331fb:user",
+        "turnId": "303b166e-bfd8-4ac6-b028-3642c3a331fb",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "36a9aa4d-c900-4545-99c3-d32d55a8cd0e:assistant",
+        "turnId": "36a9aa4d-c900-4545-99c3-d32d55a8cd0e",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "36a9aa4d-c900-4545-99c3-d32d55a8cd0e:user",
+        "turnId": "36a9aa4d-c900-4545-99c3-d32d55a8cd0e",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "39eb695c-9dfc-4682-b275-9069a848798d:assistant",
+        "turnId": "39eb695c-9dfc-4682-b275-9069a848798d",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "39eb695c-9dfc-4682-b275-9069a848798d:user",
+        "turnId": "39eb695c-9dfc-4682-b275-9069a848798d",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "40b29f27-7273-48b1-8e5b-8062c64bc349:receipt",
+        "turnId": "72cfe357-f6bf-49fb-a21e-dfd1cbed5e17",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "4527e0ea-191a-4481-9bba-959d06458900:receipt",
+        "turnId": "004be654-c373-4f5c-a6ae-e64daf61b492",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "4c2e5be1-59e5-48e6-85e2-10632d1b41a1:receipt",
+        "turnId": "303b166e-bfd8-4ac6-b028-3642c3a331fb",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "51e26560-6458-464f-b05c-071a90362055:receipt",
+        "turnId": "a20ccad6-eb90-47e9-adb4-252c9dd1c96b",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "5386e302-e5c5-44fc-aca0-726c637d1c82:assistant",
+        "turnId": "5386e302-e5c5-44fc-aca0-726c637d1c82",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "5386e302-e5c5-44fc-aca0-726c637d1c82:user",
+        "turnId": "5386e302-e5c5-44fc-aca0-726c637d1c82",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "54942401-240c-436e-848f-1c507f4a9238:assistant",
+        "turnId": "54942401-240c-436e-848f-1c507f4a9238",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "54942401-240c-436e-848f-1c507f4a9238:user",
+        "turnId": "54942401-240c-436e-848f-1c507f4a9238",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "549b112b-ccb7-41ee-bd1b-00a2ea05543b:receipt",
+        "turnId": "177da75c-2c03-4583-9f80-b8636561c609",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "568516bd-0c99-46dd-9fb6-cba62898f8dc:assistant",
+        "turnId": "568516bd-0c99-46dd-9fb6-cba62898f8dc",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "568516bd-0c99-46dd-9fb6-cba62898f8dc:user",
+        "turnId": "568516bd-0c99-46dd-9fb6-cba62898f8dc",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "56a51fc6-9e69-4e78-9ccd-74c856fd0bce:assistant",
+        "turnId": "56a51fc6-9e69-4e78-9ccd-74c856fd0bce",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "56a51fc6-9e69-4e78-9ccd-74c856fd0bce:user",
+        "turnId": "56a51fc6-9e69-4e78-9ccd-74c856fd0bce",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "5e9fe37e-b731-4cb8-ae54-c2c16d6210ff:receipt",
+        "turnId": "1d83703a-8dfa-4c90-beba-3845445220fe",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "5f36e429-1cbb-4289-8455-1b08d151a92a:receipt",
+        "turnId": "d3390c36-2062-4fde-9756-0725d816e0de",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "630c30c3-a1b6-4785-9ecc-6f6062e360de:receipt",
+        "turnId": "c6ae0b74-708e-49a5-889e-4f96534c3e26",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "72cfe357-f6bf-49fb-a21e-dfd1cbed5e17:assistant",
+        "turnId": "72cfe357-f6bf-49fb-a21e-dfd1cbed5e17",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "72cfe357-f6bf-49fb-a21e-dfd1cbed5e17:user",
+        "turnId": "72cfe357-f6bf-49fb-a21e-dfd1cbed5e17",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "7562ad83-8ae6-4e3d-a3b8-57a6a676761d:assistant",
+        "turnId": "7562ad83-8ae6-4e3d-a3b8-57a6a676761d",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "7562ad83-8ae6-4e3d-a3b8-57a6a676761d:user",
+        "turnId": "7562ad83-8ae6-4e3d-a3b8-57a6a676761d",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "78ce60f6-c3d5-4e46-abd5-3f909823d2c0:assistant",
+        "turnId": "78ce60f6-c3d5-4e46-abd5-3f909823d2c0",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "78ce60f6-c3d5-4e46-abd5-3f909823d2c0:user",
+        "turnId": "78ce60f6-c3d5-4e46-abd5-3f909823d2c0",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "7c5d2b32-2488-469c-96ba-c1f55719b829:receipt",
+        "turnId": "f97b3dfc-2590-4f95-83f3-e1635da59706",
+        "kind": "answer",
+        "role": "assistant"
+      },
+      {
+        "id": "7ca46cff-c093-404c-96be-d65046542f58:assistant",
+        "turnId": "7ca46cff-c093-404c-96be-d65046542f58",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "7ca46cff-c093-404c-96be-d65046542f58:user",
+        "turnId": "7ca46cff-c093-404c-96be-d65046542f58",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "80942f1f-a604-4f15-9ebb-d849c0289072:assistant",
+        "turnId": "80942f1f-a604-4f15-9ebb-d849c0289072",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "80942f1f-a604-4f15-9ebb-d849c0289072:user",
+        "turnId": "80942f1f-a604-4f15-9ebb-d849c0289072",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "81fd3897-3f17-4775-b698-b0a98765cda9:receipt",
+        "turnId": "7ca46cff-c093-404c-96be-d65046542f58",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "82b9341e-e0f0-4569-8782-4ab14a28c05d:receipt",
+        "turnId": "262ebf4b-f8e6-4a80-85ed-f8efaa637073",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "89d93c1b-d1e2-4cc5-8fe7-99251bc544d1:receipt",
+        "turnId": "a9a50562-84b5-4ae5-b04e-9f0b076daba8",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "920266c8-0dc2-45c3-afa6-49772d2e2cb2:receipt",
+        "turnId": "935b6ba0-911f-4773-be01-f48374f87486",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "92164025-22b5-48b2-b30c-3392bedd0c72:assistant",
+        "turnId": "92164025-22b5-48b2-b30c-3392bedd0c72",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "92164025-22b5-48b2-b30c-3392bedd0c72:user",
+        "turnId": "92164025-22b5-48b2-b30c-3392bedd0c72",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "92564bff-f1d1-48c4-8f7d-74c1bdef9959:receipt",
+        "turnId": "92164025-22b5-48b2-b30c-3392bedd0c72",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "935b6ba0-911f-4773-be01-f48374f87486:assistant",
+        "turnId": "935b6ba0-911f-4773-be01-f48374f87486",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "935b6ba0-911f-4773-be01-f48374f87486:user",
+        "turnId": "935b6ba0-911f-4773-be01-f48374f87486",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "938d898b-c894-456b-88cd-650f40a74b0e:assistant",
+        "turnId": "938d898b-c894-456b-88cd-650f40a74b0e",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "938d898b-c894-456b-88cd-650f40a74b0e:user",
+        "turnId": "938d898b-c894-456b-88cd-650f40a74b0e",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "983c4880-45a4-4307-9cda-23d624f1035a:assistant",
+        "turnId": "983c4880-45a4-4307-9cda-23d624f1035a",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "983c4880-45a4-4307-9cda-23d624f1035a:user",
+        "turnId": "983c4880-45a4-4307-9cda-23d624f1035a",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "a20ccad6-eb90-47e9-adb4-252c9dd1c96b:assistant",
+        "turnId": "a20ccad6-eb90-47e9-adb4-252c9dd1c96b",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "a20ccad6-eb90-47e9-adb4-252c9dd1c96b:user",
+        "turnId": "a20ccad6-eb90-47e9-adb4-252c9dd1c96b",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "a252667a-297f-43e9-be36-f818475334a8:assistant",
+        "turnId": "a252667a-297f-43e9-be36-f818475334a8",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "a252667a-297f-43e9-be36-f818475334a8:user",
+        "turnId": "a252667a-297f-43e9-be36-f818475334a8",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "a4265ffc-fc98-4284-8574-f7d5bfc37e9d:assistant",
+        "turnId": "a4265ffc-fc98-4284-8574-f7d5bfc37e9d",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "a4265ffc-fc98-4284-8574-f7d5bfc37e9d:user",
+        "turnId": "a4265ffc-fc98-4284-8574-f7d5bfc37e9d",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "a94218df-8b5d-41bc-8541-463456d56b92:assistant",
+        "turnId": "a94218df-8b5d-41bc-8541-463456d56b92",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "a94218df-8b5d-41bc-8541-463456d56b92:user",
+        "turnId": "a94218df-8b5d-41bc-8541-463456d56b92",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "a9a50562-84b5-4ae5-b04e-9f0b076daba8:assistant",
+        "turnId": "a9a50562-84b5-4ae5-b04e-9f0b076daba8",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "a9a50562-84b5-4ae5-b04e-9f0b076daba8:user",
+        "turnId": "a9a50562-84b5-4ae5-b04e-9f0b076daba8",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "ab49f930-0470-4b46-9ed9-01a3451c3145:receipt",
+        "turnId": "12bb78ef-0428-40c1-b812-53d867464c8a",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "b0047540-1bde-4259-877b-66208f152665:receipt",
+        "turnId": "0e142cd8-5ade-47a0-95cc-11aeafaf37f1",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "b30d9c55-79be-47dc-af3f-48d0ba23851c:receipt",
+        "turnId": "21229fd9-6b0a-4458-86b3-a035b30eec6d",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "b531e291-293c-43ed-875a-cfa57e9b7f71:assistant",
+        "turnId": "b531e291-293c-43ed-875a-cfa57e9b7f71",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "b531e291-293c-43ed-875a-cfa57e9b7f71:user",
+        "turnId": "b531e291-293c-43ed-875a-cfa57e9b7f71",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "b539c370-509c-4452-813f-bc47b8c1f6fc:receipt",
+        "turnId": "f8bd463b-1731-479d-b9cb-bbab68f0d00b",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "b56f594f-6db8-4721-a032-463998d709bb:assistant",
+        "turnId": "b56f594f-6db8-4721-a032-463998d709bb",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "b56f594f-6db8-4721-a032-463998d709bb:user",
+        "turnId": "b56f594f-6db8-4721-a032-463998d709bb",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "b93aed42-4aa8-4b00-815f-b96cf962e3e2:receipt",
+        "turnId": "0b9781fe-3e08-446a-af68-2cc81960da12",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "c32badbe-489e-46a2-9532-599112562618:receipt",
+        "turnId": "a94218df-8b5d-41bc-8541-463456d56b92",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "c4e95753-e369-4884-addd-739d2c7d2354:assistant",
+        "turnId": "c4e95753-e369-4884-addd-739d2c7d2354",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "c4e95753-e369-4884-addd-739d2c7d2354:user",
+        "turnId": "c4e95753-e369-4884-addd-739d2c7d2354",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "c6683857-2827-4048-a369-195875b219b9:receipt",
+        "turnId": "2200fad1-6be7-475a-b1ec-aa4dc0b24a01",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "c6ae0b74-708e-49a5-889e-4f96534c3e26:assistant",
+        "turnId": "c6ae0b74-708e-49a5-889e-4f96534c3e26",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "c6ae0b74-708e-49a5-889e-4f96534c3e26:user",
+        "turnId": "c6ae0b74-708e-49a5-889e-4f96534c3e26",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "c7fd2d46-8315-4ca3-9d29-c517e8ffbfa4:assistant",
+        "turnId": "c7fd2d46-8315-4ca3-9d29-c517e8ffbfa4",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "c7fd2d46-8315-4ca3-9d29-c517e8ffbfa4:user",
+        "turnId": "c7fd2d46-8315-4ca3-9d29-c517e8ffbfa4",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "cbfa3321-5f18-47e0-a2c7-a1106feafe59:receipt",
+        "turnId": "c7fd2d46-8315-4ca3-9d29-c517e8ffbfa4",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "d3390c36-2062-4fde-9756-0725d816e0de:assistant",
+        "turnId": "d3390c36-2062-4fde-9756-0725d816e0de",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "d3390c36-2062-4fde-9756-0725d816e0de:user",
+        "turnId": "d3390c36-2062-4fde-9756-0725d816e0de",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "d413228f-cdbd-46a0-9fe8-3edf973f7c93:assistant",
+        "turnId": "d413228f-cdbd-46a0-9fe8-3edf973f7c93",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "d413228f-cdbd-46a0-9fe8-3edf973f7c93:user",
+        "turnId": "d413228f-cdbd-46a0-9fe8-3edf973f7c93",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "d599fed3-1576-46f0-82b4-f744219d8512:assistant",
+        "turnId": "d599fed3-1576-46f0-82b4-f744219d8512",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "d599fed3-1576-46f0-82b4-f744219d8512:user",
+        "turnId": "d599fed3-1576-46f0-82b4-f744219d8512",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "dc5b1087-2c70-40d4-8bb8-e7e634d8d577:receipt",
+        "turnId": "d413228f-cdbd-46a0-9fe8-3edf973f7c93",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "dfefa736-5032-42d7-a872-3520c234649d:receipt",
+        "turnId": "d599fed3-1576-46f0-82b4-f744219d8512",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "e395b42d-a2a4-4f25-8b0c-718804568bed:receipt",
+        "turnId": "0829d3ec-ecdf-45a6-a51b-82ddcaa4cb67",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "ef92ba25-e62b-4246-a9bc-d8a9b20d209d:assistant",
+        "turnId": "ef92ba25-e62b-4246-a9bc-d8a9b20d209d",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "ef92ba25-e62b-4246-a9bc-d8a9b20d209d:user",
+        "turnId": "ef92ba25-e62b-4246-a9bc-d8a9b20d209d",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "f8bd463b-1731-479d-b9cb-bbab68f0d00b:assistant",
+        "turnId": "f8bd463b-1731-479d-b9cb-bbab68f0d00b",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "f8bd463b-1731-479d-b9cb-bbab68f0d00b:user",
+        "turnId": "f8bd463b-1731-479d-b9cb-bbab68f0d00b",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "f97b3dfc-2590-4f95-83f3-e1635da59706:assistant",
+        "turnId": "f97b3dfc-2590-4f95-83f3-e1635da59706",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "f97b3dfc-2590-4f95-83f3-e1635da59706:user",
+        "turnId": "f97b3dfc-2590-4f95-83f3-e1635da59706",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "f98c1cbf-4ed0-4be9-b8f5-4fe03fa57a16:receipt",
+        "turnId": "1347d8cd-dd0d-46ae-9220-11573dba59e5",
+        "kind": "status",
+        "role": "assistant"
+      }
+    ],
+    "uniqueMessageIds": true,
+    "userTurnsUnique": true
+  },
+  "after": {
+    "readAt": "2026-12-08T18:16:03.147Z",
+    "codeSha": "391971789533c7e7faae2a4b6f405f2233817624",
+    "buildId": "ZbTxXMpFWaZucwt3xEJIH",
+    "habits": [
+      {
+        "id": "18efa912-51e7-4af6-9ab1-033ceb87f8fa",
+        "title": "出处便签"
+      },
+      {
+        "id": "9d072720-5da2-484d-92c3-a3647aa0da8b",
+        "title": "先写问题"
+      },
+      {
+        "id": "a9b36ab0-732b-4c38-bdab-a6d595ee7d41",
+        "title": "事实与猜测分栏"
+      },
+      {
+        "id": "cac77db8-2e3b-48f2-a4b6-392fd0c14b1b",
+        "title": "反证便签"
+      },
+      {
+        "id": "cdd15095-1237-4c18-bc75-ab6e766a4e08",
+        "title": "收尾两行"
+      }
+    ],
+    "goals": [
+      {
+        "id": "19c7e39a-eb8c-4291-8fe7-d03c1d305ddc",
+        "title": "明确学习问题"
+      },
+      {
+        "id": "28fd159c-02c4-4359-9d57-a35a5e09bbbc",
+        "title": "完成一份项目说明"
+      },
+      {
+        "id": "2992dcf4-a51a-48ea-82ea-da626ef7be08",
+        "title": "整理一篇读书笔记"
+      },
+      {
+        "id": "29d38946-7938-4e7a-b18e-3eed3c3c166d",
+        "title": "准备周末分享"
+      },
+      {
+        "id": "430414cb-b12e-4f7f-bac4-ecc63d43d2e8",
+        "title": "事实与猜测分开"
+      },
+      {
+        "id": "50233c31-f8f3-4226-b6a7-08ef835a5fcf",
+        "title": "阅读并摘录一章"
+      },
+      {
+        "id": "71496b16-35b2-40c2-933f-633b0212fd86",
+        "title": "整理学习资料"
+      },
+      {
+        "id": "923b16c9-39b5-41b5-b7fb-07f8dc14186b",
+        "title": "辨认理解变化"
+      },
+      {
+        "id": "a8bb459b-8c3b-4f5c-b7cb-292b025230dc",
+        "title": "验证一个假设"
+      },
+      {
+        "id": "c4023cfb-cc53-4bdb-966b-902742deac98",
+        "title": "收集可检验的反证"
+      },
+      {
+        "id": "dfa5e1f9-b8da-4feb-a9a9-10906be3eeb0",
+        "title": "保留引用来源"
+      },
+      {
+        "id": "e9a63493-e19e-492a-b6d8-e662d0d38f28",
+        "title": "复盘一次讨论"
+      }
+    ],
+    "events": [
+      {
+        "id": "0bd2a1f5-549e-4712-9aa0-cbfc34621044",
+        "habitId": "a9b36ab0-732b-4c38-bdab-a6d595ee7d41",
+        "opportunityKey": "session:2026-12-08:morning",
+        "revision": 1,
+        "eligible": true,
+        "completed": true
+      },
+      {
+        "id": "10b231a6-e66b-47d9-9376-e070fd451598",
+        "habitId": "9d072720-5da2-484d-92c3-a3647aa0da8b",
+        "opportunityKey": "session:2026-12-09:morning",
+        "revision": 0,
+        "eligible": true,
+        "completed": true
+      },
+      {
+        "id": "4ddba190-0a80-4c15-a063-5b689d0f1a8c",
+        "habitId": "cdd15095-1237-4c18-bc75-ab6e766a4e08",
+        "opportunityKey": "session:2026-12-09:morning",
+        "revision": 0,
+        "eligible": true,
+        "completed": true
+      },
+      {
+        "id": "98bd08f8-520a-454d-baba-e2bb84e82e8d",
+        "habitId": "18efa912-51e7-4af6-9ab1-033ceb87f8fa",
+        "opportunityKey": "session:2026-12-09:morning",
+        "revision": 0,
+        "eligible": true,
+        "completed": true
+      },
+      {
+        "id": "c8929696-dab5-4d2e-b409-f53e3d57d2b5",
+        "habitId": "18efa912-51e7-4af6-9ab1-033ceb87f8fa",
+        "opportunityKey": "session:2026-12-09:afternoon",
+        "revision": 0,
+        "eligible": true,
+        "completed": true
+      },
+      {
+        "id": "f013befc-34ce-4b8b-846b-7ab2f74a9d4b",
+        "habitId": "f58ce5df-2915-43f9-85a9-e1a98d4d71d6",
+        "opportunityKey": "session:2026-12-09:morning",
+        "revision": 0,
+        "eligible": true,
+        "completed": true
+      }
+    ],
+    "corrections": [
+      {
+        "id": "750e9eec-7528-4520-a72f-f05d99103e96",
+        "eventId": "0bd2a1f5-549e-4712-9aa0-cbfc34621044",
+        "revision": 1
+      }
+    ],
+    "reflections": [
+      {
+        "habitId": "18efa912-51e7-4af6-9ab1-033ceb87f8fa",
+        "title": "出处便签",
+        "reflections": [
+          {
+            "id": "c1188b90-5e5c-43b7-9b26-c36bbdc5ee1f",
+            "eventId": "c8929696-dab5-4d2e-b409-f53e3d57d2b5",
+            "revision": 0,
+            "reviewStatus": "provisional",
+            "observedAt": "2026-12-08T17:50:23.050Z",
+            "sourceQuote": "这次开始得很自然，不用刻意提醒。",
+            "initiationLevel": null,
+            "aiLevel": null
+          }
+        ]
+      },
+      {
+        "habitId": "9d072720-5da2-484d-92c3-a3647aa0da8b",
+        "title": "先写问题",
+        "reflections": []
+      },
+      {
+        "habitId": "a9b36ab0-732b-4c38-bdab-a6d595ee7d41",
+        "title": "事实与猜测分栏",
+        "reflections": [
+          {
+            "id": "8c1fa144-6d85-418c-b5eb-f5caaa903a23",
+            "eventId": "0bd2a1f5-549e-4712-9aa0-cbfc34621044",
+            "revision": 0,
+            "reviewStatus": "provisional",
+            "observedAt": "2026-12-08T12:00:00.000Z",
+            "sourceQuote": "事实与猜测分栏今天上午那次，开始时不需要反复想，启动很自然。",
+            "initiationLevel": null,
+            "aiLevel": null
+          },
+          {
+            "id": "acd113e5-132a-4f7e-a1f1-5f9f8bec4fdd",
+            "eventId": null,
+            "revision": 1,
+            "reviewStatus": "superseded",
+            "observedAt": "2026-12-08T17:19:36.833Z",
+            "sourceQuote": "这次开始得很自然。",
+            "initiationLevel": null,
+            "aiLevel": null
+          }
+        ]
+      },
+      {
+        "habitId": "cac77db8-2e3b-48f2-a4b6-392fd0c14b1b",
+        "title": "反证便签",
+        "reflections": []
+      },
+      {
+        "habitId": "cdd15095-1237-4c18-bc75-ab6e766a4e08",
+        "title": "收尾两行",
+        "reflections": [
+          {
+            "id": "16144406-a107-40e6-b8b3-a9edf3367307",
+            "eventId": "4ddba190-0a80-4c15-a063-5b689d0f1a8c",
+            "revision": 0,
+            "reviewStatus": "provisional",
+            "observedAt": "2026-12-08T18:10:25.187Z",
+            "sourceQuote": "这次开始得很自然。",
+            "initiationLevel": null,
+            "aiLevel": null
+          }
+        ]
+      }
+    ],
+    "messages": [
+      {
+        "id": "004be654-c373-4f5c-a6ae-e64daf61b492:assistant",
+        "turnId": "004be654-c373-4f5c-a6ae-e64daf61b492",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "004be654-c373-4f5c-a6ae-e64daf61b492:user",
+        "turnId": "004be654-c373-4f5c-a6ae-e64daf61b492",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "008cbdff-6880-45a2-ba1b-a8d052a30c85:receipt",
+        "turnId": "568516bd-0c99-46dd-9fb6-cba62898f8dc",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "021772ba-e059-4ab7-a97c-e1ff7aea9026:assistant",
+        "turnId": "021772ba-e059-4ab7-a97c-e1ff7aea9026",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "021772ba-e059-4ab7-a97c-e1ff7aea9026:user",
+        "turnId": "021772ba-e059-4ab7-a97c-e1ff7aea9026",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "036f4bb4-fa7f-4051-a72b-16ba4a89f92e:assistant",
+        "turnId": "036f4bb4-fa7f-4051-a72b-16ba4a89f92e",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "036f4bb4-fa7f-4051-a72b-16ba4a89f92e:user",
+        "turnId": "036f4bb4-fa7f-4051-a72b-16ba4a89f92e",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "0829d3ec-ecdf-45a6-a51b-82ddcaa4cb67:assistant",
+        "turnId": "0829d3ec-ecdf-45a6-a51b-82ddcaa4cb67",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "0829d3ec-ecdf-45a6-a51b-82ddcaa4cb67:user",
+        "turnId": "0829d3ec-ecdf-45a6-a51b-82ddcaa4cb67",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "09274364-fcd4-49e2-8b8d-f0847cd7e9af:assistant",
+        "turnId": "09274364-fcd4-49e2-8b8d-f0847cd7e9af",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "09274364-fcd4-49e2-8b8d-f0847cd7e9af:user",
+        "turnId": "09274364-fcd4-49e2-8b8d-f0847cd7e9af",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "0b9781fe-3e08-446a-af68-2cc81960da12:assistant",
+        "turnId": "0b9781fe-3e08-446a-af68-2cc81960da12",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "0b9781fe-3e08-446a-af68-2cc81960da12:user",
+        "turnId": "0b9781fe-3e08-446a-af68-2cc81960da12",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "0cd68f6d-687c-442b-a306-dd2cd96bdfaf:receipt",
+        "turnId": "2df76dcd-fbc0-4dfc-b7cb-51ab2c2ef586",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "0e142cd8-5ade-47a0-95cc-11aeafaf37f1:assistant",
+        "turnId": "0e142cd8-5ade-47a0-95cc-11aeafaf37f1",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "0e142cd8-5ade-47a0-95cc-11aeafaf37f1:user",
+        "turnId": "0e142cd8-5ade-47a0-95cc-11aeafaf37f1",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "12bb78ef-0428-40c1-b812-53d867464c8a:assistant",
+        "turnId": "12bb78ef-0428-40c1-b812-53d867464c8a",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "12bb78ef-0428-40c1-b812-53d867464c8a:user",
+        "turnId": "12bb78ef-0428-40c1-b812-53d867464c8a",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "1347d8cd-dd0d-46ae-9220-11573dba59e5:assistant",
+        "turnId": "1347d8cd-dd0d-46ae-9220-11573dba59e5",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "1347d8cd-dd0d-46ae-9220-11573dba59e5:user",
+        "turnId": "1347d8cd-dd0d-46ae-9220-11573dba59e5",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "177da75c-2c03-4583-9f80-b8636561c609:assistant",
+        "turnId": "177da75c-2c03-4583-9f80-b8636561c609",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "177da75c-2c03-4583-9f80-b8636561c609:user",
+        "turnId": "177da75c-2c03-4583-9f80-b8636561c609",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "197f7f5b-c7bf-4e29-a25e-1701bd02a65f:receipt",
+        "turnId": "b56f594f-6db8-4721-a032-463998d709bb",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "1d83703a-8dfa-4c90-beba-3845445220fe:assistant",
+        "turnId": "1d83703a-8dfa-4c90-beba-3845445220fe",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "1d83703a-8dfa-4c90-beba-3845445220fe:user",
+        "turnId": "1d83703a-8dfa-4c90-beba-3845445220fe",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "1f668edd-b9cc-4f6a-ba15-f4d563b4e4b8:receipt",
+        "turnId": "09274364-fcd4-49e2-8b8d-f0847cd7e9af",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "21229fd9-6b0a-4458-86b3-a035b30eec6d:assistant",
+        "turnId": "21229fd9-6b0a-4458-86b3-a035b30eec6d",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "21229fd9-6b0a-4458-86b3-a035b30eec6d:user",
+        "turnId": "21229fd9-6b0a-4458-86b3-a035b30eec6d",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "2200fad1-6be7-475a-b1ec-aa4dc0b24a01:assistant",
+        "turnId": "2200fad1-6be7-475a-b1ec-aa4dc0b24a01",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "2200fad1-6be7-475a-b1ec-aa4dc0b24a01:user",
+        "turnId": "2200fad1-6be7-475a-b1ec-aa4dc0b24a01",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "262ebf4b-f8e6-4a80-85ed-f8efaa637073:assistant",
+        "turnId": "262ebf4b-f8e6-4a80-85ed-f8efaa637073",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "262ebf4b-f8e6-4a80-85ed-f8efaa637073:user",
+        "turnId": "262ebf4b-f8e6-4a80-85ed-f8efaa637073",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "2cf970ee-a0fc-4830-8fbb-a0ef78efec3b:assistant",
+        "turnId": "2cf970ee-a0fc-4830-8fbb-a0ef78efec3b",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "2cf970ee-a0fc-4830-8fbb-a0ef78efec3b:user",
+        "turnId": "2cf970ee-a0fc-4830-8fbb-a0ef78efec3b",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "2df76dcd-fbc0-4dfc-b7cb-51ab2c2ef586:assistant",
+        "turnId": "2df76dcd-fbc0-4dfc-b7cb-51ab2c2ef586",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "2df76dcd-fbc0-4dfc-b7cb-51ab2c2ef586:user",
+        "turnId": "2df76dcd-fbc0-4dfc-b7cb-51ab2c2ef586",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "2ebb7cf2-656b-438d-8660-ca587f5619c0:assistant",
+        "turnId": "2ebb7cf2-656b-438d-8660-ca587f5619c0",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "2ebb7cf2-656b-438d-8660-ca587f5619c0:user",
+        "turnId": "2ebb7cf2-656b-438d-8660-ca587f5619c0",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "2fa85ac4-f7e8-4a64-bd9c-3ff27563759d:receipt",
+        "turnId": "80942f1f-a604-4f15-9ebb-d849c0289072",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "303b166e-bfd8-4ac6-b028-3642c3a331fb:assistant",
+        "turnId": "303b166e-bfd8-4ac6-b028-3642c3a331fb",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "303b166e-bfd8-4ac6-b028-3642c3a331fb:user",
+        "turnId": "303b166e-bfd8-4ac6-b028-3642c3a331fb",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "36a9aa4d-c900-4545-99c3-d32d55a8cd0e:assistant",
+        "turnId": "36a9aa4d-c900-4545-99c3-d32d55a8cd0e",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "36a9aa4d-c900-4545-99c3-d32d55a8cd0e:user",
+        "turnId": "36a9aa4d-c900-4545-99c3-d32d55a8cd0e",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "39eb695c-9dfc-4682-b275-9069a848798d:assistant",
+        "turnId": "39eb695c-9dfc-4682-b275-9069a848798d",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "39eb695c-9dfc-4682-b275-9069a848798d:user",
+        "turnId": "39eb695c-9dfc-4682-b275-9069a848798d",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "40b29f27-7273-48b1-8e5b-8062c64bc349:receipt",
+        "turnId": "72cfe357-f6bf-49fb-a21e-dfd1cbed5e17",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "4527e0ea-191a-4481-9bba-959d06458900:receipt",
+        "turnId": "004be654-c373-4f5c-a6ae-e64daf61b492",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "4c2e5be1-59e5-48e6-85e2-10632d1b41a1:receipt",
+        "turnId": "303b166e-bfd8-4ac6-b028-3642c3a331fb",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "51e26560-6458-464f-b05c-071a90362055:receipt",
+        "turnId": "a20ccad6-eb90-47e9-adb4-252c9dd1c96b",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "5386e302-e5c5-44fc-aca0-726c637d1c82:assistant",
+        "turnId": "5386e302-e5c5-44fc-aca0-726c637d1c82",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "5386e302-e5c5-44fc-aca0-726c637d1c82:user",
+        "turnId": "5386e302-e5c5-44fc-aca0-726c637d1c82",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "54942401-240c-436e-848f-1c507f4a9238:assistant",
+        "turnId": "54942401-240c-436e-848f-1c507f4a9238",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "54942401-240c-436e-848f-1c507f4a9238:user",
+        "turnId": "54942401-240c-436e-848f-1c507f4a9238",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "549b112b-ccb7-41ee-bd1b-00a2ea05543b:receipt",
+        "turnId": "177da75c-2c03-4583-9f80-b8636561c609",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "568516bd-0c99-46dd-9fb6-cba62898f8dc:assistant",
+        "turnId": "568516bd-0c99-46dd-9fb6-cba62898f8dc",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "568516bd-0c99-46dd-9fb6-cba62898f8dc:user",
+        "turnId": "568516bd-0c99-46dd-9fb6-cba62898f8dc",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "56a51fc6-9e69-4e78-9ccd-74c856fd0bce:assistant",
+        "turnId": "56a51fc6-9e69-4e78-9ccd-74c856fd0bce",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "56a51fc6-9e69-4e78-9ccd-74c856fd0bce:user",
+        "turnId": "56a51fc6-9e69-4e78-9ccd-74c856fd0bce",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "5e9fe37e-b731-4cb8-ae54-c2c16d6210ff:receipt",
+        "turnId": "1d83703a-8dfa-4c90-beba-3845445220fe",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "5f36e429-1cbb-4289-8455-1b08d151a92a:receipt",
+        "turnId": "d3390c36-2062-4fde-9756-0725d816e0de",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "630c30c3-a1b6-4785-9ecc-6f6062e360de:receipt",
+        "turnId": "c6ae0b74-708e-49a5-889e-4f96534c3e26",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "72cfe357-f6bf-49fb-a21e-dfd1cbed5e17:assistant",
+        "turnId": "72cfe357-f6bf-49fb-a21e-dfd1cbed5e17",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "72cfe357-f6bf-49fb-a21e-dfd1cbed5e17:user",
+        "turnId": "72cfe357-f6bf-49fb-a21e-dfd1cbed5e17",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "7562ad83-8ae6-4e3d-a3b8-57a6a676761d:assistant",
+        "turnId": "7562ad83-8ae6-4e3d-a3b8-57a6a676761d",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "7562ad83-8ae6-4e3d-a3b8-57a6a676761d:user",
+        "turnId": "7562ad83-8ae6-4e3d-a3b8-57a6a676761d",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "78ce60f6-c3d5-4e46-abd5-3f909823d2c0:assistant",
+        "turnId": "78ce60f6-c3d5-4e46-abd5-3f909823d2c0",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "78ce60f6-c3d5-4e46-abd5-3f909823d2c0:user",
+        "turnId": "78ce60f6-c3d5-4e46-abd5-3f909823d2c0",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "7c5d2b32-2488-469c-96ba-c1f55719b829:receipt",
+        "turnId": "f97b3dfc-2590-4f95-83f3-e1635da59706",
+        "kind": "answer",
+        "role": "assistant"
+      },
+      {
+        "id": "7ca46cff-c093-404c-96be-d65046542f58:assistant",
+        "turnId": "7ca46cff-c093-404c-96be-d65046542f58",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "7ca46cff-c093-404c-96be-d65046542f58:user",
+        "turnId": "7ca46cff-c093-404c-96be-d65046542f58",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "80942f1f-a604-4f15-9ebb-d849c0289072:assistant",
+        "turnId": "80942f1f-a604-4f15-9ebb-d849c0289072",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "80942f1f-a604-4f15-9ebb-d849c0289072:user",
+        "turnId": "80942f1f-a604-4f15-9ebb-d849c0289072",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "81fd3897-3f17-4775-b698-b0a98765cda9:receipt",
+        "turnId": "7ca46cff-c093-404c-96be-d65046542f58",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "82b9341e-e0f0-4569-8782-4ab14a28c05d:receipt",
+        "turnId": "262ebf4b-f8e6-4a80-85ed-f8efaa637073",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "89d93c1b-d1e2-4cc5-8fe7-99251bc544d1:receipt",
+        "turnId": "a9a50562-84b5-4ae5-b04e-9f0b076daba8",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "920266c8-0dc2-45c3-afa6-49772d2e2cb2:receipt",
+        "turnId": "935b6ba0-911f-4773-be01-f48374f87486",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "92164025-22b5-48b2-b30c-3392bedd0c72:assistant",
+        "turnId": "92164025-22b5-48b2-b30c-3392bedd0c72",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "92164025-22b5-48b2-b30c-3392bedd0c72:user",
+        "turnId": "92164025-22b5-48b2-b30c-3392bedd0c72",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "92564bff-f1d1-48c4-8f7d-74c1bdef9959:receipt",
+        "turnId": "92164025-22b5-48b2-b30c-3392bedd0c72",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "935b6ba0-911f-4773-be01-f48374f87486:assistant",
+        "turnId": "935b6ba0-911f-4773-be01-f48374f87486",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "935b6ba0-911f-4773-be01-f48374f87486:user",
+        "turnId": "935b6ba0-911f-4773-be01-f48374f87486",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "938d898b-c894-456b-88cd-650f40a74b0e:assistant",
+        "turnId": "938d898b-c894-456b-88cd-650f40a74b0e",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "938d898b-c894-456b-88cd-650f40a74b0e:user",
+        "turnId": "938d898b-c894-456b-88cd-650f40a74b0e",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "983c4880-45a4-4307-9cda-23d624f1035a:assistant",
+        "turnId": "983c4880-45a4-4307-9cda-23d624f1035a",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "983c4880-45a4-4307-9cda-23d624f1035a:user",
+        "turnId": "983c4880-45a4-4307-9cda-23d624f1035a",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "a20ccad6-eb90-47e9-adb4-252c9dd1c96b:assistant",
+        "turnId": "a20ccad6-eb90-47e9-adb4-252c9dd1c96b",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "a20ccad6-eb90-47e9-adb4-252c9dd1c96b:user",
+        "turnId": "a20ccad6-eb90-47e9-adb4-252c9dd1c96b",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "a252667a-297f-43e9-be36-f818475334a8:assistant",
+        "turnId": "a252667a-297f-43e9-be36-f818475334a8",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "a252667a-297f-43e9-be36-f818475334a8:user",
+        "turnId": "a252667a-297f-43e9-be36-f818475334a8",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "a4265ffc-fc98-4284-8574-f7d5bfc37e9d:assistant",
+        "turnId": "a4265ffc-fc98-4284-8574-f7d5bfc37e9d",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "a4265ffc-fc98-4284-8574-f7d5bfc37e9d:user",
+        "turnId": "a4265ffc-fc98-4284-8574-f7d5bfc37e9d",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "a94218df-8b5d-41bc-8541-463456d56b92:assistant",
+        "turnId": "a94218df-8b5d-41bc-8541-463456d56b92",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "a94218df-8b5d-41bc-8541-463456d56b92:user",
+        "turnId": "a94218df-8b5d-41bc-8541-463456d56b92",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "a9a50562-84b5-4ae5-b04e-9f0b076daba8:assistant",
+        "turnId": "a9a50562-84b5-4ae5-b04e-9f0b076daba8",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "a9a50562-84b5-4ae5-b04e-9f0b076daba8:user",
+        "turnId": "a9a50562-84b5-4ae5-b04e-9f0b076daba8",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "ab49f930-0470-4b46-9ed9-01a3451c3145:receipt",
+        "turnId": "12bb78ef-0428-40c1-b812-53d867464c8a",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "b0047540-1bde-4259-877b-66208f152665:receipt",
+        "turnId": "0e142cd8-5ade-47a0-95cc-11aeafaf37f1",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "b30d9c55-79be-47dc-af3f-48d0ba23851c:receipt",
+        "turnId": "21229fd9-6b0a-4458-86b3-a035b30eec6d",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "b531e291-293c-43ed-875a-cfa57e9b7f71:assistant",
+        "turnId": "b531e291-293c-43ed-875a-cfa57e9b7f71",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "b531e291-293c-43ed-875a-cfa57e9b7f71:user",
+        "turnId": "b531e291-293c-43ed-875a-cfa57e9b7f71",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "b539c370-509c-4452-813f-bc47b8c1f6fc:receipt",
+        "turnId": "f8bd463b-1731-479d-b9cb-bbab68f0d00b",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "b56f594f-6db8-4721-a032-463998d709bb:assistant",
+        "turnId": "b56f594f-6db8-4721-a032-463998d709bb",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "b56f594f-6db8-4721-a032-463998d709bb:user",
+        "turnId": "b56f594f-6db8-4721-a032-463998d709bb",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "b93aed42-4aa8-4b00-815f-b96cf962e3e2:receipt",
+        "turnId": "0b9781fe-3e08-446a-af68-2cc81960da12",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "c32badbe-489e-46a2-9532-599112562618:receipt",
+        "turnId": "a94218df-8b5d-41bc-8541-463456d56b92",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "c4e95753-e369-4884-addd-739d2c7d2354:assistant",
+        "turnId": "c4e95753-e369-4884-addd-739d2c7d2354",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "c4e95753-e369-4884-addd-739d2c7d2354:user",
+        "turnId": "c4e95753-e369-4884-addd-739d2c7d2354",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "c6683857-2827-4048-a369-195875b219b9:receipt",
+        "turnId": "2200fad1-6be7-475a-b1ec-aa4dc0b24a01",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "c6ae0b74-708e-49a5-889e-4f96534c3e26:assistant",
+        "turnId": "c6ae0b74-708e-49a5-889e-4f96534c3e26",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "c6ae0b74-708e-49a5-889e-4f96534c3e26:user",
+        "turnId": "c6ae0b74-708e-49a5-889e-4f96534c3e26",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "c7fd2d46-8315-4ca3-9d29-c517e8ffbfa4:assistant",
+        "turnId": "c7fd2d46-8315-4ca3-9d29-c517e8ffbfa4",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "c7fd2d46-8315-4ca3-9d29-c517e8ffbfa4:user",
+        "turnId": "c7fd2d46-8315-4ca3-9d29-c517e8ffbfa4",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "cbfa3321-5f18-47e0-a2c7-a1106feafe59:receipt",
+        "turnId": "c7fd2d46-8315-4ca3-9d29-c517e8ffbfa4",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "d3390c36-2062-4fde-9756-0725d816e0de:assistant",
+        "turnId": "d3390c36-2062-4fde-9756-0725d816e0de",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "d3390c36-2062-4fde-9756-0725d816e0de:user",
+        "turnId": "d3390c36-2062-4fde-9756-0725d816e0de",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "d413228f-cdbd-46a0-9fe8-3edf973f7c93:assistant",
+        "turnId": "d413228f-cdbd-46a0-9fe8-3edf973f7c93",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "d413228f-cdbd-46a0-9fe8-3edf973f7c93:user",
+        "turnId": "d413228f-cdbd-46a0-9fe8-3edf973f7c93",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "d599fed3-1576-46f0-82b4-f744219d8512:assistant",
+        "turnId": "d599fed3-1576-46f0-82b4-f744219d8512",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "d599fed3-1576-46f0-82b4-f744219d8512:user",
+        "turnId": "d599fed3-1576-46f0-82b4-f744219d8512",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "dc5b1087-2c70-40d4-8bb8-e7e634d8d577:receipt",
+        "turnId": "d413228f-cdbd-46a0-9fe8-3edf973f7c93",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "dfefa736-5032-42d7-a872-3520c234649d:receipt",
+        "turnId": "d599fed3-1576-46f0-82b4-f744219d8512",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "e395b42d-a2a4-4f25-8b0c-718804568bed:receipt",
+        "turnId": "0829d3ec-ecdf-45a6-a51b-82ddcaa4cb67",
+        "kind": "status",
+        "role": "assistant"
+      },
+      {
+        "id": "ef92ba25-e62b-4246-a9bc-d8a9b20d209d:assistant",
+        "turnId": "ef92ba25-e62b-4246-a9bc-d8a9b20d209d",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "ef92ba25-e62b-4246-a9bc-d8a9b20d209d:user",
+        "turnId": "ef92ba25-e62b-4246-a9bc-d8a9b20d209d",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "f8bd463b-1731-479d-b9cb-bbab68f0d00b:assistant",
+        "turnId": "f8bd463b-1731-479d-b9cb-bbab68f0d00b",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "f8bd463b-1731-479d-b9cb-bbab68f0d00b:user",
+        "turnId": "f8bd463b-1731-479d-b9cb-bbab68f0d00b",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "f97b3dfc-2590-4f95-83f3-e1635da59706:assistant",
+        "turnId": "f97b3dfc-2590-4f95-83f3-e1635da59706",
+        "kind": "message",
+        "role": "assistant"
+      },
+      {
+        "id": "f97b3dfc-2590-4f95-83f3-e1635da59706:user",
+        "turnId": "f97b3dfc-2590-4f95-83f3-e1635da59706",
+        "kind": "message",
+        "role": "user"
+      },
+      {
+        "id": "f98c1cbf-4ed0-4be9-b8f5-4fe03fa57a16:receipt",
+        "turnId": "1347d8cd-dd0d-46ae-9220-11573dba59e5",
+        "kind": "status",
+        "role": "assistant"
+      }
+    ],
+    "uniqueMessageIds": true,
+    "userTurnsUnique": true
+  },
+  "checks": {
+    "habits": true,
+    "goals": true,
+    "events": true,
+    "corrections": true,
+    "reflections": true,
+    "messages": true,
+    "chatTextHashes": true
+  },
+  "serviceShutdown": "Observed existing manager graceful stop exit 0",
+  "browser": "A fresh Edge process is separately captured after this check",
+  "chatTextComparison": {
+    "messageCount": 129,
+    "sha256": "965f0e291ff3fb99b9530ca0cca7f70804f8a339973717a973dc0324ce4c6194",
+    "scope": "normal owner history before and after normal restart; full text compared offline, repeated text omitted from snapshots"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "source": "Microsoft Edge headless / CDP actual browser input events",
+  "deployment": {
+    "codeSha": "1fad95326d42dbd47c22fbff54bd10a1230a4dc3",
+    "buildId": "dHJnYvzA_RGSesVs2Kyyq"
+  },
+  "startedAt": "2026-12-08T17:55:48.607Z",
+  "input": {
+    "message": "不用记录成长数据：这条只核对聊天输入。\n第二行保留换行。",
+    "shiftEnter": "inserted exactly one newline, no POST",
+    "enterPresses": 1,
+    "compositionSimulated": false,
+    "realIME": "not tested",
+    "native": "not tested"
+  },
+  "pass": true,
+  "request": {
+    "requestId": "5386e302-e5c5-44fc-aca0-726c637d1c82",
+    "postCount": 1,
+    "method": "POST",
+    "path": "/api/v1/assistant",
+    "recordGrowthEvidence": false,
+    "consentToResearch": false,
+    "httpStatus": 200,
+    "networkFinished": true
+  },
+  "rendered": {
+    "userBubbleCountForRequest": 1,
+    "userMessage": "不用记录成长数据：这条只核对聊天输入。\n第二行保留换行。",
+    "totalExactMessageBubbles": 1,
+    "assistantBubbleCount": 1,
+    "reply": "明白，这条不记录成长数据，只核对聊天输入。第二行保留换行。",
+    "notice": null,
+    "draft": ""
+  },
+  "lineBreakPreserved": true,
+  "finishedAt": "2026-12-08T17:55:50.483Z"
+}

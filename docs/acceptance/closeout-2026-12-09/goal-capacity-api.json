@@ -1,0 +1,78 @@
+{
+  "source": "Normal product goal creation API; simulated manual entries for layout capacity, not AI creation proof",
+  "codeSha": "65b5bd0329f7bbd6107dcfe2824ac64ff20a668a",
+  "records": [
+    {
+      "request": {
+        "title": "复盘一次讨论",
+        "completionCriterion": "写出观点变化和依据",
+        "goalType": "simple",
+        "progressMode": "open",
+        "status": "PENDING"
+      },
+      "httpStatus": 201,
+      "goalId": "e9a63493-e19e-492a-b6d8-e662d0d38f28",
+      "title": "复盘一次讨论"
+    },
+    {
+      "request": {
+        "title": "整理学习资料",
+        "completionCriterion": "按主题整理并保留来源",
+        "goalType": "simple",
+        "progressMode": "open",
+        "status": "PENDING"
+      },
+      "httpStatus": 201,
+      "goalId": "71496b16-35b2-40c2-933f-633b0212fd86",
+      "title": "整理学习资料"
+    },
+    {
+      "request": {
+        "title": "完成一份项目说明",
+        "completionCriterion": "说清问题、方案与验证办法",
+        "goalType": "simple",
+        "progressMode": "open",
+        "status": "PENDING"
+      },
+      "httpStatus": 201,
+      "goalId": "28fd159c-02c4-4359-9d57-a35a5e09bbbc",
+      "title": "完成一份项目说明"
+    },
+    {
+      "request": {
+        "title": "阅读并摘录一章",
+        "completionCriterion": "保留关键原文与个人理解",
+        "goalType": "simple",
+        "progressMode": "open",
+        "status": "PENDING"
+      },
+      "httpStatus": 201,
+      "goalId": "50233c31-f8f3-4226-b6a7-08ef835a5fcf",
+      "title": "阅读并摘录一章"
+    },
+    {
+      "request": {
+        "title": "验证一个假设",
+        "completionCriterion": "记下预测、方法与观测结果",
+        "goalType": "simple",
+        "progressMode": "open",
+        "status": "PENDING"
+      },
+      "httpStatus": 201,
+      "goalId": "a8bb459b-8c3b-4f5c-b7cb-292b025230dc",
+      "title": "验证一个假设"
+    },
+    {
+      "request": {
+        "title": "准备周末分享",
+        "completionCriterion": "写好提纲并检查引用来源",
+        "goalType": "simple",
+        "progressMode": "open",
+        "status": "PENDING"
+      },
+      "httpStatus": 201,
+      "goalId": "29d38946-7938-4e7a-b18e-3eed3c3c166d",
+      "title": "准备周末分享"
+    }
+  ]
+}

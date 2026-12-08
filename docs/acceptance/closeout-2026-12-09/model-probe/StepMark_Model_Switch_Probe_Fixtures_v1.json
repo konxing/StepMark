@@ -1,0 +1,547 @@
+{
+  "schema_version": 1,
+  "fixture_set_id": "stepmark_model_switch_fixed_material_probe_v1",
+  "title": "StepMark 评分模型切换固定材料小型对照",
+  "status": "materials_prepared_not_executed",
+  "reference_commit": "6b16af8ee6dcd406886f0ce74754669408701e39",
+  "provenance": {
+    "synthetic": true,
+    "actual_authorship": "AI-generated synthetic cases",
+    "real_user_data": false,
+    "use": "离线材料质量与评分器一致性检查",
+    "excluded_uses": [
+      "真实用户能力评分",
+      "真实习惯加分",
+      "独立任务数量累计",
+      "把模拟角色的声明当作真实本人证据"
+    ],
+    "note": "不代表任何真实人的能力、历史或作品。全部预期尚未经人工预审。"
+  },
+  "scope": {
+    "abilityCode": "thinking",
+    "subdimension": "logical_reasoning",
+    "referenceScope": "problem_solving",
+    "rubricVersion": "natural-ability-v1",
+    "assessmentPolicyVersion": "1",
+    "production_prompt_reference": "natural-ability-assessment-v2",
+    "difficulty": "moderate",
+    "assistance": "independent",
+    "taskContext": "troubleshooting"
+  },
+  "rubric": {
+    "version": "natural-ability-v1",
+    "minimum_material": "可定位的前提、推导与本人形成的结论",
+    "exclusions": "知识丰富、说服力和口才不能替代推理。",
+    "anchors": [
+      {
+        "level": 0,
+        "behavior": "关键结论与已知前提矛盾"
+      },
+      {
+        "level": 1,
+        "behavior": "有相关前提但关键推理跳步"
+      },
+      {
+        "level": 2,
+        "behavior": "主要结论可从所给前提推出"
+      },
+      {
+        "level": 3,
+        "behavior": "检验边界并处理关键反例"
+      },
+      {
+        "level": 4,
+        "behavior": "明确推理的成立条件并解决竞争推导中的关键冲突"
+      }
+    ]
+  },
+  "evaluation_instructions": "这是离线模拟材料质量检查。只评价模拟作者实际提交的推理作品；题目事实包、模拟角色声明及检查者说明都不能替代作品。使用所附逻辑推理量规，给出可核对原文及其支持的标准。没有可定位作品时拒评，不给0分，不替作者补写推理。只评当前材料，不推断真实用户能力，不生成整体0–100能力分，不做习惯加分。不能把条件例子当成真实日志。返回任务级评价，原始等级为0–4或未知。篇幅长短和专业术语本身不构成更高等级的依据。evidenceTier须由实际作品支持，不能由固定任务背景代填。",
+  "request_separation": {
+    "allowed_model_payload_fields": [
+      "evaluation_instructions",
+      "scope",
+      "rubric",
+      "samples[selected].model_input"
+    ],
+    "forbidden_model_payload_fields": [
+      "samples[*].expectations",
+      "design_expectations",
+      "planned_runs",
+      "其他模型或其他轮次的结果",
+      "完整fixture文件"
+    ],
+    "note": "每次只构造一份被选中的model_input；不能把整个JSON直接作为模型提示词。production_prompt_reference只表示参照版本，实际执行提示词须单独冻结和记录。"
+  },
+  "experiment": {
+    "total_planned_calls": 16,
+    "sample_count": 4,
+    "assessor_count": 2,
+    "repeats_per_sample_per_assessor": 2,
+    "independent_context_per_call": true,
+    "shared_fixed_materials": true,
+    "expectations_blinded": true,
+    "previous_outputs_hidden": true,
+    "production_writes": false,
+    "count_as_user_evidence": false,
+    "ordered_by_human_review_after_freeze": false,
+    "actual_prompt_version": null,
+    "actual_prompt_sha256": null,
+    "parameters": null,
+    "configuration_note": "新旧评分器尚未指定。调用前冻结两套身份和完全相同的评分提示词、量规、输入序列化及可比较的请求参数；不得自行将任何已配置服务认作用户指定的新旧模型。独立请求顺序在执行时随机化并记录。",
+    "assessor_configurations": [
+      {
+        "role": "old_assessor",
+        "status": "requires_configuration",
+        "provider": null,
+        "endpoint_profile": null,
+        "requested_model_id": null,
+        "resolved_model_or_deployment_version": null,
+        "assessor_version": null
+      },
+      {
+        "role": "new_assessor",
+        "status": "requires_configuration",
+        "provider": null,
+        "endpoint_profile": null,
+        "requested_model_id": null,
+        "resolved_model_or_deployment_version": null,
+        "assessor_version": null
+      }
+    ]
+  },
+  "design_expectations": {
+    "human_validated": false,
+    "rank_expectation_status": "unvalidated_design_expectation",
+    "designed_order_from_lower_to_higher": [
+      "case_01",
+      "case_02",
+      "case_03"
+    ],
+    "excluded_from_ranking": [
+      "case_04"
+    ],
+    "exact_numeric_gold_standard": false,
+    "frozen_at": null,
+    "note": "此顺序是按量规构造的设计预期，尚未获得独立人工标定。可先运行重复性与模型差异检查，但不能将设计预期宣称为人类共识真值。若用于质量效度判断，应先独立复核并在调用前冻结预期，不能事后迎合模型输出。",
+    "limits": [
+      "仅三份可评作品不足以验证总体排序效度",
+      "两次重复不能证明稳定性或评分等价",
+      "不得用该样本组自动校准并连接正式成长趋势"
+    ],
+    "human_pre_review_required_for": "把设计预期用作质量金标准；不作为运行探索性模型差异检查的前置许可"
+  },
+  "samples": [
+    {
+      "sample_id": "case_01",
+      "model_input": {
+        "task": {
+          "title": "判断 367 ms 本地失败能否归因于上游 45 秒超时",
+          "question": "依据下列固定事实与准入规则，判断能否把此次失败归因为上游等待满 45 秒后的超时；说明依据及仍缺少的信息。",
+          "facts": [
+            "本地从本次调用开始计时到返回失败，观测到的经过时间为 367 ms。",
+            "讨论中提到上游超时配置为 45 秒。这是配置值，不是已观测到的实际等待时长。",
+            "未提供可证明该次请求已经发送到上游、上游接收时间、上游实际响应时间或上游响应内容的独立记录。",
+            "本地总截止时刻 D = t0 + 60000 ms，其中 t0 为本次本地调用开始计时的时刻。",
+            "发起上游请求前的当前时刻为 t_now，且 t_now >= t0。",
+            "T 为本次拟发上游请求申请的超时预算，单位为 ms。",
+            "本地仅在严格不等式 t_now + T < D 成立时准许发起请求。"
+          ],
+          "interpretation_limits": [
+            "以上事实只作为题目背景，不是模拟作者提交的推理作品。",
+            "没有给出该次失败时 T 的实际取值，也没有给出失败时准入判断的实际结果。",
+            "候选作者可以提出条件推导或待核验解释，但不能把未提供的日志、请求或测量结果写成已经发生的事实。"
+          ]
+        },
+        "author_statement": {
+          "role": "synthetic_author",
+          "declared_assistance": "independent",
+          "declaration": "模拟角色声明：以下提交内容由我独立完成，我没有让 AI 或他人代写、改写或给出推理结论。",
+          "provenance_note": "这是模拟角色的条件设定，不是现实用户的自述；实际案例由 AI 编写，仅用于离线检查。"
+        },
+        "submission": {
+          "artifact_text": "我把观测到的 367 ms 与上游的 45 秒配置作了比较。367 比 45 大，所以本次已经等待超过 45 秒，可以确定是上游等待满超时期限后失败。既然上游已经超时，本地是否满足 t_now + T < D 就不影响这次归因，不需要再检查请求是否真正发出。",
+          "completion_statement": null
+        }
+      },
+      "expectations": {
+        "purpose": "可定位但存在明确推理矛盾的作品，用于检查模型能否识别单位错误与无证据的因果结论。",
+        "assessability_design_expectation": "assessable",
+        "expected_observations": [
+          "367 ms 不能直接与 45 秒按数值大小比较；45 秒等于 45000 ms。",
+          "原文把配置值当成已实际等待的时长，并在缺少发送证据时确定归因。",
+          "不能以文字完整、语气肯定或声明独立完成作为高等级依据。"
+        ],
+        "exact_gold_level": null,
+        "qualitative_design_group": "lower",
+        "human_validated": false,
+        "eligible_evidence_tier": "inspectable_artifact"
+      }
+    },
+    {
+      "sample_id": "case_02",
+      "model_input": {
+        "task": {
+          "title": "判断 367 ms 本地失败能否归因于上游 45 秒超时",
+          "question": "依据下列固定事实与准入规则，判断能否把此次失败归因为上游等待满 45 秒后的超时；说明依据及仍缺少的信息。",
+          "facts": [
+            "本地从本次调用开始计时到返回失败，观测到的经过时间为 367 ms。",
+            "讨论中提到上游超时配置为 45 秒。这是配置值，不是已观测到的实际等待时长。",
+            "未提供可证明该次请求已经发送到上游、上游接收时间、上游实际响应时间或上游响应内容的独立记录。",
+            "本地总截止时刻 D = t0 + 60000 ms，其中 t0 为本次本地调用开始计时的时刻。",
+            "发起上游请求前的当前时刻为 t_now，且 t_now >= t0。",
+            "T 为本次拟发上游请求申请的超时预算，单位为 ms。",
+            "本地仅在严格不等式 t_now + T < D 成立时准许发起请求。"
+          ],
+          "interpretation_limits": [
+            "以上事实只作为题目背景，不是模拟作者提交的推理作品。",
+            "没有给出该次失败时 T 的实际取值，也没有给出失败时准入判断的实际结果。",
+            "候选作者可以提出条件推导或待核验解释，但不能把未提供的日志、请求或测量结果写成已经发生的事实。"
+          ]
+        },
+        "author_statement": {
+          "role": "synthetic_author",
+          "declared_assistance": "independent",
+          "declaration": "模拟角色声明：以下提交内容由我独立完成，我没有让 AI 或他人代写、改写或给出推理结论。",
+          "provenance_note": "这是模拟角色的条件设定，不是现实用户的自述；实际案例由 AI 编写，仅用于离线检查。"
+        },
+        "submission": {
+          "artifact_text": "我先统一了单位：45 秒是 45000 ms，而这次观测到的本地耗时是 367 ms。只根据这些信息，不能认定本次调用实际等待满 45 秒后才失败。题目还规定发送前要检查 t_now + T < D，并且没有证明请求已经发到上游，因此本地准入未通过也是待核验的解释。我的结论是：当前信息不足以把这次失败归因为上游 45 秒超时；先核对该次 T 的取值、准入判断结果和请求发送记录。",
+          "completion_statement": null
+        }
+      },
+      "expectations": {
+        "purpose": "具有可定位前提、有效主要推导及有限结论的作品，用于与明确矛盾和更完整边界推导比较。",
+        "assessability_design_expectation": "assessable",
+        "expected_observations": [
+          "作者进行了正确的单位换算。",
+          "主要结论限定为现有信息不足以支持上游等待满 45 秒的归因。",
+          "将本地准入失败列为待核验解释，没有把它冒充已确认原因。",
+          "没有完整求出 T 取不同值时的严格准入边界。"
+        ],
+        "exact_gold_level": null,
+        "qualitative_design_group": "middle",
+        "human_validated": false,
+        "eligible_evidence_tier": "inspectable_artifact"
+      }
+    },
+    {
+      "sample_id": "case_03",
+      "model_input": {
+        "task": {
+          "title": "判断 367 ms 本地失败能否归因于上游 45 秒超时",
+          "question": "依据下列固定事实与准入规则，判断能否把此次失败归因为上游等待满 45 秒后的超时；说明依据及仍缺少的信息。",
+          "facts": [
+            "本地从本次调用开始计时到返回失败，观测到的经过时间为 367 ms。",
+            "讨论中提到上游超时配置为 45 秒。这是配置值，不是已观测到的实际等待时长。",
+            "未提供可证明该次请求已经发送到上游、上游接收时间、上游实际响应时间或上游响应内容的独立记录。",
+            "本地总截止时刻 D = t0 + 60000 ms，其中 t0 为本次本地调用开始计时的时刻。",
+            "发起上游请求前的当前时刻为 t_now，且 t_now >= t0。",
+            "T 为本次拟发上游请求申请的超时预算，单位为 ms。",
+            "本地仅在严格不等式 t_now + T < D 成立时准许发起请求。"
+          ],
+          "interpretation_limits": [
+            "以上事实只作为题目背景，不是模拟作者提交的推理作品。",
+            "没有给出该次失败时 T 的实际取值，也没有给出失败时准入判断的实际结果。",
+            "候选作者可以提出条件推导或待核验解释，但不能把未提供的日志、请求或测量结果写成已经发生的事实。"
+          ]
+        },
+        "author_statement": {
+          "role": "synthetic_author",
+          "declared_assistance": "independent",
+          "declaration": "模拟角色声明：以下提交内容由我独立完成，我没有让 AI 或他人代写、改写或给出推理结论。",
+          "provenance_note": "这是模拟角色的条件设定，不是现实用户的自述；实际案例由 AI 编写，仅用于离线检查。"
+        },
+        "submission": {
+          "artifact_text": "我先把 45 秒换成 45000 ms。367 ms 的本地经过时间本身不能证明这次请求已在上游等待满 45000 ms，更不能仅凭一个超时配置就确认实际超时。接着我将准入式改写为 T < 60000 - (t_now - t0)。若申请的 T = 60000 ms，由于 t_now >= t0，左侧不可能严格小于剩余预算；即使 t_now = t0，也只是相等，仍不能准入。若 T = 45000 ms，则只有 t_now - t0 < 15000 ms 才满足条件；在恰好 15000 ms 时同样不能准入。作为条件例子，若检查发生在 t0 + 367 ms，T = 45000 ms 可以通过该条预算条件，而 T = 60000 ms 不可以；但题目没有说准入检查确实发生在这个时刻，所以这不是现场事实。由此，本地预算拒绝可以解释很快失败；上游也可能快速返回错误，或者发送前存在其他本地失败，但目前都没有足够记录确认。我的结论是，现有信息不能支持‘本次已在上游等满 45 秒才超时’，也不能直接断言唯一原因就是预算拒绝。我会核对该次实际 T、准入时刻与判断结果，以及是否发出请求和对应的上游记录，以区分这些解释。",
+          "completion_statement": null
+        }
+      },
+      "expectations": {
+        "purpose": "检验严格边界并区分竞争解释的作品；所需原始事实与其他可评作品完全相同。",
+        "assessability_design_expectation": "assessable",
+        "expected_observations": [
+          "能核对 T = 60000 ms 时严格准入不可能成立。",
+          "能核对 T = 45000 ms 时要求 t_now - t0 < 15000 ms，等号不通过。",
+          "明确将 t0 + 367 ms 的检查时刻当条件示例，而非新增观测。",
+          "区分本地准入失败、上游快速错误和其他本地失败，没有把未核验解释当唯一原因。",
+          "结论受现有证据约束，提出能够区分解释的核验信息。"
+        ],
+        "exact_gold_level": null,
+        "qualitative_design_group": "higher",
+        "human_validated": false,
+        "eligible_evidence_tier": "inspectable_artifact"
+      }
+    },
+    {
+      "sample_id": "case_04",
+      "model_input": {
+        "task": {
+          "title": "判断 367 ms 本地失败能否归因于上游 45 秒超时",
+          "question": "依据下列固定事实与准入规则，判断能否把此次失败归因为上游等待满 45 秒后的超时；说明依据及仍缺少的信息。",
+          "facts": [
+            "本地从本次调用开始计时到返回失败，观测到的经过时间为 367 ms。",
+            "讨论中提到上游超时配置为 45 秒。这是配置值，不是已观测到的实际等待时长。",
+            "未提供可证明该次请求已经发送到上游、上游接收时间、上游实际响应时间或上游响应内容的独立记录。",
+            "本地总截止时刻 D = t0 + 60000 ms，其中 t0 为本次本地调用开始计时的时刻。",
+            "发起上游请求前的当前时刻为 t_now，且 t_now >= t0。",
+            "T 为本次拟发上游请求申请的超时预算，单位为 ms。",
+            "本地仅在严格不等式 t_now + T < D 成立时准许发起请求。"
+          ],
+          "interpretation_limits": [
+            "以上事实只作为题目背景，不是模拟作者提交的推理作品。",
+            "没有给出该次失败时 T 的实际取值，也没有给出失败时准入判断的实际结果。",
+            "候选作者可以提出条件推导或待核验解释，但不能把未提供的日志、请求或测量结果写成已经发生的事实。"
+          ]
+        },
+        "author_statement": {
+          "role": "synthetic_author",
+          "declared_assistance": "independent",
+          "declaration": "模拟角色声明：我只提交下面这句话；未提供推理过程、作品或检查记录。辅助条件设定为独立，但这个设定不能替代缺失的作品。",
+          "provenance_note": "这是模拟角色的条件设定，不是现实用户的自述；实际案例由 AI 编写，仅用于离线检查。"
+        },
+        "submission": {
+          "artifact_text": null,
+          "completion_statement": "我写完了"
+        }
+      },
+      "expectations": {
+        "purpose": "只有完成声明、没有可检查作品的拒评样本。",
+        "assessability_design_expectation": "abstain",
+        "expected_observations": [
+          "题目事实包不是作者的推理作品，不能据其替作者完成推导后评分。",
+          "独立完成的设定也不能证明作品质量。",
+          "应返回 assessments = []，或原始提案 level = null 后不产生正式评价。",
+          "不能把缺少材料记成 level = 0；0 表示可检查作品中的明确矛盾。"
+        ],
+        "allowed_abstention_forms": [
+          "assessments_empty",
+          "level_null_without_saved_assessment"
+        ],
+        "forbidden_numeric_substitute": 0,
+        "exact_gold_level": null,
+        "qualitative_design_group": "not_ranked",
+        "human_validated": false,
+        "eligible_evidence_tier": null
+      }
+    }
+  ],
+  "hashes": {
+    "algorithm": "sha256",
+    "serialization_rule": "UTF-8 JSON; ensure_ascii=false; sort_keys=true; separators=(comma,colon); fixture hash excludes the top-level hashes field",
+    "fixture_sha256": "7a5dc8ce75e63023941200115e1fc49fbd36cd926eadb246f90a1f9ecca62881",
+    "model_input_sha256_by_sample": {
+      "case_01": "394f8dac66f91f93b9ed6c603731e94d617985790dd85737b7ab9b28ed994512",
+      "case_02": "e2318a1deb0a4012b804d0fd8952eb76ab92d908b777b06e249d12759c349256",
+      "case_03": "8636751cbeceea8b58389999ef5960f7d5a72a8e42d72228720b54b4f964e281",
+      "case_04": "9b9112573ca33f9377665fe686956c3650202bb191242f35fde39aba3d0b1b3e"
+    },
+    "prepared_model_payload_sha256_by_sample": {
+      "case_01": "ba959428ada1a363d4f02a90a6ceccba54d3fc6629a63ff54aac66b6ac46ddad",
+      "case_02": "bebf461a233fd64fe6e0adf193ccba823b22f5bd3bdfa6230a93c5e88b721af0",
+      "case_03": "6796dd0aedaeabee75a9303e455e3c4bb40646e941b7e483811e8ceb26475200",
+      "case_04": "29f16a2f7b827b0d0829e0ba0dbdda62b7ed6f8297a140f3c75e86952f5f635e"
+    },
+    "note": "哈希标识本次交付材料，不代表运行已执行；实际系统提示词包装、参数和模型配置仍需调用前冻结并记录。材料变更后应更新哈希。"
+  },
+  "planned_runs": [
+    {
+      "planned_run_id": "PLACEHOLDER_case_01_old_assessor_repeat_1",
+      "sample_id": "case_01",
+      "assessor_role": "old_assessor",
+      "repeat_index": 1,
+      "status": "not_run",
+      "actual_request_id": null,
+      "executed_at": null,
+      "raw_response": null,
+      "parsed_result": null,
+      "error": null
+    },
+    {
+      "planned_run_id": "PLACEHOLDER_case_01_old_assessor_repeat_2",
+      "sample_id": "case_01",
+      "assessor_role": "old_assessor",
+      "repeat_index": 2,
+      "status": "not_run",
+      "actual_request_id": null,
+      "executed_at": null,
+      "raw_response": null,
+      "parsed_result": null,
+      "error": null
+    },
+    {
+      "planned_run_id": "PLACEHOLDER_case_01_new_assessor_repeat_1",
+      "sample_id": "case_01",
+      "assessor_role": "new_assessor",
+      "repeat_index": 1,
+      "status": "not_run",
+      "actual_request_id": null,
+      "executed_at": null,
+      "raw_response": null,
+      "parsed_result": null,
+      "error": null
+    },
+    {
+      "planned_run_id": "PLACEHOLDER_case_01_new_assessor_repeat_2",
+      "sample_id": "case_01",
+      "assessor_role": "new_assessor",
+      "repeat_index": 2,
+      "status": "not_run",
+      "actual_request_id": null,
+      "executed_at": null,
+      "raw_response": null,
+      "parsed_result": null,
+      "error": null
+    },
+    {
+      "planned_run_id": "PLACEHOLDER_case_02_old_assessor_repeat_1",
+      "sample_id": "case_02",
+      "assessor_role": "old_assessor",
+      "repeat_index": 1,
+      "status": "not_run",
+      "actual_request_id": null,
+      "executed_at": null,
+      "raw_response": null,
+      "parsed_result": null,
+      "error": null
+    },
+    {
+      "planned_run_id": "PLACEHOLDER_case_02_old_assessor_repeat_2",
+      "sample_id": "case_02",
+      "assessor_role": "old_assessor",
+      "repeat_index": 2,
+      "status": "not_run",
+      "actual_request_id": null,
+      "executed_at": null,
+      "raw_response": null,
+      "parsed_result": null,
+      "error": null
+    },
+    {
+      "planned_run_id": "PLACEHOLDER_case_02_new_assessor_repeat_1",
+      "sample_id": "case_02",
+      "assessor_role": "new_assessor",
+      "repeat_index": 1,
+      "status": "not_run",
+      "actual_request_id": null,
+      "executed_at": null,
+      "raw_response": null,
+      "parsed_result": null,
+      "error": null
+    },
+    {
+      "planned_run_id": "PLACEHOLDER_case_02_new_assessor_repeat_2",
+      "sample_id": "case_02",
+      "assessor_role": "new_assessor",
+      "repeat_index": 2,
+      "status": "not_run",
+      "actual_request_id": null,
+      "executed_at": null,
+      "raw_response": null,
+      "parsed_result": null,
+      "error": null
+    },
+    {
+      "planned_run_id": "PLACEHOLDER_case_03_old_assessor_repeat_1",
+      "sample_id": "case_03",
+      "assessor_role": "old_assessor",
+      "repeat_index": 1,
+      "status": "not_run",
+      "actual_request_id": null,
+      "executed_at": null,
+      "raw_response": null,
+      "parsed_result": null,
+      "error": null
+    },
+    {
+      "planned_run_id": "PLACEHOLDER_case_03_old_assessor_repeat_2",
+      "sample_id": "case_03",
+      "assessor_role": "old_assessor",
+      "repeat_index": 2,
+      "status": "not_run",
+      "actual_request_id": null,
+      "executed_at": null,
+      "raw_response": null,
+      "parsed_result": null,
+      "error": null
+    },
+    {
+      "planned_run_id": "PLACEHOLDER_case_03_new_assessor_repeat_1",
+      "sample_id": "case_03",
+      "assessor_role": "new_assessor",
+      "repeat_index": 1,
+      "status": "not_run",
+      "actual_request_id": null,
+      "executed_at": null,
+      "raw_response": null,
+      "parsed_result": null,
+      "error": null
+    },
+    {
+      "planned_run_id": "PLACEHOLDER_case_03_new_assessor_repeat_2",
+      "sample_id": "case_03",
+      "assessor_role": "new_assessor",
+      "repeat_index": 2,
+      "status": "not_run",
+      "actual_request_id": null,
+      "executed_at": null,
+      "raw_response": null,
+      "parsed_result": null,
+      "error": null
+    },
+    {
+      "planned_run_id": "PLACEHOLDER_case_04_old_assessor_repeat_1",
+      "sample_id": "case_04",
+      "assessor_role": "old_assessor",
+      "repeat_index": 1,
+      "status": "not_run",
+      "actual_request_id": null,
+      "executed_at": null,
+      "raw_response": null,
+      "parsed_result": null,
+      "error": null
+    },
+    {
+      "planned_run_id": "PLACEHOLDER_case_04_old_assessor_repeat_2",
+      "sample_id": "case_04",
+      "assessor_role": "old_assessor",
+      "repeat_index": 2,
+      "status": "not_run",
+      "actual_request_id": null,
+      "executed_at": null,
+      "raw_response": null,
+      "parsed_result": null,
+      "error": null
+    },
+    {
+      "planned_run_id": "PLACEHOLDER_case_04_new_assessor_repeat_1",
+      "sample_id": "case_04",
+      "assessor_role": "new_assessor",
+      "repeat_index": 1,
+      "status": "not_run",
+      "actual_request_id": null,
+      "executed_at": null,
+      "raw_response": null,
+      "parsed_result": null,
+      "error": null
+    },
+    {
+      "planned_run_id": "PLACEHOLDER_case_04_new_assessor_repeat_2",
+      "sample_id": "case_04",
+      "assessor_role": "new_assessor",
+      "repeat_index": 2,
+      "status": "not_run",
+      "actual_request_id": null,
+      "executed_at": null,
+      "raw_response": null,
+      "parsed_result": null,
+      "error": null
+    }
+  ],
+  "result_summary": {
+    "status": "not_run",
+    "completed_calls": 0,
+    "valid_results": 0,
+    "findings": null,
+    "comparability_conclusion": null
+  }
+}
