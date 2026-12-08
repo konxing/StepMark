@@ -3,11 +3,19 @@ import { authorizeAssistantCommand, readAcceptedHabitProposal, readDisplayedHabi
   type OwnedHabit, type ParsedAssistantCommand } from "./assistant-command";
 import { assistantRequestSchema, type AssistantRequest } from "./assistant-request";
 import { CONVERSATION_ANALYSIS_JOB, CONVERSATION_DEFERRED } from "./assistant-conversation";
+import { currentOwnHabitInitiationStatement, groundedHabitInitiationQuote } from "./habit-annotation-grounding";
 
 /** A dependent feedback turn waits without consuming a provider retry attempt. */
 export class PendingHabitCreation extends Error {
   constructor(readonly retryAt: Date) {
     super("ASSISTANT_HABIT_CREATION_PENDING");
+  }
+}
+
+export class PendingHabitFeedback extends PendingHabitCreation {
+  constructor(retryAt: Date) {
+    super(retryAt);
+    this.message = "ASSISTANT_HABIT_FEEDBACK_PENDING";
   }
 }
 
@@ -81,6 +89,44 @@ export async function recoverHabitCreationHistory(db: PrismaClient, userId: stri
     .filter(plan => plan.createdHabit && referencesCreation(body, plan));
   if (related.length !== 1 || habits.some(habit => body.message.includes(habit.title) && habit.id !== related[0]!.createdHabit!.id)) return history;
   return [...history, { role: "assistant" as const, text: `已建立「${related[0]!.createdHabit!.title}」。` }];
+}
+
+/** Wait for the exact preceding completion, never synthesize its event or feeling. */
+export async function waitForPreviousHabitFeedback(db: PrismaClient, userId: string, body: AssistantRequest,
+  habits: readonly OwnedHabit[], previousConversationRequestId: string | undefined, now = new Date()) {
+  if (body.responseMode !== "conversation" || !previousConversationRequestId ||
+      /\d{4}-\d{2}-\d{2}|今天|昨天|前天|明天|后天|今早|昨晚|刚才|刚刚|上午|下午|早上|晚上|中午|今晚|星期|周[一二三四五六日天]|\d+[月日号]/u.test(body.message)) return;
+  const history = body.history ?? [];
+  const target = recentHabitContext(history, habits);
+  if (target.length !== 1 || habits.some(habit => habit.id !== target[0]!.id && body.message.includes(habit.title))) return;
+  const noRecord = /(?:不要|别|不用|无需|不许|不想|不希望)(?:(?:帮|为|给)我)?(?:记录|记下|保存|存档)/u;
+  if (noRecord.test(body.message) || !currentOwnHabitInitiationStatement(body.message)) return;
+  const quote = body.message.match(/[^。！？!?；;\r\n]+[。！？!?；;]?/gu)?.find(sentence => sentence.length <= 180 &&
+    [0, 1, 2, 3, 4].some(level => groundedHabitInitiationQuote(body.message, sentence, level)));
+  if (!quote) return;
+  const probe: ParsedAssistantCommand = { intent: "record_reflection", habitId: target[0]!.id,
+    title: null, action: null, cue: null, status: null, when: null, initiationLevel: null,
+    confidence: 1, quote, reply: "", requestRefit: false };
+  // This high-confidence probe decides only whether to WAIT. Its command and
+  // provisional feeling are never executed, persisted or supplied as evidence.
+  if (authorizeAssistantCommand(probe, body.message, habits, history).intent !== "record_reflection") return;
+  const previousMessage = history.filter(turn => turn.role === "user").at(-1)?.text;
+  if (!previousMessage || noRecord.test(previousMessage)) return;
+  const previous = await db.modelFitJob.findFirst({ where: {
+    userId, subjectType: "conversation", subjectId: previousConversationRequestId, jobType: CONVERSATION_ANALYSIS_JOB
+  }, select: { inputPayload: true, status: true, lastError: true, notBefore: true } });
+  if (!previous || (previous.status !== "PENDING" && previous.status !== "CLAIMED" &&
+      !(previous.status === "SKIPPED" && previous.lastError === CONVERSATION_DEFERRED))) return;
+  const parsed = assistantRequestSchema.safeParse((previous.inputPayload as { body?: unknown } | null)?.body);
+  if (!parsed.success || parsed.data.message !== previousMessage || parsed.data.responseMode !== "conversation") return;
+  const date = /\d{4}-\d{2}-\d{2}/u.exec(previousMessage)?.[0];
+  const when = previousMessage.includes("昨天") ? "yesterday" : /今天|刚才|刚刚|上午|下午|早上|中午|晚上|今晚/u.test(previousMessage) ? "today" : null;
+  if (!date && !when) return;
+  const completion = authorizeAssistantCommand({ ...probe, intent: "record_opportunity", status: "done", when,
+    occurredOn: date ?? null, quote: null }, previousMessage, habits, history);
+  if (completion.intent !== "record_opportunity" || completion.target?.id !== target[0]!.id) return;
+  throw new PendingHabitFeedback(previous.notBefore && previous.notBefore > now
+    ? previous.notBefore : new Date(now.getTime() + 2_000));
 }
 
 export async function waitForPendingHabitCreation(

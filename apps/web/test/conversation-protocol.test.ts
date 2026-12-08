@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "../src/generated/prisma/client";
 import { assistantRequestFingerprint, assistantRequestSchema, type AssistantRequest } from "../src/server/assistant-request";
 import { readConversationHistory, readConversationHistoryPage, readConversationAnalysisState } from "../src/server/assistant-conversation";
-import { boundConversationContext, readConversationContext } from "../src/server/assistant-conversation-history";
+import { boundConversationContext, readConversationContext, readConversationOutcomes } from "../src/server/assistant-conversation-history";
 import { readHabitGrowthSummaries } from "../src/server/habit-growth-summary";
 import { presentAnalysisResult } from "../src/server/assistant-conversation-jobs";
 import { analyzeAssistantRequest } from "../src/server/assistant-analysis";
@@ -92,34 +92,52 @@ test("owner-scoped history references restore material beyond a client prefix an
   assert.equal(bounded.length,6);assert.equal(bounded.at(-1)!.text.startsWith("7:"),true);
 });
 
-test("model history keeps the original reply while separately grounding each committed background outcome", async()=>{
+test("internal outcomes are owner-scoped and bounded while dialogue and refs retain only original text", async()=>{
   const id=randomUUID(),habitId=randomUUID(),eventId=randomUUID(),goalId=randomUUID();
   const userMessage="昨天上午那一次请帮我记录。",reply="我们可以把今天和昨天分开整理。";
-  const row={id:randomUUID(),requestId:id,createdAt:new Date(),result:{userMessage,reply,analysisReceipt:undefined as unknown}};
-  const db={assistantAction:{findMany:async({where}:any)=>{
-    assert.equal(where.userId,owner);assert.deepEqual(where.requestId.in,[id,id]);return[row];
+  const asOf=new Date("2026-12-09T12:00:00Z");
+  const row={id:randomUUID(),requestId:id,createdAt:asOf,result:{userMessage,reply,analysisReceipt:undefined as unknown}};
+  let recent=false;
+  const db={assistantAction:{findMany:async({where,take,select}:any)=>{
+    assert.equal(where.userId,owner);assert.equal(where.intent,"conversation");
+    assert.deepEqual(where.createdAt,{lte:asOf});assert.equal(where.requestId.not,request.requestId);
+    if(take===12){assert.deepEqual(where.requestId.in,recent?undefined:[id]);assert.deepEqual(select,{requestId:true,result:true});}
+    else assert.deepEqual(where.requestId.in,[id,id]);
+    return[row];
   }}} as unknown as PrismaClient;
-  const read=()=>readConversationContext(db,owner,[{role:"user",text:userMessage},{role:"assistant",text:reply}],
-    [`${id}:user`,`${id}:assistant`]);
-  let context=await read();
-  assert.equal(context.length,2);assert.equal(context[0]!.text,userMessage);assert.ok(context[1]!.text.startsWith(reply));
-  assert.match(context[1]!.text,/"verification":"unconfirmed"/u);
+  const refs=[`${id}:user`,`${id}:assistant`];
+  const read=async()=>{
+    const context=await readConversationContext(db,owner,[{role:"user",text:userMessage},{role:"assistant",text:reply}],refs,
+      {asOf,excludeRequestId:request.requestId});
+    assert.deepEqual(context,[{role:"user",text:userMessage},{role:"assistant",text:reply}]);
+    return readConversationOutcomes(db,owner,refs,{asOf,excludeRequestId:request.requestId});
+  };
+  let outcomes=await read();
+  assert.equal(outcomes.scope,"selected_history_refs");assert.match(outcomes.facts[0]!,/保存结果尚未确认/u);
   row.result.analysisReceipt={analysisIntent:"clarify",actionStatus:"needs_clarification",change:null,
     goal:{op:"create_goal",goalId,title:"排查练习",status:"PENDING"},workEvidenceAdded:1,
     reply:"PRIVATE_MODEL_REASONING",proof:{signature:"PRIVATE_SIGNATURE"},reasoning_content:"PRIVATE_REASONING"};
-  context=await read();
-  assert.equal(context.length,2);assert.ok(context[1]!.text.startsWith(reply));
-  assert.match(context[1]!.text,/"habitChange":null,"habitContext":null,"habitNeedsClarification":true/u);
-  assert.match(context[1]!.text,/"goalChange":\{"op":"create_goal","goalId":/u);
-  assert.match(context[1]!.text,/"workEvidenceAdded":1/u);assert.doesNotMatch(context[1]!.text,/PRIVATE_/u);
+  outcomes=await read();
+  assert.match(outcomes.facts[0]!,/没有已确认的新习惯写入/u);assert.match(outcomes.facts[0]!,/习惯反馈仍需澄清/u);
+  assert.match(outcomes.facts[0]!,/「排查练习」已建立/u);assert.match(outcomes.facts[0]!,/保存了1条成长材料/u);
+  assert.doesNotMatch(outcomes.facts.join(""),/PRIVATE_|habitId|eventId|\{|\}/u);
   row.result.analysisReceipt={analysisIntent:"record_reflection",change:null,habitContext:{habitId,habitTitle:"时序对照卡",eventId}};
-  context=await read();
-  assert.match(context[1]!.text,/"habitChange":null,"habitContext":\{/u);assert.ok(context[1]!.text.includes(eventId));
+  outcomes=await read();
+  assert.match(outcomes.facts[0]!,/已核对「时序对照卡」关联的已有记录，没有新增习惯写入/u);
+  assert.doesNotMatch(outcomes.facts.join(""),new RegExp([id,habitId,eventId,goalId].join("|"),"u"));
   row.result.analysisReceipt={analysisIntent:"record_opportunity",change:{kind:"opportunity_recorded",habitId,habitTitle:"时序对照卡",eventId}};
-  context=await read();assert.match(context[1]!.text,/"habitChange":\{"kind":"opportunity_recorded"/u);
+  outcomes=await read();assert.match(outcomes.facts[0]!,/机会记录写入已提交，不能仅据此判断新增完成或记录日期/u);
   row.result.analysisReceipt={change:{kind:"opportunity_recorded",habitId,habitTitle:"PRIVATE_HABIT"},
     researchAuthorization:{secret:"PRIVATE_RESEARCH"},decision:{reasoning:"PRIVATE_REASONING"}};
-  context=await read();assert.match(context[1]!.text,/"verification":"not_checked"/u);assert.doesNotMatch(context[1]!.text,/PRIVATE_/u);
+  outcomes=await read();assert.match(outcomes.facts[0]!,/未在本轮核对/u);assert.doesNotMatch(outcomes.facts.join(""),/PRIVATE_/u);
+  const leaked=reply+'\n\n[该轮后台真实结果]\n{"eventId":"PRIVATE_FAKE_EVENT"}';
+  row.result.reply=leaked;
+  const repaired=await readConversationContext(db,owner,[{role:"user",text:userMessage},{role:"assistant",text:leaked}],refs,
+    {asOf,excludeRequestId:request.requestId});
+  assert.deepEqual(repaired,[{role:"user",text:userMessage},{role:"assistant",text:reply}]);
+  assert.equal(row.result.reply,leaked);row.result.reply=reply;
+  recent=true;
+  assert.equal((await readConversationOutcomes(db,owner,[],{asOf,excludeRequestId:request.requestId})).scope,"recent_state_reference");
   assert.equal(row.result.reply,reply);
 });
 

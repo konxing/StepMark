@@ -50,12 +50,12 @@ export function boundConversationContext(messages: AssistantHistory): AssistantH
 
 function contextAnalysisOutcome(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value))
-    return { verification: "unconfirmed" };
+    return { verification: "unconfirmed" as const };
   const receipt = value as Record<string, unknown>;
   // Research receipts need a fresh authorization projection. This context
   // path deliberately reads only business facts and performs no such lookup.
   if ("researchAuthorization" in receipt || "decision" in receipt)
-    return { verification: "not_checked" };
+    return { verification: "not_checked" as const };
   const reference = (value: unknown) => {
     if (!value || typeof value !== "object" || Array.isArray(value)) return null;
     const item = value as Record<string, unknown>;
@@ -78,7 +78,7 @@ function contextAnalysisOutcome(value: unknown) {
         ...(typeof rawGoal.status === "string" ? { status: rawGoal.status } : {}),
         ...(typeof rawGoal.replayed === "boolean" ? { replayed: rawGoal.replayed } : {}) }
     : null;
-  return { verification: "committed_receipt",
+  return { verification: "committed_receipt" as const,
     ...(typeof receipt.analysisIntent === "string" &&
       ["create_habit", "record_opportunity", "record_reflection", "check_progress", "chat", "clarify"].includes(receipt.analysisIntent)
       ? { analysisIntent: receipt.analysisIntent } : {}),
@@ -89,16 +89,65 @@ function contextAnalysisOutcome(value: unknown) {
       ? { workEvidenceAdded: receipt.workEvidenceAdded } : {}) };
 }
 
+function modelHistoryText(text: string) {
+  // Remove only the internal tail emitted by the unpublished context version.
+  // Persisted replies and the user-visible history API remain untouched.
+  return text.replace(/(?:^|(?:\r?\n){1,2})\[该轮后台真实结果\](?:\r?\n|$)[\s\S]*$/u, "");
+}
+
 function rowMessages(row: HistoryRow): AssistantHistory {
-  const data = row.result as { userMessage?: string; reply?: string; analysisReceipt?: unknown } | null;
+  const data = row.result as { userMessage?: string; reply?: string } | null;
   return data && typeof data.userMessage === "string" && typeof data.reply === "string"
-    ? [{ role: "user", text: data.userMessage }, { role: "assistant", text: data.reply +
-        `\n\n[该轮后台真实结果]\n${JSON.stringify(contextAnalysisOutcome(data.analysisReceipt))}` }] : [];
+    ? [{ role: "user", text: data.userMessage }, { role: "assistant", text: modelHistoryText(data.reply) }] : [];
+}
+
+function contextAnalysisFact(value: unknown) {
+  const outcome = contextAnalysisOutcome(value);
+  if (outcome.verification === "unconfirmed") return "该轮保存结果尚未确认，不能据此断定已保存或失败。";
+  if (outcome.verification === "not_checked") return "该轮结果未在本轮核对，不能据此确认保存情况。";
+  const facts: string[] = [];
+  if (outcome.habitChange) {
+    const title = `「${outcome.habitChange.habitTitle}」`;
+    facts.push(outcome.habitChange.kind === "habit_created" ? `${title}习惯建档已提交`
+      : outcome.habitChange.kind === "reflection_recorded" ? `${title}感受记录已提交，不代表新增完成`
+        : `${title}机会记录写入已提交，不能仅据此判断新增完成或记录日期`);
+  } else if (outcome.habitContext) facts.push(`已核对「${outcome.habitContext.habitTitle}」关联的已有记录，没有新增习惯写入`);
+  else facts.push("该轮没有已确认的新习惯写入");
+  if (outcome.habitNeedsClarification) facts.push("习惯反馈仍需澄清，未明确的部分不能视为已保存");
+  if (outcome.goalChange) {
+    const title = typeof outcome.goalChange.title === "string" ? `「${outcome.goalChange.title}」` : "目标";
+    facts.push(outcome.goalChange.op === "create_goal" ? `${title}已建立`
+      : outcome.goalChange.op === "record_progress" ? `${title}进展${outcome.goalChange.replayed ? "已核对，未重复累计" : "写入已提交"}`
+        : outcome.goalChange.op === "change_status" ? `${title}状态更新已提交` : `${title}关联已提交`);
+  }
+  if (typeof outcome.workEvidenceAdded === "number") facts.push(`该轮保存了${outcome.workEvidenceAdded}条成长材料`);
+  return facts.join("；") + "。";
+}
+
+/** Internal state reference, kept separate from original dialogue and queued snapshots. */
+export async function readConversationOutcomes(db: PrismaClient, userId: string, refs: readonly string[] = [],
+  options: { asOf?: Date; excludeRequestId?: string } = {}) {
+  const selectedIds = [...new Set(refs.flatMap(ref => {
+    const match = historyRef.exec(ref);
+    return match ? [match[1]!] : [];
+  }))];
+  const rows = await db.assistantAction.findMany({
+    where: { userId, intent: "conversation", createdAt: { lte: options.asOf ?? new Date() },
+      requestId: { ...(selectedIds.length ? { in: selectedIds } : {}),
+        ...(options.excludeRequestId ? { not: options.excludeRequestId } : {}) } },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 12,
+    select: { requestId: true, result: true }
+  });
+  return { scope: selectedIds.length ? "selected_history_refs" : "recent_state_reference",
+    facts: rows.reverse().map((row, index) => `历史第${index + 1}轮：` +
+      contextAnalysisFact((row.result as { analysisReceipt?: unknown } | null)?.analysisReceipt)) };
 }
 
 /** Resolve owner-scoped stable references to the complete saved original, never a client prefix. */
 export async function readConversationContext(db: PrismaClient, userId: string,
   history: AssistantHistory = [], refs: readonly string[] = [], options: { asOf?: Date; excludeRequestId?: string } = {}): Promise<AssistantHistory> {
+  const modelHistory = history.map(message => message.role === "assistant"
+    ? { ...message, text: modelHistoryText(message.text) } : message);
   const parsed = refs.flatMap(ref => {
     const match = historyRef.exec(ref);
     return match ? [{ id: match[1]!, role: match[2]! as "user" | "assistant" }] : [];
@@ -117,12 +166,12 @@ export async function readConversationContext(db: PrismaClient, userId: string,
       return original ? [original] : [];
     });
     // Unsaved client messages still belong to this request; referenced originals always win.
-    const unsaved = history.filter(message => !complete.some(saved => saved.role === message.role &&
+    const unsaved = modelHistory.filter(message => !complete.some(saved => saved.role === message.role &&
       (saved.text === message.text || saved.text.startsWith(message.text))));
     return boundConversationContext([...complete, ...unsaved]);
   }
   const saved = [...rows].reverse().flatMap(rowMessages);
-  const unsaved = history.filter(message => !saved.some(original => original.role === message.role &&
+  const unsaved = modelHistory.filter(message => !saved.some(original => original.role === message.role &&
     (original.text === message.text || original.text.startsWith(message.text))));
   return boundConversationContext([...saved, ...unsaved]);
 }

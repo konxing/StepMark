@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import type { PrismaClient } from "../src/generated/prisma/client";
 import type { AssistantRequest } from "../src/server/assistant-request";
 import { authorizeAssistantCommand, type ParsedAssistantCommand } from "../src/server/assistant-command";
-import { PendingHabitCreation, readPendingHabitCreationContext, recoverHabitCreationHistory, waitForPendingHabitCreation } from "../src/server/assistant-conversation-dependency";
+import { PendingHabitCreation, PendingHabitFeedback, readPendingHabitCreationContext, recoverHabitCreationHistory,
+  waitForPendingHabitCreation, waitForPreviousHabitFeedback } from "../src/server/assistant-conversation-dependency";
 
 const owner = "00000000-0000-4000-8000-000000000001";
 const parentId = "00000000-0000-4000-8000-000000000002";
@@ -120,4 +121,40 @@ test("an unresolved response never becomes a saved habit when interpretation dec
   const db = store(true, declined, { change: null }).db;
   assert.deepEqual(await readPendingHabitCreationContext(db, owner, body, []), []);
   assert.deepEqual(await recoverHabitCreationHistory(db, owner, body, []), body.history);
+});
+
+test("an undated own feeling waits only for its exact preceding pending completion", async () => {
+  const habit = { id: "00000000-0000-4000-8000-000000000004", title: "先列假设" };
+  const other = { id: "00000000-0000-4000-8000-000000000005", title: "阅读" };
+  const previous = { ...body, message: "今天上午完成了先列假设。" };
+  const feeling: AssistantRequest = { ...body, message: "这次开始得很自然，不用刻意提醒。", history: [
+    { role: "user", text: previous.message }, { role: "assistant", text: "先列假设这次开始时感觉怎么样？" }
+  ] };
+  const retryAt = new Date(now.getTime() + 10_000);
+  let status = "PENDING", parentBody = previous, lastError: string | null = null, queries = 0;
+  const db = { modelFitJob: { findFirst: async ({ where, select }: any) => {
+    queries++;
+    assert.deepEqual(where, { userId: owner, subjectType: "conversation", subjectId: parentId, jobType: "conversation_analysis" });
+    assert.deepEqual(select, { inputPayload: true, status: true, lastError: true, notBefore: true });
+    return { inputPayload: { body: parentBody }, status, lastError, notBefore: retryAt };
+  } } } as unknown as PrismaClient;
+  const wait = (input = feeling) => waitForPreviousHabitFeedback(db, owner, input, [habit, other], parentId, now);
+  for (const pending of ["PENDING", "CLAIMED", "SKIPPED"]) {
+    status = pending;lastError = pending === "SKIPPED" ? "CONVERSATION_AWAITING_CAPACITY" : null;
+    await assert.rejects(wait(), (error: unknown) => error instanceof PendingHabitFeedback &&
+      error instanceof PendingHabitCreation && error.retryAt.getTime() === retryAt.getTime());
+  }
+  for (const terminal of ["DONE", "FAILED", "CANCELLED", "SKIPPED"]) {
+    status = terminal;lastError = null;await wait();
+  }
+  status = "PENDING";parentBody = { ...previous, message: "另一条完成反馈。" };await wait();
+  parentBody = { ...previous, message: "假设今天上午完成了先列假设。" };
+  await wait({ ...feeling, history: [{ role: "user", text: parentBody.message }, feeling.history![1]!] });
+  parentBody = previous;
+  const before = queries;
+  for (const message of ["假设我这次开始得很自然。", "我的朋友这次开始得很自然。", "这次开始得很自然，不要保存。",
+    "昨天开始得很自然。", "2026-12-07开始得很自然。", "阅读这次开始得很自然。", "现在聊天感觉很好。"])
+    await wait({ ...feeling, message });
+  await waitForPreviousHabitFeedback({} as PrismaClient, owner, feeling, [habit], undefined, now);
+  assert.equal(queries, before);
 });

@@ -35,7 +35,7 @@ import { findPracticeFeedbackEvidence } from "@/server/assistant-practice-action
 import { readAssistantPersonalContext } from "@/server/assistant-personal-context";
 import { readConversationContext } from "./assistant-conversation-history";
 import { completedConversationHabit, groundConversationReflectionEvent, readAssistantHabitEventContext, readPreviousConversationHabit, validatedConversationRetelling } from "./assistant-habit-event-context";
-import { PendingHabitCreation, readPendingHabitCreationContext, recoverHabitCreationHistory, waitForPendingHabitCreation } from "./assistant-conversation-dependency";
+import { PendingHabitCreation, readPendingHabitCreationContext, recoverHabitCreationHistory, waitForPendingHabitCreation, waitForPreviousHabitFeedback } from "./assistant-conversation-dependency";
 
 import type { AssistantRequest } from "./assistant-request";
 import type { PrismaClient } from "@/generated/prisma/client";
@@ -56,6 +56,8 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
       : body.history?.length || body.historyRefs?.length
         ? await readConversationContext(db, ownerId, body.history, body.historyRefs,
             { asOf: contextAt, excludeRequestId: body.requestId }) : [];
+    await waitForPreviousHabitFeedback(db, ownerId, { ...body, history: savedHistory }, habits,
+      previousConversationRequestId, contextAt);
     const previousHabit = await readPreviousConversationHabit(db, ownerId, body, habits, previousConversationRequestId);
     const createdContext = body.responseMode === "conversation" && savedHistory.length > (body.history?.length ?? 0)
       ? recentHabitContext(savedHistory, habits) : [];
