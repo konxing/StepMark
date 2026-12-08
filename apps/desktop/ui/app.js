@@ -753,7 +753,7 @@ function initialize() {
   });
   el("composer").addEventListener("submit", sendQuestion);
   el("question").addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" || !event.ctrlKey || event.isComposing || event.keyCode === 229 || el("send").disabled) return;
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229 || el("send").disabled) return;
     event.preventDefault();
     el("composer").requestSubmit();
   });
