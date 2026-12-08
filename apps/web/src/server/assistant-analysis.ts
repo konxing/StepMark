@@ -9,7 +9,7 @@ import {
 } from "@/server/assistant-decision-application";
 import { hasAssistantRequestAttempt } from "@/server/assistant-request-claim";
 import { projectAssistantResult } from "@/server/assistant-receipt";
-import { authorizeAssistantCommand, requestsHabitCreation } from "@/server/assistant-command";
+import { authorizeAssistantCommand, recentHabitContext, requestsHabitCreation } from "@/server/assistant-command";
 import { authorizeConversationalGoalAction } from "@/server/assistant-goal-command";
 import { executeAssistantCommand } from "@/server/assistant-execute";
 import {
@@ -57,6 +57,9 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
         ? await readConversationContext(db, ownerId, body.history, body.historyRefs,
             { asOf: contextAt, excludeRequestId: body.requestId }) : [];
     const previousHabit = await readPreviousConversationHabit(db, ownerId, body, habits, previousConversationRequestId);
+    const createdContext = body.responseMode === "conversation" && savedHistory.length > (body.history?.length ?? 0)
+      ? recentHabitContext(savedHistory, habits) : [];
+    const conversationHabit = previousHabit ?? (createdContext.length === 1 ? createdContext[0] : undefined);
     const history = previousHabit ? [...savedHistory, { role: "assistant" as const,
       text: `上一轮已核对的习惯记录：「${previousHabit.title}」。` }] : savedHistory;
     const contextualBody = { ...body, history };
@@ -87,6 +90,7 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
       ]);
       const personalGrowth = await readAssistantPersonalContext(db, ownerId, contextualBody, goals, habits,
         practice ? Buffer.byteLength(JSON.stringify(practice), "utf8") : 0, history.at(-1)?.text);
+      if (pendingHabitPlans.length) await waitForPendingHabitCreation(db, ownerId, contextualBody, null, habits);
       let decisionError: string | undefined;
       let providerCall: AiCompletionDiagnostics | undefined;
       const proposal = await proposeAssistantCommand(
@@ -101,6 +105,7 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
         }, ...(growth.prompt ? { growth: growth.prompt } : {}),
           ...(practice ? { practice } : {}), ...(habitEvents.length ? { habitEvents } : {}),
           ...(pendingHabitPlans.length ? { pendingHabitPlans } : {}),
+          ...(conversationHabit ? { conversationHabit } : {}),
           ...(body.responseMode === "conversation" ? { backgroundConversation: true } : {}),
           ...(catalogFeedback ? { catalogFeedback } : {}),
           ...(personalGrowth ? { personalGrowth } : {}), ...(decision ? {

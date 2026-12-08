@@ -48,10 +48,52 @@ export function boundConversationContext(messages: AssistantHistory): AssistantH
   return retained;
 }
 
+function contextAnalysisOutcome(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    return { verification: "unconfirmed" };
+  const receipt = value as Record<string, unknown>;
+  // Research receipts need a fresh authorization projection. This context
+  // path deliberately reads only business facts and performs no such lookup.
+  if ("researchAuthorization" in receipt || "decision" in receipt)
+    return { verification: "not_checked" };
+  const reference = (value: unknown) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const item = value as Record<string, unknown>;
+    if (typeof item.habitId !== "string" || typeof item.habitTitle !== "string") return null;
+    return { habitId: item.habitId, habitTitle: item.habitTitle,
+      ...(typeof item.eventId === "string" ? { eventId: item.eventId } : {}) };
+  };
+  const rawChange = receipt.change as Record<string, unknown> | null | undefined;
+  const changedHabit = reference(rawChange);
+  const habitChange = changedHabit && typeof rawChange?.kind === "string" &&
+    ["habit_created", "opportunity_recorded", "reflection_recorded"].includes(rawChange.kind)
+    ? { kind: rawChange!.kind, ...changedHabit,
+        ...(typeof rawChange!.reflectionId === "string" ? { reflectionId: rawChange!.reflectionId } : {}) }
+    : null;
+  const rawGoal = receipt.goal as Record<string, unknown> | null | undefined;
+  const goalChange = rawGoal && typeof rawGoal.goalId === "string" && typeof rawGoal.op === "string" &&
+    ["create_goal", "record_progress", "change_status", "link"].includes(rawGoal.op)
+    ? { op: rawGoal.op, goalId: rawGoal.goalId,
+        ...(typeof rawGoal.title === "string" ? { title: rawGoal.title } : {}),
+        ...(typeof rawGoal.status === "string" ? { status: rawGoal.status } : {}),
+        ...(typeof rawGoal.replayed === "boolean" ? { replayed: rawGoal.replayed } : {}) }
+    : null;
+  return { verification: "committed_receipt",
+    ...(typeof receipt.analysisIntent === "string" &&
+      ["create_habit", "record_opportunity", "record_reflection", "check_progress", "chat", "clarify"].includes(receipt.analysisIntent)
+      ? { analysisIntent: receipt.analysisIntent } : {}),
+    habitChange, habitContext: reference(receipt.habitContext),
+    habitNeedsClarification: receipt.actionStatus === "needs_clarification" || receipt.analysisIntent === "clarify",
+    goalChange,
+    ...(typeof receipt.workEvidenceAdded === "number" && Number.isSafeInteger(receipt.workEvidenceAdded) && receipt.workEvidenceAdded >= 0
+      ? { workEvidenceAdded: receipt.workEvidenceAdded } : {}) };
+}
+
 function rowMessages(row: HistoryRow): AssistantHistory {
-  const data = row.result as { userMessage?: string; reply?: string } | null;
+  const data = row.result as { userMessage?: string; reply?: string; analysisReceipt?: unknown } | null;
   return data && typeof data.userMessage === "string" && typeof data.reply === "string"
-    ? [{ role: "user", text: data.userMessage }, { role: "assistant", text: data.reply }] : [];
+    ? [{ role: "user", text: data.userMessage }, { role: "assistant", text: data.reply +
+        `\n\n[该轮后台真实结果]\n${JSON.stringify(contextAnalysisOutcome(data.analysisReceipt))}` }] : [];
 }
 
 /** Resolve owner-scoped stable references to the complete saved original, never a client prefix. */

@@ -66,6 +66,7 @@ test("a stale owned model ID or prior feeling quote cannot bypass the accepted c
   const { db } = store();
   const other = { id: owner, title: "阅读" };
   const current = { ...body, message: "今天上午做了。" };
+  await assert.rejects(waitForPendingHabitCreation(db, owner, current, null, [other], now), PendingHabitCreation);
   await assert.rejects(waitForPendingHabitCreation(db, owner, current,
     { ...proposal, habitId: other.id, intent: "record_reflection", when: null, confidence: .6, quote: "这次开始得很自然" },
     [other], now), PendingHabitCreation);

@@ -84,10 +84,12 @@ export async function recoverHabitCreationHistory(db: PrismaClient, userId: stri
 }
 
 export async function waitForPendingHabitCreation(
-  db: PrismaClient, userId: string, body: AssistantRequest, proposal: ParsedAssistantCommand,
+  db: PrismaClient, userId: string, body: AssistantRequest, modelProposal: ParsedAssistantCommand | null,
   habits: readonly OwnedHabit[], now = new Date()
 ) {
-  if (proposal.intent !== "record_opportunity" && proposal.intent !== "record_reflection") return;
+  if (modelProposal && modelProposal.intent !== "record_opportunity" && modelProposal.intent !== "record_reflection") return;
+  const proposal: ParsedAssistantCommand = modelProposal ?? { intent: "chat", habitId: null, title: null, action: null,
+    cue: null, status: null, when: null, initiationLevel: null, confidence: 0, quote: null, reply: "", requestRefit: false };
   // An explicitly named owned target is independent. A model-selected ID alone
   // cannot override this conversation's accepted, still-pending proposal.
   if (habits.some(({ title }) => body.message.includes(title))) return;

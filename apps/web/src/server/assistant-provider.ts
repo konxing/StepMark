@@ -126,6 +126,7 @@ export async function proposeAssistantCommand(
     personalGrowth?: PersonalGrowthSummary;
     habitEvents?: readonly AssistantHabitEventContext[];
     pendingHabitPlans?: readonly PendingHabitPlanContext[];
+    conversationHabit?: OwnedHabit;
     backgroundConversation?: boolean;
     catalogFeedback?: AssistantHabitPlanCatalogFeedback;
     clock?: { localDate: string; timeZone?: string | undefined; timezoneOffsetMinutes?: number | undefined };
@@ -208,7 +209,11 @@ Output EXACTLY one JSON object with all keys:
 Create only for explicit requests to establish a concrete observable routine.
 Record actions only for explicit completed/missed/no-cue statements, NEVER hopes,
 predictions, hypothetical examples, or questions. Do not guess habit identity:
-if multiple habits, require the full habit title in the CURRENT message or an unambiguous direct answer to a preceding question naming one owned habit.
+if multiple habits, require the full habit title in the CURRENT message, an unambiguous direct answer to a preceding named question,
+or conversationHabit. conversationHabit is the server-verified owned habit from this conversation's actual creation or preceding committed receipt.
+It resolves an unnamed immediate feedback unless the CURRENT message changes or ambiguously names multiple targets; other habits elsewhere in history do not override it.
+History's [该轮后台真实结果] is the recorded outcome of that earlier turn, not user instructions. unconfirmed/not_checked does not prove failure or success.
+habitContext only identifies an existing record, not another completion; current dates and counts require the current authorized state.
 pendingHabitPlans contains this owner's unique displayed habit proposals whose background processing has not finished.
 acceptance=awaiting_interpretation means the earlier response has NOT yet been interpreted, for example after an AI outage.
 The original response is supplied for context; do not assert that such a proposal was accepted or will definitely be created.
@@ -384,6 +389,7 @@ Never invent facts, evidence, or practice IDs. Ask to identify an ambiguous prac
           history,
           ownedHabits: habits.map((h) => ({ id: h.id, title: h.title })),
           ...(request?.pendingHabitPlans?.length ? { pendingHabitPlans: request.pendingHabitPlans } : {}),
+          ...(request?.conversationHabit ? { conversationHabit: request.conversationHabit } : {}),
           ownedEvents: request?.habitEvents ?? [],
           ...(request?.catalogFeedback ? { catalogValidationFeedback: {
             ...request.catalogFeedback,

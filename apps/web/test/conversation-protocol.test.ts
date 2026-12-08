@@ -92,6 +92,37 @@ test("owner-scoped history references restore material beyond a client prefix an
   assert.equal(bounded.length,6);assert.equal(bounded.at(-1)!.text.startsWith("7:"),true);
 });
 
+test("model history keeps the original reply while separately grounding each committed background outcome", async()=>{
+  const id=randomUUID(),habitId=randomUUID(),eventId=randomUUID(),goalId=randomUUID();
+  const userMessage="昨天上午那一次请帮我记录。",reply="我们可以把今天和昨天分开整理。";
+  const row={id:randomUUID(),requestId:id,createdAt:new Date(),result:{userMessage,reply,analysisReceipt:undefined as unknown}};
+  const db={assistantAction:{findMany:async({where}:any)=>{
+    assert.equal(where.userId,owner);assert.deepEqual(where.requestId.in,[id,id]);return[row];
+  }}} as unknown as PrismaClient;
+  const read=()=>readConversationContext(db,owner,[{role:"user",text:userMessage},{role:"assistant",text:reply}],
+    [`${id}:user`,`${id}:assistant`]);
+  let context=await read();
+  assert.equal(context.length,2);assert.equal(context[0]!.text,userMessage);assert.ok(context[1]!.text.startsWith(reply));
+  assert.match(context[1]!.text,/"verification":"unconfirmed"/u);
+  row.result.analysisReceipt={analysisIntent:"clarify",actionStatus:"needs_clarification",change:null,
+    goal:{op:"create_goal",goalId,title:"排查练习",status:"PENDING"},workEvidenceAdded:1,
+    reply:"PRIVATE_MODEL_REASONING",proof:{signature:"PRIVATE_SIGNATURE"},reasoning_content:"PRIVATE_REASONING"};
+  context=await read();
+  assert.equal(context.length,2);assert.ok(context[1]!.text.startsWith(reply));
+  assert.match(context[1]!.text,/"habitChange":null,"habitContext":null,"habitNeedsClarification":true/u);
+  assert.match(context[1]!.text,/"goalChange":\{"op":"create_goal","goalId":/u);
+  assert.match(context[1]!.text,/"workEvidenceAdded":1/u);assert.doesNotMatch(context[1]!.text,/PRIVATE_/u);
+  row.result.analysisReceipt={analysisIntent:"record_reflection",change:null,habitContext:{habitId,habitTitle:"时序对照卡",eventId}};
+  context=await read();
+  assert.match(context[1]!.text,/"habitChange":null,"habitContext":\{/u);assert.ok(context[1]!.text.includes(eventId));
+  row.result.analysisReceipt={analysisIntent:"record_opportunity",change:{kind:"opportunity_recorded",habitId,habitTitle:"时序对照卡",eventId}};
+  context=await read();assert.match(context[1]!.text,/"habitChange":\{"kind":"opportunity_recorded"/u);
+  row.result.analysisReceipt={change:{kind:"opportunity_recorded",habitId,habitTitle:"PRIVATE_HABIT"},
+    researchAuthorization:{secret:"PRIVATE_RESEARCH"},decision:{reasoning:"PRIVATE_REASONING"}};
+  context=await read();assert.match(context[1]!.text,/"verification":"not_checked"/u);assert.doesNotMatch(context[1]!.text,/PRIVATE_/u);
+  assert.equal(row.result.reply,reply);
+});
+
 test("an archived query answer remains attached to its conversation after receipt expiry",async()=>{
   const analysisId=randomUUID();
   const row={id:randomUUID(),createdAt:new Date(),requestId:request.requestId,result:{userMessage:"现在怎么样？",reply:"让我核对当前记录。",
