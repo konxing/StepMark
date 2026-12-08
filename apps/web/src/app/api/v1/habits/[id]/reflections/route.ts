@@ -3,6 +3,7 @@ import { z } from "zod";
 import { habitReflectionSchema } from "@stepmark/contracts";
 import { getDb } from "@/server/db";
 import { findOwnHabit } from "@/server/habit-service";
+import { reflectionObservedLocalDate } from "@/server/habit-reflection-date";
 import {
   ApiError,
   boundedJson,
@@ -44,6 +45,7 @@ export async function GET(request: NextRequest, ctx: Context) {
         executionLevel: true,
         timePrecision: true,
         observedAt: true,
+        observedLocalDate: true,
         sourceQuote: true,
         contextQuote: true,
         reviewStatus: true,
@@ -107,6 +109,7 @@ export async function POST(request: NextRequest, ctx: Context) {
           executionLevel: body.executionLevel ?? null,
           timePrecision: body.timePrecision ?? "unknown",
           observedAt: body.observedAt ? new Date(body.observedAt) : null,
+          observedLocalDate: body.eventId ? null : reflectionObservedLocalDate(body),
           aiConsent: body.aiConsent,
           aiStatus: status
         },
@@ -115,7 +118,8 @@ export async function POST(request: NextRequest, ctx: Context) {
           initiationLevel: true,
           executionLevel: true,
           aiStatus: true,
-          createdAt: true
+          createdAt: true,
+          observedLocalDate: true
         }
       });
     } catch (error) {

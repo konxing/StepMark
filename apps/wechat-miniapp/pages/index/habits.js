@@ -100,6 +100,7 @@ const habitHandlers = {
       recentReflections: [],
       reflectionEventId: "",
       feelIndex: -1,
+      reflectionObservedToday: false,
       feedbackNote: "",
       aiConsent: false,
       auditEventId: "",

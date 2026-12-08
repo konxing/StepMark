@@ -2,7 +2,7 @@ import { getDb } from "./db";
 import { HABIT_RECENT_OPPORTUNITY_LIMIT } from "@stepmark/core";
 import type { InitiationEvidence, InitiationLevel } from "@stepmark/core";
 import { Prisma } from "@/generated/prisma/client";
-import { z } from "zod";
+import { habitRatingLocalDate } from "./habit-reflection-date";
 
 /** Active habits must be visible in the standard web/desktop list. */
 export const MAX_ACTIVE_HABITS = 50;
@@ -35,6 +35,7 @@ export const recentHabitSelfRatings = {
     executionLevel: true,
     timePrecision: true,
     observedAt: true,
+    observedLocalDate: true,
     sourceQuote: true,
     contextQuote: true,
     reviewStatus: true,
@@ -45,12 +46,11 @@ export const recentHabitSelfRatings = {
   }
 } satisfies Prisma.HabitReflectionFindManyArgs;
 
-const localDateSchema = z.iso.date();
-
 export function habitSelfRatingEvidence(
   rows: readonly {
     createdAt: Date;
     observedAt: Date | null;
+    observedLocalDate?: string | null;
     timePrecision: string;
     initiationLevel: number | null;
     aiPromptVersion?: string | null;
@@ -66,8 +66,7 @@ export function habitSelfRatingEvidence(
     if (level === null || !observedAt || row.aiPromptVersion === "literal-self-report-v1") continue;
     // A late entry should not make a historical linked action look recent.
     const opportunityKey = row.event?.opportunityKey;
-    const datedOpportunity = /^(?:daily|session):(\d{4}-\d{2}-\d{2})(?::|$)/u.exec(opportunityKey ?? "")?.[1];
-    const localDate = datedOpportunity ? localDateSchema.safeParse(datedOpportunity).data : undefined;
+    const localDate = habitRatingLocalDate(opportunityKey, row.observedLocalDate);
     evidence.push({
       atMs: observedAt.getTime(),
       localDate,

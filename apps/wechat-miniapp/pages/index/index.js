@@ -88,6 +88,7 @@ Page({
 
     feelingOptions: ["非常抗拒", "需要逼自己", "有一点纠结", "比较自然", "几乎不用思考"],
     feelIndex: -1,
+    reflectionObservedToday: false,
     feedbackNote: "",
     aiConsent: false,
     recentReflections: [],

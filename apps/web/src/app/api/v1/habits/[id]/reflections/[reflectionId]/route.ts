@@ -12,6 +12,7 @@ import { invalidateHabitPredictionEvidence } from "@/server/prediction-record-se
 import { cancelHabitAnnotation, tracksHabitAnnotation } from "@/server/habit-reflection-jobs";
 import { lockGrowthEvidenceOwner } from "@/server/work-evidence-store";
 import { projectLanguageCodedReflection } from "@/server/chat-automaticity";
+import { reflectionObservedLocalDate } from "@/server/habit-reflection-date";
 import {
   ApiError,
   boundedJson,
@@ -44,6 +45,7 @@ async function target(request: NextRequest, context: Context) {
       executionLevel: true,
       timePrecision: true,
       observedAt: true,
+      observedLocalDate: true,
       event: { select: { occurredAt: true } },
       reviewStatus: true,
       aiPromptVersion: true
@@ -213,6 +215,7 @@ async function correctReflection(request: NextRequest, context: Context) {
           executionLevel: true,
           timePrecision: true,
           observedAt: true,
+          observedLocalDate: true,
           event: { select: { occurredAt: true } },
           reviewStatus: true,
           aiPromptVersion: true
@@ -241,6 +244,8 @@ async function correctReflection(request: NextRequest, context: Context) {
       if (input.timePrecision !== undefined) data.timePrecision = input.timePrecision;
       if (input.observedAt !== undefined)
         data.observedAt = input.observedAt ? new Date(input.observedAt) : null;
+      if (input.observedAt !== undefined || input.observedLocalDate !== undefined)
+        data.observedLocalDate = reflectionObservedLocalDate(input, previous);
       const result = await tx.habitReflection.updateMany({
         where: {
           id: reflectionId,
@@ -295,6 +300,7 @@ async function correctReflection(request: NextRequest, context: Context) {
           executionLevel: true,
           timePrecision: true,
           observedAt: true,
+          observedLocalDate: true,
           reviewStatus: true,
           aiConsent: true,
           aiPromptVersion: true,

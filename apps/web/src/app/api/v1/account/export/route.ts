@@ -271,6 +271,7 @@ export async function GET(request: NextRequest) {
             executionLevel: true,
             timePrecision: true,
             observedAt: true,
+            observedLocalDate: true,
             sourceQuote: true,
             contextQuote: true,
             reviewStatus: true,

@@ -66,3 +66,39 @@ test("mini-program public endpoint is the owner-approved canonical origin",()=>{
   const config=require("../config.js");
   assert.deepEqual(config,{apiBase:"https://stepmark.xin"});
 });
+
+test("independent reflection dates require the visible today confirmation and never override linked events", async () => {
+  const {reflectionHandlers}=require("../pages/index/reflections.js");
+  const originalWx=globalThis.wx, originalApp=globalThis.getApp, OriginalDate=globalThis.Date;
+  const fixed=OriginalDate.parse("2026-12-08T23:30:00+08:00");
+  const scope={token:"synthetic-session",apiBase:"https://fixture.invalid"};
+  const sent=[];
+  try {
+    globalThis.Date=class extends OriginalDate { constructor(value=fixed){super(value);} static now(){return fixed;} };
+    globalThis.wx={getStorageSync:key=>key.includes("expires")?fixed+60000:scope.token};
+    globalThis.getApp=()=>({globalData:{apiBase:scope.apiBase}});
+    const detail={id:"synthetic-habit",scope};
+    const page={habitDetail:detail,
+      data:{creating:false,feedbackNote:"开始时很自然",feelIndex:3,aiConsent:false,reflectionEventId:"",reflectionObservedToday:false},
+      isCurrentHabitDetail:()=>true,setData(value){Object.assign(this.data,value);},
+      api:async(_path,_method,body)=>{sent.push(body);return {reflection:{aiStatus:"DISABLED"}};},
+      refreshHabitDetails:async()=>{}};
+    await reflectionHandlers.saveReflection.call(page);
+    assert.equal(sent[0].observedAt,undefined);
+    assert.equal(sent[0].observedLocalDate,undefined);
+    Object.assign(page.data,{feelIndex:3,feedbackNote:"开始时很自然"});
+    reflectionHandlers.setReflectionObservedToday.call(page,{detail:{value:true}});
+    await reflectionHandlers.saveReflection.call(page);
+    const local=new OriginalDate(fixed);
+    assert.equal(sent[1].observedLocalDate,[local.getFullYear(),String(local.getMonth()+1).padStart(2,"0"),String(local.getDate()).padStart(2,"0")].join("-"));
+    assert.equal(sent[1].observedAt,new OriginalDate(fixed).toISOString());
+    assert.equal(page.data.reflectionObservedToday,false);
+    Object.assign(page.data,{feelIndex:3,feedbackNote:"开始时很自然",reflectionObservedToday:true,reflectionEventId:"existing-event"});
+    await reflectionHandlers.saveReflection.call(page);
+    assert.equal(sent[2].eventId,"existing-event");
+    assert.equal(sent[2].observedLocalDate,undefined);
+    assert.equal(sent[2].observedAt,undefined);
+  } finally {
+    globalThis.wx=originalWx;globalThis.getApp=originalApp;globalThis.Date=OriginalDate;
+  }
+});

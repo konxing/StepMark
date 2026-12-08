@@ -58,6 +58,9 @@ const reflectionHandlers = {
   setAiConsent(e) {
     this.setData({ aiConsent: e.detail.value });
   },
+  setReflectionObservedToday(e) {
+    this.setData({ reflectionObservedToday: Boolean(e.detail.value) });
+  },
   async saveReflection() {
     if (this.data.creating) return;
     const detail = this.habitDetail;
@@ -67,6 +70,13 @@ const reflectionHandlers = {
     if (text) body.note = text;
     if (this.data.feelIndex >= 0) body.initiationLevel = this.data.feelIndex;
     if (this.data.reflectionEventId) body.eventId = this.data.reflectionEventId;
+    else if (this.data.reflectionObservedToday) {
+      const observed = new Date();
+      body.timePrecision = "exact";
+      body.observedAt = observed.toISOString();
+      body.observedLocalDate = [observed.getFullYear(), String(observed.getMonth() + 1).padStart(2, "0"),
+        String(observed.getDate()).padStart(2, "0")].join("-");
+    }
     this.setData({ creating: true });
     try {
       const result = await this.api("/api/v1/habits/" + detail.id + "/reflections", "POST", body);
@@ -78,7 +88,8 @@ const reflectionHandlers = {
         feedbackNote: "",
         feelIndex: -1,
         aiConsent: false,
-        reflectionEventId: ""
+        reflectionEventId: "",
+        reflectionObservedToday: false
       });
       if (matchesSessionScope(detail.scope)) await this.refreshHabitDetails(detail.id);
     } catch (e) {

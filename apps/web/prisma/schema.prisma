@@ -440,6 +440,7 @@ model HabitReflection {
   executionLevel  Int?
   timePrecision   String        @default("unknown") @db.VarChar(16)
   observedAt      DateTime?
+  observedLocalDate String?     @db.VarChar(10)
   reviewStatus    String        @default("provisional") @db.VarChar(24)
   confidence      Float?
   revision        Int           @default(0)

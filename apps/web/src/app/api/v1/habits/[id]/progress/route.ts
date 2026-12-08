@@ -80,6 +80,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
         createdAt: row.createdAt,
         occurredAt: row.event?.occurredAt ?? null,
         observedAt: row.observedAt,
+        observedLocalDate: row.observedLocalDate,
         timePrecision: row.timePrecision,
         opportunityKey: row.event?.opportunityKey ?? null,
         initiationLevel: row.aiPromptVersion === "literal-self-report-v1" ? null : row.initiationLevel,

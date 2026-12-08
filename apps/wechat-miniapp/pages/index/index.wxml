@@ -463,6 +463,11 @@
         </picker>
         <textarea maxlength="600" class="feedback-note" value="{{feedbackNote}}" bindinput="updateFeelingNote"
           placeholder-class="input-placeholder" placeholder="例如：这次看到提示就自然开始了，没有思考。"></textarea>
+        <view wx:if="{{!reflectionEventId}}" class="ai-consent-row">
+          <switch checked="{{reflectionObservedToday}}" bindchange="setReflectionObservedToday"
+            aria-label="确认这条感受发生在今天" color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}"/>
+          <text>这条感受发生在今天。不确认时只保存感受，不猜发生日期。</text>
+        </view>
         <view class="ai-consent-row">
           <switch checked="{{aiConsent}}" disabled="{{!feedbackNote}}" bindchange="setAiConsent"
             aria-label="同意将当前文字发送给 AI 服务商分析" color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}"/>

@@ -165,6 +165,7 @@ export const habitReflectionSchema = z
     executionLevel: z.number().int().min(0).max(4).optional(),
     timePrecision: timePrecisionSchema.optional(),
     observedAt: z.iso.datetime({ offset: true }).optional(),
+    observedLocalDate: z.iso.date().optional(),
     aiConsent: z.boolean().default(false)
   })
   .strict()
@@ -183,6 +184,9 @@ export const habitReflectionSchema = z
       !value.observedAt
     )
       context.addIssue({ code: "custom", message: "dated reflection requires observedAt" });
+    if (value.observedLocalDate !== undefined && (!value.observedAt ||
+        (value.timePrecision !== "exact" && value.timePrecision !== "day")))
+      context.addIssue({ code: "custom", message: "local reflection date requires a dated occurrence" });
   });
 export type HabitReflectionInput = z.infer<typeof habitReflectionSchema>;
 
@@ -193,7 +197,8 @@ export const habitReflectionCorrectionSchema = z
     initiationLevel: z.number().int().min(0).max(4).nullable().optional(),
     executionLevel: z.number().int().min(0).max(4).nullable().optional(),
     timePrecision: timePrecisionSchema.optional(),
-    observedAt: z.iso.datetime({ offset: true }).nullable().optional()
+    observedAt: z.iso.datetime({ offset: true }).nullable().optional(),
+    observedLocalDate: z.iso.date().nullable().optional()
   })
   .strict()
   .superRefine((value, context) => {
@@ -202,10 +207,12 @@ export const habitReflectionCorrectionSchema = z
       value.initiationLevel === undefined &&
       value.executionLevel === undefined &&
       value.timePrecision === undefined &&
-      value.observedAt === undefined
+      value.observedAt === undefined && value.observedLocalDate === undefined
     ) {
       context.addIssue({ code: "custom", message: "at least one corrected field is required" });
     }
+    if (value.observedLocalDate != null && !value.observedAt)
+      context.addIssue({ code: "custom", message: "local reflection date correction requires observedAt" });
   });
 export type HabitReflectionCorrectionInput = z.infer<typeof habitReflectionCorrectionSchema>;
 

@@ -242,8 +242,11 @@ export default function HabitGrowthPanel({
       if (executionLevel) payload.executionLevel = Number(executionLevel);
       if (linkedEventId) payload.eventId = linkedEventId;
       if (!linkedEventId && observedNow) {
+        const observed = new Date();
         payload.timePrecision = "exact";
-        payload.observedAt = new Date().toISOString();
+        payload.observedAt = observed.toISOString();
+        payload.observedLocalDate = [observed.getFullYear(), String(observed.getMonth() + 1).padStart(2, "0"),
+          String(observed.getDate()).padStart(2, "0")].join("-");
       }
       const res = await fetch("/api/v1/habits/" + habitId + "/reflections", {
         method: "POST",

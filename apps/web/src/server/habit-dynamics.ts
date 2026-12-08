@@ -1,4 +1,5 @@
 import { calculateHabitDynamics, wilsonInterval, type HabitDynamics } from "@stepmark/core";
+import { habitRatingLocalDate } from "./habit-reflection-date";
 
 export type HabitDynamicsEvent = {
   occurredAt: Date;
@@ -12,6 +13,7 @@ export type HabitDynamicsReflection = {
   createdAt: Date;
   occurredAt: Date | null;
   observedAt?: Date | null;
+  observedLocalDate?: string | null;
   timePrecision?: string;
   opportunityKey: string | null;
   initiationLevel: number | null;
@@ -25,12 +27,6 @@ function outcomeState(row: HabitDynamicsEvent): "done" | "missed" | "no_cue" | "
   }
   if (!row.eligible) return "no_cue";
   return row.completed ? "done" : "missed";
-}
-
-function localDate(opportunityKey: string | null): string | undefined {
-  if (!opportunityKey?.startsWith("daily:")) return undefined;
-  const value = opportunityKey.slice("daily:".length);
-  return /^\d{4}-\d{2}-\d{2}$/u.test(value) ? value : undefined;
 }
 
 export function buildHabitDynamics(input: {
@@ -57,7 +53,7 @@ export function buildHabitDynamics(input: {
       return [
         {
           atMs: observedAt.getTime(),
-          localDate: localDate(row.opportunityKey) ?? observedAt.toISOString().slice(0, 10),
+          localDate: habitRatingLocalDate(row.opportunityKey, row.observedLocalDate) ?? observedAt.toISOString().slice(0, 10),
           initiation: row.initiationLevel as 0 | 1 | 2 | 3 | 4 | null,
           execution: row.executionLevel as 0 | 1 | 2 | 3 | 4 | null,
           source: "self_report" as const,
