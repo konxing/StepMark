@@ -175,7 +175,8 @@ export async function conversationResponse(db: PrismaClient, userId: string, bod
           jobType: CONVERSATION_ANALYSIS_JOB, modelCode: CONVERSATION_ANALYSIS_MODEL,
           requestSource: "conversation", dedupeKey: `conversation:${userId}:${body.requestId}`, requestedRevision: 1,
           status: full ? "SKIPPED" : "PENDING", lastError: full ? CONVERSATION_DEFERRED : null,
-          inputPayload: { body: { ...body, history: conversation, historyRefs: [],
+          inputPayload: { previousConversationRequestId: body.historyRefs?.filter(ref => ref.endsWith(":user")).at(-1)?.slice(0, -5),
+            body: { ...body, history: conversation, historyRefs: [],
             requestId: analysisRequestId, stream: false }, sessionBinding } as unknown as Prisma.InputJsonValue } });
       });
     });

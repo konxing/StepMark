@@ -8,8 +8,9 @@ import type { AssistantRequest } from "./assistant-request";
  * an unnamed target forward. Neither a global recent event nor client metadata
  * can supply this identity. */
 export async function readPreviousConversationHabit(db: PrismaClient, userId: string, body: AssistantRequest,
-  habits: readonly OwnedHabit[]) {
-  const ref = body.historyRefs?.filter(value => value.endsWith(":user")).at(-1);
+  habits: readonly OwnedHabit[], previousConversationRequestId?: string) {
+  const ref = previousConversationRequestId ? `${previousConversationRequestId}:user`
+    : body.historyRefs?.filter(value => value.endsWith(":user")).at(-1);
   const previousUser = body.history?.filter(turn => turn.role === "user").at(-1)?.text;
   if (body.responseMode !== "conversation" || !ref || !previousUser) return;
   const row = await db.assistantAction.findUnique({

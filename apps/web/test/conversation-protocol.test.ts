@@ -24,6 +24,7 @@ test("only the exact preceding owned conversation receipt carries an unnamed hab
     return { intent: "conversation", result };
   } } } as unknown as PrismaClient;
   assert.deepEqual(await readPreviousConversationHabit(db, owner, body, [habit]), { ...habit, eventId });
+  assert.deepEqual(await readPreviousConversationHabit(db, owner, { ...body, historyRefs: [] }, [habit], previous), { ...habit, eventId });
   result = { userMessage: "另一轮", analysisReceipt: receipt };
   assert.equal(await readPreviousConversationHabit(db, owner, body, [habit]), undefined);
   result = { userMessage: body.history![0]!.text, analysisReceipt: { ...receipt, actionStatus: "needs_clarification" } };

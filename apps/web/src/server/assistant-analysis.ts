@@ -39,7 +39,7 @@ import { PendingHabitCreation, readPendingHabitCreationContext, recoverHabitCrea
 
 import type { AssistantRequest } from "./assistant-request";
 import type { PrismaClient } from "@/generated/prisma/client";
-export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string, body: AssistantRequest, digest: string, sessionBinding: string, signal: AbortSignal, permit?: Awaited<ReturnType<typeof acquireAiAdmission>>, currentGrant?: Awaited<ReturnType<typeof readPersonalModelAiConsent>>, catalogFeedback?: AssistantHabitPlanCatalogFeedback) {
+export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string, body: AssistantRequest, digest: string, sessionBinding: string, signal: AbortSignal, permit?: Awaited<ReturnType<typeof acquireAiAdmission>>, currentGrant?: Awaited<ReturnType<typeof readPersonalModelAiConsent>>, catalogFeedback?: AssistantHabitPlanCatalogFeedback, previousConversationRequestId?: string) {
     const contextAt = new Date();
     // A queued request may run after the persistent grant was revoked or renewed.
     // Recheck at execution, before preparing any research context or provider call.
@@ -56,7 +56,7 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
       : body.history?.length || body.historyRefs?.length
         ? await readConversationContext(db, ownerId, body.history, body.historyRefs,
             { asOf: contextAt, excludeRequestId: body.requestId }) : [];
-    const previousHabit = await readPreviousConversationHabit(db, ownerId, body, habits);
+    const previousHabit = await readPreviousConversationHabit(db, ownerId, body, habits, previousConversationRequestId);
     const history = previousHabit ? [...savedHistory, { role: "assistant" as const,
       text: `上一轮已核对的习惯记录：「${previousHabit.title}」。` }] : savedHistory;
     const contextualBody = { ...body, history };

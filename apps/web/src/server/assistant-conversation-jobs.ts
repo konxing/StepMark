@@ -34,6 +34,7 @@ async function retainAnalysisWithConversation(db: PrismaClient, userId: string, 
 }
 
 const payload = z.object({ body: assistantRequestSchema, sessionBinding: z.string(),
+  previousConversationRequestId: z.uuid().optional(),
   habitPlanCatalogRepair: z.object({ requestId: z.uuid(), feedback: assistantHabitPlanCatalogFeedbackSchema }).strict().optional()
 }).refine(input => !input.habitPlanCatalogRepair || input.habitPlanCatalogRepair.requestId === input.body.requestId);
 export const conversationAnalysisHandler: JobHandler = {
@@ -60,7 +61,7 @@ export const conversationAnalysisHandler: JobHandler = {
       try {
         const analyzed = await analyzeAssistantRequest(db, job.userId, input.body,
           assistantRequestFingerprint(job.userId, input.body), input.sessionBinding, fence.signal, permit, undefined,
-          input.habitPlanCatalogRepair?.feedback);
+          input.habitPlanCatalogRepair?.feedback, input.previousConversationRequestId);
         const result = presentAnalysisResult(analyzed, job.subjectId, input.body.message);
         const stored = await db.assistantAction.findUnique({ where:{ userId_requestId:{userId:job.userId,requestId:input.body.requestId} }, select:{result:true} });
         await db.assistantAction.upsert({ where:{ userId_requestId:{userId:job.userId,requestId:input.body.requestId} },
