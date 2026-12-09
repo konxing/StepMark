@@ -19,10 +19,21 @@ const reviewOutcome = z.object({ assessmentCount: z.number().int().nonnegative()
   assessmentNotice: z.object({ code: z.string().max(80), message: z.string().max(240) }).nullable() });
 const validationMetrics = z.object({ mode: z.literal("within_user"), inputRevisionHash: z.string(), comparisonKey: z.string().nullable(), targetCount: z.number(),
   practicePairs: z.number(), supported: z.boolean(),
-  holdout: z.object({ legacyMedian: mae, noPractice: mae, engineeringPrior: mae }).nullable() });
+  holdout: z.object({ legacyMedian: mae, noPractice: mae, engineeringPrior: mae,
+    lastComparable: mae.optional(), recentThreeMedian: mae.optional(), currentModel: mae.optional(), selected: mae.optional() }).nullable(),
+  admission: z.object({ rule: z.object({ version: z.literal("simple-baselines-forward-v1") }), supported: z.boolean() }).nullable().optional() });
 
 function sameScope(a: AbilityGrowthScope, b: AbilityGrowthScope) {
   return abilityGrowthScopeKey(a) === abilityGrowthScopeKey(b);
+}
+
+/** Reinterpreting the same saved performance is an estimate revision, not a new gain. */
+export function projectAbilityPerformanceChange(delta: AbilityScoreSummary["delta"],
+  trend: NonNullable<AbilityScoreSummary["trend"]>,
+  options: { reason: string | null; scopeChanged: boolean }) {
+  const revising = options.scopeChanged || options.reason === "source_correction" || options.reason === "model_revision";
+  return revising ? { delta: { value: null, window: "7d" as const, comparable: false }, trend: [] }
+    : { delta, trend: delta.comparable ? trend : [] };
 }
 
 function scopeDetails(code: AbilityScoreSummary["abilityCode"], scope: AbilityGrowthScope) {
@@ -38,7 +49,7 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
   details?: boolean;
   comparisonKey?: string | null;
 } = {}): Promise<AbilityScoreSummary[]> {
-  const activeProtocolId = currentAbilityAssessmentProtocol()?.id ?? null;
+  const activeProtocols = new Map(abilityCodes.map((code) => [code, currentAbilityAssessmentProtocol(code)?.id ?? null]));
   return db.$transaction(async (tx) => {
     const model = await tx.modelVersion.findUnique({ where: { code_version: modelWhere }, select: { id: true } });
     const [rows, jobs, activeReviews] = await Promise.all([
@@ -65,6 +76,7 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
     // Never present a mixed version-1 snapshot as a version-2 score meanwhile.
     const needsRebuild = new Set(rows.filter(({ subjectId }) => {
       const snapshot = byCode.get(subjectId);
+      const activeProtocolId = activeProtocols.get(subjectId as typeof abilityCodes[number]) ?? null;
       return !snapshot || (activeProtocolId !== null && snapshot.assessmentProtocolId !== activeProtocolId);
     }).map(({ subjectId }) => subjectId));
     const requeue = [...needsRebuild].filter((code) => !jobsByCode.has(code) || jobsByCode.get(code)?.status === "DONE");
@@ -72,12 +84,17 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
     const awaitingReview = new Set(activeReviews.flatMap(({ inputPayload, status }) => status !== "DONE"
       ? reviewTargets.safeParse(inputPayload).data?.abilityCodes ?? [] : []));
     const reviewNotices = new Map<string, string | null>();
+    const pendingAttributionCodes = new Set<string>();
     for (const review of activeReviews) {
       if (review.status !== "DONE") continue;
       const result = reviewOutcome.safeParse(review.result).data;
       if (!result) continue;
       for (const code of reviewTargets.safeParse(review.inputPayload).data?.abilityCodes ?? []) {
-        if (!reviewNotices.has(code)) reviewNotices.set(code, result.assessmentCount === 0 ? result.assessmentNotice?.message ?? null : null);
+        if (!reviewNotices.has(code)) {
+          const pendingAttribution = result.assessmentNotice?.code === "hypothesis_attribution_pending";
+          if (pendingAttribution) pendingAttributionCodes.add(code);
+          reviewNotices.set(code, result.assessmentCount === 0 || pendingAttribution ? result.assessmentNotice?.message ?? null : null);
+        }
       }
     }
     const recentIds = options.details ? rows.flatMap(({ subjectId }) => {
@@ -102,6 +119,7 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
     const evidenceById = new Map(evidence.map((item) => [item.id, item]));
     const validationByCode = new Map(runs.map(({ subjectId, metrics }) => [subjectId, validationMetrics.safeParse(metrics)]));
     return abilityCodes.map((abilityCode): AbilityScoreSummary => {
+      const activeProtocolId = activeProtocols.get(abilityCode) ?? null;
       const { subdimensions } = abilityCatalog[abilityCode];
       const snapshot = byCode.get(abilityCode);
       const day = growthLocalDate(asOf, snapshot?.clock);
@@ -112,12 +130,13 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
       const summary = summarizeAbilityGrowth(state, day, selected ?? (needsRebuild.has(abilityCode) ? null : undefined));
       const contributing = state.tracks.filter((track) => track.performanceBase !== null && summary.displayScope &&
         sameScope(track, summary.displayScope) && (summary.overallScore !== null || track.key === summary.displayedTrack?.comparisonKey));
-      const trend = [...new Set(contributing.flatMap((track) => track.history.map(({ localDate }) => localDate)))].sort()
+      const trend = summary.delta.comparable ? [...new Set(contributing.flatMap((track) =>
+        track.performanceHistory?.map(({ localDate }) => localDate) ?? []))].sort()
         .flatMap((date) => {
-          const estimates = contributing.map((track) => track.history.filter(({ localDate }) => localDate <= date).at(-1)?.score);
+          const estimates = contributing.map((track) => track.performanceHistory?.filter(({ localDate }) => localDate <= date).at(-1)?.score);
           return estimates.length && estimates.every((score): score is number => score !== undefined)
             ? [{ date, score: estimates.reduce((sum, score) => sum + score, 0) / estimates.length }] : [];
-        });
+        }) : [];
       const tracks = state.tracks.flatMap((track) => track.performanceBase === null ? [] : [{
         subdimension: track.subdimension, label: subdimensions.find(({ code }) => code === track.subdimension)?.label ?? track.subdimension,
         score: track.performanceBase + track.pendingPractice, performanceBase: track.performanceBase, pendingPractice: track.pendingPractice,
@@ -145,21 +164,32 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
       const metrics = comparison?.inputRevisionHash === snapshot?.inputRevisionHash &&
         comparison?.comparisonKey === summary.displayedTrack?.comparisonKey ? comparison : undefined;
       const validation = { mode: "within_user", targetCount: metrics?.targetCount ?? 0, practicePairs: metrics?.practicePairs ?? 0,
-        decision: !metrics?.holdout ? "insufficient" : metrics.supported ? "candidate" : "no_improvement",
+        decision: !metrics?.holdout || !metrics.admission ? "insufficient" : metrics.admission.supported ? "candidate" : "no_improvement",
         legacyMae: metrics?.holdout?.legacyMedian.mae ?? null, noPracticeMae: metrics?.holdout?.noPractice.mae ?? null,
-        practiceMae: metrics?.holdout?.engineeringPrior.mae ?? null } as const;
+        practiceMae: metrics?.holdout?.engineeringPrior.mae ?? null,
+        lastComparableMae: metrics?.holdout?.lastComparable?.mae ?? null,
+        recentThreeMedianMae: metrics?.holdout?.recentThreeMedian?.mae ?? null,
+        currentModelMae: metrics?.holdout?.currentModel?.mae ?? null,
+        selectedMae: metrics?.holdout?.selected?.mae ?? null,
+        admissionRuleVersion: metrics?.admission?.rule.version ?? null } as const;
       const { displayScope: _scope, lastChange, ...publicSummary } = summary;
+      const performanceChange = projectAbilityPerformanceChange(summary.delta, trend, {
+        reason: snapshot?.reason ?? null,
+        scopeChanged: Boolean(selected && state.displayScope && !sameScope(selected, state.displayScope))
+      });
       const separateSeries = state.tracks.some((track) => activeProtocolId !== null && track.assessmentProtocolId !== activeProtocolId) ||
         new Set(state.tracks.map((track) => track.assessmentProtocolId)).size > 1;
-      const note = separateSeries || needsRebuild.has(abilityCode)
+      const versionNote = separateSeries || needsRebuild.has(abilityCode)
         ? `${summary.note} 评分方式已变化，各版本分开积累和查看，不比较跨版本涨跌。` : summary.note;
-      const assessmentNotice = summary.overallScore === null && !updating ? reviewNotices.get(abilityCode) : null;
-      return { ...publicSummary, scope, tracks: options.details ? tracks : [], updating, trend,
+      const note = !performanceChange.delta.comparable
+        ? `${versionNote} 当前不足以比较近 7 天的表现变化；练习贡献另列，仍待新表现验证。` : versionNote;
+      const assessmentNotice = (summary.overallScore === null || pendingAttributionCodes.has(abilityCode)) && !updating
+        ? reviewNotices.get(abilityCode) : null;
+      return { ...publicSummary, scope, tracks: options.details ? tracks : [], updating, trend: performanceChange.trend,
         model: { code: abilityGrowthModelCode, version: ABILITY_GROWTH_VERSION, validationLevel: "engineering_prior", calibrated: false },
         displayedTrack: summary.displayedTrack ? { ...summary.displayedTrack, assistance: scope?.assistance ?? "unknown" } : null,
         pendingPractice: summary.displayedTrack ? summary.pendingPractice : null,
-        delta: selected && state.displayScope && !sameScope(selected, state.displayScope)
-          ? { value: null, window: "7d", comparable: false } : summary.delta,
+        delta: performanceChange.delta,
         lastChangeReason: selected && state.displayScope && !sameScope(selected, state.displayScope) ? "scope_change" :
           snapshot?.reason === "source_correction" || snapshot?.reason === "model_revision" ? snapshot.reason : lastChange?.reason ?? null,
         note: job?.status === "FAILED" || job?.status === "CANCELLED"

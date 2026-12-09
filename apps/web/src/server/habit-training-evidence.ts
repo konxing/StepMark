@@ -40,7 +40,8 @@ const associationRef = z.strictObject({
   revision: z.int().nonnegative(),
   updatedAt: z.iso.datetime(),
   subdimension: z.string(),
-  referenceScope: z.string()
+  referenceScope: z.string(),
+  assessmentProtocolId: z.string().optional()
 });
 const practiceContext = z.strictObject({
   kind: z.literal("ability_practice"),
@@ -186,12 +187,14 @@ export async function readAbilityPracticeSources(db: PracticeReader, userId: str
     if (!source || workEvidenceAssessmentRevision(source) !== activity.sourceRef.revision ||
         source.observedOn?.toISOString().slice(0, 10) !== activity.localDate) return [];
     const targets = abilityLinksFromAssociations(habit.associations).flatMap((link) => {
-      if (!activity.targets.some((target) => target.constructCode === link.constructCode &&
+      const target = activity.targets.find((target) => target.constructCode === link.constructCode &&
         target.subdimension === link.subdimension && target.referenceScope === link.referenceScope &&
-        target.revision === link.revision && target.updatedAt === link.updatedAt)) return [];
+        target.revision === link.revision && target.updatedAt === link.updatedAt);
+      if (!target) return [];
+      const assessmentProtocolId = target.assessmentProtocolId ?? activity.assessmentProtocolId;
       return [{
         abilityCode: link.abilityCode, subdimension: link.subdimension, referenceScope: link.referenceScope,
-        ...(activity.assessmentProtocolId ? { assessmentProtocolId: activity.assessmentProtocolId } : {}),
+        ...(assessmentProtocolId ? { assessmentProtocolId } : {}),
         weight: link.weight, rubricVersion: abilityGrowthRubricVersion, difficulty: activity.difficulty, assistance: activity.assistance
       }];
     });

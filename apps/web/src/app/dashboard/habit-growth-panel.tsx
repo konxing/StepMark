@@ -49,6 +49,10 @@ type DualResearchProjection = {
   };
 };
 type Progress = {
+  execution?: { completed: number; eligible: number; lastOccurredAt: string | null; lastLocalDate: string | null;
+    lastRecordedAt: string | null };
+  naturalInitiation?: { directRatingDays: number; inferredDays: number; evidenceDays: number };
+  freshness?: { status: "unknown" | "historical" | "recent"; lastObservedAt: string | null; lastRecordedAt: string | null };
   progress: number;
   repetitionSignal: number;
   automaticitySignal: number | null;
@@ -349,12 +353,21 @@ export default function HabitGrowthPanel({
       <h2>{habitTitle} · 成长记录</h2>
       {result ? (
         <>
+          <div className="progress-head">
+            <strong>{result.stageLabel ?? stages[result.stage] ?? "等待证据"}</strong>
+            <span>{result.progress.toFixed(1)} / 100 · 探索性进度</span>
+          </div>
+          {result.execution && result.naturalInitiation && result.freshness && (
+            <div className="habit-measures">
+              <p><small>实际完成</small><strong>{result.execution.completed} 次 / {result.execution.eligible} 次已记录机会</strong>
+                {result.execution.lastLocalDate && <small>最近发生日：{result.execution.lastLocalDate}</small>}</p>
+              <p><small>自然启动证据</small><strong>本人自评 {result.naturalInitiation.directRatingDays} 天 · 对话估计 {result.naturalInitiation.inferredDays} 天</strong></p>
+              <p><small>启动证据新鲜度</small><strong>{{ unknown: "尚无足够日期证据", historical: "历史证据 · 待近期反馈", recent: "近期有证据" }[result.freshness.status]}</strong>
+                {result.freshness.lastObservedAt && <small>依据发生时间，保存或补录不表示今天进步</small>}</p>
+            </div>
+          )}
           {(result.inferredDays ?? 0) > 0 && (
             <>
-              {result.dynamics && <div className="progress-head">
-                <strong>{result.progress.toFixed(1)} <small>/ 100</small></strong>
-                <span>{result.stageLabel ?? "根据对话估计"}</span>
-              </div>}
               <p className="progress-caveat">
                 本人自评 {result.directRatingDays ?? 0} 天 · 对话估计 {result.inferredDays} 天。
                 估计依据实际反馈，保留推断的不确定性，不代表已经证实养成。
@@ -363,13 +376,11 @@ export default function HabitGrowthPanel({
           )}
           {result.dynamics ? (
             <>
-              {(result.inferredDays ?? 0) === 0 && <div className="progress-head">
-                <strong>{lifecycleLabels[result.dynamics.lifecycle] ?? "等待证据"}</strong>
-                <span>
+              {(result.inferredDays ?? 0) === 0 && <p className="progress-caveat">
+                本人评分的多维观察：{lifecycleLabels[result.dynamics.lifecycle] ?? "等待证据"} ·
                   {trendLabels[result.dynamics.initiation.trend] ?? "待观察"} · 证据
                   {evidenceLabels[result.dynamics.evidenceLevel] ?? "不足"}
-                </span>
-              </div>}
+              </p>}
               <div className="habit-measures">
                 <p>
                   <small>本人启动感受</small>
@@ -431,16 +442,6 @@ export default function HabitGrowthPanel({
             </>
           ) : (
             <>
-              <div className="progress-head">
-                <strong>
-                  {result.progress.toFixed(1)} <small>/ 100</small>
-                </strong>
-                <span>
-                  {result.evidenceStale
-                    ? "历史进度 · 反馈待更新"
-                    : (result.stageLabel ?? stages[result.stage] ?? "等待证据")}
-                </span>
-              </div>
               <div
                 className="growth-track"
                 role="progressbar"

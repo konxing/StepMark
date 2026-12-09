@@ -6,7 +6,7 @@ import { readWorkerConfig } from "./model-fit-worker-config";
 import { clearedJobTrace } from "./model-fit/job-store";
 import { groundedWorkSource } from "./work-evidence";
 import { lockGrowthEvidenceOwner } from "./work-evidence-lock";
-import { currentAbilityAssessmentProtocol } from "./ability-assessment-protocol";
+import { currentAbilityReviewProtocol } from "./ability-assessment-protocol";
 
 export const NATURAL_ABILITY_ASSESSMENT_JOB = "natural_ability_review";
 export const NATURAL_ABILITY_ASSESSMENT_MODEL = `natural-ability-review-v${abilityGrowthPolicyVersion}`;
@@ -53,7 +53,8 @@ export async function enqueueNaturalAbilityAssessment(tx: QueueWriter, input: As
 }) {
   const { userId, evidenceId, revision } = input;
   const identity = jobIdentity(input);
-  const protocol = currentAbilityAssessmentProtocol();
+  const requestedAbilities = abilityCodes.filter((code) => input.abilityCodes?.includes(code));
+  const protocol = currentAbilityReviewProtocol();
   const dedupeKey = `${NATURAL_ABILITY_ASSESSMENT_MODEL}:${userId}:${evidenceId}:${revision}:${protocol?.id ?? "unconfigured"}`;
   await lockModelFitQueue(tx);
   const existing = await tx.modelFitJob.findUnique({ where: { dedupeKey, ...identity }, select: { dedupeKey: true, status: true, lastError: true } });
@@ -71,7 +72,7 @@ export async function enqueueNaturalAbilityAssessment(tx: QueueWriter, input: As
   const full = await tx.modelFitJob.count({ where: live }) >= readWorkerConfig().maxQueueDepth;
   const state = full ? { status: "SKIPPED", lastError: NATURAL_ABILITY_ASSESSMENT_DEFERRED } as const :
     { status: "PENDING", lastError: null } as const;
-  const inputPayload = { abilityCodes: abilityCodes.filter((code) => input.abilityCodes?.includes(code)),
+  const inputPayload = { abilityCodes: requestedAbilities,
     ...(protocol ? { assessmentProtocolId: protocol.id } : {}) };
   // A new scorer key must not bypass an old source's explicit resubmission
   // barrier. Only the existing consent-checked resubmission path can reopen it.

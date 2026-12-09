@@ -3,6 +3,7 @@ import { resolveAiProvider, type AiProviderConfig } from "./ai-gateway";
 import { sha256Text } from "./evidence-trace";
 
 export const abilityAssessmentPromptVersion = "natural-ability-assessment-v2";
+export const hypothesisAssessmentPromptVersion = "natural-ability-assessment-v3-hypothesis-attribution";
 export const ASSESSMENT_PROTOCOL_CHANGED = "ABILITY_ASSESSMENT_PROTOCOL_CHANGED";
 
 export type AbilityAssessmentProtocol = {
@@ -19,6 +20,7 @@ export type AbilityAssessmentProtocol = {
 export function buildAbilityAssessmentProtocol(config: Pick<AiProviderConfig, "url" | "model">, options: {
   deploymentVersion?: string;
   promptVersion?: string;
+  abilityCode?: string;
 } = {}): AbilityAssessmentProtocol {
   const endpoint = new URL(config.url);
   const deploymentId = sha256Text(`${endpoint.origin}${endpoint.pathname.replace(/\/$/u, "")}`);
@@ -26,15 +28,22 @@ export function buildAbilityAssessmentProtocol(config: Pick<AiProviderConfig, "u
     modelId: config.model,
     deploymentId,
     deploymentVersion: (options.deploymentVersion ?? process.env.STEPMARK_ASSESSMENT_DEPLOYMENT_VERSION)?.trim() || "unversioned",
-    promptVersion: options.promptVersion ?? abilityAssessmentPromptVersion,
+    promptVersion: options.promptVersion ?? (options.abilityCode === "thinking"
+      ? hypothesisAssessmentPromptVersion : abilityAssessmentPromptVersion),
     policyVersion: abilityGrowthPolicyVersion,
     rubricVersion: abilityGrowthRubricVersion
   };
   return { id: `ai:${sha256Text(JSON.stringify(fields))}`, ...fields };
 }
 
-export function currentAbilityAssessmentProtocol(): AbilityAssessmentProtocol | null {
-  try { return buildAbilityAssessmentProtocol(resolveAiProvider("assistant")); }
+export function currentAbilityAssessmentProtocol(abilityCode?: string): AbilityAssessmentProtocol | null {
+  try { return buildAbilityAssessmentProtocol(resolveAiProvider("assistant"), { ...(abilityCode ? { abilityCode } : {}) }); }
+  catch { return null; }
+}
+
+/** Review-job identity describes the deployed bundle, not every ability's scoring series. */
+export function currentAbilityReviewProtocol(): AbilityAssessmentProtocol | null {
+  try { return buildAbilityAssessmentProtocol(resolveAiProvider("assistant"), { promptVersion: hypothesisAssessmentPromptVersion }); }
   catch { return null; }
 }
 

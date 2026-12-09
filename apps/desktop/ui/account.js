@@ -217,7 +217,16 @@ export function initializeAccountPanel(invoke) {
       if (habit.cue) card.append(textElement("p", "触发情境：" + habit.cue));
       const details = habitDetails(invoke, habit.id, habitDetailsById.get(habit.id)?.open);
       detailsById.set(habit.id, details);
-      card.append(textElement("small", "执行记录 " + (habit._count?.events ?? 0) + " 条"), details);
+      const growth = habit.growth;
+      const execution = growth?.execution;
+      const initiation = growth?.naturalInitiation;
+      const freshness = growth?.freshness?.status === "recent" ? "近期有证据"
+        : growth?.freshness?.status === "historical" ? "历史证据 · 待近期反馈" : "新鲜度未知";
+      card.append(textElement("small", execution
+        ? `完成 ${execution.completed} 次 / ${execution.eligible} 次已记录机会` : "完成与机会证据待读取"));
+      card.append(textElement("small", (initiation?.evidenceDays > 0
+        ? `自然启动：本人自评 ${initiation.directRatingDays} 天 · 对话估计 ${initiation.inferredDays} 天`
+        : "自然启动未评估") + " · " + freshness), details);
       return card;
     });
     habitDetailsById = detailsById;

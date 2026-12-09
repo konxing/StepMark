@@ -21,6 +21,7 @@ import { useAbilityEvidence } from "./use-ability-evidence";
 import { WorkbenchIcon, type WorkbenchIconName } from "./workbench-icon";
 import { abilityDisplayNames } from "./ability-labels";
 import type { GoalSummaryRow } from "./goal-view-types";
+import { habitEvidenceSummary, type HabitEvidenceDisplay } from "./habit-evidence-display";
 
 type WorkbenchView = "assistant" | "goals" | "habits" | "ability";
 
@@ -54,9 +55,17 @@ type Habit = {
   cue: string | null;
   action: string;
   createdAt: string;
-  growth?: { phase: string; phaseLabel?: string; minimumAction: string | null; trigger?: string | null; note: string } | null;
+  growth?: HabitEvidenceDisplay & { phase: string; phaseLabel?: string; minimumAction: string | null; trigger?: string | null; note: string } | null;
   _count: { events: number; checks: number };
 };
+
+function HabitEvidenceSummary({ growth }: { growth: Habit["growth"] }) {
+  const labels = habitEvidenceSummary(growth);
+  return <>
+    <small>{labels.execution}</small>
+    <small>{labels.initiation}</small>
+  </>;
+}
 type DueHabitReview = {
   habitId: string;
   title: string;
@@ -698,7 +707,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
                             成长进度
                           </button>
                         </div>
-                        <small>执行记录 {h._count.events} 条</small>
+                        <HabitEvidenceSummary growth={h.growth} />
                       </div>
                     ))}
                   </div>
@@ -773,7 +782,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
                 <p className="context-empty">聊聊想改善的事，把愿望变成一个小习惯。</p> :
                 habits.slice(0, 4).map((habit) => <button className="context-item" key={habit.id} onClick={() => void detail(habit.id)}>
                   <strong>{habit.title}</strong><span>{habit.cue || habit.action}</span>
-                  <small>{habit._count.events} 次真实记录</small>
+                  <HabitEvidenceSummary growth={habit.growth} />
                 </button>)}
             </section>
             <section>

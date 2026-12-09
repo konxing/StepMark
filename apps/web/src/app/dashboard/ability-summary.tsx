@@ -83,13 +83,13 @@ export default function AbilitySummary({
                 </strong>
                 {score !== null && <span className="home-ability-unit">/ 100</span>}
                 {scaled?.delta.comparable && scaled.delta.value !== null && (
-                  <span className="home-ability-delta" aria-label={`近七天变化 ${scaled.delta.value.toFixed(2)} 分`}>
+                  <span className="home-ability-delta" aria-label={`近七天可比表现估计变化 ${scaled.delta.value.toFixed(2)} 分`}>
                     {scaled.delta.value > 0 ? "+" : ""}{scaled.delta.value.toFixed(2)}
-                    <span>近 7 天</span>
+                    <span>近 7 天表现</span>
                   </span>
                 )}
                 {scaled && <small>{abilityStatusLabel(scaled)}{track && ` · 已覆盖 ${scaled.coverage.observed}/${scaled.coverage.required} 项`}</small>}
-                {score !== null && trend.length > 1 && <svg className="home-ability-trend" viewBox="0 0 100 32" role="img" aria-label="近期已保存的能力估计趋势">
+                {score !== null && trend.length > 1 && <svg className="home-ability-trend" viewBox="0 0 100 32" role="img" aria-label="近期可比表现估计趋势，未计入待验证练习贡献">
                   <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>}
               </dd>

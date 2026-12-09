@@ -69,6 +69,7 @@ export function habitSelfRatingEvidence(
     const localDate = habitRatingLocalDate(opportunityKey, row.observedLocalDate);
     evidence.push({
       atMs: observedAt.getTime(),
+      recordedAtMs: row.createdAt.getTime(),
       localDate,
       level: level as InitiationLevel,
       source: "self_report",
@@ -78,17 +79,22 @@ export function habitSelfRatingEvidence(
   return evidence;
 }
 
-type OpportunityCounts = {
+export type OpportunityCounts = {
   eligible: number;
   completed: number;
   lastCompletedAtMs: number | null;
+  lastCompletedRecordedAtMs: number | null;
+  lastCompletedLocalDate: string | null;
+  recent: { eligible: number; completed: number };
+  previous: { eligible: number; completed: number };
   recentOpportunities: { eligible: number; completed: number };
 };
 
 /** One query keeps the numerator and denominator on the same snapshot. */
 export async function readHabitOpportunityCounts(
   db: Pick<Prisma.TransactionClient, "$queryRaw">,
-  habitIds: string[]
+  habitIds: string[],
+  nowMs = Date.now()
 ): Promise<Map<string, OpportunityCounts>> {
   const counts = new Map<string, OpportunityCounts>(
     habitIds.map((id) => [
@@ -97,6 +103,10 @@ export async function readHabitOpportunityCounts(
         eligible: 0,
         completed: 0,
         lastCompletedAtMs: null,
+        lastCompletedRecordedAtMs: null,
+        lastCompletedLocalDate: null,
+        recent: { eligible: 0, completed: 0 },
+        previous: { eligible: 0, completed: 0 },
         recentOpportunities: { eligible: 0, completed: 0 }
       }
     ])
@@ -109,12 +119,18 @@ export async function readHabitOpportunityCounts(
       eligible: number;
       completed: number;
       lastCompletedAt: Date | null;
+      lastCompletedRecordedAt?: Date | null;
+      lastCompletedOpportunityKey?: string | null;
+      recentWindowEligible?: number;
+      recentWindowCompleted?: number;
+      previousWindowEligible?: number;
+      previousWindowCompleted?: number;
       recentEligible: number;
       recentCompleted: number;
     }[]
   >`
     WITH normalized AS (
-      SELECT "habitId", "occurredAt", "id",
+      SELECT "habitId", "occurredAt", "createdAt", "opportunityKey", "id",
         CASE
           WHEN "outcomeState" IS NOT NULL THEN "outcomeState"::text
           WHEN "eligible" AND "completed" THEN 'DONE'
@@ -124,12 +140,22 @@ export async function readHabitOpportunityCounts(
         END AS state
       FROM "HabitEvent"
       WHERE "habitId" IN (${ids})
+        AND "occurredAt" <= ${new Date(nowMs)} AND "createdAt" <= ${new Date(nowMs)}
     )
     SELECT total.*, sample."recentEligible", sample."recentCompleted"
     FROM (
       SELECT "habitId", COUNT(*)::int AS eligible,
         (COUNT(*) FILTER (WHERE state = 'DONE'))::int AS completed,
-        MAX("occurredAt") FILTER (WHERE state = 'DONE') AS "lastCompletedAt"
+        MAX("occurredAt") FILTER (WHERE state = 'DONE') AS "lastCompletedAt",
+        MAX("createdAt") FILTER (WHERE state = 'DONE') AS "lastCompletedRecordedAt",
+        (ARRAY_AGG("opportunityKey" ORDER BY "occurredAt" DESC, "id" DESC)
+          FILTER (WHERE state = 'DONE'))[1] AS "lastCompletedOpportunityKey",
+        (COUNT(*) FILTER (WHERE "occurredAt" >= ${new Date(nowMs - 7 * 86400000)}))::int AS "recentWindowEligible",
+        (COUNT(*) FILTER (WHERE state = 'DONE' AND "occurredAt" >= ${new Date(nowMs - 7 * 86400000)}))::int AS "recentWindowCompleted",
+        (COUNT(*) FILTER (WHERE "occurredAt" < ${new Date(nowMs - 7 * 86400000)}
+          AND "occurredAt" >= ${new Date(nowMs - 14 * 86400000)}))::int AS "previousWindowEligible",
+        (COUNT(*) FILTER (WHERE state = 'DONE' AND "occurredAt" < ${new Date(nowMs - 7 * 86400000)}
+          AND "occurredAt" >= ${new Date(nowMs - 14 * 86400000)}))::int AS "previousWindowCompleted"
       FROM normalized
       WHERE state IN ('DONE', 'MISSED')
       GROUP BY "habitId"
@@ -150,6 +176,10 @@ export async function readHabitOpportunityCounts(
       eligible: group.eligible,
       completed: group.completed,
       lastCompletedAtMs: group.lastCompletedAt?.getTime() ?? null,
+      lastCompletedRecordedAtMs: group.lastCompletedRecordedAt?.getTime() ?? null,
+      lastCompletedLocalDate: habitRatingLocalDate(group.lastCompletedOpportunityKey ?? undefined, null) ?? null,
+      recent: { eligible: group.recentWindowEligible ?? 0, completed: group.recentWindowCompleted ?? 0 },
+      previous: { eligible: group.previousWindowEligible ?? 0, completed: group.previousWindowCompleted ?? 0 },
       recentOpportunities: { eligible: group.recentEligible, completed: group.recentCompleted }
     });
   }

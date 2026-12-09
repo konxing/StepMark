@@ -121,7 +121,7 @@ export async function readGrowthInputs(db: AbilityGrowthInputDb, userId: string,
   const throughDate = [growthLocalDate(asOf, clock), ...observations.map(({ localDate }) => localDate), ...practices.map(({ localDate }) => localDate)]
     .reduce((last, day) => day > last ? day : last);
   const performanceRevisionHash = sha256Text(canonicalJsonText(observations));
-  const assessmentProtocolId = currentAbilityAssessmentProtocol()?.id ??
+  const assessmentProtocolId = currentAbilityAssessmentProtocol(abilityCode)?.id ??
     [...observations].sort((a, b) => (b.availableAtMs ?? 0) - (a.availableAtMs ?? 0) || b.id.localeCompare(a.id))[0]?.assessmentProtocolId ?? null;
   const inputRevisionHash = sha256Text(canonicalJsonText({ performanceRevisionHash, practices, assessmentProtocolId }));
   return { observations, practices, throughDate, inputRevisionHash, performanceRevisionHash, clock, assessmentProtocolId };

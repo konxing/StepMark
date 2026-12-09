@@ -67,6 +67,8 @@ export type AbilityGrowthTrack = AbilityGrowthTrackKey & {
   inconsistentDays: number;
   latestEvidence: { id: string; level: number; evidenceTier: AbilityGrowthEvidenceTier; supports: readonly AbilityGrowthSupport[] }[];
   history: { localDate: string; score: number }[];
+  /** Display-only comparable performance history; never includes practice predictions. */
+  performanceHistory?: { localDate: string; score: number }[];
   lastChange: AbilityGrowthChange | null;
 };
 export type AbilityGrowthState = {
@@ -118,7 +120,7 @@ function initializeTrack(observation: AbilityGrowthDailyObservation): WorkingTra
       ...comparison, key, performanceBase: null, pendingPractice: 0, variance: null, stateAt: null,
       lastPerformanceAt: localDate, initializedAt: null, independentTaskCount: 0, taskIds: [],
       observedDayCount: 0, observedDates: [], evidenceSpanDays: 0, evidenceStatus: "insufficient", recentEvidence: [], inconsistentDays: 0,
-      latestEvidence: [], history: [], lastChange: null
+      latestEvidence: [], history: [], performanceHistory: [], lastChange: null
     }
   };
 }
@@ -174,6 +176,7 @@ function incorporateObservation(
   }
   state.stateAt = localDate;
   state.lastChange = { localDate, reason: "new_performance" };
+  state.performanceHistory!.push({ localDate, score: state.performanceBase });
 }
 
 function currentScope(input: AbilityGrowthReplayInput, tracks: readonly AbilityGrowthTrack[]): AbilityGrowthScope | null {
@@ -281,13 +284,17 @@ export function replayAbilityGrowth(input: AbilityGrowthReplayInput): AbilityGro
     const recent = state.recentEvidence.filter((day) => gap(day.localDate, input.throughDate) < parameters.freshnessDays);
     const recentHistory = state.history.findIndex(({ localDate }) => gap(localDate, input.throughDate) < 7);
     const boundary = recentHistory === -1 ? state.history.length - 1 : recentHistory - 1;
+    const performanceHistory = state.performanceHistory ?? [];
+    const recentPerformance = performanceHistory.findIndex(({ localDate }) => gap(localDate, input.throughDate) < 7);
+    const performanceBoundary = recentPerformance === -1 ? performanceHistory.length - 1 : recentPerformance - 1;
     return {
       ...state, independentTaskCount: episodes.size, taskIds: [...episodes].sort(), observedDayCount: days.length,
       observedDates: days.map((day) => day.localDate),
       evidenceSpanDays: gap(days[0]!.localDate, state.lastPerformanceAt), recentEvidence: recent,
       evidenceStatus: state.performanceBase === null ? "insufficient" :
         established(state, input.throughDate, parameters) ? "established" : "forming",
-      history: state.history.slice(Math.max(0, boundary))
+      history: state.history.slice(Math.max(0, boundary)),
+      performanceHistory: performanceHistory.slice(Math.max(0, performanceBoundary))
     };
   }).sort((a, b) => compareGrowthText(a.key, b.key));
   const displayScope = currentScope(input, result);
@@ -345,8 +352,9 @@ export function summarizeAbilityGrowth(
   } : null;
   const contributing = overallScore !== null ? covered : focus ? [focus] : [];
   const prior = contributing.map((track) =>
-    track.history.filter(({ localDate }) => gap(localDate, asOfDate) >= 7).at(-1)?.score);
-  const comparable = prior.length > 0 && prior.every((score) => score !== undefined);
+    track.performanceHistory?.filter(({ localDate }) => gap(localDate, asOfDate) >= 7).at(-1)?.score);
+  const comparable = prior.length > 0 && prior.every((score) => score !== undefined) &&
+    contributing.every((track) => gap(track.lastPerformanceAt, asOfDate) < 7);
   const latestDates = (contributing.length ? contributing : selected).map(({ lastPerformanceAt }) => lastPerformanceAt).sort();
   const evidenceStatus: "insufficient" | "forming" | "established" = !covered.length
     ? "insufficient" : overallScore !== null && covered.every((track) => established(track, asOfDate, state.parameters))
@@ -366,7 +374,7 @@ export function summarizeAbilityGrowth(
     observedDayCount: new Set(selected.flatMap(({ observedDates }) => observedDates)).size,
     lastPerformanceAt: latestDates.at(-1) ?? null,
     delta: {
-      value: comparable ? (overallScore ?? displayedTrack!.score) - average(prior as number[]) : null,
+      value: comparable ? average(contributing.map((track) => track.performanceBase!)) - average(prior as number[]) : null,
       window: "7d" as const, comparable
     },
     model: {

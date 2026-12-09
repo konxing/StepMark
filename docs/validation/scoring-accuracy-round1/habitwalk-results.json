@@ -1,0 +1,137 @@
+{
+  "protocolVersion": "habitwalk-fixed-simple-baselines-v1",
+  "protocolSha256": "d851dd2f0059dfff5f9d6e342fe23c3b24272c210879c2cf834afbd2dc008eb2",
+  "protocolReadBeforeDownloadAt": "2026-12-09T07:22:29.924Z",
+  "source": {
+    "project": "https://osf.io/58pbr/",
+    "paper": "https://doi.org/10.1111/aphw.12605",
+    "authors": "Baretta, Gillmann, Edgren and Inauen (2025)",
+    "file": "dataset.timeseries.csv",
+    "download": "https://files.osf.io/v1/resources/58pbr/providers/osfstorage/66f15091b65350b64d29e074?action=download",
+    "sha256": "8637ccf67d74b78f2fb7cf6807350a465de1badecfa8cbbc9e406947fd23d470",
+    "bytes": 832713,
+    "license": "CC BY 4.0",
+    "licenseMetadata": "https://api.osf.io/v2/licenses/563c1cf88c5e4a3877f9e96a/"
+  },
+  "material": "real_public_offline_habitwalk",
+  "quality": {
+    "rows": 6086,
+    "participants": 40,
+    "missingRows": 2715,
+    "duplicateDayRows": 1886,
+    "conflictingDays": 0,
+    "missingDays": 2005,
+    "observedDistinctDays": 2195
+  },
+  "evaluatedParticipants": 31,
+  "excludedParticipants": 9,
+  "matchedHoldoutRecords": 652,
+  "metrics": {
+    "lastSelfRating": {
+      "mae": 5.007714,
+      "rmse": 9.133398,
+      "bias": 0.255018
+    },
+    "recentThreeMedian": {
+      "mae": 4.688898,
+      "rmse": 8.805579,
+      "bias": 0.368544
+    },
+    "currentWeightingAdaptation": {
+      "mae": 6.032079,
+      "rmse": 8.933049,
+      "bias": 1.16756
+    }
+  },
+  "comparisons": {
+    "lastSelfRating": {
+      "paired": {
+        "participants": 31,
+        "baselineRmse": 9.133398,
+        "candidateRmse": 8.933049,
+        "improvement": 0.200349,
+        "ci95": {
+          "low": -1.037116,
+          "high": 1.319048
+        },
+        "bootstrapIterations": 2000,
+        "status": "descriptive"
+      },
+      "halves": [
+        {
+          "half": "early",
+          "baseline": {
+            "mae": 5.18214,
+            "rmse": 9.373969,
+            "bias": 0.341575
+          },
+          "weighted": {
+            "mae": 6.174854,
+            "rmse": 9.200188,
+            "bias": 0.352835
+          }
+        },
+        {
+          "half": "late",
+          "baseline": {
+            "mae": 4.811491,
+            "rmse": 8.866668,
+            "bias": 0.13725
+          },
+          "weighted": {
+            "mae": 5.859453,
+            "rmse": 8.607465,
+            "bias": 1.849033
+          }
+        }
+      ],
+      "stableWin": false
+    },
+    "recentThreeMedian": {
+      "paired": {
+        "participants": 31,
+        "baselineRmse": 8.805579,
+        "candidateRmse": 8.933049,
+        "improvement": -0.127469,
+        "ci95": {
+          "low": -0.888436,
+          "high": 0.503939
+        },
+        "bootstrapIterations": 2000,
+        "status": "descriptive"
+      },
+      "halves": [
+        {
+          "half": "early",
+          "baseline": {
+            "mae": 4.651591,
+            "rmse": 8.7344,
+            "bias": 0.314545
+          },
+          "weighted": {
+            "mae": 6.174854,
+            "rmse": 9.200188,
+            "bias": 0.352835
+          }
+        },
+        {
+          "half": "late",
+          "baseline": {
+            "mae": 4.672583,
+            "rmse": 8.796679,
+            "bias": 0.34896
+          },
+          "weighted": {
+            "mae": 5.859453,
+            "rmse": 8.607465,
+            "bias": 1.849033
+          }
+        }
+      ],
+      "stableWin": false
+    }
+  },
+  "stableAgainstBothSimpleMethods": false,
+  "productionFormulaChanged": false,
+  "interpretation": "Descriptive continuous-SRBAI recency comparison, not StepMark one-item calibration, causal habit formation, or an ability-improvement threshold."
+}

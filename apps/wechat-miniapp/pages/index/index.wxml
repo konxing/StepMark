@@ -383,7 +383,11 @@
         <text class="title">{{item.title}}</text>
         <text>{{item.action}}</text>
         <text wx:if="{{item.cue}}" class="meta">触发情境：{{item.cue}}</text>
-        <text class="meta">已记录天数：{{item._count.events}}</text>
+        <text wx:if="{{item.growth.execution}}" class="meta">完成 {{item.growth.execution.completed}} 次 / {{item.growth.execution.eligible}} 次已记录机会</text>
+        <text wx:else class="meta">完成与机会证据待读取</text>
+        <text wx:if="{{item.growth.naturalInitiation.evidenceDays > 0}}" class="meta">自然启动：本人自评 {{item.growth.naturalInitiation.directRatingDays}} 天 · 对话估计 {{item.growth.naturalInitiation.inferredDays}} 天</text>
+        <text wx:else class="meta">自然启动未评估</text>
+        <text class="meta">{{item.growth.freshness.status === 'recent' ? '近期有证据' : item.growth.freshness.status === 'historical' ? '历史证据 · 待近期反馈' : '新鲜度未知'}}</text>
         <button wx:if="{{showAdvanced}}" class="primary" data-id="{{item.id}}" data-kind="done" disabled="{{creating}}" bindtap="record">今天已执行</button>
         <view wx:if="{{showAdvanced}}" class="opportunity-row">
           <button data-id="{{item.id}}" data-kind="missed" disabled="{{creating}}" bindtap="record">有机会，没执行</button>

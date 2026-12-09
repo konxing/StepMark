@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "frozenAt": "2026-12-09T07:38:49.208Z",
+  "dataOrigin": "simulated_natural_work_reports",
+  "execution": "real_provider_with_memory_only_admission_and_no_database",
+  "callsPlanned": 9,
+  "gitHead": "2d895556e8d4b71de17a7def7191bea2467bbd4d",
+  "sourceHashes": {
+    "apps/web/src/server/ability-assessment.ts": "bd862fd3a53a00e82f62a8f5391f93c1df93be2e508cd31228d1b794e833f120",
+    "apps/web/src/server/ability-assessment-protocol.ts": "9aa00d88ff21583c6b16802faef10469b1a34bdb4931f932d9cfea9a90ffaf12",
+    "apps/web/src/server/hypothesis-attribution.ts": "a1c28477e3f69dcf3d0cfc77f25dff4e8f95bd24bf8e1c9ebf6d980d8157a187",
+    "apps/web/src/server/ability-growth-summary.ts": "cba20c1706995fbeea4f629dcea5082084b0611cc3318da48f9dbda0c0bd1082",
+    "apps/web/src/server/ability-growth-input.ts": "6e0d715dbc1bb737b366f21504b5fad3a6dca7be4bcb8aef125f3a29bb1dece0",
+    "apps/web/src/server/ability-assessment-enqueue.ts": "b968ffe11c4fee681a83437513b96af04ae09d04d3c3523d76e0ddf67a01b101",
+    "apps/web/src/server/habit-training-evidence.ts": "dffd7d0ea3e00b2c68738dd0fd96d6ba9883d5cdac272606224268a70f062f1c",
+    "packages/core/src/ability-growth.ts": "a0116aa19be1780ed11212a1cbeeada3eb8dfed19eb1d31d60b6612047f33a68",
+    "apps/web/scripts/acceptance-score-accuracy.ts": "0e83964e6b677730f31791c90a8bf42f9ef6078bbd5f752764b18112aaf06455"
+  },
+  "model": "deepseek-flash",
+  "endpoint": "https://api.deepseek.com/chat/completions",
+  "protocol": {
+    "id": "ai:5cb727a04995a090208242105c8eb263c4f65fd69f1bc946c3fb12550a366ff0",
+    "modelId": "deepseek-flash",
+    "deploymentId": "948f1ecb6b48f91adc4e110d0351cd172b16450e9936d358992e0dfad7b863f3",
+    "deploymentVersion": "unversioned",
+    "promptVersion": "natural-ability-assessment-v3-hypothesis-attribution",
+    "policyVersion": "1",
+    "rubricVersion": "natural-ability-v1"
+  },
+  "promptVersion": "natural-ability-assessment-v3-hypothesis-attribution",
+  "repeats": 3,
+  "occurrenceDate": "2026-12-08",
+  "inputFrozenAcrossRepeats": true,
+  "rules": {
+    "noRetries": true,
+    "noTuningFromThisBatch": true,
+    "noProductionFormulaChanges": true,
+    "scoreVariationIsNotProgressThreshold": true,
+    "unchangedMaterialIsNotNewEvidence": true
+  },
+  "cases": [
+    {
+      "id": "ai-hypothesis-user-verification",
+      "expected": "ai_assisted",
+      "text": "排查导出报告的空白页。假设由 AI 提出：结束日期被当成排除边界，所以最后一天的记录没有导出。对照由我设计并执行：我固定同一组六条记录，分别把结束日期设为当日和次日，各导出三次；其余筛选、账号和数据完全相同。我查了请求参数和返回的记录数，当日条件三次都是零条，次日条件三次都是六条。结论由我得出：现有接口确实排除了结束日期边界，不能把空白页归因于导出文件损坏。我再用没有边界记录的一组数据复验，两种结束日期都导出六条。AI 参与提出假设，后续这些对照操作和结论由我完成。",
+      "inputSha256": "60f7cb9788adc6b221cc37f75ee32f389c95296d46789a1bccd51a8ec3d38783"
+    },
+    {
+      "id": "user-verification-ai-wording-afterwards",
+      "expected": "independent",
+      "text": "排查导出报告的空白页。假设由我提出：结束日期被当成排除边界，所以最后一天的记录没有导出。对照由我设计并执行：我固定同一组六条记录，分别把结束日期设为当日和次日，各导出三次；其余筛选、账号和数据完全相同。我查了请求参数和返回的记录数，当日条件三次都是零条，次日条件三次都是六条。结论由我得出：现有接口确实排除了结束日期边界，不能把空白页归因于导出文件损坏。我再用没有边界记录的一组数据复验，两种结束日期都导出六条。提出假设、设计和执行对照、得出结论的全过程均由我完成，没有 AI 或他人参与推理。上述三阶段全部完成之后，我才请 AI 润色报告措辞；AI 没有修改假设、对照方案、结果或结论。",
+      "inputSha256": "32d97389cc1c52ffb1c15885a99040b5539c3a9a179c1f36edb2587eb4f9dc6a"
+    },
+    {
+      "id": "ownership-unknown",
+      "expected": "pending_confirmation",
+      "text": "我自己做了。排查的是导出报告空白页，记录里的假设是结束日期排除了边界记录；记录还写着固定六条数据，对照当日与次日两种结束日期，各导出三次，结果分别为零条和六条，结论是日期边界问题。这份记录没有标注假设、对照或结论是谁提出和完成的，也没有说明 AI 是否参与。我目前只说得清‘我自己做了’，还没有说明这些分工。",
+      "inputSha256": "9dd4a58e185bcb362f7a01b8e088c344573abfd80a204ce475027f2dd05604ef"
+    }
+  ]
+}

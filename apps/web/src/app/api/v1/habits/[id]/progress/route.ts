@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { calculateHabitProgress } from "@stepmark/core";
 import { getDb } from "@/server/db";
 import {
-  readHabitOpportunityCounts,
   recentHabitSelfRatings
 } from "@/server/habit-service";
 import { readChatAutomaticity } from "@/server/chat-automaticity";
-import { habitEstimateStageLabel, readHabitEstimateEvidence } from "@/server/habit-estimate-evidence";
+import { habitEstimateStageLabel } from "@/server/habit-estimate-evidence";
+import { readHabitProgressResults } from "@/server/habit-progress-result";
 import { buildHabitDynamics } from "@/server/habit-dynamics";
 import { QUANT_MODELS } from "@/server/quant-models";
 import { ApiError, errorResponse, principalFromRequest } from "@/server/security";
@@ -30,8 +29,8 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
     });
     if (!habit) throw new ApiError(404, "NOT_FOUND");
     const nowMs = Date.now();
-    const [counts, reflections, aiAnnotationCount, chatAutomaticity, events, legacyHabits, estimateEvidence] = await Promise.all([
-      readHabitOpportunityCounts(db, [id]),
+    const [results, reflections, aiAnnotationCount, chatAutomaticity, events, legacyHabits] = await Promise.all([
+      readHabitProgressResults(db, p.userId, [habit], nowMs),
       // Fetch DIRECT user-rated evidence independently. A large number of
       // recent AI-only notes must never push historical self-ratings out of
       // the bounded evaluation window.
@@ -57,21 +56,10 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
           contextTag: true
         }
       }),
-      legacyHabitSourceIds(db, p.userId, [id]),
-      readHabitEstimateEvidence(db, p.userId, [id], nowMs)
+      legacyHabitSourceIds(db, p.userId, [id])
     ]);
-    const { completed, eligible, lastCompletedAtMs, recentOpportunities } = counts.get(id)!;
-    const progress = calculateHabitProgress({
-      completedRepetitions: completed,
-      completedOpportunities: completed,
-      eligibleOpportunities: eligible,
-      observations: estimateEvidence.get(id) ?? [],
-      nowMs,
-      lastCompletedAtMs,
-      recentOpportunities,
-      seed: habit.id,
-      reviewEnabled: habit.reviewEnabled
-    });
+    const progress = results.get(id)!;
+    const { completed, eligible } = progress.execution;
     const dynamics = buildHabitDynamics({
       nowMs,
       total: { eligible, completed },

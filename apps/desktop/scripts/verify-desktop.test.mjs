@@ -270,7 +270,11 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   let copied;
   let habitChange = null;
   let habitReads = 0;
-  const habits = [{ id: "habit-1", title: "练习", _count: { events: 1 } }];
+  // Morning NO_CUE plus evening DONE are two source rows, but one completion.
+  const habits = [{ id: "habit-1", title: "练习", _count: { events: 2 }, growth: {
+    execution: { completed: 1, eligible: 1 }, naturalInitiation: { evidenceDays: 0, directRatingDays: 0, inferredDays: 0 },
+    freshness: { status: "unknown" }
+  } }];
   const consentWrites = [];
   const userId = "9f329603-d0b9-46b1-9a7f-d005e25db8a8";
   const grantedAt = "2026-12-03T00:00:00.000Z";
@@ -293,7 +297,7 @@ test("workbench starters guide the user's own task and preserve drafts and follo
       return { habits: structuredClone(habits) };
     }
     if (command === "get_habit_progress") {
-      const count = habits.find(({ id }) => id === args.habitId)._count.events;
+      const count = habits.find(({ id }) => id === args.habitId).growth?.execution.completed ?? 0;
       return { completedRepetitions: count, eligibleOpportunities: count, evidenceCount: 0 };
     }
     if (command === "get_habit_training") return {};
@@ -446,6 +450,8 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   const firstCard = () => nodes.get("habit-list").children[0];
   const firstDetails = () => firstCard().children.at(-1);
   goTo("habits");
+  assert.equal(firstCard().children.at(-3).textContent, "完成 1 次 / 1 次已记录机会");
+  assert.match(firstCard().children.at(-2).textContent, /自然启动未评估.*新鲜度未知/);
   firstDetails().open = true;
   await firstDetails().events.toggle();
   assert.match(firstDetails().children.at(-1).children[1].textContent, /累计完成 1 \/ 1 次/);
@@ -453,14 +459,14 @@ test("workbench starters guide the user's own task and preserve drafts and follo
 
   goTo("workspace");
   shouldFail = false;
-  habitChange = () => { habits[0]._count.events += 1; };
+  habitChange = () => { habits[0]._count.events += 1; habits[0].growth.execution.completed += 1; habits[0].growth.execution.eligible += 1; };
   input.value = "执行了一次练习";
   await submit();
   assert.equal(habitReads, initialHabitReads, "hidden habits wait until the view opens");
   goTo("habits");
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(habitReads, initialHabitReads + 1);
-  assert.equal(firstCard().children.at(-2).textContent, "执行记录 2 条");
+  assert.equal(firstCard().children.at(-3).textContent, "完成 2 次 / 2 次已记录机会");
   assert.equal(firstDetails().open, true);
   assert.match(firstDetails().children.at(-1).children[1].textContent, /累计完成 2 \/ 2 次/);
 
@@ -471,6 +477,8 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   goTo("habits");
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(nodes.get("habit-list").children[1].children[0].textContent, "晨间阅读");
+  assert.equal(nodes.get("habit-list").children[1].children.at(-3).textContent, "完成与机会证据待读取");
+  assert.match(nodes.get("habit-list").children[1].children.at(-2).textContent, /自然启动未评估.*新鲜度未知/);
   goTo("workspace");
   goTo("habits");
   await new Promise((resolve) => setImmediate(resolve));

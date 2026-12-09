@@ -3,6 +3,7 @@ import test from "node:test";
 import { abilityGrowthRubricVersion, replayAbilityGrowth } from "@stepmark/core";
 import type { GrowthInputs } from "../src/server/ability-growth-input";
 import { assessWithinUserGrowth } from "../src/server/research/ability-growth-within-user";
+import { assessForecastAdmission } from "../src/server/research/forecast-admission";
 
 const DAY = 86_400_000;
 const start = Date.parse("2026-01-01");
@@ -51,4 +52,44 @@ test("consecutive daily records retain a 56-day span and eight final holdout day
   assert.equal(result.testFrom, day(92));
   assert.equal(result.testThrough, day(99));
   assert.ok(result.holdout);
+  assert.equal(result.holdout.lastComparable.mae, 0);
+  assert.equal(result.holdout.recentThreeMedian.mae, 0);
+  assert.deepEqual(result.holdout.currentModel, result.holdout.engineeringPrior);
+  assert.equal(result.supported, false, "beating another formula cannot beat an exact simple baseline");
+  assert.equal(result.admission?.productionFormulaChanged, false);
+});
+
+test("49.8 cannot be called an accuracy upgrade when simple forecasts are exactly 50", () => {
+  // Actual 50; simple 50; selected candidate 49.8; another formula 49.
+  const result = assessForecastAdmission(Array(8).fill(49.8 - 50), {
+    lastComparable: Array(8).fill(50 - 50), recentThreeMedian: Array(8).fill(50 - 50),
+    currentModel: Array(8).fill(49 - 50)
+  });
+  assert.equal(result.comparisons.currentModel.supported, true);
+  assert.equal(result.comparisons.lastComparable.supported, false);
+  assert.equal(result.comparisons.recentThreeMedian.supported, false);
+  assert.equal(result.supported, false);
+  assert.equal(result.productionFormulaChanged, false);
+  assert.equal(result.predictionErrorIsGrowthThreshold, false);
+});
+
+test("selection stays fixed when only held-out answers change", () => {
+  const input = growthHistory(100, 1);
+  const state = replayAbilityGrowth({ abilityCode: "thinking", ...input });
+  const original = assessWithinUserGrowth("thinking", input, state, null);
+  const observations = input.observations.map((row, index) => index >= 92 ? { ...row, level: 4 as const } : row);
+  const changed = assessWithinUserGrowth("thinking", { ...input, observations }, state, null);
+  assert.equal(changed.selectedGain, original.selectedGain);
+  assert.deepEqual(changed.candidates, original.candidates);
+  assert.notEqual(changed.holdout?.lastComparable.mae, original.holdout?.lastComparable.mae);
+  assert.equal(changed.selectionRule.version, original.selectionRule.version);
+});
+
+test("an average win without a win in each future block is inconclusive", () => {
+  const result = assessForecastAdmission([0, 0, 0, 0, 2, 2, 2, 2], {
+    lastComparable: [4, 4, 4, 4, 1, 1, 1, 1],
+    recentThreeMedian: [4, 4, 4, 4, 1, 1, 1, 1], currentModel: [4, 4, 4, 4, 1, 1, 1, 1]
+  });
+  assert.equal(result.comparisons.lastComparable.maeImprovement, 1.5);
+  assert.equal(result.supported, false);
 });

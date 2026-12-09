@@ -3,6 +3,7 @@ import {currentOwnHabitInitiationStatement,groundedHabitInitiationQuote} from ".
 
 /** Ordinal chat evidence, not a calibrated scale or a direct rating. */
 export type ChatInitiationRow={
+  createdAt?:Date;
   note:string|null;aiQuote:string|null;aiLevel:number|null;
   initiationLevel?:number|null;aiPromptVersion?:string|null;
   event:{occurredAt:Date;opportunityKey:string}|null;

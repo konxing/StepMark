@@ -47,10 +47,15 @@
       "id": "habitwalk",
       "priority": "P0",
       "kind": "daily_formation",
-      "status": "public_data_link_verified_files_and_license_pending",
+      "status": "fixed_offline_comparison_executed_2026_12_09",
       "paper": "https://doi.org/10.1111/aphw.12605",
       "dataset": "https://osf.io/58pbr/",
-      "license": "unverified",
+      "license": "CC BY 4.0, verified OSF project license metadata",
+      "licenseEvidence": "https://api.osf.io/v2/licenses/563c1cf88c5e4a3877f9e96a/",
+      "sourceFile": "dataset.timeseries.csv",
+      "sha256": "8637ccf67d74b78f2fb7cf6807350a465de1badecfa8cbbc9e406947fd23d470",
+      "runner": "packages/core/scripts/compare-habitwalk.mjs",
+      "aggregateResults": "docs/validation/scoring-accuracy-round1/habitwalk-results.json",
       "sample": "daily cue-behavior repetition, steps and habit strength; missingness, nonwear, repeated recordings"
     },
     {

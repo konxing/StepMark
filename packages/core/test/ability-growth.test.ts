@@ -151,6 +151,33 @@ test("performance replaces part of pending practice and age leaves the score in 
   assert.ok(pointsAt(corrected)! < 75);
 });
 
+test("practice-only changes and unchanged-source reassessment are never weekly performance gains", () => {
+  const changed = replay(baseline, [practice("recent-practice", 10)], 10);
+  assert.ok(changed.pendingPractice > 0);
+  assert.ok(pointsAt(changed)! > 75);
+  assert.deepEqual(summarizeAbilityGrowth(changed, date(10)).delta, { value: null, window: "7d", comparable: false });
+  const reassessed = replay([...baseline, { ...baseline[2]!, id: "reassessment", revision: 1, level: 4 }],
+    [practice("recent-practice", 10)], 10);
+  const summary = summarizeAbilityGrowth(reassessed, date(10));
+  assert.equal(summary.independentTaskCount, 3);
+  assert.equal(summary.lastPerformanceAt, date(2));
+  assert.equal(summary.delta.comparable, false);
+  // Old snapshots lack an attributable performance-only history. Do not infer it
+  // from a score history which may contain practice predictions.
+  delete changed.tracks[0]!.performanceHistory;
+  assert.equal(summarizeAbilityGrowth(changed, date(10)).delta.comparable, false);
+});
+
+test("weekly performance change excludes the separate unverified practice contribution", () => {
+  const updated = replay([...baseline, observation("new-performance", 10, { level: 4 })],
+    [practice("earlier-practice", 9), practice("later-practice", 11)], 11);
+  const summary = summarizeAbilityGrowth(updated, date(11));
+  assert.ok(summary.pendingPractice > 0);
+  assert.equal(summary.delta.comparable, true);
+  assert.equal(summary.delta.value, updated.tracks[0]!.performanceBase! - 75);
+  assert.notEqual(summary.delta.value, summary.displayedTrack!.score - 75);
+});
+
 test("repeated comparable performances usually stabilize a track while new results can revise it", () => {
   const consistent = Array.from({ length: 12 }, (_, index) =>
     observation(`consistent-${index}`, 3 * index, { taskContext: index % 2 === 0 ? "analysis" : "debugging" }));

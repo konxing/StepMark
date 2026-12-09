@@ -57,5 +57,10 @@ export type AbilityScoreSummary = {
     legacyMae: number | null;
     noPracticeMae: number | null;
     practiceMae: number | null;
+    lastComparableMae?: number | null;
+    recentThreeMedianMae?: number | null;
+    currentModelMae?: number | null;
+    selectedMae?: number | null;
+    admissionRuleVersion?: string | null;
   };
 };

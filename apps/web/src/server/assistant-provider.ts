@@ -360,7 +360,10 @@ Use its uncertainty and ratedThrough date to tailor a concrete next observation 
 Treat it as a shadow estimate of starting the habit on a 0–4 scale. Avoid presenting it as an official score,
 an ability measurement, or evidence of decline when a new rating is missing.
 Treat truncated context and quoted excerpts as partial. Never infer an outcome or independence from a proposed action.
-Report uncertainty. A habit change or prior AI suggestion cannot establish an ability change or a causal effect.` : ""}${request?.practice ? `
+Report uncertainty. A habit change or prior AI suggestion cannot establish an ability change or a causal effect.
+When an ability's weeklyPerformanceChange.comparable is false, do not say the ability improved this week or recently.
+pendingPracticeContribution is a separate prediction awaiting a new comparable performance, not demonstrated improvement.
+Reassessing unchanged material, revising a model, or recording an old performance later is not a new gain.` : ""}${request?.practice ? `
 If the current message concerns a real personal problem, a relevant growth goal, or a practice update, optionally emit ONE practice proposal.
 If the user explicitly requests a specific applicable practice and provides a real task, include a structured suggestion
 in the practice field so it can be reviewed. Do not leave the proposal only in reply.

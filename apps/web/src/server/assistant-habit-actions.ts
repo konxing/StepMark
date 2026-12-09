@@ -1,5 +1,4 @@
 import type { Prisma } from "@/generated/prisma/client";
-import { calculateHabitProgress } from "@stepmark/core";
 import {
   assistantObservedDay,
   conversationalOpportunityKey,
@@ -9,10 +8,10 @@ import {
 import { readChatAutomaticity } from "./chat-automaticity";
 import { enqueueHabitEvidenceResearch, enqueueHabitFitCheck } from "./model-fit/enqueue";
 import {
-  MAX_ACTIVE_HABITS,
-  readHabitOpportunityCounts
+  MAX_ACTIVE_HABITS
 } from "./habit-service";
-import { habitEstimateStageLabel, readHabitEstimateEvidence } from "./habit-estimate-evidence";
+import { habitEstimateStageLabel } from "./habit-estimate-evidence";
+import { readHabitProgressResults } from "./habit-progress-result";
 import { ApiError } from "./security";
 import { refreshHabitAbilityPractice, replaceHabitAbilityLinks } from "./habit-training-evidence";
 import { createGoal } from "./goals/plan";
@@ -412,23 +411,12 @@ async function checkProgress(
   if (!habit) throw new ApiError(404, "HABIT_NOT_FOUND");
 
   const nowMs = Date.now();
-  const [counts, evidence, chatAutomaticity] = await Promise.all([
-    readHabitOpportunityCounts(tx, [habit.id]),
-    readHabitEstimateEvidence(tx, userId, [habit.id], nowMs),
+  const [results, chatAutomaticity] = await Promise.all([
+    readHabitProgressResults(tx, userId, [habit], nowMs),
     readChatAutomaticity(tx, habit.id, nowMs)
   ]);
-  const { completed, eligible, lastCompletedAtMs, recentOpportunities } = counts.get(habit.id)!;
-  const status = calculateHabitProgress({
-    completedRepetitions: completed,
-    eligibleOpportunities: eligible,
-    completedOpportunities: completed,
-    observations: evidence.get(habit.id) ?? [],
-    nowMs,
-    lastCompletedAtMs,
-    recentOpportunities,
-    seed: habit.id,
-    reviewEnabled: habit.reviewEnabled
-  });
+  const status = results.get(habit.id)!;
+  const { completed } = status.execution;
   const execution =
     status.observedCompletionRate === null
       ? "暂无已记录的执行机会。"
@@ -437,8 +425,9 @@ async function checkProgress(
     status.evidenceCount === 0
       ? "自然启动程度暂无足够的感受证据。"
       : `自然启动证据：本人自评 ${status.directRatingDays} 天，对话估计 ${status.inferredDays} 天。`;
-  const freshness =
-    status.evidenceCount > 0 && status.evidenceStale ? "最近的感受证据已过时，建议简短复查。" : "";
+  const freshness = status.freshness.status === "historical" ? "最近的感受证据已过时，建议简短复查。"
+    : status.freshness.status === "unknown" ? "尚不能判断自然启动状态是否足够新。" : "";
+  const occurrence = status.execution.lastLocalDate ? `最近一次完成发生于 ${status.execution.lastLocalDate}；保存或补录日期不代表当天进步。` : "";
   const consistency = status.recentExecution?.inconsistent
     ? "近期多次有机会但未执行，先核对触发情境是否合适。"
     : "";
@@ -452,7 +441,7 @@ async function checkProgress(
   const phase = habitEstimateStageLabel(status);
 
   return {
-    reply: `「${habit.title}」当前阶段：${phase}。${execution}${feedback}${freshness}${chatSignal}${consistency}这是根据实际记录与感受证据形成的探索性进展，不是养成概率。对话估计采用较低权重，AI 感受解释仍待校验；能力变化还需要可比任务的证据。`,
+    reply: `「${habit.title}」当前阶段：${phase}。${execution}${occurrence}${feedback}${freshness}${chatSignal}${consistency}这是根据实际记录与感受证据形成的探索性进展，不是养成概率。对话估计采用较低权重，AI 感受解释仍待校验；能力变化还需要可比任务的证据。`,
     change: null,
     progress: {
       habitId: habit.id,

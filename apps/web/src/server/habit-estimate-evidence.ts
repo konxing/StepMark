@@ -9,7 +9,7 @@ export function conversationEstimateEvidence(rows: readonly ChatInitiationRow[],
   return rows.flatMap(row => {
     if (row.aiPromptVersion !== "conversation-intent-v1" || row.initiationLevel != null) return [];
     const grounded = groundedChatInitiation(row, nowMs);
-    return grounded ? [{ atMs: grounded.atMs, localDate: grounded.day, level: grounded.level as 0 | 1 | 2 | 3 | 4,
+    return grounded ? [{ atMs: grounded.atMs, recordedAtMs: row.createdAt?.getTime(), localDate: grounded.day, level: grounded.level as 0 | 1 | 2 | 3 | 4,
       source: "chat_coded" as const, confidence: HABIT_CHAT_EVIDENCE_WEIGHT }] : [];
   });
 }
@@ -28,7 +28,7 @@ export async function readHabitEstimateEvidence(
         aiPromptVersion: "conversation-intent-v1", aiStatus: "COMPLETED", aiConsent: true,
         event: { eligible: true, completed: true, occurredAt: { lte: new Date(nowMs) } } },
       orderBy: [{ event: { occurredAt: "desc" } }, { id: "desc" }], take: 120,
-      select: { note: true, aiQuote: true, aiLevel: true, initiationLevel: true, aiPromptVersion: true,
+      select: { createdAt: true, note: true, aiQuote: true, aiLevel: true, initiationLevel: true, aiPromptVersion: true,
         event: { select: { occurredAt: true, opportunityKey: true } } }
     } } })
   ]);

@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildAbilityAssessmentProtocol, legacyAbilityAssessmentProtocolId } from "../src/server/ability-assessment-protocol";
+import { abilityAssessmentPromptVersion, hypothesisAssessmentPromptVersion, buildAbilityAssessmentProtocol,
+  legacyAbilityAssessmentProtocolId } from "../src/server/ability-assessment-protocol";
 import { scopePracticeToAvailableAssessment, type GrowthObservationSource } from "../src/server/ability-growth-input";
 import type { AbilityPracticeSource } from "../src/server/habit-training-evidence";
+import { readDerivedAssessmentContext, saveDerivedAbilityReview, type GroundedAbilityReview } from "../src/server/ability-assessment";
+import type { Prisma } from "../src/generated/prisma/client";
 
 test("assessment identity changes with deployment/model/prompt but never includes endpoint credentials", () => {
   const config = { url: "https://name:secret@example.test/v1/chat/completions?key=secret", model: "model-a" };
@@ -18,6 +21,48 @@ test("assessment identity changes with deployment/model/prompt but never include
   assert.equal(JSON.stringify(original).includes("secret"), false);
   assert.notEqual(legacyAbilityAssessmentProtocolId({ modelId: config.model, promptVersion: original.promptVersion,
     assessmentPolicyVersion: original.policyVersion, rubricVersion: original.rubricVersion }), original.id);
+});
+
+test("hypothesis attribution versions thinking without changing the existing expression or observation scorer", () => {
+  const config = { url: "https://example.test/v1/chat/completions", model: "model-a" };
+  const old = buildAbilityAssessmentProtocol(config, { promptVersion: "natural-ability-assessment-v2" });
+  assert.equal(abilityAssessmentPromptVersion, "natural-ability-assessment-v2");
+  for (const abilityCode of ["expression", "observation", "prediction", "metacognition"]) {
+    assert.equal(buildAbilityAssessmentProtocol(config, { abilityCode }).id, old.id);
+  }
+  const thinking = buildAbilityAssessmentProtocol(config, { abilityCode: "thinking" });
+  assert.notEqual(thinking.id, old.id);
+  assert.equal(thinking.promptVersion, hypothesisAssessmentPromptVersion);
+});
+
+test("a mixed review saves each scoring series while recording the actual new prompt bundle", async () => {
+  const config = { url: "https://example.test/v1/chat/completions", model: "model-a" };
+  const expression = buildAbilityAssessmentProtocol(config, { abilityCode: "expression" });
+  const thinking = buildAbilityAssessmentProtocol(config, { abilityCode: "thinking" });
+  const quote = "我比较了两个请求条件并记录差异，再向同事解释了验证步骤";
+  const base = { sourceIndex: 0, level: 2, difficulty: "moderate", assistance: "independent", assistanceEvidence: quote,
+    contribution: quote, taskContext: "analysis", evidenceTier: "inspectable_artifact", support: [{ excerpt: quote, criterion: "具体行为" }], limitations: [] } as const;
+  const review: GroundedAbilityReview = { modelId: config.model, assessmentProtocol: thinking,
+    assessmentProtocols: { thinking, expression }, assessments: [
+      { ...base, support: [...base.support], limitations: [], abilityCode: "thinking", subdimension: "logical_reasoning", referenceScope: "problem_solving", assessmentProtocol: thinking },
+      { ...base, support: [...base.support], limitations: [], abilityCode: "expression", subdimension: "clarity", referenceScope: "written_communication", assessmentProtocol: expression }
+    ], practice: null };
+  let saved: Prisma.WorkEvidenceCreateManyInput[] = [];
+  const tx = { workEvidence: { createMany: async ({ data }: { data: Prisma.WorkEvidenceCreateManyInput[] }) => {
+    saved = data; return { count: data.length };
+  } } } as unknown as Prisma.TransactionClient;
+  await saveDerivedAbilityReview(tx, { userId: "00000000-0000-4000-8000-000000000001", review,
+    sources: new Map([[0, { id: "00000000-0000-4000-8000-000000000002", revision: 0, reportDay: "2026-12-01",
+      taskId: "one-original-task", observedOn: new Date("2026-12-01"), domain: "thinking", actionQuote: quote, outcomeQuote: null }]]) });
+  assert.equal(saved.length, 2);
+  const contexts = saved.map((row) => readDerivedAssessmentContext(row.context));
+  assert.equal(contexts[0]?.assessmentProtocolId, thinking.id);
+  assert.equal(contexts[1]?.assessmentProtocolId, expression.id);
+  assert.equal(contexts[1]?.assessmentProtocol?.promptVersion, "natural-ability-assessment-v2");
+  for (const context of contexts) {
+    assert.equal(context?.promptVersion, hypothesisAssessmentPromptVersion);
+    assert.equal(context?.reviewProtocolId, thinking.id);
+  }
 });
 
 test("old habit links inherit one available assessor and later reassessment does not copy past practice", () => {

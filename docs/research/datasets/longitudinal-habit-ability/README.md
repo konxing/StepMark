@@ -17,7 +17,7 @@ python packages/core/scripts/check-learning-brain-fixture.py --verify-source
 | 优先级 | 原始研究与数据 | 获取和授权现状 | 用途 |
 |---|---|---|---|
 | P0 | [Van de Vijver 2023](https://doi.org/10.3389/fpsyg.2023.1140366) / [Figshare v4](https://doi.org/10.6084/m9.figshare.23309678.v4) | 131人28天，SRBAI、行为、工作记忆及任务切换；[大学数据目录](https://www.dare.uva.nl/id/c141bf7b-5447-4090-a88f-70725f4c5297)标 CC BY 4.0；直接 API/文件未成功读取，复用已有 fetch-routine-formation.py，核实文件级许可 | 同人习惯与认知能力关系；不能认定认知变化或因果 |
-| P0 | [Fiorella](https://osf.io/zty5s/)、[Edgren](https://osf.io/sngu4/)、[HabitWalk](https://osf.io/58pbr/) | 前两项已有锁定来源及执行记录，HabitWalk未取得，按数据许可分别确认 | 真实习惯形成、衰退、情境、缺失；个体参数 |
+| P0 | [Fiorella](https://osf.io/zty5s/)、[Edgren](https://osf.io/sngu4/)、[HabitWalk](https://osf.io/58pbr/) | 前两项已有锁定来源及执行记录；HabitWalk 于 2026-12-09 按 CC BY 4.0 与固定 SHA-256 执行离线匹配比较，原始行未提交 | 真实习惯形成、衰退、情境、缺失；个体参数；不据此替换生产公式 |
 | P0 | [情境—反应关联实验](https://doi.org/10.1002/jeab.893)、[OSF](https://osf.io/jpbf7/) | 两项实际练习实验，自动化、联结、意图、操作错误；论文确认数据与代码，访问失败，待核许可 | 习惯与实际熟练表现、间接效应 |
 | P0 | [Comparing models of learning and relearning](https://doi.org/10.1038/s41539-022-00142-x)、[预处理数据与代码](https://osf.io/zkyr8/?view_only=cb500b45c76f448ea486dd0ec2e6ea4a) | 原队列194,695用户、41,006,715游戏事件；分析约1.95万人/任务；未下载，许可待核 | Flanker和任务切换练习、遗忘、恢复、双时间尺度、个体差异 |
 | P0 | [Upadhyay 等2021 RCT](https://doi.org/10.1038/s41539-021-00105-8)、[作者仓库](https://github.com/Human-Centric-Machine-Learning/spaced-selection) | 约50,700成人；实际试验数据，固定 revision fb197043c287a3d4f76787a19c023b964e823c7d 的 data/README.md 和单日示例路径已核实；未下载原始文件，数据许可待核 | 具体知识记忆、学习间隔、个体化算法真实干预 |

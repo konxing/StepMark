@@ -1,0 +1,27 @@
+{
+  "version": "habitwalk-fixed-simple-baselines-v1",
+  "lockedBeforeOutcomeDownload": true,
+  "source": {
+    "project": "https://osf.io/58pbr/",
+    "paper": "https://doi.org/10.1111/aphw.12605",
+    "authors": "Baretta, Gillmann, Edgren and Inauen (2025)",
+    "file": "dataset.timeseries.csv",
+    "download": "https://files.osf.io/v1/resources/58pbr/providers/osfstorage/66f15091b65350b64d29e074?action=download",
+    "sha256": "8637ccf67d74b78f2fb7cf6807350a465de1badecfa8cbbc9e406947fd23d470",
+    "bytes": 832713,
+    "license": "CC BY 4.0",
+    "licenseMetadata": "https://api.osf.io/v2/licenses/563c1cf88c5e4a3877f9e96a/"
+  },
+  "outcome": "Next observed daily ema.srbai.tot; original 1-5 SRBAI mapped linearly as (x-1)/4*100 for research reporting only",
+  "personDayPolicy": "Identical same-person/day ratings collapse to one; conflicting ratings exclude that day. No selection based on predictions, no missing-value imputation, no steps/nonwear-derived outcomes.",
+  "eligibility": "At least 20 observed distinct days per participant; first floor(0.7*N) observed days are the history prefix and the remainder are matched holdout targets.",
+  "forecasts": {
+    "lastSelfRating": "Most recent observed daily self-rating strictly before the target day",
+    "recentThreeMedian": "Median of up to three most recent observed daily self-ratings strictly before the target day",
+    "currentWeightingAdaptation": "At most 12 prior distinct daily ratings; weight=0.5^((latestPriorDay-ratingDay)/35). Frozen production recency weighting applied to continuous SRBAI, not an equating to StepMark's one-item ordinal score."
+  },
+  "selection": "No parameters or candidates are selected using this dataset. All definitions and split rules are fixed before the first outcome download. States update only after each target has been predicted.",
+  "reporting": "Equal participant weighting; matched MAE/RMSE/bias, person-cluster 2000-draw seeded bootstrap; also report early and late chronological holdout halves.",
+  "gate": "Require at least 20 eligible participants, positive lower 95% participant-cluster RMSE improvement bound versus each simple baseline, and RMSE improvement in both holdout halves. This observational adaptation alone cannot authorize a production switch; productionFormulaChanged remains false.",
+  "limits": "Existing public cohort; retrospectively locked local analysis, not a preregistered clinical or external prospective validation. SRBAI and StepMark one-item initiation are distinct instruments. Forecast errors never define a threshold for ability improvement."
+}

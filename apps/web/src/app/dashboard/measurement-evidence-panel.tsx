@@ -57,7 +57,7 @@ function AbilityDetails({ item, onViewHabit, comparisonKey, onCompare }: {
       {pendingPractice != null && <small>待表现验证的习惯贡献 {pendingPractice.toFixed(2)} 分</small>}
       {item.lastChangeReason && <small>最近变化 {changeLabels[item.lastChangeReason]}</small>}
       {item.delta.comparable && item.delta.value !== null && (
-        <small>近 7 天 {item.delta.value > 0 ? "+" : ""}{item.delta.value.toFixed(2)} 分</small>
+        <small>近 7 天可比表现估计 {item.delta.value > 0 ? "+" : ""}{item.delta.value.toFixed(2)} 分，未计入待验证练习贡献</small>
       )}
       </details>
       {item.tracks.length > 0 && (
@@ -120,10 +120,10 @@ function AbilityDetails({ item, onViewHabit, comparisonKey, onCompare }: {
           <summary>本人后续表现核验</summary>
           <p>{item.validation.targetCount} 个表现日 · {item.validation.practicePairs} 组可比较的练习和后续表现</p>
           <p>{item.validation.decision === "insufficient" ? "材料仍在积累。"
-            : item.validation.decision === "candidate" ? "留后比较形成了候选参数，尚未用于正式评分。"
-            : "现有材料未显示加入练习预测后有明确改善。"}</p>
-          {item.validation.noPracticeMae !== null && item.validation.practiceMae !== null && (
-            <small>后续表现平均绝对误差（分） · 仅表现 {item.validation.noPracticeMae.toFixed(2)} · 工程初值下的练习预测 {item.validation.practiceMae.toFixed(2)}</small>
+            : item.validation.decision === "candidate" ? "候选通过了与简单方法的留后比较，仍需独立复核，尚未替换正式公式。"
+            : "候选未稳定胜过简单方法与现有模型，保留现有公式。"}</p>
+          {item.validation.lastComparableMae != null && item.validation.recentThreeMedianMae != null && item.validation.currentModelMae != null && (
+            <small>同批后续表现平均绝对误差（分） · 最近一次 {item.validation.lastComparableMae.toFixed(2)} · 近三次中位数 {item.validation.recentThreeMedianMae.toFixed(2)} · 现有模型 {item.validation.currentModelMae.toFixed(2)}{item.validation.selectedMae != null && ` · 候选 ${item.validation.selectedMae.toFixed(2)}`}。预测误差不作为能力进步的分数门槛。</small>
           )}
         </details>
       )}

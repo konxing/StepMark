@@ -13,6 +13,8 @@ export type InitiationLevel = 0 | 1 | 2 | 3 | 4;
 export type ReflectionSource = "self_report" | "chat_coded" | "ai_interpretation";
 export interface InitiationEvidence {
   atMs: number;
+  /** Existing save time, kept separate from the reported occurrence; never scored. */
+  recordedAtMs?: number | undefined;
   /** Local calendar date recorded with a dated opportunity, when available. */
   localDate?: string | undefined;
   level: InitiationLevel;
