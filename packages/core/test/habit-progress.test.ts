@@ -31,6 +31,31 @@ test("consistent daily ratings reach the same stability level as spaced ratings"
   }
   assert.equal(daily.progress, spaced.progress);
 });
+test("an isolated backfilled rating cannot make the recent streak look stable", () => {
+  const recent = Array.from({ length: 12 }, (_, day) => evidence(day, 4));
+  const before = base(100, recent);
+  for (const level of [0, 4] as const) {
+    const after = base(100, [...recent, evidence(60, level)]);
+    assert.equal(after.progress, before.progress);
+    assert.equal(after.automaticitySignal, 100);
+    assert.equal(after.evidenceCount, 12);
+    assert.equal(after.evidenceSpanDays, 11);
+    assert.equal(after.stage, "developing");
+  }
+  assert.equal(before.progress, 85);
+  const supported = base(100, [...recent, evidence(14, 4)]);
+  assert.equal(supported.evidenceSpanDays, 14);
+  assert.equal(supported.stage, "maintaining");
+});
+
+test("a distant evidence cluster cannot supply the latest cluster's missing third observation", () => {
+  const result = base(100, [evidence(0, 4), evidence(14, 4), evidence(45, 4), evidence(59, 4)]);
+  assert.equal(result.evidenceCount, 4);
+  assert.equal(result.evidenceSpanDays, 14);
+  assert.equal(result.evidenceLevel, "moderate");
+  assert.equal(result.stage, "developing");
+});
+
 test("many repetitions with no introspective data must not imply habit formation",()=>{
   const x=base(1000);
   assert.ok(x.progress<=45);
@@ -131,7 +156,7 @@ test("high-confidence AI diary labels never modify growth or review timing",()=>
   const extra=calculateHabitProgress({...data,observations:[
     {atMs:now-DAY/2,level:4,source:"ai_interpretation" as const,confidence:1},
     {atMs:now-DAY,level:0,source:"ai_interpretation" as const,confidence:.99},...person]});
-  assert.equal(extra.policyVersion,"habit-progress-v4");
+  assert.equal(extra.policyVersion,"habit-progress-v5");
   assert.equal(extra.aiAnnotationCount,2);
   assert.equal(extra.evidenceCount,3);
   assert.equal(extra.progress,direct.progress);

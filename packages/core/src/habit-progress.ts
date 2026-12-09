@@ -1,11 +1,11 @@
 /**
- * StepMark visual growth indicator, policy v4. This 0-100 value is a user-facing
+ * StepMark visual growth indicator, policy v5. This 0-100 value is a user-facing
  * heuristic, NOT a probability of habit formation nor a validated SRBAI score.
  * Observed repetitions and automaticity are deliberately kept separate.
  */
 import { wilsonInterval } from "./measurement";
 
-export const HABIT_PROGRESS_POLICY_VERSION = "habit-progress-v4";
+export const HABIT_PROGRESS_POLICY_VERSION = "habit-progress-v5";
 export const HABIT_RECENT_OPPORTUNITY_LIMIT = 12;
 /** Conservative policy weights, not a measured accuracy or the LLM's confidence. */
 export const HABIT_CHAT_EVIDENCE_WEIGHT = 0.5;
@@ -51,6 +51,7 @@ export interface HabitProgress {
   evidenceBasis: "none" | "self_report" | "conversation" | "mixed";
   /** Unverified AI annotations in the input, never scored; public API may expose a separate historical count. */
   aiAnnotationCount: number;
+  /** Calendar-day span of the latest cluster used to support stability. */
   evidenceSpanDays: number;
   evidenceStale: boolean;
   lastRatingAt: string | null;
@@ -68,6 +69,10 @@ export interface HabitProgress {
 }
 const DAY = 24 * 60 * 60 * 1000;
 const STABLE_SCORE = 80;
+const MINIMUM_STABILITY_SPAN_DAYS = 14;
+// Reuse the support horizon as the maximum gap between consecutive evidence
+// days. This is a conservative display policy, not a validated cutoff.
+const MAXIMUM_STABILITY_GAP_DAYS = MINIMUM_STABILITY_SPAN_DAYS;
 const levelStrength: Record<InitiationLevel, number> = { 0: 0, 1: 15, 2: 35, 3: 70, 4: 100 };
 
 export function calculateHabitProgress(input: HabitProgressInput): HabitProgress {
@@ -82,7 +87,7 @@ export function calculateHabitProgress(input: HabitProgressInput): HabitProgress
   const recentExecution =
     sample && sample.eligible > 0 ? { ...sample, inconsistent: recentMisses } : null;
 
-  const { ratings, aiAnnotationCount, oldestRatingAtMs } = prepareRatingEvidence(input.observations, nowMs);
+  const { ratings, aiAnnotationCount, stabilityDays, span } = prepareRatingEvidence(input.observations, nowMs);
   const count = ratings.length;
   const directRatings = ratings.filter(rating => rating.source === "self_report");
   const directRatingDays = directRatings.length;
@@ -91,7 +96,7 @@ export function calculateHabitProgress(input: HabitProgressInput): HabitProgress
   const evidenceBasis = count === 0 ? "none" : inferredDays === 0 ? "self_report"
     : directRatingDays === 0 ? "conversation" : "mixed";
   const latest = ratings[0];
-  const span = latest && oldestRatingAtMs !== null ? (latest.atMs - oldestRatingAtMs) / DAY : 0;
+  const sustainedEvidence = stabilityDays >= 3 && span >= MINIMUM_STABILITY_SPAN_DAYS;
   const daysSinceLastRating = latest ? Math.max(0, (nowMs - latest.atMs) / DAY) : null;
   // 45 days is a UI freshness threshold. Older ratings still contribute to the score.
   const evidenceStale = daysSinceLastRating !== null && daysSinceLastRating > 45;
@@ -101,7 +106,7 @@ export function calculateHabitProgress(input: HabitProgressInput): HabitProgress
   // Grounded conversation can add evidence, but one inferred day is weaker than
   // a direct rating. Repetitions, time decay and the 45/55 formula are unchanged.
   const cap = count === 0 ? 45 : effectiveDays < 1 ? 55 : effectiveDays < 2 ? 65
-    : effectiveDays < 3 ? 80 : span >= 14 ? 96 : 85;
+    : effectiveDays < 3 ? 80 : sustainedEvidence ? 96 : 85;
   const raw = 0.45 * repetitionSignal + 0.55 * (automaticitySignal ?? 0);
   const supportedCap = recentMisses ? Math.min(cap, STABLE_SCORE - 0.1) : cap;
   const progress = Number(between(raw, 0, supportedCap).toFixed(1));
@@ -110,7 +115,7 @@ export function calculateHabitProgress(input: HabitProgressInput): HabitProgress
       ? "insufficient"
       : effectiveDays < 2
         ? "limited"
-        : effectiveDays < 3 || span < 14
+        : !sustainedEvidence
           ? "moderate"
           : "repeated";
   const lastRating = latest ? levelStrength[latest.level] : null;
@@ -154,7 +159,7 @@ export function calculateHabitProgress(input: HabitProgressInput): HabitProgress
     inferredDays,
     evidenceBasis,
     aiAnnotationCount,
-    evidenceSpanDays: Number(span.toFixed(1)),
+    evidenceSpanDays: span,
     evidenceStale,
     lastRatingAt: latest ? new Date(latest.atMs).toISOString() : null,
     mostRecentAutomaticity: lastRating,
@@ -252,7 +257,24 @@ function prepareRatingEvidence(evidence: readonly InitiationEvidence[], nowMs: n
   }
   const daily = [...dates.values()].sort((a, b) => b.atMs - a.atMs);
   const ratings = daily.slice(0, 12);
-  return { ratings, aiAnnotationCount, oldestRatingAtMs: daily.at(-1)?.atMs ?? null };
+  // Keep the 12-rating scoring window independent of the support span. Taking
+  // the span from only those ratings would prevent daily reporters from ever
+  // spanning two weeks. An old point separated by a long gap must not bridge
+  // the latest cluster, even if it is present in the input after a backfill.
+  const calendarDays = [...dates.entries()].map(([day, rating]) => ({
+    day: Date.parse(day + "T00:00:00.000Z") / DAY,
+    weight: rating.source === "chat_coded" ? HABIT_CHAT_EVIDENCE_WEIGHT : 1
+  })).sort((a, b) => b.day - a.day);
+  const firstDay = calendarDays[0]?.day;
+  let priorDay = firstDay;
+  let stabilityDays = 0;
+  for (const entry of calendarDays) {
+    if (priorDay !== undefined && priorDay - entry.day > MAXIMUM_STABILITY_GAP_DAYS) break;
+    priorDay = entry.day;
+    stabilityDays += entry.weight;
+  }
+  const span = firstDay === undefined || priorDay === undefined ? 0 : firstDay - priorDay;
+  return { ratings, aiAnnotationCount, stabilityDays, span };
 }
 
 function scoreAutomaticity(
