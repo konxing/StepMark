@@ -92,9 +92,9 @@ test("a code binds the exact verifier, redirect and time window and detects tamp
   assert.throws(() => verifyDesktopCode(code, verifier, "http://127.0.0.1:34568/callback", 1_001));
   const [payload, signature] = code.split(".");
   assert.throws(() => verifyDesktopCode(`${payload}x.${signature}`, verifier, redirect, 1_001));
-  assert.throws(() =>
-    verifyDesktopCode(`${payload}.${signature.slice(0, -1)}A`, verifier, redirect, 1_001)
-  );
+  // Change a full data character, never replace it with itself.
+  const changedSignature = (signature.startsWith("A") ? "B" : "A") + signature.slice(1);
+  assert.throws(() => verifyDesktopCode(`${payload}.${changedSignature}`, verifier, redirect, 1_001));
   assert.throws(() => verifyDesktopCode("x".repeat(3000), verifier, redirect, 1_001));
 });
 

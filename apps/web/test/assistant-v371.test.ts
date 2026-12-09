@@ -182,9 +182,14 @@ test("authorized habit context uses only the owner's fresh personal shadow state
       return select.reflections ? [{ id: habit.id, reflections: [] }]
         : [{ id: habit.id, action: "阅读一段", cue: "晚上", reviewEnabled: false, associations: [] }];
     } },
-    $queryRaw: async (strings: TemplateStringsArray, ids: { values: unknown[] }) => {
+    $queryRaw: async (strings: TemplateStringsArray, ...bindings: unknown[]) => {
       assert.match(strings.join(""), /FROM "HabitEvent"/u);
-      assert.deepEqual(ids.values, [habit.id], "aggregate only the habit read in the owner's active scope");
+      const habitIdIndex = strings.findIndex((part, index) =>
+        /WHERE "habitId" IN \(\s*$/u.test(part) && /^\s*\)/u.test(strings[index + 1] ?? "")
+      );
+      assert.notEqual(habitIdIndex, -1, "bind the owned IDs in the HabitEvent filter");
+      const ids = bindings[habitIdIndex] as { values?: unknown[] } | undefined;
+      assert.deepEqual(ids?.values, [habit.id], "aggregate only the habit read in the owner's active scope");
       return [{ habitId: habit.id, eligible: 1, completed: 1, lastCompletedAt: evidenceThrough,
         lastCompletedRecordedAt: evidenceThrough,
         lastCompletedOpportunityKey: `daily:${evidenceThrough.toISOString().slice(0, 10)}`,
