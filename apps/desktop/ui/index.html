@@ -119,6 +119,11 @@
                     <span><strong>授权 AI 处理对话</strong><small>允许将当前问题和最近对话发送给当前 StepMark 账号配置的 AI 服务。</small></span>
                   </label>
                 </div>
+                <div id="habit-feedback-context" class="habit-feedback-context" hidden>
+                  <span id="habit-feedback-label"></span>
+                  <button id="cancel-habit-feedback" type="button" class="text-button">取消关联</button>
+                  <small id="habit-feedback-hint">成长证据记录未开启，可在「管理授权」中调整。</small>
+                </div>
                 <div class="entry-field">
                   <label for="question" id="composer-label">你的问题</label>
                   <textarea id="question" name="question" maxlength="16000" rows="2" placeholder="说说你希望解决什么，或希望得到什么成果。" required></textarea>
@@ -130,7 +135,7 @@
                     <small id="dictation-status" role="status"></small>
                     <button id="new-assistant-request" type="button" class="quiet" hidden>发起新请求</button>
                     <button id="stop-generation" type="button" class="quiet" hidden>停止生成</button>
-                    <button id="send" type="submit" class="primary" aria-keyshortcuts="Control+Enter">交给 AI</button>
+                    <button id="send" type="submit" class="primary" aria-keyshortcuts="Enter">发送</button>
                   </div>
                 </div>
                 <div class="composer-options">

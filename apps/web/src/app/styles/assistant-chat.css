@@ -369,3 +369,6 @@
   .assistant-transcript-content { padding-block: .75rem; }
   .assistant-compose { grid-template-columns: minmax(0, 1fr) auto; }
 }
+
+.assistant-feedback-context { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; font-size: .875rem; }
+.assistant-feedback-context small { flex-basis: 100%; color: var(--muted); }

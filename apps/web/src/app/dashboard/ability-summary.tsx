@@ -69,29 +69,16 @@ export default function AbilitySummary({
           const scaled = item?.scale === "0_100" ? item : null;
           const track = scaled?.overallScore == null ? scaled?.displayedTrack : null;
           const score = scaled?.overallScore ?? null;
-          const trend = scaled?.trend ?? [];
-          const minimum = Math.min(...trend.map(({ score }) => score));
-          const maximum = Math.max(...trend.map(({ score }) => score));
-          const points = trend.map((point, index) => `${4 + index / Math.max(1, trend.length - 1) * 92},${27 - (point.score - minimum) / Math.max(2, maximum - minimum) * 22}`).join(" ");
           return (
             <div key={code}>
               <dt>{abilityDisplayNames[code]}</dt>
               <dd>
-                {track && <small className="home-ability-track">已有专项表现 · 查看详情</small>}
+                {track && <small className="home-ability-track">已有专项表现</small>}
                 <strong className={score === null ? "ability-unrated" : undefined}>
-                  {score === null ? "—" : score.toFixed(1)}
+                  {score === null ? (track ? "整体未评估" : "未评估") : score.toFixed(1)}
                 </strong>
                 {score !== null && <span className="home-ability-unit">/ 100</span>}
-                {scaled?.delta.comparable && scaled.delta.value !== null && (
-                  <span className="home-ability-delta" aria-label={`近七天可比表现估计变化 ${scaled.delta.value.toFixed(2)} 分`}>
-                    {scaled.delta.value > 0 ? "+" : ""}{scaled.delta.value.toFixed(2)}
-                    <span>近 7 天表现</span>
-                  </span>
-                )}
                 {scaled && <small>{abilityStatusLabel(scaled)}{track && ` · 已覆盖 ${scaled.coverage.observed}/${scaled.coverage.required} 项`}</small>}
-                {score !== null && trend.length > 1 && <svg className="home-ability-trend" viewBox="0 0 100 32" role="img" aria-label="近期可比表现估计趋势，未计入待验证练习贡献">
-                  <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>}
               </dd>
             </div>
           );

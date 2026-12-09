@@ -24,7 +24,7 @@ test("record times distinguish server creation from day or period occurrences", 
 test("habit records preserve progress on a legacy-token error and keep timestamp lists bounded", async () => {
   const times = await import(new URL("ui/record-time.js", root));
   class Element {
-    children = []; events = {}; open = false; textContent = "";
+    children = []; dataset = {}; events = {}; open = false; textContent = "";
     append(...children) { this.children.push(...children); }
     replaceChildren(...children) { this.children = children; }
     addEventListener(name, action) { this.events[name] = action; }
@@ -450,23 +450,37 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   const firstCard = () => nodes.get("habit-list").children[0];
   const firstDetails = () => firstCard().children.at(-1);
   goTo("habits");
-  assert.equal(firstCard().children.at(-3).textContent, "完成 1 次 / 1 次已记录机会");
-  assert.match(firstCard().children.at(-2).textContent, /自然启动未评估.*新鲜度未知/);
+  assert.equal(firstCard().children.at(-4).textContent, "完成 1 次 / 1 次已记录机会");
+  assert.match(firstCard().children.at(-3).textContent, /自然启动未评估.*新鲜度未知/);
   firstDetails().open = true;
   await firstDetails().events.toggle();
   assert.match(firstDetails().children.at(-1).children[1].textContent, /累计完成 1 \/ 1 次/);
   const initialHabitReads = habitReads;
+  input.value = "已有草稿不应消失";
+  firstCard().children.at(-2).events.click();
+  assert.equal(nodes.get("view-workspace").hidden, false);
+  assert.equal(input.value, "已有草稿不应消失");
+  assert.equal(nodes.get("habit-feedback-label").textContent, "正在反馈：练习");
+  nodes.get("cancel-habit-feedback").events.click();
+  assert.equal(nodes.get("habit-feedback-context").hidden, true);
+  assert.equal(input.value, "已有草稿不应消失");
+
 
   goTo("workspace");
   shouldFail = false;
   habitChange = () => { habits[0]._count.events += 1; habits[0].growth.execution.completed += 1; habits[0].growth.execution.eligible += 1; };
+  nodes.get("record-growth-evidence").checked = false;
+  firstCard().children.at(-2).events.click();
   input.value = "执行了一次练习";
   await submit();
+  assert.equal(calls.at(-1).request.question, "关于习惯「练习」的近况：\n执行了一次练习");
+  assert.equal(calls.at(-1).request.recordGrowthEvidence, false);
+  assert.doesNotMatch(nodes.get("conversation").children.at(-1).textContent, /已保存习惯记录/, "a bare progress marker is not a confirmed save");
   assert.equal(habitReads, initialHabitReads, "hidden habits wait until the view opens");
   goTo("habits");
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(habitReads, initialHabitReads + 1);
-  assert.equal(firstCard().children.at(-3).textContent, "完成 2 次 / 2 次已记录机会");
+  assert.equal(firstCard().children.at(-4).textContent, "完成 2 次 / 2 次已记录机会");
   assert.equal(firstDetails().open, true);
   assert.match(firstDetails().children.at(-1).children[1].textContent, /累计完成 2 \/ 2 次/);
 
@@ -477,8 +491,8 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   goTo("habits");
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(nodes.get("habit-list").children[1].children[0].textContent, "晨间阅读");
-  assert.equal(nodes.get("habit-list").children[1].children.at(-3).textContent, "完成与机会证据待读取");
-  assert.match(nodes.get("habit-list").children[1].children.at(-2).textContent, /自然启动未评估.*新鲜度未知/);
+  assert.equal(nodes.get("habit-list").children[1].children.at(-4).textContent, "完成与机会证据待读取");
+  assert.match(nodes.get("habit-list").children[1].children.at(-3).textContent, /自然启动未评估.*新鲜度未知/);
   goTo("workspace");
   goTo("habits");
   await new Promise((resolve) => setImmediate(resolve));

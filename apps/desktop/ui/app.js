@@ -20,6 +20,7 @@ let researchGeneration = 0;
 let accountGeneration = 0;
 let pendingRequest = null;
 let selectedPractice = null;
+let habitFeedback = null;
 let dictation = null;
 let abilitySummary;
 let accountPanel;
@@ -224,6 +225,10 @@ function syncWorkspace() {
   el("new-problem").disabled = workBusy;
   el("question").disabled = workBusy || Boolean(pendingRequest);
   el("question").readOnly = Boolean(dictation);
+  el("habit-feedback-context").hidden = !habitFeedback;
+  el("habit-feedback-label").textContent = habitFeedback ? "正在反馈：" + habitFeedback : "";
+  el("cancel-habit-feedback").disabled = workBusy || Boolean(pendingRequest);
+  el("habit-feedback-hint").hidden = el("record-growth-evidence").checked;
   el("dictation").disabled = !provider.userId || !invoke || workBusy || Boolean(pendingRequest) || dictation?.stopping === true;
   el("dictation").setAttribute("aria-pressed", String(Boolean(dictation)));
   el("dictation-label").textContent = dictation ? "停止" : "语音";
@@ -231,7 +236,7 @@ function syncWorkspace() {
     ? "补充事实、反馈结果，或让 AI 继续完善成果。"
     : starterPrompt || "说说你希望解决什么，或希望得到什么成果。";
   el("composer-label").textContent = started ? "继续这件事" : "你的问题";
-  el("send").textContent = workBusy ? "正在处理…" : pendingRequest ? "查看原请求" : started ? "继续" : "交给 AI";
+  el("send").textContent = workBusy ? "正在处理…" : pendingRequest ? "查看原请求" : "发送";
   el("send").disabled = !provider.userId || (!pendingRequest && (!provider.configured || !aiConsent)) || workBusy || providerBusy || Boolean(dictation);
   el("new-assistant-request").hidden = !pendingRequest;
   el("new-assistant-request").disabled = workBusy;
@@ -515,6 +520,7 @@ async function restoreHistory(earlier = false) {
       const turn = addTurn(completed);
       if (anchor) el("conversation").insertBefore(turn, anchor);
       if (answer.receipt) {
+        presentHabitReceipt(turn, { ...answer.receipt, habitChange: answer.receipt.change });
         presentPractice(turn, answer.receipt.practiceProposal);
         presentGoalPlan(turn, answer.receipt.goalPlanProposal);
       }
@@ -576,11 +582,9 @@ async function watchGrowthAnalysis(requestId, turn) {
           if (result.analysisReply) {
             const answer = textElement("div", "", "receipt-query"); renderChatMarkdown(answer, result.analysisReply); turn.append(answer);
           }
-          if (result.analysisNotice) turn.append(textElement("p",result.analysisNotice,"receipt receipt-success"));
-          else {
-            presentGrowthReceipt(turn, result);
-            if (result.habitChanged) turn.append(textElement("p", "习惯记录已更新。", "receipt receipt-success"));
-          }
+          presentHabitReceipt(turn, result);
+          if (result.analysisNotice) turn.append(textElement("p", result.analysisNotice, "receipt"));
+          else presentGrowthReceipt(turn, result);
           if (el("ai-consent").checked) {
             presentPractice(turn, result.practiceProposal);
             presentGoalPlan(turn, result.goalPlanProposal);
@@ -648,6 +652,27 @@ const contextLabels = {
   sleepHours: "睡眠时长（小时）", fatigue: "疲劳", stress: "压力", energy: "精力",
   exerciseMinutes: "运动（分钟）", localTimeMinutes: "本地时间（分钟）", timezoneOffsetMinutes: "时区偏移（分钟）"
 };
+
+function presentHabitReceipt(turn, result) {
+  const change = result.habitChange;
+  if (!change?.habitId || !change.habitTitle) return;
+  const labels = { habit_created: "已建立习惯", opportunity_recorded: "已保存习惯记录", reflection_recorded: "已保存习惯反馈" };
+  if (!Object.hasOwn(labels, change.kind)) return;
+  const row = textElement("p", labels[change.kind] + "：「" + change.habitTitle + "」。", "receipt receipt-success");
+  const view = textElement("button", change.kind === "habit_created" ? "查看习惯" : "查看记录", "text-button");
+  view.type = "button";
+  const generation = accountGeneration;
+  view.addEventListener("click", () => {
+    if (generation !== accountGeneration) return;
+    el("sidebar-habits").click();
+    void accountPanel.showHabitRecord(change);
+  });
+  row.append(view);
+  turn.append(row);
+  if (!result.workEvidenceAdded && !result.growthEvidence?.reviewPending && !result.growthEvidence?.reviewUnavailable) {
+    turn.append(textElement("p", "这条习惯记录本身不更新能力评分。", "receipt"));
+  }
+}
 
 function presentGrowthReceipt(turn, result) {
   if (result.workEvidenceAdded > 0) {
@@ -768,8 +793,14 @@ async function sendQuestion(event) {
   event.preventDefault();
   if (workBusy || providerBusy || dictation || !provider.userId) return;
   const input = el("question");
-  const question = pendingRequest?.request.question ?? input.value.trim();
-  if (!question) {
+  const draft = input.value.trim();
+  const question = pendingRequest?.request.question ?? (habitFeedback ? "关于习惯「" + habitFeedback + "」的近况：\n" : "") + draft;
+  if (!pendingRequest && !draft) {
+    input.focus();
+    return;
+  }
+  if (!pendingRequest && question.length > 16000) {
+    status("work-status", "文字和习惯名称合计超过 16000 字符，请缩短后发送。", true);
     input.focus();
     return;
   }
@@ -837,6 +868,7 @@ async function sendQuestion(event) {
     const completed = { question, result };
     followReply = conversation.length === 0 || nearLatestTurn();
     turn = addTurn(completed);
+    presentHabitReceipt(turn, result);
     presentGrowthReceipt(turn, result);
     if (!pending.request.consentToResearch || researchConsent) {
       presentPractice(turn, result.practiceProposal);
@@ -846,6 +878,7 @@ async function sendQuestion(event) {
     if (existingIndex < 0) conversation.push(completed);
     else conversation[existingIndex] = completed;
     input.value = "";
+    habitFeedback = null;
     saveWorkspaceDraft();
     pendingRequest = null;
     status("work-status", "");
@@ -867,6 +900,7 @@ async function sendQuestion(event) {
       generationRun = null;
       pendingRequest = null;
       input.value = "";
+      habitFeedback = null;
       saveWorkspaceDraft();
       status("work-status","已停止生成。");
       return;
@@ -898,6 +932,7 @@ function resetWorkspaceAccount() {
   status("dictation-status", dictationHint);
   accountGeneration += 1;
   pendingRequest = null;
+  habitFeedback = null;
   selectedPractice = null;
   conversation.length = 0;
   historyLoadedFor = null;
@@ -966,6 +1001,7 @@ function initialize() {
     status("dictation-status", dictationHint);
     conversation.length = 0;
     pendingRequest = null;
+    habitFeedback = null;
     starterPrompt = "";
     stopResearchPolling();
     presentResearchDecision(null);
@@ -1045,7 +1081,24 @@ function initialize() {
   } else {
     el("ai-unavailable-copy").textContent = "请在 StepMark Windows 软件中连接账号。";
   }
-  accountPanel = initializeAccountPanel(invoke);
+  el("cancel-habit-feedback").addEventListener("click", () => {
+    if (workBusy || pendingRequest) return;
+    habitFeedback = null;
+    syncWorkspace();
+    el("question").focus();
+  });
+  accountPanel = initializeAccountPanel(invoke, {
+    onHabitFeedback(title) {
+      showView("workspace");
+      if (workBusy || pendingRequest) {
+        status("work-status", "先完成或处理原请求，再关联新的习惯反馈。");
+        return;
+      }
+      habitFeedback = title;
+      syncWorkspace();
+      el("question").focus();
+    }
+  });
   abilitySummary = initializeAbilitySummary(invoke, {
     stopDictation: () => stopDictation(true), recheckSession: accountPanel.recheckSession
   });

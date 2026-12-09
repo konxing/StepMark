@@ -12,6 +12,7 @@ const habitStages = {
 function habitRecordDetails(records) {
   const section = document.createElement("details");
   section.className = "habit-plan-detail";
+  section.dataset.habitRecords = "";
   section.append(textElement("summary", "最近记录与时间"));
   if (records.error) {
     section.append(textElement("p", records.error));
@@ -24,6 +25,7 @@ function habitRecordDetails(records) {
   for (const event of events) {
     const row = document.createElement("div");
     row.className = "habit-record";
+    if (event.id) row.dataset.habitRecordId = event.id;
     const state = event.outcomeState === "UNKNOWN" ? "状态未明确" : !event.eligible ? "没有触发机会" : event.completed ? "已执行" : "有机会未执行";
     row.append(textElement("p", `${eventOccurrenceLabel(event)} · ${state}`),
       textElement("p", timestampLabel(event.createdAt), "subtle"));
@@ -34,6 +36,7 @@ function habitRecordDetails(records) {
   for (const reflection of reflections) {
     const row = document.createElement("div");
     row.className = "habit-record";
+    if (reflection.id) row.dataset.habitRecordId = reflection.id;
     row.append(textElement("p", reflection.note || "已记录一次启动感受"),
       textElement("p", reflectionOccurrenceLabel(reflection), "subtle"),
       textElement("p", timestampLabel(reflection.createdAt), "subtle"));
@@ -51,6 +54,29 @@ function habitDetails(invoke, habitId, expanded) {
   details.append(textElement("summary", "查看养成进度"), body);
   let loading = false;
   let loaded = false;
+  let selection = null;
+  function focusRecords() {
+    if (!selection || !details.isConnected || document.getElementById("view-habits").hidden) return;
+    const records = details.querySelector("[data-habit-records]");
+    if (!records) return;
+    records.open = true;
+    for (const row of records.querySelectorAll("[data-habit-record-id]")) {
+      row.classList.toggle("habit-record-target", row.dataset.habitRecordId === (selection.reflectionId ?? selection.eventId));
+    }
+    const selected = records.querySelector(".habit-record-target") ?? records.querySelector("summary");
+    if (selected) {
+      if (selected.classList.contains("habit-record-target")) selected.tabIndex = -1;
+      selected.focus({ preventScroll: true });
+      selected.scrollIntoView({ block: "nearest" });
+    }
+    selection = null;
+  }
+  details.showRecords = (record) => {
+    selection = record;
+    details.open = true;
+    if (loaded) focusRecords();
+    else void load();
+  };
   async function load() {
     if (!details.open || loading || loaded) return;
     loading = true;
@@ -132,6 +158,7 @@ function habitDetails(invoke, habitId, expanded) {
       detailsRows.push(habitRecordDetails(records));
       body.replaceChildren(...detailsRows);
       loaded = !records.error;
+      focusRecords();
     } catch {
       body.replaceChildren(textElement("p", "暂时无法读取。可收起后重试，或在网页查看记录。"));
     } finally {
@@ -146,7 +173,7 @@ function habitDetails(invoke, habitId, expanded) {
   return details;
 }
 
-export function initializeAccountPanel(invoke) {
+export function initializeAccountPanel(invoke, { onHabitFeedback } = {}) {
   let accountBusy = false;
   let accountId = null;
   let signedIn = false;
@@ -226,7 +253,14 @@ export function initializeAccountPanel(invoke) {
         ? `完成 ${execution.completed} 次 / ${execution.eligible} 次已记录机会` : "完成与机会证据待读取"));
       card.append(textElement("small", (initiation?.evidenceDays > 0
         ? `自然启动：本人自评 ${initiation.directRatingDays} 天 · 对话估计 ${initiation.inferredDays} 天`
-        : "自然启动未评估") + " · " + freshness), details);
+        : "自然启动未评估") + " · " + freshness));
+      if (onHabitFeedback && typeof habit.title === "string" && habit.title.trim()) {
+        const feedback = textElement("button", "跟 AI 说近况", "text-button");
+        feedback.type = "button";
+        feedback.addEventListener("click", () => onHabitFeedback(habit.title));
+        card.append(feedback);
+      }
+      card.append(details);
       return card;
     });
     habitDetailsById = detailsById;
@@ -269,6 +303,27 @@ export function initializeAccountPanel(invoke) {
   function invalidateHabits() {
     markHabitsDirty();
     if (!el("view-habits").hidden) void showHabits();
+  }
+
+  async function showHabitRecord(change) {
+    const owner = accountId;
+    if (!owner) return;
+    try {
+      if (habitListDirty || habitLoad) await readHabits();
+      if (owner !== accountId || el("view-habits").hidden) return;
+      const details = habitDetailsById.get(change.habitId);
+      if (!details) {
+        status("habit-status", "这条记录所属的习惯不在当前列表。", true);
+      } else if (change.kind === "habit_created") {
+        details.open = true;
+        details.querySelector("summary")?.focus();
+        details.scrollIntoView({ block: "nearest" });
+      } else {
+        details.showRecords(change);
+      }
+    } catch {
+      if (owner === accountId) status("habit-status", "暂时无法打开该记录，可稍后刷新习惯列表。", true);
+    }
   }
 
   async function accountAction(command) {
@@ -337,5 +392,5 @@ export function initializeAccountPanel(invoke) {
   });
   setAccountBusy(false);
   if (invoke) void initializeAccount();
-  return { recheckSession, showHabits, invalidateHabits };
+  return { recheckSession, showHabits, showHabitRecord, invalidateHabits };
 }

@@ -449,10 +449,10 @@
   .home-abilities-grid .home-ability-delta { display: none; }
 }
 
-.home-abilities-expand, .home-abilities-compact { display: none; }
-@media (max-width: 47rem) {
+.home-abilities-actions .home-abilities-expand, .home-abilities-compact { display: none; }
+@media (max-width: 47rem), (max-height: 720px) {
   .workbench-view-chat > .home-abilities { padding-block: .375rem; }
-  .home-abilities-expand { display: inline-flex; }
+  .home-abilities-actions .home-abilities-expand { display: inline-flex; }
   .home-abilities-compact { display: block; margin: 0; color: var(--muted); font-size: .75rem; }
   .home-abilities[data-expanded="false"] > .home-abilities-grid,
   .home-abilities[data-expanded="false"] > .home-abilities-status:not(.home-abilities-status-failed) { display: none; }

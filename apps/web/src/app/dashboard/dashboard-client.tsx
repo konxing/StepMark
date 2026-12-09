@@ -682,7 +682,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
                         </div>
                         <div className="habit-actions habit-opportunity-actions">
                           <button disabled={busy} onClick={() => window.dispatchEvent(new CustomEvent("stepmark-chat-compose", {
-                            detail: { text: `关于「${h.title}」，这次的完成情况、机会和遇到的困难是：` }
+                            detail: { title: h.title }
                           }))}>反馈近况</button>
                           {showManual && <button className="text-button" disabled={busy} onClick={() => recordOpportunity(h.id, "done")}>已执行</button>}
                           {showManual && (

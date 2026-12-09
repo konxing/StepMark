@@ -234,6 +234,7 @@ export default function AssistantChatPanel({
   const [historyHost, setHistoryHost] = useState<HTMLElement | null>(null);
   const analysisPolls = useRef(new Set<string>());
   const [draft, setDraft] = useState("");
+  const [habitFeedback, setHabitFeedback] = useState<string | null>(null);
   const { start: startDictation, stop: stopDictation, cancel: cancelDictation, phase: dictationPhase,
     notice: dictationNotice, active: dictating } = useDictation(setDraft, 16000);
   const [selectedGoalId, setSelectedGoalId] = useState<string>();
@@ -262,15 +263,16 @@ export default function AssistantChatPanel({
   useEffect(() => { setHistoryHost(document.getElementById("conversation-history-host")); }, []);
   useEffect(() => {
     const compose = (event: Event) => {
-      const text = (event as CustomEvent<{ text?: string }>).detail?.text;
-      if (typeof text === "string" && !activeRequest.current) {
-        setDraft(text.slice(0, 16000)); onReturnToChat();
+      const title = (event as CustomEvent<{ title?: string }>).detail?.title;
+      if (typeof title === "string" && title.trim() && !activeRequest.current && !retry) {
+        setHabitFeedback(title);
+        onReturnToChat();
         requestAnimationFrame(() => document.getElementById("assistant-message")?.focus());
       }
     };
     window.addEventListener("stepmark-chat-compose", compose);
     return () => window.removeEventListener("stepmark-chat-compose", compose);
-  }, [onReturnToChat]);
+  }, [onReturnToChat, retry]);
 
   useEffect(() => {
     if (!consentUser) return;
@@ -619,6 +621,7 @@ export default function AssistantChatPanel({
     setHistoryCursor(null);
     setRetry(null);
     setDraft("");
+    setHabitFeedback(null);
     setSelectedGoalId(undefined);
     setBusy(false);
     setResearchBusy(false);
@@ -667,9 +670,10 @@ export default function AssistantChatPanel({
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const message = retry?.body.message ?? draft.trim();
+    const rawDraft = draft.trim();
+    const message = retry?.body.message ?? feedbackPrefix + rawDraft;
     if (busy || dictating || activeRequest.current || !consentUser || owner.current !== consentUser ||
-        (!retry && (message.length < 1 || availability !== "ready" || !consent))) return;
+        (!retry && (!rawDraft || message.length > 16000 || availability !== "ready" || !consent))) return;
 
     const permissions = { userId: consentUser, ...preferences, researchGrantAt: researchGrantAt.current };
     const pending = retry ?? { body: freezeChatRequest({
@@ -683,7 +687,6 @@ export default function AssistantChatPanel({
     setBusy(true);
     goToLatest();
     setNotice("");
-    setDraft(message);
     if (!retry) {
       setMessages((previous) =>
         upsertChatMessage(previous, { id: `${requestId}:user`, turnId: requestId, role: "user" as const, text: message })
@@ -802,6 +805,7 @@ export default function AssistantChatPanel({
       void watchResearchDecision(requestId, data.decision, consentUser);
       setRetry(null);
       setDraft("");
+      setHabitFeedback(null);
       setSelectedGoalId(undefined);
       setGrowthEvidenceTarget(undefined);
       const researchVisible = !pending.body.consentToResearch || researchAllowed.current;
@@ -834,7 +838,6 @@ export default function AssistantChatPanel({
       }
     } catch (error) {
       if (!current()) return;
-      setDraft(message);
       setNotice(error instanceof Error ? error.message : "网络错误，请检查连接。");
     } finally {
       if (activeRequest.current === controller) {
@@ -844,11 +847,13 @@ export default function AssistantChatPanel({
     }
   }
 
+  const feedbackPrefix = habitFeedback ? "关于习惯「" + habitFeedback + "」的近况：\n" : "";
+  const feedbackTooLong = Boolean(habitFeedback && feedbackPrefix.length + draft.trim().length > 16000);
   const canSend =
     Boolean(consentUser) &&
     !busy &&
     !dictating &&
-    (retry !== null || (availability === "ready" && consent && draft.trim().length >= 1));
+    (retry !== null || (availability === "ready" && consent && !feedbackTooLong && draft.trim().length >= 1));
   const consentControl = (
     <label className="assistant-consent">
       <input
@@ -1033,6 +1038,17 @@ export default function AssistantChatPanel({
                   )}
                 </>
               )}
+            </div>
+          )}
+          {habitFeedback && (
+            <div className="assistant-feedback-context">
+              <span>正在反馈：{habitFeedback}</span>
+              <button type="button" className="text-button" disabled={busy || retry !== null}
+                onClick={() => { setHabitFeedback(null); document.getElementById("assistant-message")?.focus(); }}>
+                取消关联
+              </button>
+              {!recordEvidence && <small>成长证据记录未开启，可在「管理授权」中调整。</small>}
+              {feedbackTooLong && <small role="status">文字和习惯名称合计超过 16000 字符，请缩短后发送。</small>}
             </div>
           )}
           <label htmlFor="assistant-message" className="visually-hidden">

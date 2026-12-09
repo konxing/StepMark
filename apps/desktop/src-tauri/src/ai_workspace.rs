@@ -33,6 +33,8 @@ pub(crate) struct WorkResult {
     #[serde(default)]
     habit_changed: bool,
     #[serde(default)]
+    habit_change: Option<HabitChange>,
+    #[serde(default)]
     growth_evidence: Option<Value>,
     #[serde(default)]
     practice_proposal: Option<Value>,
@@ -48,6 +50,30 @@ pub(crate) struct WorkResult {
     analysis_reply: Option<String>,
     #[serde(default)]
     conversation_request_id: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct HabitChange {
+    kind: String,
+    habit_id: String,
+    habit_title: String,
+    event_id: Option<String>,
+    reflection_id: Option<String>,
+}
+
+fn parse_habit_change(value: &Value) -> Option<HabitChange> {
+    let change: HabitChange = serde_json::from_value(value.clone()).ok()?;
+    if !matches!(change.kind.as_str(), "habit_created" | "opportunity_recorded" | "reflection_recorded")
+        || !super::valid_uuid(&change.habit_id)
+        || change.habit_title.trim().is_empty()
+        || change.habit_title.chars().count() > 250
+        || change.event_id.as_deref().is_some_and(|id| !super::valid_uuid(id))
+        || change.reflection_id.as_deref().is_some_and(|id| !super::valid_uuid(id))
+    {
+        return None;
+    }
+    Some(change)
 }
 
 impl WorkResult {
@@ -541,6 +567,7 @@ fn work_result(value: &Value, request_id: String) -> Result<WorkResult, Workspac
         decision: value.get("decision").filter(|value| value.is_object()).cloned(),
         work_evidence_added: value["workEvidenceAdded"].as_u64().and_then(|count| u32::try_from(count).ok()),
         habit_changed: value["change"].is_object() || value["progress"].is_object(),
+        habit_change: parse_habit_change(&value["change"]),
         growth_evidence: value.get("growthEvidence").filter(|value| value.is_object()).cloned(),
         practice_proposal: value.get("practiceProposal").filter(|value| value.is_object()).cloned(),
         practice: value.get("practice").filter(|value| value.is_object()).cloned(),
@@ -575,6 +602,7 @@ mod tests {
             decision: None,
             work_evidence_added: None,
             habit_changed: false,
+            habit_change: None,
             growth_evidence: None,
             practice_proposal: None,
             practice: None,
@@ -584,6 +612,21 @@ mod tests {
             analysis_reply: None,
             conversation_request_id: None,
         }
+    }
+
+    #[test]
+    fn maps_a_saved_habit_change_but_not_a_progress_read_to_a_record_link() {
+        let habit_id = "b82f9701-35a0-4162-9aa2-8929c4fe36a1";
+        let event_id = "ed40f357-7834-4ca4-9a51-7a2f7401eeab";
+        let saved = work_result(&json!({"reply":"已记","change":{"kind":"opportunity_recorded","habitId":habit_id,
+            "habitTitle":"先说结论","eventId":event_id}}), habit_id.to_owned()).unwrap();
+        let record = saved.habit_change.unwrap();
+        assert_eq!(record.habit_id, habit_id);
+        assert_eq!(record.event_id.as_deref(), Some(event_id));
+        let read = work_result(&json!({"reply":"进展","progress":{"habitId":habit_id}}), habit_id.to_owned()).unwrap();
+        assert!(read.habit_changed);
+        assert!(read.habit_change.is_none());
+        assert!(parse_habit_change(&json!({"kind":"opportunity_recorded","habitTitle":"先说结论","habitId":"bad"})).is_none());
     }
 
     #[test]
