@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { withHabitCalendar } from "./habit-calendar-query";
 import AbilitySummary, { defaultHomeAbilities } from "./ability-summary";
 import AssistantChatPanel from "./assistant-chat-panel";
 import CapabilityCoachPanel from "./capability-coach-panel";
@@ -184,7 +185,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
 
   const load = useCallback(async () => {
     const [result, reviewResult, goalResult] = await Promise.all([
-      fetch("/api/v1/habits", { cache: "no-store" }),
+      fetch(withHabitCalendar("/api/v1/habits"), { cache: "no-store" }),
       fetch("/api/v1/habits/due", { cache: "no-store" }),
       fetch("/api/v1/goals?status=ACTIVE", { cache: "no-store" })
     ]);

@@ -1,3 +1,4 @@
+const { withHabitCalendar } = require("../../lib/habit-calendar");
 const { matchesSessionScope } = require("./session");
 const { timestampLabel, reflectionOccurrenceLabel } = require("../../lib/record-time");
 
@@ -23,7 +24,7 @@ const reflectionHandlers = {
   },
   async refreshProgress(detail) {
     try {
-      const progress = await this.api(`/api/v1/habits/${encodeURIComponent(detail.id)}/progress`, "GET");
+      const progress = await this.api(withHabitCalendar(`/api/v1/habits/${encodeURIComponent(detail.id)}/progress`), "GET");
       if (this.isCurrentHabitDetail(detail)) this.setData({ progress });
     } catch (e) {
       if (this.isCurrentHabitDetail(detail)) this.setData({ status: e.message || "读取进度失败" });

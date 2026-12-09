@@ -1,14 +1,15 @@
 import type { Prisma } from "@/generated/prisma/client";
+import type { HabitExecutionClock } from "./habit-execution-calendar";
 import { habitEstimateStageLabel } from "./habit-estimate-evidence";
 import { readHabitProgressResults } from "./habit-progress-result";
 
 /** The same evidence policy as the habit detail page, read in one bounded batch. */
-export async function readHabitGrowthSummaries(db: Pick<Prisma.TransactionClient, "habit" | "$queryRaw">, userId: string, habitIds: readonly string[], now = new Date()) {
+export async function readHabitGrowthSummaries(db: Pick<Prisma.TransactionClient, "habit" | "$queryRaw">, userId: string, habitIds: readonly string[], now = new Date(), clock: HabitExecutionClock = {}) {
   if (!habitIds.length) return new Map();
   const habits = await db.habit.findMany({ where: { id: { in: [...habitIds] }, userId, archivedAt: null },
     select: { id: true, action: true, cue: true, reviewEnabled: true,
       associations: { orderBy: { updatedAt: "desc" }, take: 2, select: { context: true } } } });
-  const results = await readHabitProgressResults(db, userId, habits, now.getTime());
+  const results = await readHabitProgressResults(db, userId, habits, now.getTime(), clock);
   return new Map(habits.map(habit => {
     const progress = results.get(habit.id)!;
     const plan = habit.associations.flatMap(({ context }) => {

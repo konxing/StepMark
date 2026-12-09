@@ -83,7 +83,7 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
       ...(practiceRef ? { id: practiceRef.id, revision: practiceRef.revision } :
         mentionedIds.length ? { id: { in: mentionedIds } } : { evidence: { not: "" } })
     }, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], take: 16, select: practiceFeedbackSelect }),
-    readHabitGrowthSummaries(db, ownerId, habitIds, now),
+    readHabitGrowthSummaries(db, ownerId, habitIds, now, body),
     legacyHabitSourceIds(db, ownerId, habitIds)
   ]);
   const pinnedPractices = Boolean(practiceRef || mentionedIds.length);

@@ -1,10 +1,11 @@
+const { withHabitCalendar } = require("../../lib/habit-calendar");
 const { clearSession, matchesSessionScope, readSessionScope } = require("./session");
 const { timestampLabel, eventOccurrenceLabel } = require("../../lib/record-time");
 
 const habitHandlers = {
   async loadHabits() {
     try {
-      const response = await this.api("/api/v1/habits", "GET");
+      const response = await this.api(withHabitCalendar("/api/v1/habits"), "GET");
       this.setData({ modules: response.habits || [], status: "已连接" });
       try {
         const due = await this.api("/api/v1/habits/due", "GET");

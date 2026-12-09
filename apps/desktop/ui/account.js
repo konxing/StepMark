@@ -1,6 +1,11 @@
 import { el, status, textElement } from "./dom.js";
 import { timestampLabel, eventOccurrenceLabel, reflectionOccurrenceLabel } from "./record-time.js";
 
+function localHabitClock() {
+  return { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timezoneOffsetMinutes: -new Date().getTimezoneOffset() };
+}
+
 const habitStages = {
   collecting_evidence: "收集证据",
   developing: "形成中",
@@ -83,7 +88,7 @@ function habitDetails(invoke, habitId, expanded) {
     body.replaceChildren(textElement("p", "正在读取养成进度…"));
     try {
       const [score, training, records] = await Promise.all([
-        invoke("get_habit_progress", { habitId }),
+        invoke("get_habit_progress", { habitId, ...localHabitClock() }),
         invoke("get_habit_training", { habitId }).catch(() => null),
         invoke("get_habit_records", { habitId }).catch((error) => ({
           error: String(error).includes("重新授权桌面工作台")
@@ -274,7 +279,7 @@ export function initializeAccountPanel(invoke, { onHabitFeedback } = {}) {
 
   function readHabits() {
     if (habitLoad) return habitLoad;
-    const pending = Promise.resolve().then(() => invoke("get_habits")).then((data) => {
+    const pending = Promise.resolve().then(() => invoke("get_habits", localHabitClock())).then((data) => {
       if (habitLoad !== pending) return;
       renderHabits(data.habits);
       habitListDirty = false;

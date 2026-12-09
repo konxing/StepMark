@@ -1,3 +1,4 @@
+import type { HabitExecutionClock } from "./habit-execution-calendar";
 import type { Prisma } from "@/generated/prisma/client";
 import {
   assistantMessageDigest,
@@ -34,6 +35,7 @@ type AssistantExecution = {
   requestId: string;
   message: string;
   localDate: string;
+  clock?: HabitExecutionClock | undefined;
   command: SafeAssistantCommand;
   model: string;
   /** Analysis metadata is opt-in; direct execution keeps its existing shape. */
@@ -145,6 +147,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
         tx,
         userId,
         localDate,
+        clock: args.clock,
         command,
         message,
         model

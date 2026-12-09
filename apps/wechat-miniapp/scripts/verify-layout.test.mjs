@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const { withHabitCalendar } = createRequire(import.meta.url)("../lib/habit-calendar");
 const wxml = readFileSync(resolve(root, "pages/index/index.wxml"), "utf8");
 const wxss = readFileSync(resolve(root, "pages/index/index.wxss"), "utf8");
 const pageDir = resolve(root, "pages/index");
@@ -130,7 +131,7 @@ test("habit details ignore late reads after selection changes and only correct t
   const corrections = [];
   const event = (id) => ({ id: `event-${id}`, revision: 1, eligible: true, completed: true });
   const details = (id) => ({
-    [`/api/v1/habits/${id}/progress`]: { habitId: id },
+    [withHabitCalendar(`/api/v1/habits/${id}/progress`)]: { habitId: id },
     [`/api/v1/habits/${id}/training`]: { recentPractices: [{ action: id }] },
     [`/api/v1/habits/${id}/reflections`]: { reflections: [{ id: `reflection-${id}` }] },
     [`/api/v1/observations?habitId=${id}`]: { events: [event(id)] }
@@ -154,7 +155,7 @@ test("habit details ignore late reads after selection changes and only correct t
   const tap = (id, kind) => ({ currentTarget: { dataset: { id, kind } } });
   const releaseDetails = (id, failedProgress = false) => {
     for (const [path, response] of Object.entries(details(id))) {
-      if (failedProgress && path.endsWith("/progress")) reads.get(path).reject(new Error("late A failure"));
+      if (failedProgress && path.split("?")[0].endsWith("/progress")) reads.get(path).reject(new Error("late A failure"));
       else reads.get(path).resolve(response);
     }
   };

@@ -417,10 +417,23 @@ async fn set_home_ability_selection(codes: Vec<String>, user_id: String) -> Resu
     save_home_ability_preference(user_id, "home-ability-selection", &value).await
 }
 
+fn habit_calendar_path(path: &str, time_zone: Option<&str>, offset: Option<i16>) -> String {
+    let mut query = url::form_urlencoded::Serializer::new(String::new());
+    if let Some(zone) = time_zone.filter(|zone| !zone.is_empty() && zone.len() <= 80) {
+        query.append_pair("timeZone", zone);
+    }
+    if let Some(minutes) = offset.filter(|minutes| (-840..=840).contains(minutes)) {
+        query.append_pair("timezoneOffsetMinutes", &minutes.to_string());
+    }
+    let query = query.finish();
+    if query.is_empty() { path.to_owned() } else { format!("{path}?{query}") }
+}
+
 #[tauri::command]
-async fn get_habits() -> Result<Value, String> {
+async fn get_habits(time_zone: Option<String>, timezone_offset_minutes: Option<i16>) -> Result<Value, String> {
     let token = saved_token()?.ok_or_else(|| "请先连接账号".to_owned())?;
-    let value = api_get("/api/v1/habits", &token).await?;
+    let path = habit_calendar_path("/api/v1/habits", time_zone.as_deref(), timezone_offset_minutes);
+    let value = api_get(&path, &token).await?;
     if !value.get("habits").is_some_and(Value::is_array) {
         return Err("习惯数据格式无效".to_owned());
     }
@@ -522,8 +535,10 @@ async fn get_own_habit_detail(habit_id: String, detail: &str) -> Result<Value, S
 }
 
 #[tauri::command]
-async fn get_habit_progress(habit_id: String) -> Result<Value, String> {
-    get_own_habit_detail(habit_id, "progress").await
+async fn get_habit_progress(habit_id: String, time_zone: Option<String>, timezone_offset_minutes: Option<i16>) -> Result<Value, String> {
+    let path = habit_detail_path(&habit_id, "progress")?;
+    let token = saved_token()?.ok_or_else(|| "请先连接账号".to_owned())?;
+    api_get(&habit_calendar_path(&path, time_zone.as_deref(), timezone_offset_minutes), &token).await
 }
 
 #[tauri::command]

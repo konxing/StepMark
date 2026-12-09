@@ -36,6 +36,7 @@ test("habit records preserve progress on a legacy-token error and keep timestamp
   const details = source.match(/function habitDetails\(invoke, habitId, expanded\) \{[\s\S]*?\n\}/u)?.[0];
   assert.ok(render && details);
   const context = { ...times, document: { createElement: () => new Element() }, textElement, habitStages: {},
+    localHabitClock: () => ({ timeZone: "Asia/Shanghai", timezoneOffsetMinutes: 480 }),
     invoke: async command => {
       if (command === "get_habit_progress") return { completedRepetitions: 3, eligibleOpportunities: 4 };
       if (command === "get_habit_training") return null;

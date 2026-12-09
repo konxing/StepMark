@@ -11,6 +11,7 @@ import { buildHabitDynamics } from "@/server/habit-dynamics";
 import { QUANT_MODELS } from "@/server/quant-models";
 import { ApiError, errorResponse, principalFromRequest } from "@/server/security";
 import { legacyHabitSourceIds, usableHabitSourceValue } from "@/server/habit-source-policy";
+import { habitExecutionClockFromQuery } from "@/server/habit-execution-calendar";
 export const runtime = "nodejs";
 /**
  * Owner scoping is mandatory. Direct and grounded conversation evidence are read separately,
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
     if (!habit) throw new ApiError(404, "NOT_FOUND");
     const nowMs = Date.now();
     const [results, reflections, aiAnnotationCount, chatAutomaticity, events, legacyHabits] = await Promise.all([
-      readHabitProgressResults(db, p.userId, [habit], nowMs),
+      readHabitProgressResults(db, p.userId, [habit], nowMs, habitExecutionClockFromQuery(request.nextUrl.searchParams)),
       // Fetch DIRECT user-rated evidence independently. A large number of
       // recent AI-only notes must never push historical self-ratings out of
       // the bounded evaluation window.

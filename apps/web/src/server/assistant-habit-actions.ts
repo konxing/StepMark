@@ -11,6 +11,7 @@ import {
   MAX_ACTIVE_HABITS
 } from "./habit-service";
 import { habitEstimateStageLabel } from "./habit-estimate-evidence";
+import type { HabitExecutionClock } from "./habit-execution-calendar";
 import { readHabitProgressResults } from "./habit-progress-result";
 import { ApiError } from "./security";
 import { refreshHabitAbilityPractice, replaceHabitAbilityLinks } from "./habit-training-evidence";
@@ -43,6 +44,7 @@ type HabitAction = {
   tx: Prisma.TransactionClient;
   userId: string;
   localDate: string;
+  clock?: HabitExecutionClock | undefined;
   command: SafeAssistantCommand;
   message: string;
   model: string;
@@ -401,7 +403,7 @@ function assistantReflectionData(
 }
 
 async function checkProgress(
-  { tx, userId }: HabitAction,
+  { tx, userId, clock }: HabitAction,
   habitId: string
 ): Promise<AssistantHabitResult> {
   const habit = await tx.habit.findFirst({
@@ -412,7 +414,7 @@ async function checkProgress(
 
   const nowMs = Date.now();
   const [results, chatAutomaticity] = await Promise.all([
-    readHabitProgressResults(tx, userId, [habit], nowMs),
+    readHabitProgressResults(tx, userId, [habit], nowMs, clock),
     readChatAutomaticity(tx, habit.id, nowMs)
   ]);
   const status = results.get(habit.id)!;

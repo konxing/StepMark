@@ -3,6 +3,7 @@ import { HABIT_RECENT_OPPORTUNITY_LIMIT } from "@stepmark/core";
 import type { InitiationEvidence, InitiationLevel } from "@stepmark/core";
 import { Prisma } from "@/generated/prisma/client";
 import { habitRatingLocalDate } from "./habit-reflection-date";
+import { habitExecutionCalendar, type HabitExecutionClock } from "./habit-execution-calendar";
 
 /** Active habits must be visible in the standard web/desktop list. */
 export const MAX_ACTIVE_HABITS = 50;
@@ -94,7 +95,8 @@ export type OpportunityCounts = {
 export async function readHabitOpportunityCounts(
   db: Pick<Prisma.TransactionClient, "$queryRaw">,
   habitIds: string[],
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  clock: HabitExecutionClock = {}
 ): Promise<Map<string, OpportunityCounts>> {
   const counts = new Map<string, OpportunityCounts>(
     habitIds.map((id) => [
@@ -113,6 +115,7 @@ export async function readHabitOpportunityCounts(
   );
   if (!habitIds.length) return counts;
   const ids = Prisma.join(habitIds.map((id) => Prisma.sql`${id}::uuid`));
+  const calendar = habitExecutionCalendar(nowMs, clock);
   const groups = await db.$queryRaw<
     {
       habitId: string;
@@ -129,8 +132,16 @@ export async function readHabitOpportunityCounts(
       recentCompleted: number;
     }[]
   >`
-    WITH normalized AS (
-      SELECT "habitId", "occurredAt", "createdAt", "opportunityKey", "id",
+    WITH bounds AS (
+      SELECT ${calendar.today}::text AS today, ${calendar.recentStart}::text AS recent_day,
+        ${calendar.previousStart}::text AS previous_day,
+        ${calendar.recentInstant}::timestamptz AT TIME ZONE 'UTC' AS recent_instant,
+        ${calendar.previousInstant}::timestamptz AT TIME ZONE 'UTC' AS previous_instant,
+        ${new Date(nowMs)}::timestamptz AT TIME ZONE 'UTC' AS as_of
+    ), raw AS (
+      SELECT "habitId", "occurredAt", "createdAt", "opportunityKey", "id", "source",
+        substring("opportunityKey" from '^(?:daily|session):([0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01]))(?::|$)') AS day_key,
+        "occurredAt" <= bounds.as_of AS known_as_of,
         CASE
           WHEN "outcomeState" IS NOT NULL THEN "outcomeState"::text
           WHEN "eligible" AND "completed" THEN 'DONE'
@@ -138,24 +149,40 @@ export async function readHabitOpportunityCounts(
           WHEN NOT "eligible" AND NOT "completed" THEN 'NO_CUE'
           ELSE 'UNKNOWN'
         END AS state
-      FROM "HabitEvent"
-      WHERE "habitId" IN (${ids})
-        AND "occurredAt" <= ${new Date(nowMs)} AND "createdAt" <= ${new Date(nowMs)}
+      FROM "HabitEvent" CROSS JOIN bounds
+      WHERE "habitId" IN (${ids}) AND "createdAt" <= bounds.as_of
+    ), dated AS (
+      SELECT raw.*,
+        CASE WHEN day_key IS NOT NULL AND left(day_key, 4) <> '0000' THEN
+          CASE WHEN to_char(make_date(left(day_key, 4)::int, substring(day_key from 6 for 2)::int, 1)
+            + (right(day_key, 2)::int - 1), 'YYYY-MM-DD') = day_key THEN day_key END
+        END AS local_day
+      FROM raw
+    ), normalized AS (
+      SELECT dated.*,
+        CASE WHEN local_day IS NOT NULL THEN
+          CASE
+            -- An explicit historical assistant date can carry a synthetic UTC noon.
+            WHEN NOT known_as_of AND NOT ("source" = 'assistant' AND local_day < bounds.today) THEN NULL
+            WHEN local_day BETWEEN bounds.recent_day AND bounds.today THEN 'recent'
+            WHEN local_day >= bounds.previous_day AND local_day < bounds.recent_day THEN 'previous' END
+          WHEN known_as_of AND "occurredAt" >= bounds.recent_instant THEN 'recent'
+          WHEN known_as_of AND "occurredAt" >= bounds.previous_instant THEN 'previous'
+        END AS week_bucket
+      FROM dated CROSS JOIN bounds
     )
     SELECT total.*, sample."recentEligible", sample."recentCompleted"
     FROM (
-      SELECT "habitId", COUNT(*)::int AS eligible,
-        (COUNT(*) FILTER (WHERE state = 'DONE'))::int AS completed,
-        MAX("occurredAt") FILTER (WHERE state = 'DONE') AS "lastCompletedAt",
-        MAX("createdAt") FILTER (WHERE state = 'DONE') AS "lastCompletedRecordedAt",
+      SELECT "habitId", (COUNT(*) FILTER (WHERE known_as_of))::int AS eligible,
+        (COUNT(*) FILTER (WHERE known_as_of AND state = 'DONE'))::int AS completed,
+        MAX("occurredAt") FILTER (WHERE known_as_of AND state = 'DONE') AS "lastCompletedAt",
+        MAX("createdAt") FILTER (WHERE known_as_of AND state = 'DONE') AS "lastCompletedRecordedAt",
         (ARRAY_AGG("opportunityKey" ORDER BY "occurredAt" DESC, "id" DESC)
-          FILTER (WHERE state = 'DONE'))[1] AS "lastCompletedOpportunityKey",
-        (COUNT(*) FILTER (WHERE "occurredAt" >= ${new Date(nowMs - 7 * 86400000)}))::int AS "recentWindowEligible",
-        (COUNT(*) FILTER (WHERE state = 'DONE' AND "occurredAt" >= ${new Date(nowMs - 7 * 86400000)}))::int AS "recentWindowCompleted",
-        (COUNT(*) FILTER (WHERE "occurredAt" < ${new Date(nowMs - 7 * 86400000)}
-          AND "occurredAt" >= ${new Date(nowMs - 14 * 86400000)}))::int AS "previousWindowEligible",
-        (COUNT(*) FILTER (WHERE state = 'DONE' AND "occurredAt" < ${new Date(nowMs - 7 * 86400000)}
-          AND "occurredAt" >= ${new Date(nowMs - 14 * 86400000)}))::int AS "previousWindowCompleted"
+          FILTER (WHERE known_as_of AND state = 'DONE'))[1] AS "lastCompletedOpportunityKey",
+        (COUNT(*) FILTER (WHERE week_bucket = 'recent'))::int AS "recentWindowEligible",
+        (COUNT(*) FILTER (WHERE week_bucket = 'recent' AND state = 'DONE'))::int AS "recentWindowCompleted",
+        (COUNT(*) FILTER (WHERE week_bucket = 'previous'))::int AS "previousWindowEligible",
+        (COUNT(*) FILTER (WHERE week_bucket = 'previous' AND state = 'DONE'))::int AS "previousWindowCompleted"
       FROM normalized
       WHERE state IN ('DONE', 'MISSED')
       GROUP BY "habitId"
@@ -165,7 +192,7 @@ export async function readHabitOpportunityCounts(
         (COUNT(*) FILTER (WHERE state = 'DONE'))::int AS "recentCompleted"
       FROM (
         SELECT state FROM normalized AS event
-        WHERE event."habitId" = total."habitId" AND state IN ('DONE', 'MISSED')
+        WHERE event."habitId" = total."habitId" AND known_as_of AND state IN ('DONE', 'MISSED')
         ORDER BY "occurredAt" DESC, "id" DESC
         LIMIT ${HABIT_RECENT_OPPORTUNITY_LIMIT}
       ) AS recent

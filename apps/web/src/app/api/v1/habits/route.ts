@@ -4,6 +4,7 @@ import {getDb} from "@/server/db";
 import {listOwnHabits,MAX_ACTIVE_HABITS} from "@/server/habit-service";
 import {readHabitGrowthSummaries} from "@/server/habit-growth-summary";
 import {ApiError,boundedJson,enforceRateLimit,errorResponse,principalFromRequest,requireSameOrigin} from "@/server/security";
+import { habitExecutionClockFromQuery } from "@/server/habit-execution-calendar";
 export const runtime="nodejs";
 const create=z.object({
   title:z.string().trim().min(2).max(180),
@@ -14,7 +15,8 @@ export async function GET(request:NextRequest){
   try{
     const principal=await principalFromRequest(request);
     const habits=await listOwnHabits(principal.userId);
-    const growth=await readHabitGrowthSummaries(getDb(),principal.userId,habits.map(habit=>habit.id));
+    const growth=await readHabitGrowthSummaries(getDb(),principal.userId,habits.map(habit=>habit.id),
+      new Date(), habitExecutionClockFromQuery(request.nextUrl.searchParams));
     return NextResponse.json({habits:habits.map(habit=>({...habit,growth:growth.get(habit.id)??null}))},{headers:{"Cache-Control":"private, no-store"}});
   }catch(error){return errorResponse(error);}
 }

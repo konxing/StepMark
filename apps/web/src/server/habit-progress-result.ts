@@ -1,5 +1,6 @@
 import { calculateHabitProgress, type InitiationEvidence } from "@stepmark/core";
 import type { Prisma } from "@/generated/prisma/client";
+import type { HabitExecutionClock } from "./habit-execution-calendar";
 import { readHabitEstimateEvidence } from "./habit-estimate-evidence";
 import { readHabitOpportunityCounts, type OpportunityCounts } from "./habit-service";
 
@@ -34,10 +35,10 @@ function iso(at: number | null) { return at === null ? null : new Date(at).toISO
 export type HabitProgressResult = ReturnType<typeof habitProgressResult>;
 
 export async function readHabitProgressResults(db: Pick<Prisma.TransactionClient, "habit" | "$queryRaw">,
-  userId: string, habits: readonly { id: string; reviewEnabled: boolean }[], nowMs = Date.now()) {
+  userId: string, habits: readonly { id: string; reviewEnabled: boolean }[], nowMs = Date.now(), clock: HabitExecutionClock = {}) {
   const ids = habits.map(({ id }) => id);
   const [counts, evidence] = await Promise.all([
-    readHabitOpportunityCounts(db, ids, nowMs), readHabitEstimateEvidence(db, userId, ids, nowMs)
+    readHabitOpportunityCounts(db, ids, nowMs, clock), readHabitEstimateEvidence(db, userId, ids, nowMs)
   ]);
   return new Map(habits.map(habit => [habit.id, habitProgressResult({ habitId: habit.id,
     reviewEnabled: habit.reviewEnabled, nowMs, counts: counts.get(habit.id)!, observations: evidence.get(habit.id) ?? [] })]));

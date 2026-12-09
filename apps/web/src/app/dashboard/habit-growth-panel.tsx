@@ -1,4 +1,5 @@
 "use client";
+import { withHabitCalendar } from "./habit-calendar-query";
 import { useCallback, useEffect, useState } from "react";
 import HabitModelFitPanel from "./habit-model-fit-panel";
 import HabitTrainingPanel from "./habit-training-panel";
@@ -212,7 +213,7 @@ export default function HabitGrowthPanel({
   }
   const load = useCallback(async () => {
     const [progressResponse, historyResponse, fitResponse] = await Promise.all([
-      fetch("/api/v1/habits/" + habitId + "/progress", { cache: "no-store" }),
+      fetch(withHabitCalendar("/api/v1/habits/" + habitId + "/progress"), { cache: "no-store" }),
       fetch("/api/v1/habits/" + habitId + "/reflections", { cache: "no-store" }),
       fetch(`/api/v1/quant/habits/${encodeURIComponent(habitId)}/fit`, { cache: "no-store" })
         .catch(() => null)
