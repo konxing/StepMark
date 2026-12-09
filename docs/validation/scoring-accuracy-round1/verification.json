@@ -1,0 +1,50 @@
+{
+  "codeCommit": "55a9691d3c95106d349767d7479a13164ba3a48c",
+  "finalBatchGitHead": "55a9691d3c95106d349767d7479a13164ba3a48c",
+  "totalActualApiAttempts": 27,
+  "unchangedInputsAcrossAllBatches": true,
+  "finalClassificationsPassed": 9,
+  "finalCalls": 9,
+  "finalHttp200": 9,
+  "finalSourceMatchesCommit": true,
+  "sourceChecks": [
+    {
+      "path": "apps/web/src/server/ability-assessment.ts",
+      "matched": true
+    },
+    {
+      "path": "apps/web/src/server/ability-assessment-protocol.ts",
+      "matched": true
+    },
+    {
+      "path": "apps/web/src/server/hypothesis-attribution.ts",
+      "matched": true
+    },
+    {
+      "path": "apps/web/src/server/ability-growth-summary.ts",
+      "matched": true
+    },
+    {
+      "path": "apps/web/src/server/ability-growth-input.ts",
+      "matched": true
+    },
+    {
+      "path": "apps/web/src/server/ability-assessment-enqueue.ts",
+      "matched": true
+    },
+    {
+      "path": "apps/web/src/server/habit-training-evidence.ts",
+      "matched": true
+    },
+    {
+      "path": "packages/core/src/ability-growth.ts",
+      "matched": true
+    },
+    {
+      "path": "apps/web/scripts/acceptance-score-accuracy.ts",
+      "matched": true
+    }
+  ],
+  "finalIdenticalRequestsWithinEachCase": true,
+  "productionFormulaChanged": false
+}

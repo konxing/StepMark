@@ -1,0 +1,97 @@
+{
+  "completedAt": "2026-12-09T07:48:24.375Z",
+  "callsPlanned": 9,
+  "callsAttempted": 9,
+  "callsObserved": 9,
+  "classificationsPassed": 9,
+  "classificationsTotal": 9,
+  "repeatedMaterial": [
+    {
+      "caseId": "ai-hypothesis-user-verification",
+      "proposedLevels": [
+        3,
+        3,
+        3
+      ],
+      "acceptedLevels": [
+        3,
+        3,
+        3
+      ],
+      "requestHashes": [
+        "90d7166fed351ca12ebcc2c43bc6f839eb8f3d2001ad811211729081c8ce52a4",
+        "90d7166fed351ca12ebcc2c43bc6f839eb8f3d2001ad811211729081c8ce52a4",
+        "90d7166fed351ca12ebcc2c43bc6f839eb8f3d2001ad811211729081c8ce52a4"
+      ],
+      "identicalRequests": true,
+      "proposedAdjacentHigherLevels": 0,
+      "adjacentHigherLevels": 0,
+      "newComparablePerformances": 0,
+      "scoreDifferenceIsNotAProgressThreshold": true,
+      "replaysCompleted": 3,
+      "replayStatus": "executed",
+      "falseWeeklyImprovementCount": 0,
+      "replayScope": "Production pure replay with three declared synthetic seed tasks, unchanged original occurrence and one separate practice. Not a real account or longitudinal validation."
+    },
+    {
+      "caseId": "user-verification-ai-wording-afterwards",
+      "proposedLevels": [
+        4,
+        4,
+        4
+      ],
+      "acceptedLevels": [
+        4,
+        4,
+        4
+      ],
+      "requestHashes": [
+        "d662138ef2de58d5934ae0d46e833e259d904ee0ba5a63134307943a0ce11ab3",
+        "d662138ef2de58d5934ae0d46e833e259d904ee0ba5a63134307943a0ce11ab3",
+        "d662138ef2de58d5934ae0d46e833e259d904ee0ba5a63134307943a0ce11ab3"
+      ],
+      "identicalRequests": true,
+      "proposedAdjacentHigherLevels": 0,
+      "adjacentHigherLevels": 0,
+      "newComparablePerformances": 0,
+      "scoreDifferenceIsNotAProgressThreshold": true,
+      "replaysCompleted": 3,
+      "replayStatus": "executed",
+      "falseWeeklyImprovementCount": 0,
+      "replayScope": "Production pure replay with three declared synthetic seed tasks, unchanged original occurrence and one separate practice. Not a real account or longitudinal validation."
+    },
+    {
+      "caseId": "ownership-unknown",
+      "proposedLevels": [
+        null,
+        null,
+        null
+      ],
+      "acceptedLevels": [
+        null,
+        null,
+        null
+      ],
+      "requestHashes": [
+        "e006b0b46863274b960eab08e83f947b24327596cd8a403c9e32e9c74c878c95",
+        "e006b0b46863274b960eab08e83f947b24327596cd8a403c9e32e9c74c878c95",
+        "e006b0b46863274b960eab08e83f947b24327596cd8a403c9e32e9c74c878c95"
+      ],
+      "identicalRequests": true,
+      "proposedAdjacentHigherLevels": 0,
+      "adjacentHigherLevels": 0,
+      "newComparablePerformances": 0,
+      "scoreDifferenceIsNotAProgressThreshold": true,
+      "replaysCompleted": 0,
+      "replayStatus": "not_run_no_accepted_assessment",
+      "falseWeeklyImprovementCount": 0,
+      "replayScope": "Production pure replay with three declared synthetic seed tasks, unchanged original occurrence and one separate practice. Not a real account or longitudinal validation."
+    }
+  ],
+  "productionFormulaChanged": false,
+  "limitations": [
+    "Nine calls do not establish general model accuracy or stability.",
+    "Raw level differences are measurement variation, not a minimum progress threshold.",
+    "Admission and history are simulated; provider calls and production grounding/replay are real executions."
+  ]
+}
