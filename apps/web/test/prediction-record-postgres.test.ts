@@ -130,31 +130,55 @@ test("concurrent settlement uses the owned completed event and one writer wins",
     }
   });
   const input = issueInput(userId, habitId, targetAtMs, "concurrent");
-  await issueHabitPredictions(db, input);
+  const issued = await issueHabitPredictions(db, input);
+  assert.equal(issued.created, 2);
+  const fixtureWhere = {
+    userId,
+    subjectId: habitId,
+    targetFrom: new Date(targetAtMs),
+    issuanceKey: { in: issued.issuanceKeys }
+  };
+  assert.equal(await db.predictionRecord.count({ where: { ...fixtureWhere, status: "PENDING" } }), 2);
+  // The serial integration suite may retain other owners' pending predictions.
+  // Every successful global settlement must still account for exactly one row.
+  const scoredBefore = await db.predictionRecord.count({ where: { status: "SCORED" } });
   const now = new Date(targetAtMs + DAY + 3600_000);
   const results = await Promise.all([
     resolveHabitPredictions(db, { now, limit: 10 }),
     resolveHabitPredictions(db, { now, limit: 10 })
   ]);
-  assert.equal(results.reduce((sum, result) => sum + result.scored, 0), 2);
-  const rows = await db.predictionRecord.findMany({ where: { userId, subjectId: habitId } });
+  const scoredAfter = await db.predictionRecord.count({ where: { status: "SCORED" } });
+  assert.equal(results.reduce((sum, result) => sum + result.scored, 0), scoredAfter - scoredBefore);
+  const rows = await db.predictionRecord.findMany({ where: fixtureWhere });
+  assert.equal(rows.length, 2);
   assert.ok(rows.every((row) => row.status === "SCORED"));
   assert.ok(rows.every((row) => row.outcomeEvidenceId === owned.id));
   assert.ok(rows.every((row) => row.outcomeEvidenceRevision === 2));
   assert.ok(rows.every((row) => row.realizedLevel === 2));
-  assert.ok(rows.every((row) => row.resolvedAt !== null));
+  assert.ok(rows.every((row) => row.resolvedAt?.getTime() === now.getTime()));
 });
 
 test("standalone late labels settle inside grace and absent outcomes become terminal", async (t) => {
   const { userId, habitId } = await ownerWithHabit(t);
   const targetAtMs = Date.parse("2026-12-11T00:00:00Z");
-  await issueHabitPredictions(db, issueInput(userId, habitId, targetAtMs, "late"));
-  const early = await resolveHabitPredictions(db, { now: new Date(targetAtMs + DAY) });
-  assert.equal(early.scored, 0);
-  assert.equal(early.missing, 0);
-  assert.equal(await db.predictionRecord.count({ where: { userId, status: "PENDING" } }), 2);
+  const lateIssued = await issueHabitPredictions(db, issueInput(userId, habitId, targetAtMs, "late"));
+  assert.equal(lateIssued.created, 2);
+  const lateWhere = {
+    userId,
+    subjectId: habitId,
+    targetFrom: new Date(targetAtMs),
+    issuanceKey: { in: lateIssued.issuanceKeys }
+  };
+  const readLateRows = () => db.predictionRecord.findMany({
+    where: lateWhere,
+    orderBy: { issuanceKey: "asc" }
+  });
+  await resolveHabitPredictions(db, { now: new Date(targetAtMs + DAY) });
+  const earlyRows = await readLateRows();
+  assert.equal(earlyRows.length, 2);
+  assert.ok(earlyRows.every((row) => row.status === "PENDING" && row.resolvedAt === null));
 
-  await db.habitReflection.create({
+  const reflection = await db.habitReflection.create({
     data: {
       habitId,
       initiationLevel: 3,
@@ -164,20 +188,44 @@ test("standalone late labels settle inside grace and absent outcomes become term
       aiConsent: false
     }
   });
-  const late = await resolveHabitPredictions(db, { now: new Date(targetAtMs + DAY + 3600_000) });
-  assert.equal(late.scored, 2);
+  const lateAt = new Date(targetAtMs + DAY + 3600_000);
+  await resolveHabitPredictions(db, { now: lateAt });
+  const lateRows = await readLateRows();
+  assert.equal(lateRows.length, 2);
+  assert.ok(lateRows.every((row) => row.status === "SCORED"));
+  assert.ok(lateRows.every((row) => row.outcomeEvidenceId === reflection.id));
+  assert.ok(lateRows.every((row) => row.outcomeEvidenceRevision === reflection.revision));
+  assert.ok(lateRows.every((row) => row.realizedLevel === 3));
+  assert.ok(lateRows.every((row) => row.resolvedAt?.getTime() === lateAt.getTime()));
 
   const missingTarget = targetAtMs + 5 * DAY;
-  await issueHabitPredictions(db, issueInput(userId, habitId, missingTarget, "missing"));
-  const stillWaiting = await resolveHabitPredictions(db, { now: new Date(missingTarget + DAY) });
-  assert.equal(stillWaiting.missing, 0);
-  const closed = await resolveHabitPredictions(db, { now: new Date(missingTarget + 3 * DAY) });
-  assert.equal(closed.missing, 2);
-  const missingRows = await db.predictionRecord.findMany({
-    where: { userId, subjectId: habitId, targetFrom: new Date(missingTarget) }
+  const missingIssued = await issueHabitPredictions(db, issueInput(userId, habitId, missingTarget, "missing"));
+  assert.equal(missingIssued.created, 2);
+  const missingWhere = {
+    userId,
+    subjectId: habitId,
+    targetFrom: new Date(missingTarget),
+    issuanceKey: { in: missingIssued.issuanceKeys }
+  };
+  const readMissingRows = () => db.predictionRecord.findMany({
+    where: missingWhere,
+    orderBy: { issuanceKey: "asc" }
   });
+  await resolveHabitPredictions(db, { now: new Date(missingTarget + DAY) });
+  const waitingRows = await readMissingRows();
+  assert.equal(waitingRows.length, 2);
+  assert.ok(waitingRows.every((row) => row.status === "PENDING" && row.resolvedAt === null));
+  const closedAt = new Date(missingTarget + 3 * DAY);
+  await resolveHabitPredictions(db, { now: closedAt });
+  const missingRows = await readMissingRows();
+  assert.equal(missingRows.length, 2);
   assert.ok(missingRows.every((row) => row.status === "MISSING"));
   assert.ok(missingRows.every((row) => row.statusReason === "outcome_missing_after_grace"));
+  assert.ok(missingRows.every((row) => row.resolvedAt?.getTime() === closedAt.getTime()));
+
+  await resolveHabitPredictions(db, { now: new Date(missingTarget + 4 * DAY) });
+  assert.deepEqual(await readMissingRows(), missingRows);
+  assert.deepEqual(await readLateRows(), lateRows);
 });
 
 test("evidence corrections invalidate evaluations without rewriting their original distributions", async (t) => {

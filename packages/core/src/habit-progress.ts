@@ -1,11 +1,11 @@
 /**
- * StepMark visual growth indicator, policy v5. This 0-100 value is a user-facing
+ * StepMark visual growth indicator, policy v6. This 0-100 value is a user-facing
  * heuristic, NOT a probability of habit formation nor a validated SRBAI score.
  * Observed repetitions and automaticity are deliberately kept separate.
  */
 import { wilsonInterval } from "./measurement";
 
-export const HABIT_PROGRESS_POLICY_VERSION = "habit-progress-v5";
+export const HABIT_PROGRESS_POLICY_VERSION = "habit-progress-v6";
 export const HABIT_RECENT_OPPORTUNITY_LIMIT = 12;
 /** Conservative policy weights, not a measured accuracy or the LLM's confidence. */
 export const HABIT_CHAT_EVIDENCE_WEIGHT = 0.5;
@@ -70,9 +70,11 @@ export interface HabitProgress {
 const DAY = 24 * 60 * 60 * 1000;
 const STABLE_SCORE = 80;
 const MINIMUM_STABILITY_SPAN_DAYS = 14;
-// Reuse the support horizon as the maximum gap between consecutive evidence
-// days. This is a conservative display policy, not a validated cutoff.
-const MAXIMUM_STABILITY_GAP_DAYS = MINIMUM_STABILITY_SPAN_DAYS;
+const MAINTENANCE_REVIEW_INTERVAL_DAYS = 28;
+const MAXIMUM_REVIEW_JITTER_DAYS = 2;
+// Following the longest suggested maintenance interval must not sever sustained
+// evidence. This follows the review schedule, not a fitted formation threshold.
+const MAXIMUM_STABILITY_GAP_DAYS = MAINTENANCE_REVIEW_INTERVAL_DAYS + MAXIMUM_REVIEW_JITTER_DAYS;
 const levelStrength: Record<InitiationLevel, number> = { 0: 0, 1: 15, 2: 35, 3: 70, 4: 100 };
 
 export function calculateHabitProgress(input: HabitProgressInput): HabitProgress {
@@ -327,7 +329,7 @@ function reviewTiming(
     baseInterval = 7;
   } else if (stable) {
     reviewReason = "maintenance";
-    baseInterval = 28;
+    baseInterval = MAINTENANCE_REVIEW_INTERVAL_DAYS;
   } else if (ratings.length < 2) {
     reviewReason = "low_evidence";
     baseInterval = 7;
@@ -352,5 +354,5 @@ function reviewJitter(seed: string): number {
   for (let index = 0; index < seed.length; index++) {
     acc = (acc * 31 + seed.charCodeAt(index)) >>> 0;
   }
-  return (acc % 5) - 2;
+  return (acc % (MAXIMUM_REVIEW_JITTER_DAYS * 2 + 1)) - MAXIMUM_REVIEW_JITTER_DAYS;
 }

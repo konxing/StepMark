@@ -54,6 +54,24 @@ test("a distant evidence cluster cannot supply the latest cluster's missing thir
   assert.equal(result.evidenceSpanDays, 14);
   assert.equal(result.evidenceLevel, "moderate");
   assert.equal(result.stage, "developing");
+  assert.equal(base(100, [evidence(0, 4), evidence(30, 4)]).stage, "developing");
+});
+
+test("following the suggested maintenance review interval preserves sustained evidence", () => {
+  for (const [seed, interval] of [["d", 26], ["e", 27], ["a", 28], ["b", 29], ["c", 30]] as const) {
+    const observations = [evidence(0, 4), evidence(7, 4), evidence(14, 4)];
+    const input = { completedRepetitions: 100, eligibleOpportunities: 100, completedOpportunities: 100,
+      observations, nowMs: now, lastCompletedAtMs: now, seed };
+    const before = calculateHabitProgress(input);
+    assert.equal(before.stage, "maintaining");
+    const reviewAt = Date.parse(before.nextReviewAt!);
+    assert.equal((reviewAt - now) / DAY, interval);
+    const after = calculateHabitProgress({ ...input, nowMs: reviewAt,
+      observations: [{ ...evidence(0, 4), atMs: reviewAt }, ...observations] });
+    assert.equal(after.automaticitySignal, before.automaticitySignal);
+    assert.equal(after.progress, before.progress);
+    assert.equal(after.stage, "maintaining");
+  }
 });
 
 test("many repetitions with no introspective data must not imply habit formation",()=>{
@@ -156,7 +174,7 @@ test("high-confidence AI diary labels never modify growth or review timing",()=>
   const extra=calculateHabitProgress({...data,observations:[
     {atMs:now-DAY/2,level:4,source:"ai_interpretation" as const,confidence:1},
     {atMs:now-DAY,level:0,source:"ai_interpretation" as const,confidence:.99},...person]});
-  assert.equal(extra.policyVersion,"habit-progress-v5");
+  assert.equal(extra.policyVersion,"habit-progress-v6");
   assert.equal(extra.aiAnnotationCount,2);
   assert.equal(extra.evidenceCount,3);
   assert.equal(extra.progress,direct.progress);

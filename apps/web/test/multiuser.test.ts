@@ -1122,7 +1122,7 @@ test("AI-only habit ratings never inflate growth or suppress due reviews",async(
     assert.equal(response.status,200);
     const result=await response.json() as {policyVersion:string;progress:number;
       automaticitySignal:number|null;aiAnnotationCount:number;evidenceCount:number;reviewDue:boolean};
-    assert.equal(result.policyVersion,"habit-progress-v5");
+    assert.equal(result.policyVersion,"habit-progress-v6");
     assert.equal(result.evidenceCount,0);
     assert.equal(result.aiAnnotationCount,1);
     assert.equal(result.automaticitySignal,null);

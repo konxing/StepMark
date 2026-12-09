@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "dataset": {
+    "doi": "10.6084/m9.figshare.23309678.v4",
+    "fileId": 41097377,
+    "fileName": "AgingPills_WeeklyQ_SRBRAI_intention_motivation.xlsx",
+    "bytes": 46769,
+    "md5": "24f169af65a188968f2c38be112d374a"
+  },
+  "methodReference": {
+    "doi": "10.3389/fpsyg.2023.1140366",
+    "section": "2.3.2"
+  },
+  "method": {
+    "participantId": "PPnr",
+    "items": [
+      "SRBAI_Q1",
+      "SRBAI_Q2",
+      "SRBAI_Q3",
+      "SRBAI_Q4"
+    ],
+    "score": "Mean of all four nonmissing, finite items in [0, 100]",
+    "sample": "Complete participant pairs across the listed history days and target day",
+    "halfLifeDays": 35,
+    "weightFormula": "2 ** ((day - latestObservedDay) / 35), normalized by weight sum",
+    "metric": "Mean absolute error on the 0-100 SRBAI scale",
+    "parametersFitted": false,
+    "targetUsedForPrediction": false
+  },
+  "byDay": [
+    {
+      "day": 1,
+      "rowsExcludingHeader": 143,
+      "validParticipants": 140,
+      "invalidOrMissingItems": 3,
+      "missingParticipantId": 0,
+      "duplicateParticipantIds": 0
+    },
+    {
+      "day": 7,
+      "rowsExcludingHeader": 141,
+      "validParticipants": 141,
+      "invalidOrMissingItems": 0,
+      "missingParticipantId": 0,
+      "duplicateParticipantIds": 0
+    },
+    {
+      "day": 14,
+      "rowsExcludingHeader": 142,
+      "validParticipants": 142,
+      "invalidOrMissingItems": 0,
+      "missingParticipantId": 0,
+      "duplicateParticipantIds": 0
+    },
+    {
+      "day": 21,
+      "rowsExcludingHeader": 140,
+      "validParticipants": 140,
+      "invalidOrMissingItems": 0,
+      "missingParticipantId": 0,
+      "duplicateParticipantIds": 0
+    },
+    {
+      "day": 28,
+      "rowsExcludingHeader": 141,
+      "validParticipants": 141,
+      "invalidOrMissingItems": 0,
+      "missingParticipantId": 0,
+      "duplicateParticipantIds": 0
+    }
+  ],
+  "comparisons": [
+    {
+      "targetDay": 14,
+      "historyDays": [
+        1,
+        7
+      ],
+      "pairedParticipants": 137,
+      "mae": {
+        "lastObservation": 11.905109489051094,
+        "simpleMean": 15.999087591240876,
+        "weightedMean35": 15.675788406471932
+      }
+    },
+    {
+      "targetDay": 21,
+      "historyDays": [
+        7,
+        14
+      ],
+      "pairedParticipants": 137,
+      "mae": {
+        "lastObservation": 9.087591240875913,
+        "simpleMean": 10.607664233576642,
+        "weightedMean35": 10.429868230861047
+      }
+    },
+    {
+      "targetDay": 28,
+      "historyDays": [
+        7,
+        14,
+        21
+      ],
+      "pairedParticipants": 136,
+      "mae": {
+        "lastObservation": 9.095588235294118,
+        "simpleMean": 11.487745098039216,
+        "weightedMean35": 11.145366251034417
+      }
+    }
+  ],
+  "participantOverlap": {
+    "inAllThreeComparisons": 133,
+    "inAnyComparison": 140
+  },
+  "interpretationLimits": [
+    "The comparison groups overlap and are not independent replications.",
+    "Complete pairing differs from the paper's exclusions and interpolation for automaticity-over-time analyses.",
+    "Day 1 asks about behavior so far; later administrations ask about the last week.",
+    "SRBAI is self-report, not a formed-habit label or an independent ability assessment.",
+    "These aggregate results do not calibrate StepMark's evidence-gap threshold or validate its full model."
+  ]
+}
