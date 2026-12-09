@@ -72,6 +72,35 @@ test("following the suggested maintenance review interval preserves sustained ev
     assert.equal(after.progress, before.progress);
     assert.equal(after.stage, "maintaining");
   }
+
+  // New York's spring clock change moves a 23:30 review to 00:30 the next local date.
+  const localRating = (timestamp: string, localDate: string): InitiationEvidence => ({
+    ...evidence(0, 4), atMs: Date.parse(timestamp), localDate
+  });
+  const observations = [
+    localRating("2026-03-02T04:30:00Z", "2026-03-01"),
+    localRating("2026-02-23T04:30:00Z", "2026-02-22"),
+    localRating("2026-02-16T04:30:00Z", "2026-02-15")
+  ];
+  const input = { completedRepetitions: 100, eligibleOpportunities: 100, completedOpportunities: 100,
+    observations, nowMs: observations[0]!.atMs, seed: "c" };
+  const before = calculateHabitProgress(input);
+  assert.equal(before.stage, "maintaining");
+  assert.equal(before.nextReviewAt, "2026-04-01T04:30:00.000Z");
+  const reviewAt = Date.parse(before.nextReviewAt!);
+  assert.equal(reviewAt - input.nowMs, 30 * DAY);
+  // The date-only prompt also allows 10:00 and 23:59 on the suggested New York day.
+  for (const timestamp of [before.nextReviewAt!, "2026-04-01T14:00:00Z", "2026-04-02T03:59:00Z"]) {
+    const after = calculateHabitProgress({ ...input, nowMs: Date.parse(timestamp),
+      observations: [localRating(timestamp, "2026-04-01"), ...observations] });
+    assert.equal(after.automaticitySignal, before.automaticitySignal);
+    assert.equal(after.progress, before.progress);
+    assert.equal(after.stage, "maintaining");
+  }
+  const pastDate = localRating("2026-04-02T04:30:00Z", "2026-04-02");
+  assert.equal(pastDate.atMs - input.nowMs, 31 * DAY);
+  assert.equal(calculateHabitProgress({ ...input, nowMs: pastDate.atMs,
+    observations: [pastDate, ...observations] }).stage, "developing");
 });
 
 test("many repetitions with no introspective data must not imply habit formation",()=>{

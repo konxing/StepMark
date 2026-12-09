@@ -265,17 +265,25 @@ function prepareRatingEvidence(evidence: readonly InitiationEvidence[], nowMs: n
   // the latest cluster, even if it is present in the input after a backfill.
   const calendarDays = [...dates.entries()].map(([day, rating]) => ({
     day: Date.parse(day + "T00:00:00.000Z") / DAY,
+    atMs: rating.atMs,
     weight: rating.source === "chat_coded" ? HABIT_CHAT_EVIDENCE_WEIGHT : 1
   })).sort((a, b) => b.day - a.day);
   const firstDay = calendarDays[0]?.day;
-  let priorDay = firstDay;
+  let prior = calendarDays[0];
   let stabilityDays = 0;
   for (const entry of calendarDays) {
-    if (priorDay !== undefined && priorDay - entry.day > MAXIMUM_STABILITY_GAP_DAYS) break;
-    priorDay = entry.day;
+    const calendarGap = prior ? prior.day - entry.day : 0;
+    const elapsedGap = prior ? prior.atMs - entry.atMs : 0;
+    // The UI shows a review date, not a deadline time. Across a clock change a
+    // 30 * DAY review can land 31 local dates later; include that date's remaining
+    // hours only while the forward elapsed gap is strictly less than 31 * DAY.
+    const withinCalendarDayAllowance = calendarGap === MAXIMUM_STABILITY_GAP_DAYS + 1 &&
+      elapsedGap > 0 && elapsedGap < (MAXIMUM_STABILITY_GAP_DAYS + 1) * DAY;
+    if (calendarGap > MAXIMUM_STABILITY_GAP_DAYS && !withinCalendarDayAllowance) break;
+    prior = entry;
     stabilityDays += entry.weight;
   }
-  const span = firstDay === undefined || priorDay === undefined ? 0 : firstDay - priorDay;
+  const span = firstDay === undefined || prior === undefined ? 0 : firstDay - prior.day;
   return { ratings, aiAnnotationCount, stabilityDays, span };
 }
 
