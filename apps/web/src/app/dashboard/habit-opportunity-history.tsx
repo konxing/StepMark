@@ -1,3 +1,5 @@
+import { formatHabitTimestamp, habitOccurrenceTime } from "./habit-record-time";
+
 export type OpportunityCorrection = {
   id: string;
   revision: number;
@@ -14,6 +16,7 @@ export type OpportunityEvent = {
   eligible: boolean;
   completed: boolean;
   occurredAt: string;
+  createdAt?: string | null;
   revision: number;
 };
 export const opportunityFlags = {
@@ -79,14 +82,19 @@ export default function HabitOpportunityHistory({
             误选“已执行 / 没执行 /
             没机会”时，可在这里更正。每次更正会保留审计历史，不会重复增加次数。
           </p>
+          <p>记录与更正时间按当前设备时区显示；发生时间保留已明确的日期或时段。</p>
           {events.length === 0 ? (
             <p>暂无记录。</p>
           ) : (
             events.slice(0, 14).map((event) => (
               <div className="habit-row" key={event.id}>
                 <p>
-                  {new Date(event.occurredAt).toLocaleDateString("zh-CN")} · 当前：
+                  当前：
                   {stateLabel(event.eligible, event.completed)} · 版本 {event.revision}
+                </p>
+                <p>发生时间：{habitOccurrenceTime(event.opportunityKey) ?? "未明确"}</p>
+                <p>
+                  记录时间：<time dateTime={event.createdAt ?? undefined}>{formatHabitTimestamp(event.createdAt) ?? "未知"}</time>
                 </p>
                 <div className="habit-actions">
                   {correctionChoices.map(([kind, label]) => {
@@ -126,7 +134,7 @@ export default function HabitOpportunityHistory({
                     {history.rows.map((entry) => (
                       <p key={entry.id}>
                         版本 {entry.revision} ·{" "}
-                        {new Date(entry.correctedAt).toLocaleString("zh-CN")} ·
+                        更正时间：<time dateTime={entry.correctedAt}>{formatHabitTimestamp(entry.correctedAt) ?? "未知"}</time> ·
                         {stateLabel(entry.previousEligible, entry.previousCompleted)} →{" "}
                         {stateLabel(entry.updatedEligible, entry.updatedCompleted)}
                       </p>

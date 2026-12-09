@@ -532,6 +532,22 @@ async fn get_habit_training(habit_id: String) -> Result<Value, String> {
 }
 
 #[tauri::command]
+async fn get_habit_records(habit_id: String) -> Result<Value, String> {
+    let reflections_path = habit_detail_path(&habit_id, "reflections")?;
+    let token = saved_token()?.ok_or_else(|| "请先连接账号".to_owned())?;
+    if !workspace_token(&token) {
+        return Err("当前凭据只可读取习惯。请在连接设置中重新授权桌面工作台。".to_owned());
+    }
+    let events = api_get(&format!("/api/v1/observations?habitId={habit_id}"), &token).await?;
+    let reflections = api_get(&reflections_path, &token).await?;
+    if !events.get("events").is_some_and(Value::is_array)
+        || !reflections.get("reflections").is_some_and(Value::is_array) {
+        return Err("习惯记录格式无效".to_owned());
+    }
+    Ok(json!({ "events": events["events"], "reflections": reflections["reflections"] }))
+}
+
+#[tauri::command]
 fn open_goal_workspace(goal_id: Option<String>) -> Result<(), String> {
     let fragment = match goal_id {
         Some(id) if valid_uuid(&id) => format!("goal-{id}"),
@@ -614,6 +630,7 @@ pub fn run() {
             get_habits,
             get_habit_progress,
             get_habit_training,
+            get_habit_records,
             get_goals,
             get_goal_detail,
             set_goal_status,

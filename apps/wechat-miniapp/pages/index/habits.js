@@ -1,4 +1,5 @@
 const { clearSession, matchesSessionScope, readSessionScope } = require("./session");
+const { timestampLabel, eventOccurrenceLabel } = require("../../lib/record-time");
 
 const habitHandlers = {
   async loadHabits() {
@@ -136,7 +137,9 @@ const habitHandlers = {
         "GET"
       );
       if (this.isCurrentHabitDetail(detail))
-        this.setData({ recentEvents: (response.events || []).slice(0, 14) });
+        this.setData({ recentEvents: (response.events || []).slice(0, 14).map((event) => ({
+          ...event, recordedTimeLabel: timestampLabel(event.createdAt), occurredTimeLabel: eventOccurrenceLabel(event)
+        })) });
     } catch {
       if (this.isCurrentHabitDetail(detail)) this.setData({ recentEvents: [] });
     }
@@ -159,7 +162,7 @@ const habitHandlers = {
         ...row,
         beforeLabel: this.auditStateLabel(row.previousEligible, row.previousCompleted),
         afterLabel: this.auditStateLabel(row.updatedEligible, row.updatedCompleted),
-        dateLabel: new Date(row.correctedAt).toLocaleString("zh-CN")
+        dateLabel: timestampLabel(row.correctedAt, "更正于")
       }));
       this.setData({
         auditEventId: eventId,

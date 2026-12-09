@@ -6,6 +6,7 @@ export type DesktopScope = "read-only" | typeof DESKTOP_WORKSPACE_SCOPE;
 const tokenSecret = /^[A-Za-z0-9_-]{43}$/u;
 const uuid = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 const habitDetail = new RegExp(`^/api/v1/habits/${uuid}/(?:progress|training)$`, "u");
+const habitReflections = new RegExp(`^/api/v1/habits/${uuid}/reflections$`, "u");
 const goalDetail = new RegExp(`^/api/v1/goals/${uuid}$`, "u");
 const goalPlan = new RegExp(`^/api/v1/goals/${uuid}/plan$`, "u");
 const desktopStatuses = new Set(["PENDING", "ACTIVE", "PAUSED", "COMPLETED", "ARCHIVED"]);
@@ -23,6 +24,7 @@ export function desktopAccessAllowed(scope: DesktopScope, method: string, path: 
     return true;
   }
   if (scope !== DESKTOP_WORKSPACE_SCOPE) return false;
+  if (path === "/api/v1/observations" || habitReflections.test(path)) return method === "GET";
   if (path === "/api/v1/measurement-evidence") return method === "GET";
   if (path === "/api/v1/assistant") return method === "GET" || method === "POST";
   if (path === "/api/v1/assistant/evidence") return method === "GET" || method === "PATCH";

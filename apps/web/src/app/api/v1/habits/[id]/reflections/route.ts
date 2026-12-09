@@ -39,6 +39,7 @@ export async function GET(request: NextRequest, ctx: Context) {
       select: {
         id: true,
         eventId: true,
+        event: { select: { opportunityKey: true, occurredAt: true } },
         createdAt: true,
         note: true,
         initiationLevel: true,

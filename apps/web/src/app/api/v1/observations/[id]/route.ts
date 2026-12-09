@@ -56,6 +56,7 @@ export async function GET(request: NextRequest, ctx: Context) {
         outcomeState: true,
         contextTag: true,
         occurredAt: true,
+        createdAt: true,
         revision: true
       }
     });
@@ -113,6 +114,7 @@ export async function PUT(request: NextRequest, ctx: Context) {
         outcomeState: true,
         contextTag: true,
         occurredAt: true,
+        createdAt: true,
         revision: true,
         context: true,
         reflection: { select: { id: true } }
@@ -203,6 +205,7 @@ export async function PUT(request: NextRequest, ctx: Context) {
           outcomeState: true,
           contextTag: true,
           occurredAt: true,
+          createdAt: true,
           revision: true
         }
       });

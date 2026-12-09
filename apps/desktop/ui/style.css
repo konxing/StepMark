@@ -412,6 +412,9 @@ svg {
 .habit-detail > summary, .inactive-goals > summary { color: var(--accent); width: fit-content; font-size: .9333rem; padding-block: 4px; }
 .habit-detail > div { display: grid; gap: 4px; margin: 6px 0 2px; padding-inline-start: 12px; border-inline-start: 2px solid var(--line); }
 .habit-score { font-weight: 600; }
+.habit-record { padding-block: 8px; border-bottom: 1px solid var(--line); }
+.habit-record p { margin: 0; }
+.habit-plan-detail > h4 { margin-top: 12px; }
 .goal-card-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
 .goal-status { font-weight: 500; }
 .goal-progress { width: min(100%, 220px); height: 6px; margin-block: 4px; border: 0; border-radius: 4px; background: var(--control); }

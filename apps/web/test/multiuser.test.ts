@@ -423,14 +423,19 @@ test("private habit feelings, progress and review settings enforce user ownershi
     const own=await reflectionPOST(req("/api/v1/habits/"+ha.id+"/reflections","POST",
       {eventId:event.id,note:"我开始前有一点小纠结",initiationLevel:2,aiConsent:false},token),context(ha.id));
     assert.equal(own.status,201);
-    const body=await own.json() as {reflection:{aiStatus:string}};
+    const body=await own.json() as {reflection:{aiStatus:string;createdAt:string}};
     assert.equal(body.reflection.aiStatus,"DISABLED");
     const replay=await reflectionPOST(req("/api/v1/habits/"+ha.id+"/reflections","POST",
       {eventId:event.id,initiationLevel:4},token),context(ha.id));
     assert.equal(replay.status,409);
     const details=await reflectionGET(req("/api/v1/habits/"+ha.id+"/reflections","GET",undefined,token),context(ha.id));
     assert.equal(details.status,200);
-    assert.ok((await details.text()).includes("一点小纠结"));
+    const reflection=(await details.json() as {reflections:{note:string;createdAt:string;observedAt:string|null;
+      event:{opportunityKey:string;occurredAt:string}|null}[]}).reflections[0]!;
+    assert.ok(reflection.note.includes("一点小纠结"));
+    assert.equal(reflection.createdAt,body.reflection.createdAt);
+    assert.equal(reflection.observedAt,null);
+    assert.deepEqual(reflection.event,{opportunityKey:event.opportunityKey,occurredAt:event.occurredAt.toISOString()});
     const progress=await habitProgressGET(req("/api/v1/habits/"+ha.id+"/progress","GET",undefined,token),context(ha.id));
     assert.equal(progress.status,200);
     const status=await progress.json() as {progress:number;completedRepetitions:number;evidenceCount:number};
@@ -622,7 +627,7 @@ test("opportunity corrections preserve history, ownership, CSRF and aggregate ac
     const foreign=await db.habit.create({data:{userId:b.id,title:"Private",action:"Stay private"}});
     const ownEvent=await db.habitEvent.create({data:{
       habitId:habit.id,opportunityKey:"daily:today",eligible:true,completed:true,
-      source:"test",occurredAt:new Date()
+      source:"test",occurredAt:new Date(Date.now()-24*60*60*1000)
     }});
     const foreignEvent=await db.habitEvent.create({data:{
       habitId:foreign.id,opportunityKey:"daily:today",eligible:true,completed:true,
@@ -640,11 +645,17 @@ test("opportunity corrections preserve history, ownership, CSRF and aggregate ac
       {params:Promise.resolve({id:foreignEvent.id})})).status,404);
     const corrected=await send(payload);
     assert.equal(corrected.status,200);
-    assert.equal((await corrected.json() as {event:{revision:number}}).event.revision,1);
+    const updated=(await corrected.json() as {event:{revision:number;createdAt:string;occurredAt:string}}).event;
+    assert.equal(updated.revision,1);
+    assert.equal(updated.createdAt,ownEvent.createdAt.toISOString());
+    assert.equal(updated.occurredAt,ownEvent.occurredAt.toISOString());
     assert.equal((await send(payload)).status,409);
     const read=await eventGET(req("/api/v1/observations?habitId="+habit.id,"GET",undefined,mobile,"WECHAT"));
     assert.equal(read.status,200);
-    assert.equal((await read.json() as {events:{revision:number;eligible:boolean}[]}).events[0]?.revision,1);
+    const listed=(await read.json() as {events:{revision:number;createdAt:string;occurredAt:string}[]}).events[0]!;
+    assert.equal(listed.revision,1);
+    assert.equal(listed.createdAt,ownEvent.createdAt.toISOString());
+    assert.equal(listed.occurredAt,ownEvent.occurredAt.toISOString());
     const history=await db.habitEventCorrection.findMany({where:{eventId:ownEvent.id}});
     assert.equal(history.length,1);
     assert.equal(history[0]!.previousCompleted,true);
@@ -654,7 +665,9 @@ test("opportunity corrections preserve history, ownership, CSRF and aggregate ac
     assert.equal((await summary.json() as {eligibleOpportunities:number;completions:number}).eligibleOpportunities,0);
     const noChange=await send({expectedRevision:1,eligible:false,completed:false});
     assert.equal(noChange.status,200);
-    assert.equal((await noChange.json() as {unchanged:boolean}).unchanged,true);
+    const unchanged=await noChange.json() as {unchanged:boolean;event:{createdAt:string}};
+    assert.equal(unchanged.unchanged,true);
+    assert.equal(unchanged.event.createdAt,ownEvent.createdAt.toISOString());
     assert.equal(await db.habitEventCorrection.count({where:{eventId:ownEvent.id}}),1);
 
     const concurrent=await Promise.all([
@@ -714,8 +727,9 @@ test("owned correction history is paginated, exportable and isolated across acco
     const first=await read(ae.id);
     assert.equal(first.status,200);
     assert.equal(first.headers.get("Cache-Control"),"private, no-store");
-    const one=await first.json() as {event:{revision:number};corrections:{revision:number}[];nextOffset:number|null};
+    const one=await first.json() as {event:{revision:number;createdAt:string};corrections:{revision:number}[];nextOffset:number|null};
     assert.equal(one.event.revision,23);
+    assert.equal(one.event.createdAt,ae.createdAt.toISOString());
     assert.equal(one.corrections.length,20);
     assert.deepEqual(one.corrections.map(x=>x.revision),Array.from({length:20},(_,i)=>23-i));
     assert.equal(one.nextOffset,20);

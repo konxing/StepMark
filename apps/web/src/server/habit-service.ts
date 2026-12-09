@@ -194,6 +194,7 @@ export async function listOwnEvents(userId: string, habitId: string) {
       outcomeState: true,
       contextTag: true,
       occurredAt: true,
+      createdAt: true,
       revision: true
     }
   });

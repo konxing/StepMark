@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
+import { desktopAccessAllowed } from "../src/server/desktop-access";
 
 import {
   DESKTOP_CODE_TTL_MS,
@@ -12,6 +13,21 @@ import {
 } from "../src/server/desktop-auth";
 
 const previousSecret = process.env.RATE_LIMIT_SECRET;
+test("workspace habit records expose only fixed read paths and preserve legacy scope", () => {
+  const habit = "00000000-0000-4000-8000-000000000001";
+  for (const path of ["/api/v1/observations", `/api/v1/habits/${habit}/reflections`]) {
+    assert.equal(desktopAccessAllowed("workspace-v1", "GET", path), true);
+    assert.equal(desktopAccessAllowed("read-only", "GET", path), false);
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"])
+      assert.equal(desktopAccessAllowed("workspace-v1", method, path), false);
+  }
+  for (const scope of ["workspace-v1", "read-only"] as const)
+    for (const detail of ["progress", "training"])
+      assert.equal(desktopAccessAllowed(scope, "GET", `/api/v1/habits/${habit}/${detail}`), true);
+  for (const path of ["/api/v1/habits/invalid/reflections", `/api/v1/habits/${habit}/reflections/item`, "/api/v1/observations/one"])
+    assert.equal(desktopAccessAllowed("workspace-v1", "GET", path), false);
+});
+
 test.before(() => {
   process.env.RATE_LIMIT_SECRET = "test-desktop-auth-secret-that-is-long-enough-0123456789";
 });

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import HabitModelFitPanel from "./habit-model-fit-panel";
 import HabitTrainingPanel from "./habit-training-panel";
+import { formatHabitTimestamp, reflectionOccurrenceTime } from "./habit-record-time";
 const reflectionAiLabels: Record<string, string> = {
   PENDING: "AI 分析中", COMPLETED: "AI 分析已完成", FAILED: "AI 分析未完成", DISABLED: "未授权 AI"
 };
@@ -121,6 +122,10 @@ type Reflection = {
   aiLevel: number | null;
   aiQuote: string | null;
   createdAt: string;
+  timePrecision?: string | null;
+  observedAt?: string | null;
+  observedLocalDate?: string | null;
+  event?: { opportunityKey: string; occurredAt: string } | null;
 };
 const options = [
   ["0", "非常抗拒"],
@@ -581,17 +586,21 @@ export default function HabitGrowthPanel({
       </div>
       <div className="growth-history">
         <h3>最近的感受记录</h3>
+        <p>记录时间按当前设备时区显示；发生时间保留已明确的精度。</p>
         {history.length === 0 ? (
           <p>暂无记录；不填写也可以继续打卡。</p>
         ) : (
           history.map((entry) => (
             <div key={entry.id} className="growth-history-row">
               <small>
-                {new Date(entry.createdAt).toLocaleDateString("zh-CN")}
+                记录时间：<time dateTime={entry.createdAt}>{formatHabitTimestamp(entry.createdAt) ?? "未知"}</time>
+              </small>
+              <p className="muted">发生时间：{reflectionOccurrenceTime(entry) ?? "未明确"}</p>
+              <small>
                 {entry.initiationLevel !== null
-                  ? " · 自评 " + (options[entry.initiationLevel]?.[1] ?? "已记录")
+                  ? "自评 " + (options[entry.initiationLevel]?.[1] ?? "已记录") + " · "
                   : ""}
-                {entry.aiConsent ? " · " + (reflectionAiLabels[entry.aiStatus] ?? "AI 分析待确认") : " · 未授权 AI"}
+                {entry.aiConsent ? (reflectionAiLabels[entry.aiStatus] ?? "AI 分析待确认") : "未授权 AI"}
               </small>
               {entry.note && <p>{entry.note}</p>}
               {entry.eventId && entry.initiationLevel === null && (

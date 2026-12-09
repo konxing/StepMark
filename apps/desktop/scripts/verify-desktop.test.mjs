@@ -5,6 +5,58 @@ import { runInNewContext } from "node:vm";
 const root = new URL("../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf8");
 
+test("record times distinguish server creation from day or period occurrences", async () => {
+  const { timestampLabel, eventOccurrenceLabel, reflectionOccurrenceLabel } = await import(new URL("ui/record-time.js", root));
+  const event = { opportunityKey: "session:2026-12-08:morning", occurredAt: "2026-12-09T08:12:34Z", createdAt: "2026-12-09T08:12:34Z" };
+  assert.equal(eventOccurrenceLabel(event), "发生于 2026-12-08 上午");
+  assert.match(timestampLabel(event.createdAt), /^记录于 \d{4}-\d{2}-\d{2} \d{2}:\d{2}:34（本地时间）$/u);
+  assert.equal(eventOccurrenceLabel({ opportunityKey: "daily:2026-12-08", occurredAt: event.occurredAt }), "发生于 2026-12-08");
+  assert.equal(eventOccurrenceLabel({ opportunityKey: "session:2026-12-08:morning:二" }), "发生于 2026-12-08 上午 第二次");
+  assert.equal(eventOccurrenceLabel({ occurredAt: event.occurredAt }), "发生时间未明确");
+  assert.equal(reflectionOccurrenceLabel({ event, timePrecision: "unknown", createdAt: event.createdAt }), "发生于 2026-12-08 上午");
+  assert.equal(reflectionOccurrenceLabel({ timePrecision: "day", observedAt: event.occurredAt, observedLocalDate: "2026-12-08" }), "发生于 2026-12-08");
+  assert.equal(reflectionOccurrenceLabel({ timePrecision: "day", observedAt: event.occurredAt, createdAt: event.createdAt }), "发生时间未明确");
+  assert.match(reflectionOccurrenceLabel({ timePrecision: "exact", observedAt: event.occurredAt }), /^发生于 .* \d{2}:\d{2}:34（本地时间）$/u);
+  assert.equal(reflectionOccurrenceLabel({ timePrecision: "unknown", createdAt: event.createdAt }), "发生时间未明确");
+  assert.equal(timestampLabel(null), "记录时间未提供");
+});
+
+test("habit records preserve progress on a legacy-token error and keep timestamp lists bounded", async () => {
+  const times = await import(new URL("ui/record-time.js", root));
+  class Element {
+    children = []; events = {}; open = false; textContent = "";
+    append(...children) { this.children.push(...children); }
+    replaceChildren(...children) { this.children = children; }
+    addEventListener(name, action) { this.events[name] = action; }
+    setAttribute() {}
+  }
+  const textElement = (_tag, text) => Object.assign(new Element(), { textContent: text });
+  const source = read("ui/account.js");
+  const render = source.match(/function habitRecordDetails\(records\) \{[\s\S]*?\n\}/u)?.[0];
+  const details = source.match(/function habitDetails\(invoke, habitId, expanded\) \{[\s\S]*?\n\}/u)?.[0];
+  assert.ok(render && details);
+  const context = { ...times, document: { createElement: () => new Element() }, textElement, habitStages: {},
+    invoke: async command => {
+      if (command === "get_habit_progress") return { completedRepetitions: 3, eligibleOpportunities: 4 };
+      if (command === "get_habit_training") return null;
+      throw new Error("当前凭据只可读取习惯。请在连接设置中重新授权桌面工作台。");
+    }
+  };
+  const node = runInNewContext(`${render}; ${details}; habitDetails(invoke, "habit", false)`, context);
+  node.open = true;
+  await node.events.toggle();
+  const text = node => [node.textContent, ...node.children.map(text)].join("\n");
+  assert.match(text(node), /累计完成 3 \/ 4 次/u);
+  assert.match(text(node), /重新授权桌面工作台/u);
+  assert.doesNotMatch(text(node), /暂无执行或感受记录/u);
+  context.records = { events: Array.from({ length: 30 }, () => ({ opportunityKey: "daily:2026-12-08", eligible: true, completed: true, createdAt: "2026-12-09T08:12:34Z" })),
+    reflections: Array.from({ length: 12 }, () => ({ note: "感受原文", timePrecision: "unknown", createdAt: "2026-12-09T08:12:34Z" })) };
+  const list = runInNewContext(`${render}; habitRecordDetails(records)`, context);
+  assert.equal((text(list).match(/记录于 /gu) ?? []).length, 19);
+  assert.equal((text(list).match(/发生于 2026-12-08/gu) ?? []).length, 14);
+  assert.equal((text(list).match(/发生时间未明确/gu) ?? []).length, 5);
+});
+
 test("a delayed desktop history read cannot replace a conversation started while it waited", async () => {
   const source = read("ui/app.js");
   const restore = source.match(/async function restoreHistory\(earlier = false\) \{[\s\S]*?\n\}/u)?.[0];
@@ -245,6 +297,7 @@ test("workbench starters guide the user's own task and preserve drafts and follo
       return { completedRepetitions: count, eligibleOpportunities: count, evidenceCount: 0 };
     }
     if (command === "get_habit_training") return {};
+    if (command === "get_habit_records") return { events: [], reflections: [] };
     if (command === "set_research_consent") {
       consentWrites.push(args.granted);
       assert.equal(args.consentUserId, userId);

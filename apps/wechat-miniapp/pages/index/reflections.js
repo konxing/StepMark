@@ -1,4 +1,5 @@
 const { matchesSessionScope } = require("./session");
+const { timestampLabel, reflectionOccurrenceLabel } = require("../../lib/record-time");
 
 const reflectionHandlers = {
   async readHabitAbilityPractice(detail) {
@@ -42,6 +43,8 @@ const reflectionHandlers = {
       this.setData({
         recentReflections: (data.reflections || []).slice(0, 5).map((x) => ({
           ...x,
+          recordedTimeLabel: timestampLabel(x.createdAt),
+          occurredTimeLabel: reflectionOccurrenceLabel(x),
           aiStatusLabel: labels[x.aiStatus] || "未知"
         }))
       });

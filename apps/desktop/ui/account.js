@@ -1,4 +1,5 @@
 import { el, status, textElement } from "./dom.js";
+import { timestampLabel, eventOccurrenceLabel, reflectionOccurrenceLabel } from "./record-time.js";
 
 const habitStages = {
   collecting_evidence: "收集证据",
@@ -7,6 +8,40 @@ const habitStages = {
   review_due: "建议复查",
   needs_fresh_evidence: "等待近期反馈"
 };
+
+function habitRecordDetails(records) {
+  const section = document.createElement("details");
+  section.className = "habit-plan-detail";
+  section.append(textElement("summary", "最近记录与时间"));
+  if (records.error) {
+    section.append(textElement("p", records.error));
+    return section;
+  }
+  const events = records.events.slice(0, 14);
+  const reflections = records.reflections.slice(0, 5);
+  if (!events.length && !reflections.length) section.append(textElement("p", "暂无执行或感受记录。"));
+  if (events.length) section.append(textElement("h4", "最近执行记录"));
+  for (const event of events) {
+    const row = document.createElement("div");
+    row.className = "habit-record";
+    const state = event.outcomeState === "UNKNOWN" ? "状态未明确" : !event.eligible ? "没有触发机会" : event.completed ? "已执行" : "有机会未执行";
+    row.append(textElement("p", `${eventOccurrenceLabel(event)} · ${state}`),
+      textElement("p", timestampLabel(event.createdAt), "subtle"));
+    if (event.revision > 0) row.append(textElement("p", `已更正 · 版本 ${event.revision}`, "subtle"));
+    section.append(row);
+  }
+  if (reflections.length) section.append(textElement("h4", "最近感受记录"));
+  for (const reflection of reflections) {
+    const row = document.createElement("div");
+    row.className = "habit-record";
+    row.append(textElement("p", reflection.note || "已记录一次启动感受"),
+      textElement("p", reflectionOccurrenceLabel(reflection), "subtle"),
+      textElement("p", timestampLabel(reflection.createdAt), "subtle"));
+    if (reflection.reviewStatus === "superseded") row.append(textElement("p", "已有后续补充，保留原记录。", "subtle"));
+    section.append(row);
+  }
+  return section;
+}
 
 function habitDetails(invoke, habitId, expanded) {
   const details = document.createElement("details");
@@ -21,9 +56,14 @@ function habitDetails(invoke, habitId, expanded) {
     loading = true;
     body.replaceChildren(textElement("p", "正在读取养成进度…"));
     try {
-      const [score, training] = await Promise.all([
+      const [score, training, records] = await Promise.all([
         invoke("get_habit_progress", { habitId }),
-        invoke("get_habit_training", { habitId }).catch(() => null)
+        invoke("get_habit_training", { habitId }).catch(() => null),
+        invoke("get_habit_records", { habitId }).catch((error) => ({
+          error: String(error).includes("重新授权桌面工作台")
+            ? "当前凭据只可读取习惯。请在连接设置中重新授权桌面工作台。"
+            : "暂时无法读取最近记录。可收起养成进度后重试。"
+        }))
       ]);
       const legacyProgress = Number.isFinite(score.progress)
         ? `进度估计 ${score.progress.toFixed(1)} / 100 · ${score.stageLabel ?? habitStages[score.stage] ?? "待更新"}`
@@ -89,8 +129,9 @@ function habitDetails(invoke, habitId, expanded) {
         }
         detailsRows.push(textElement("p", "能力估计需要有足够的自然表现作为依据。"));
       }
+      detailsRows.push(habitRecordDetails(records));
       body.replaceChildren(...detailsRows);
-      loaded = true;
+      loaded = !records.error;
     } catch {
       body.replaceChildren(textElement("p", "暂时无法读取。可收起后重试，或在网页查看记录。"));
     } finally {

@@ -2,9 +2,40 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 const require=createRequire(import.meta.url);
+const {timestampLabel,eventOccurrenceLabel,reflectionOccurrenceLabel}=require("../lib/record-time.js");
 const {requestApi}=require("../lib/api.js");
 const base={apiBase:"https://api.stepmark.example",path:"/api/v1/habits",
   method:"GET",authenticated:true,accessToken:"test-token"};
+test("habit record times keep creation seconds separate from logical occurrence dates",()=>{
+  const createdAt="2026-12-09T08:12:34Z";
+  assert.match(timestampLabel(createdAt),/^记录于 \d{4}-\d{2}-\d{2} \d{2}:\d{2}:34（本地时间）$/u);
+  assert.equal(eventOccurrenceLabel({opportunityKey:"session:2026-12-08:morning",occurredAt:createdAt}),"发生于 2026-12-08 上午");
+  assert.equal(eventOccurrenceLabel({opportunityKey:"daily:2026-12-08",occurredAt:createdAt}),"发生于 2026-12-08");
+  assert.equal(eventOccurrenceLabel({opportunityKey:"session:2026-12-08:morning:二"}),"发生于 2026-12-08 上午 第二次");
+  assert.equal(reflectionOccurrenceLabel({event:{opportunityKey:"session:2026-12-08:evening"},timePrecision:"unknown"}),"发生于 2026-12-08 晚上");
+  assert.equal(reflectionOccurrenceLabel({timePrecision:"day",observedLocalDate:"2026-12-08",observedAt:createdAt}),"发生于 2026-12-08");
+  assert.equal(reflectionOccurrenceLabel({timePrecision:"day",observedAt:createdAt,createdAt}),"发生时间未明确");
+  assert.match(reflectionOccurrenceLabel({timePrecision:"exact",observedAt:createdAt}),/^发生于 .* \d{2}:\d{2}:34（本地时间）$/u);
+  assert.equal(reflectionOccurrenceLabel({timePrecision:"unknown",createdAt}),"发生时间未明确");
+  assert.match(timestampLabel(createdAt,"更正于"),/^更正于 /u);
+});
+test("habit record loaders publish timestamp labels without increasing their existing row limits",async()=>{
+  const {habitHandlers}=require("../pages/index/habits.js");
+  const {reflectionHandlers}=require("../pages/index/reflections.js");
+  const createdAt="2026-12-09T08:12:34Z";
+  const page={data:{},isCurrentHabitDetail:()=>true,setData(value){Object.assign(this.data,value);},
+    api:async path=>path.startsWith("/api/v1/observations")
+      ?{events:Array.from({length:30},()=>({createdAt,opportunityKey:"session:2026-12-08:morning"}))}
+      :{reflections:Array.from({length:12},()=>({createdAt,timePrecision:"unknown"}))}};
+  await habitHandlers.refreshEvents.call(page,{id:"habit"});
+  await reflectionHandlers.refreshReflections.call(page,{id:"habit"});
+  assert.equal(page.data.recentEvents.length,14);
+  assert.equal(page.data.recentReflections.length,5);
+  assert.equal(page.data.recentEvents[0].occurredTimeLabel,"发生于 2026-12-08 上午");
+  assert.match(page.data.recentEvents[0].recordedTimeLabel,/^记录于 .*:34（本地时间）$/u);
+  assert.equal(page.data.recentReflections[0].occurredTimeLabel,"发生时间未明确");
+  assert.match(page.data.recentReflections[0].recordedTimeLabel,/^记录于 .*:34（本地时间）$/u);
+});
 test("WeChat transport sends only StepMark bearer token to configured API",async()=>{
   const original=globalThis.wx;
   const sent=[];
