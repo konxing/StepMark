@@ -177,6 +177,20 @@ test("authorized habit context uses only the owner's fresh personal shadow state
   const evidenceThrough = new Date(Date.now() - 86_400_000);
   let parameterSource = "active";
   const db = {
+    habit: { findMany: async ({ where, select }: { where: unknown; select: Record<string, unknown> }) => {
+      assert.deepEqual(where, { id: { in: [habit.id] }, userId: owner, archivedAt: null });
+      return select.reflections ? [{ id: habit.id, reflections: [] }]
+        : [{ id: habit.id, action: "阅读一段", cue: "晚上", reviewEnabled: false, associations: [] }];
+    } },
+    $queryRaw: async (strings: TemplateStringsArray, ids: { values: unknown[] }) => {
+      assert.match(strings.join(""), /FROM "HabitEvent"/u);
+      assert.deepEqual(ids.values, [habit.id], "aggregate only the habit read in the owner's active scope");
+      return [{ habitId: habit.id, eligible: 1, completed: 1, lastCompletedAt: evidenceThrough,
+        lastCompletedRecordedAt: evidenceThrough,
+        lastCompletedOpportunityKey: `daily:${evidenceThrough.toISOString().slice(0, 10)}`,
+        recentEligible: 1, recentCompleted: 1, recentWindowEligible: 1, recentWindowCompleted: 1,
+        previousWindowEligible: 0, previousWindowCompleted: 0 }];
+    },
     habitEvent: { findMany: async () => [] },
     habitReflection: { findMany: async (input: unknown) => {
       assert.deepEqual(input, { where: { habit: { userId: owner }, habitId: { in: [habit.id] },
@@ -200,9 +214,14 @@ test("authorized habit context uses only the owner's fresh personal shadow state
     personalGrowthContext: "summary-v1", message: "晚间阅读该怎么开始？"
   };
   const summary = () => readAssistantPersonalContext(db, owner, body, [], [habit]);
-  assert.deepEqual((await summary())?.habits[0]?.personalInitiationEstimate, {
+  const active = (await summary())?.habits[0];
+  assert.deepEqual(active?.personalInitiationEstimate, {
     mean: 2.5, standardDeviation: 0.5, ratedThrough: evidenceThrough.toISOString().slice(0, 10)
   });
+  assert.equal(active?.current?.execution.completed, 1);
+  assert.equal(active?.current?.execution.eligible, 1);
+  assert.equal(active?.current?.naturalInitiation.evidenceDays, 0);
+  assert.equal(active?.current?.freshness.status, "unknown");
   parameterSource = "prior";
   assert.equal((await summary())?.habits[0]?.personalInitiationEstimate, null);
 });

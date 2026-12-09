@@ -39,6 +39,7 @@
 | 实际执行命令 / 范围 | 结果 |
 | --- | --- |
 | Web：`node --import tsx --test --test-concurrency=1 test/habit-progress-result.test.ts test/habit-evidence-display.test.ts test/habit-estimate-evidence.test.ts test/conversational-growth.test.ts test/ability-assessment-protocol.test.ts test/hypothesis-attribution.test.ts test/ability-performance-change.test.ts test/ability-assessment-grounding.test.ts test/ability-growth-within-user.test.ts test/model-fit-queue.test.ts` | **86/86**，包含原始 AI 响应的 9 个离线重放子用例与外层测试；均为纯函数 / 内存 / 受控传输，非数据库集成测试。 |
+| Web：`node --import tsx --test --test-concurrency=1 --test-name-pattern="^authorized habit context uses only the owner's fresh personal shadow state$" test/assistant-v371.test.ts` | **1/1**，修复 CI 发现的旧内存夹具缺项；只执行此纯用例，未连接数据库或运行该混合文件中的其他数据库用例。 |
 | 根目录：`node --import tsx --test --test-concurrency=1 packages/core/test/ability-growth.test.ts packages/core/test/habit-progress.test.ts packages/core/test/habit-dynamics.test.ts packages/core/scripts/compare-habitwalk.test.mjs` | **42/42**，含最新 v6 连续性与加权组件一致性。 |
 | 桌面：`node --test scripts/verify-desktop.test.mjs` | **12/12**，受控渲染，非原生窗口验收。 |
 | 微信：`node --test scripts/verify-layout.test.mjs scripts/api-client.test.mjs` | **23/23**，结构与模拟请求，非微信实机。 |
@@ -49,5 +50,7 @@
 | `git diff --check` / 分阶段发布扫描 | 通过；凭据和本地附件 / 私有运行资料未纳入提交。 |
 
 本轮没有连接现有数据库、执行迁移、运行数据库专项测试或处理真实账号数据。习惯聚合 SQL 的新增投影未在本机数据库运行；本地页面验证止于共享读取链及受控客户端检查，未做浏览器 / 原生 / 输入法 / 微信实机验收。GitHub 自动工作流的最终结果由交付回复单独提供，不把历史 main 的绿灯当成本轮结果。
+
+首次发布 `f39c61a` 的[自动 CI](https://github.com/konxing/StepMark/actions/runs/48255759624)为 591 项 / 590 通过 / 1 失败 / 0 跳过；桌面、镜像及真实 HTTP / Edge / 正常重启流程通过。唯一失败是 `assistant-v371.test.ts` 的旧内存夹具没有共享摘要读取所需的 `habit.findMany` 和聚合查询方法。后续仅补齐 owner / 未归档范围的习惯、空反思和计数模拟，保留原有归属、active/prior、stale 和模型版本断言，并核对完成 1 次 / 机会 1 次及自然证据未知；没有改生产代码或增加容错回退。上述纯用例实跑通过，真实 AI 对应的生产源码仍为 `55a9691`，未重复调用 API。
 
 HabitWalk 来源、CC BY 4.0 许可、固定文件哈希、预先锁定规则与缺失 / 重复处理见[比较说明](baseline-admission.md)。公开的是聚合结果，原始参与者行只在内存处理；数据缺少完整提交时间，且 SRBAI 与 StepMark 单项启动自评不同，不能据此宣称生产评分已经校准。
