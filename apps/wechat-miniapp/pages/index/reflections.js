@@ -72,7 +72,7 @@ const reflectionHandlers = {
     if (this.data.reflectionEventId) body.eventId = this.data.reflectionEventId;
     else if (this.data.reflectionObservedToday) {
       const observed = new Date();
-      body.timePrecision = "exact";
+      body.timePrecision = "day";
       body.observedAt = observed.toISOString();
       body.observedLocalDate = [observed.getFullYear(), String(observed.getMonth() + 1).padStart(2, "0"),
         String(observed.getDate()).padStart(2, "0")].join("-");

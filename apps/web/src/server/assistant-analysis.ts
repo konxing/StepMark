@@ -123,10 +123,23 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
         }, assistantProviderConfig().model);
       });
       const retelling = validatedConversationRetelling(body.message, previousHabit, habitEvents);
-      if (retelling && (!proposal.goalAction || proposal.goalAction.op === "none") && !proposal.practice) return retelling;
       await waitForPendingHabitCreation(db, ownerId, contextualBody, proposal.plan, habits);
       const allowed = groundConversationReflectionEvent(authorizeAssistantCommand(proposal.plan, body.message, habits, history,
         completedConversationHabit(habitEvents)), habitEvents);
+      const retainRetelling = retelling &&
+        ["chat", "clarify", "record_opportunity", "record_reflection"].includes(proposal.plan.intent) &&
+        (!proposal.plan.habitId || proposal.plan.habitId === previousHabit?.id) &&
+        (!proposal.plan.eventId || proposal.plan.eventId === previousHabit?.eventId) &&
+        (!allowed.target || allowed.target.id === previousHabit?.id);
+      if (retainRetelling) {
+        // Only this already-verified habit occurrence is read-only. Independent
+        // evidence, decisions, goals and practice still follow their own gates.
+        Object.assign(allowed, {
+          intent: "chat", reply: retelling.reply, target: null, requestRefit: false,
+          habitId: null, eventId: null, reflectionEvent: undefined, opportunityRelation: null,
+          when: null, occurredOn: null, status: null, initiationLevel: null, quote: null
+        });
+      }
       if (body.responseMode === "conversation" && proposal.plan.intent === "create_habit" &&
           allowed.intent === "clarify" && !requestsHabitCreation(body.message, proposal.plan, history)) {
         // The foreground already delivered the advice. A rejected attempt to
@@ -180,6 +193,7 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
         model: proposal.model,
         analysisIntent: allowed.intent,
         signal: signal,
+        ...(retainRetelling ? { validatedRetellingContext: retelling.habitContext } : {}),
         requestFingerprint: digest,
         ...(researchAuthorization ? { researchAuthorization } : {}),
         ...groundedGrowth,
@@ -194,6 +208,13 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
           })
         } : {})
       });
+      if (retainRetelling && !executed.change && !executed.progress) {
+        Object.assign(executed, {
+          conversationHabitContextSource: retelling.conversationHabitContextSource,
+          habitContext: retelling.habitContext,
+          ...(!executed.goal && !executed.workEvidenceAdded ? { analysisNotice: retelling.analysisNotice } : {})
+        });
+      }
       const entries = executed.growthEvidence?.entries ?? [];
       const linkedEvidence = body.recordGrowthEvidence && groundedPractice?.action.op === "feedback"
         ? await findPracticeFeedbackEvidence(db, ownerId, groundedPractice.action.quote,

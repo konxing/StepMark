@@ -90,6 +90,7 @@ test("independent reflection dates require the visible today confirmation and ne
     reflectionHandlers.setReflectionObservedToday.call(page,{detail:{value:true}});
     await reflectionHandlers.saveReflection.call(page);
     const local=new OriginalDate(fixed);
+    assert.equal(sent[1].timePrecision,"day","confirming today does not establish an exact occurrence time");
     assert.equal(sent[1].observedLocalDate,[local.getFullYear(),String(local.getMonth()+1).padStart(2,"0"),String(local.getDate()).padStart(2,"0")].join("-"));
     assert.equal(sent[1].observedAt,new OriginalDate(fixed).toISOString());
     assert.equal(page.data.reflectionObservedToday,false);

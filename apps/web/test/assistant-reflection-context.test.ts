@@ -122,9 +122,13 @@ test("a verified same-occurrence retelling is read-only and only its server-mark
     localDate: "2026-12-08", message: "刚才日期说错了，是昨天上午做的，不是今天上午。",
     history: [{ role: "user" as const, text }], historyRefs: [`${previousRequest}:user`] };
   assert.deepEqual(await readPreviousConversationHabit(db, owner, body, [habit]), previous);
+  receipt = { ...acknowledgement, workEvidenceAdded: 1, goal: { goalId: owner } };
+  assert.deepEqual(await readPreviousConversationHabit(db, owner, body, [habit]), previous);
   receipt = { analysisIntent: "chat", habitContext: acknowledgement.habitContext };
   assert.equal(await readPreviousConversationHabit(db, owner, body, [habit]), undefined);
   receipt = { ...acknowledgement, change: { habitId: habit.id, habitTitle: habit.title, eventId } };
+  assert.equal(await readPreviousConversationHabit(db, owner, body, [habit]), undefined);
+  receipt = { ...acknowledgement, progress: { repetitions: 1 } };
   assert.equal(await readPreviousConversationHabit(db, owner, body, [habit]), undefined);
 });
 

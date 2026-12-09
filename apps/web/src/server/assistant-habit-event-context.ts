@@ -24,7 +24,7 @@ export async function readPreviousConversationHabit(db: PrismaClient, userId: st
   } } | undefined;
   const receipt = data?.analysisReceipt;
   const validatedRetelling = receipt?.analysisIntent === "chat" && receipt.conversationHabitContextSource === "validated_retelling" &&
-    receipt.habitContext?.eventId && !receipt.change && !receipt.goal && !receipt.progress && !receipt.workEvidenceAdded;
+    receipt.habitContext?.eventId && !receipt.change && !receipt.progress;
   if (row?.intent !== "conversation" || data?.userMessage !== previousUser || !receipt ||
     receipt.actionStatus === "needs_clarification" || (!validatedRetelling &&
       !["record_opportunity", "record_reflection", "check_progress"].includes(receipt.analysisIntent ?? ""))) return;

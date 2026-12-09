@@ -115,8 +115,18 @@ function main() {
   const positions = samples.flatMap(sampleId => roles.flatMap(role => [1, 2].map(repeat => ({ sampleId, role, repeat }))));
   for (let index = positions.length - 1; index > 0; index--) { const swap = randomInt(index + 1); [positions[index], positions[swap]] = [positions[swap]!, positions[index]!]; }
   const blockedRole = roles.find(role => profiles[role].blocked_reason) ?? null;
-  const blockedReason = blockedRole ? profiles[blockedRole].blocked_reason : { code: "PREPARE_ONLY_NO_EXECUTION",
-    message: "This tool only prepares requests and cannot execute assessments.", source_url: policyUrl };
+  const blockedReason = blockedRole ? profiles[blockedRole].blocked_reason : null;
+  const preparationStatus = blockedRole ? "config_blocked" : "prepared_not_executed";
+  const preparationSummary = blockedRole
+    ? `本次准备配置存在阻塞（\`${blockedRole}\`）；具体原因及依据见下列配置。`
+    : "两套准备配置均未声明阻塞；本工具没有执行模式，尚未进行真实调用。";
+  const profileSummary = roles.map(role => {
+    const p = profiles[role];
+    const status = p.blocked_reason
+      ? `阻塞：\`${p.blocked_reason.code}\`，${p.blocked_reason.message}（[依据](${p.blocked_reason.source_url})）。`
+      : "未声明配置阻塞；实际凭据、上游身份和参数兼容性尚未验证。";
+    return `- \`${role}\`：配置 \`${p.provider_profile}\`，请求模型 \`${p.requested_model_id ?? "未指定"}\`，端点 \`${p.endpoint_identity ?? "未指定"}\`。${status}`;
+  }).join("\n") + "\n\n";
   const assessorProfiles = Object.fromEntries(roles.map(role => {
     const p = profiles[role];
     const protocol = p.endpoint_identity && p.requested_model_id ? buildAbilityAssessmentProtocol({ url: p.endpoint_identity, model: p.requested_model_id },
@@ -132,7 +142,7 @@ function main() {
     const planned = { ...plannedParameters(p), response_format: { type: "json_object" }, stream: false };
     const body = { model: p.requested_model_id, ...planned, messages };
     return { run_id: `${batchId}:${sampleId}:${role}:${repeat}`, attempt_id: null, sample_id: sampleId, assessor_role: role,
-      repeat_index: repeat, order_index: index + 1, status: "not_executed", execution_status: "config_blocked",
+      repeat_index: repeat, order_index: index + 1, status: "not_executed", execution_status: preparationStatus,
       blocking_assessor_role: blockedRole, blocked_reason: blockedReason, api_attempts: 0, attempts: [], executed_at: null,
       code_sha: codeSha, provider_profile: p.provider_profile, requested_model_id: p.requested_model_id,
       returned_model_id: null, deployment_revision: null, assessment_protocol_id: null,
@@ -161,18 +171,19 @@ function main() {
       "The frozen probe wrapper/user envelope differs from the production saved-source request.",
       "All grades, means, repeat differences and model differences remain unknown; none is zero.",
       "A future authorized runnable comparison requires verified compatible assessor configurations and a separately frozen execution batch."] };
-  const blocked = { schema_version: 1, batch_id: batchId, status: "config_blocked", blocking_assessor_role: blockedRole,
+  const blocked = { schema_version: 1, batch_id: batchId, status: preparationStatus, blocking_assessor_role: blockedRole,
     blocked_reason: blockedReason, planned_positions: 16, executed_positions: 0, api_attempts: 0,
     valid_responses: 0, confirmed_refusals: 0, parse_failures: 0, transport_failures: 0, not_executed_positions: 16,
     accepted_result: "not_verified", results: runs.map(({ sanitized_request_body: _body, ...run }) => run) };
   const comparison = "# 固定材料评分对照（未执行）\n\n" +
-    "指定新模型的 Token Plan 用途不适用于本次批量评分。0/16 位置执行，API 尝试 0 次；没有数值比较，也没有成功拒评结果。\n\n" +
+    `${preparationSummary}\n\n${profileSummary}` +
+    "0/16 位置执行，API 尝试 0 次；没有数值比较，也没有成功拒评结果。\n\n" +
     "| 样本 | 旧模型第1/2次 | 新模型第1/2次 | 重复差 | 新均值−旧均值 |\n| --- | --- | --- | --- | --- |\n" +
     samples.map(id => `| ${id} | 未执行 / 未执行 | 未执行 / 未执行 | 不计算 | 不计算 |`).join("\n") +
     "\n\ncase_04 尚无响应，不能记为正确拒评。三个作品的设计顺序未经独立人工标定，不是金标准；本批次不合并评分协议、不调参、不生成整体能力分。\n";
   const readme = `# 评分探针准备清单\n\n本目录只准备请求，没有调用 AI 或写业务数据。B 阶段为 **0/16，API 尝试 0**。\n\n` +
-    `新评分器为用户指定的 Qwen4-Max Token Plan；其用途限制见[官方说明](${policyUrl})。本轮不调用该配置，也不切换按量付费。阻塞不是密钥无效；准备工具不读取密钥。\n\n` +
-    "旧评分器按操作者指定记录当前 DeepSeek Flash 基线；这不证明历史同名别名的权重。returned_model 与上游部署修订均未知。\n\n" +
+    `${preparationSummary}\n\n${profileSummary}` +
+    "评分角色与模型身份按本批次 profiles 记录，不证明历史同名别名的权重。returned_model 与上游部署修订均未知。准备工具不读取密钥、不验证凭据，也不更换配置或计费方式。\n\n" +
     "原始 v1 文件按字节保留，包含预期仅供审查。每个请求 body 的用户载荷只有 evaluation_instructions、scope、rubric 和单个 model_input；没有预期、运行表或其他样本。哈希按原文件规则核验，文件字节哈希单独记录。\n\n" +
     "manifest.json 保存冻结系统包装、随机的16位置顺序、计划 body/参数及哈希；blocked-results.json 保留全部未执行位置。参数仅为冻结计划，不是实际网关发送值，也未验证上游兼容性。accepted_result 均未验证，没有执行生产规范化，更没有落库。\n\n" +
     "从仓库根目录创建另一个准备批次（已冻结目录不能覆盖）：\n\n```powershell\n" +
@@ -187,7 +198,7 @@ function main() {
   writeNew(resolve(out, "comparison.md"), comparison);
   writeNew(resolve(out, "README.md"), readme);
   writeNew(resolve(out, "manifest.json"), json(manifest));
-  console.log(json({ status: "config_blocked", fixture_hash: expectedHash, planned_positions: 16,
+  console.log(json({ status: preparationStatus, fixture_hash: expectedHash, planned_positions: 16,
     executed_positions: 0, api_attempts: 0, output: relative(repo, out).replace(/\\/gu, "/") }));
 }
 

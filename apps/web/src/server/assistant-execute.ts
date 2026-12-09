@@ -39,6 +39,8 @@ type AssistantExecution = {
   /** Analysis metadata is opt-in; direct execution keeps its existing shape. */
   analysisIntent?: SafeAssistantCommand["intent"];
   signal?: AbortSignal;
+  /** Supplied only after this turn verifies the owned prior occurrence. */
+  validatedRetellingContext?: { habitId: string; habitTitle: string; eventId: string };
   requestFingerprint?: string;
   researchAuthorization?: AssistantResearchAuthorization;
   workEvidence?: ReturnType<typeof groundedWorkEvidence>;
@@ -209,6 +211,11 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
         Object.assign(result, await args.decide(tx, result));
       }
       if (args.analysisIntent !== undefined) result.analysisIntent = args.analysisIntent;
+      if (args.validatedRetellingContext && command.intent === "chat" && args.analysisIntent === "chat" &&
+          !result.change && !result.progress) {
+        result.conversationHabitContextSource = "validated_retelling";
+        result.habitContext = args.validatedRetellingContext;
+      }
       requireLiveRequest();
       const wroteEvidence = Boolean(result.workEvidenceAdded || result.growthEvidence?.reviewRecorded || result.growthEvidence?.reviewPending);
       if ((command.intent !== "check_progress" && command.intent !== "chat" && command.intent !== "clarify") ||

@@ -117,20 +117,45 @@ function habitGoalStagesMatchSource(plan: NonNullable<ParsedAssistantCommand["ha
   const plain = source.replace(/\*\*/gu, "");
   const blocks: string[][] = [];
   let block: string[] = [];
+  let level: { indent: number; heading: number } | undefined;
+  const finish = () => {
+    if (block.length) blocks.push(block);
+    block = [];
+    level = undefined;
+  };
   for (const line of plain.split(/\r?\n/u)) {
     if (!line.trim()) continue;
-    if (/^\s*(?:\d+[.、)）]|[一二三四五六七八九十]+[、.]|第[一二三四五六七八九十\d]+阶段[:：、]?)\s*\S/u.test(line)) {
+    const heading = /^\s{0,3}(#{1,6})\s+(.+)$/u.exec(line);
+    const indent = /^\s*/u.exec(line)![0].length;
+    const content = (heading?.[2] ?? line.trim()).replace(/^[-+*]\s+/u, "");
+    const numbered = /^(?:\d+[.、)）]|[一二三四五六七八九十]+[、.])\s*(\S.*)$/u.exec(content);
+    const stage = /^(?:第[一二三四五六七八九十\d]+阶段|阶段[一二三四五六七八九十\d]+)/u.test(numbered?.[1] ?? content);
+    const headingLevel = heading?.[1]?.length ?? 0;
+    // A stage owns its following paragraphs and nested details, but not the
+    // next peer stage or a new goal/habit section. Markdown is presentation,
+    // not permission to omit an advertised part of the accepted plan.
+    const peer = !level || (headingLevel ? headingLevel <= level.heading || !level.heading
+      : !level.heading && indent <= level.indent);
+    const boundary = headingLevel && (!level?.heading || headingLevel <= level.heading) ||
+      /^(?:习惯)?(?:名称|具体行为|触发情境|成长目标|学习目标)\s*[:：]/u.test(content);
+    if ((stage || numbered) && peer) {
+      if (level && (headingLevel !== level.heading || indent !== level.indent)) finish();
+      level ??= { indent, heading: headingLevel };
       block.push(line.trim());
-    } else if (block.length) { blocks.push(block); block = []; }
+    } else if (boundary) {
+      finish();
+    } else if (block.length) {
+      block[block.length - 1] += `\n${line.trim()}`;
+    }
   }
-  if (block.length) blocks.push(block);
+  finish();
   const stages = plan.stages ?? [];
   const matchingBlocks = stages.length ? blocks.filter(lines =>
     stages.every(stage => lines.some(line => line.includes(stage.title)))) : [];
   if (matchingBlocks.length > 1) return false;
   const listed = matchingBlocks[0] ?? (stages.length && blocks.length === 1 ? blocks[0] : undefined);
   if (listed && listed.length !== stages.length) return false;
-  if (!stages.length && blocks.length === 1 && /阶段/u.test(plain)) return false;
+  if (!stages.length && blocks.length && /阶段|成长路径|学习路线/u.test(plain)) return false;
   const previous = new Set<string>();
   let lastPosition = -1;
   return stages.every((stage, index) => {

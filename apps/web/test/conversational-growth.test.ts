@@ -85,6 +85,21 @@ test("accepted habit goal stages stay literal, complete and ordered through goal
     assert.equal(authorize({ ...plan, stages }).intent, "clarify");
   }
   assert.equal(authorize(plan, [{ role: "assistant", text: proposal.replace("成长路径（阶段）：", "学习路线：").replaceAll("1.", "一、").replaceAll("2.", "二、").replaceAll("3.", "三、") }]).intent, "create_habit");
+  for (const render of [
+    (stage: typeof stages[number], index: number) => `- 第${index + 1}阶段：${stage.title}：${stage.content}`,
+    (stage: typeof stages[number], index: number) => `- 阶段${index + 1}：${stage.title}：${stage.content}`,
+    (stage: typeof stages[number], index: number) => `## 阶段${["一", "二", "三"][index]}：${stage.title}\n${stage.content}`,
+    (stage: typeof stages[number], index: number) => `## 第${index + 1}阶段：${stage.title}\n\n${stage.content}\n完成标准：${stage.completionCriterion}`,
+    (stage: typeof stages[number], index: number) => `${index + 1}. ${stage.title}\n   ${stage.content}\n   - 完成标准：${stage.completionCriterion}`
+  ]) {
+    const source = [{ role: "assistant" as const, text: `成长目标：提升判断质量\n成长路径（阶段）：\n${stages.map(render).join("\n")}\n## 习惯\n名称：${command.title}\n具体行为：${command.action}\n触发情境：${command.cue}` }];
+    assert.equal(authorize(plan, source).intent, "create_habit");
+    for (const incomplete of [undefined, [], stages.slice(0, 2), [...stages].reverse(),
+      [{ ...stages[0]!, completionCriterion: stages[1]!.completionCriterion }, ...stages.slice(1)],
+      [{ ...stages[0]!, dependsOn: ["support"] }, ...stages.slice(1)]]) {
+      assert.equal(authorize({ ...plan, stages: incomplete }, source).intent, "clarify");
+    }
+  }
   assert.equal(authorizeAssistantCommand({ ...command, habitPlan: plan }, "先别保存。", [], history).intent, "clarify");
 
   const goals = makeMockTx();
