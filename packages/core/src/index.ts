@@ -33,3 +33,5 @@ export * from "./model-competition.ts";
 export * from "./com-b.ts";
 export * from "./research-ability-parameters.ts";
 export * from "./goal-progress.ts";
+
+export { identifyWrittenWeeklyTaskForm } from "./ability-weekly-comparison.ts";

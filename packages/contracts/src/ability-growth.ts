@@ -33,6 +33,8 @@ export type AbilityScoreSummary = {
   independentTaskCount: number;
   observedDayCount: number;
   lastPerformanceAt: string | null;
+  weeklyTaskForms?: string[];
+  weeklyDimensions?: string[];
   delta: { value: number | null; window: "7d"; comparable: boolean };
   trend?: { date: string; score: number }[];
   model: {

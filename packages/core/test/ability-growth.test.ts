@@ -162,20 +162,21 @@ test("practice-only changes and unchanged-source reassessment are never weekly p
   assert.equal(summary.independentTaskCount, 3);
   assert.equal(summary.lastPerformanceAt, date(2));
   assert.equal(summary.delta.comparable, false);
-  // Old snapshots lack an attributable performance-only history. Do not infer it
+  // Old snapshots lack attributable task-form evidence. Do not infer it
   // from a score history which may contain practice predictions.
-  delete changed.tracks[0]!.performanceHistory;
+  delete changed.tracks[0]!.weeklyEvidence;
   assert.equal(summarizeAbilityGrowth(changed, date(10)).delta.comparable, false);
 });
 
 test("weekly performance change excludes the separate unverified practice contribution", () => {
-  const updated = replay([...baseline, observation("new-performance", 10, { level: 4 })],
-    [practice("earlier-practice", 9), practice("later-practice", 11)], 11);
+  const observations = [1, 1, 2, 8, 8, 9].map((day, index) =>
+    observation(`week-${index}`, day, { level: index < 3 ? 2 : 3, weeklyTaskForm: "short_answer" }));
+  const updated = replay(observations, [practice("earlier-practice", 7), practice("later-practice", 11)], 11);
   const summary = summarizeAbilityGrowth(updated, date(11));
   assert.ok(summary.pendingPractice > 0);
-  assert.equal(summary.delta.comparable, true);
-  assert.equal(summary.delta.value, updated.tracks[0]!.performanceBase! - 75);
-  assert.notEqual(summary.delta.value, summary.displayedTrack!.score - 75);
+  assert.deepEqual(summary.delta, { value: 25, window: "7d", comparable: true });
+  assert.equal(replay(observations, [], 11).tracks[0]!.performanceBase, updated.tracks[0]!.performanceBase);
+  assert.deepEqual(summarizeAbilityGrowth(replay(observations, [], 11), date(11)).delta, summary.delta);
 });
 
 test("repeated comparable performances usually stabilize a track while new results can revise it", () => {

@@ -13,6 +13,7 @@ export type AbilityGrowthScope = {
   referenceScope: string;
 };
 export type AbilityGrowthTrackKey = AbilityGrowthScope & { subdimension: string };
+export type AbilityWeeklyTaskForm = "short_answer" | "multi_source_analysis";
 export type AbilityGrowthEvidenceTier = "inspectable_artifact" | "traceable_process" | "objective_outcome";
 export type AbilityGrowthSupport = { sourceRef: string; excerpt: string; criterion: string };
 export type AbilityGrowthForecastRecord = {
@@ -31,6 +32,7 @@ export type AbilityGrowthObservation = AbilityGrowthTrackKey & {
   reviewStatus: AbilityEvidenceReviewStatus;
   independentContribution: boolean;
   taskContext: string;
+  weeklyTaskForm?: AbilityWeeklyTaskForm;
   revision?: number;
   supports?: readonly AbilityGrowthSupport[];
   forecastRecords?: readonly AbilityGrowthForecastRecord[];

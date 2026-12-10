@@ -63,6 +63,8 @@ function displayAbilityDetails(items) {
       lastPerformanceAt: item.lastPerformanceAt?.slice(0, 10) ?? "",
       lastChange: changeLabels[item.lastChangeReason] ?? "",
       pendingPractice: pendingPractice != null ? pendingPractice.toFixed(2) : "",
+      weeklyDimensions: item.weeklyDimensions?.length ? `${item.weeklyDimensions.join("、")} · ` : "",
+      weeklyTaskForms: item.weeklyTaskForms?.join("、") || "同类任务",
       delta: delta != null ? `${delta > 0 ? "+" : ""}${delta.toFixed(2)}` : "",
       modelVersion: item.model.version,
       rubricVersion: item.scope?.rubricVersion ?? "",

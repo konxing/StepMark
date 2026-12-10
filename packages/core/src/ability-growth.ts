@@ -9,6 +9,8 @@ import {
   type AbilityGrowthPractice, type AbilityGrowthScope, type AbilityGrowthSupport, type AbilityGrowthTrackKey
 } from "./ability-growth-input.ts";
 
+import { compareAbilityWeeks, summarizeAbilityWeeklyDay, type AbilityWeeklyEvidenceDay } from "./ability-weekly-comparison.ts";
+
 export const abilityGrowthModelCode = "ability-growth-index-v1";
 // Version 2 separates assessor protocols; the mathematical update is unchanged.
 export const abilityGrowthModelVersion = "2";
@@ -67,7 +69,9 @@ export type AbilityGrowthTrack = AbilityGrowthTrackKey & {
   inconsistentDays: number;
   latestEvidence: { id: string; level: number; evidenceTier: AbilityGrowthEvidenceTier; supports: readonly AbilityGrowthSupport[] }[];
   history: { localDate: string; score: number }[];
-  /** Display-only comparable performance history; never includes practice predictions. */
+  /** Recent task-form aggregates for weekly display; never used to update the score. */
+  weeklyEvidence?: AbilityWeeklyEvidenceDay[];
+  /** Performance-only history; never includes practice predictions. */
   performanceHistory?: { localDate: string; score: number }[];
   lastChange: AbilityGrowthChange | null;
 };
@@ -294,6 +298,7 @@ export function replayAbilityGrowth(input: AbilityGrowthReplayInput): AbilityGro
       evidenceStatus: state.performanceBase === null ? "insufficient" :
         established(state, input.throughDate, parameters) ? "established" : "forming",
       history: state.history.slice(Math.max(0, boundary)),
+      weeklyEvidence: days.filter(({ localDate }) => gap(localDate, input.throughDate) < 14).flatMap(summarizeAbilityWeeklyDay),
       performanceHistory: performanceHistory.slice(Math.max(0, performanceBoundary))
     };
   }).sort((a, b) => compareGrowthText(a.key, b.key));
@@ -351,10 +356,16 @@ export function summarizeAbilityGrowth(
     comparisonKey: focus.key, subdimension: focus.subdimension
   } : null;
   const contributing = overallScore !== null ? covered : focus ? [focus] : [];
-  const prior = contributing.map((track) =>
-    track.performanceHistory?.filter(({ localDate }) => gap(localDate, asOfDate) >= 7).at(-1)?.score);
-  const comparable = prior.length > 0 && prior.every((score) => score !== undefined) &&
-    contributing.every((track) => gap(track.lastPerformanceAt, asOfDate) < 7);
+  let weeklyTracks = requestedScope?.subdimension && focus ? [focus] : contributing;
+  let matchedWeeks = compareAbilityWeeks(weeklyTracks, asOfDate);
+  // If broader evidence cannot be compared, keep a clearly labelled comparison
+  // of the focused subdimension rather than implying ability-wide change.
+  if (!matchedWeeks && focus && weeklyTracks.length > 1) {
+    weeklyTracks = [focus];
+    matchedWeeks = compareAbilityWeeks(weeklyTracks, asOfDate);
+  }
+  const weeklyComparison = matchedWeeks && { ...matchedWeeks, dimensions: weeklyTracks.map(({ subdimension }) =>
+    getAbilitySubdimension(state.abilityCode, subdimension)!.label) };
   const latestDates = (contributing.length ? contributing : selected).map(({ lastPerformanceAt }) => lastPerformanceAt).sort();
   const evidenceStatus: "insufficient" | "forming" | "established" = !covered.length
     ? "insufficient" : overallScore !== null && covered.every((track) => established(track, asOfDate, state.parameters))
@@ -374,9 +385,10 @@ export function summarizeAbilityGrowth(
     observedDayCount: new Set(selected.flatMap(({ observedDates }) => observedDates)).size,
     lastPerformanceAt: latestDates.at(-1) ?? null,
     delta: {
-      value: comparable ? average(contributing.map((track) => track.performanceBase!)) - average(prior as number[]) : null,
-      window: "7d" as const, comparable
+      value: weeklyComparison?.delta ?? null,
+      window: "7d" as const, comparable: weeklyComparison !== null
     },
+    weeklyComparison,
     model: {
       code: abilityGrowthModelCode, version: state.modelVersion,
       validationLevel: abilityGrowthValidationLevel, calibrated: false as const

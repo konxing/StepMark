@@ -101,6 +101,8 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
       comparison: row.scope?.label ?? null,
       lastPerformanceOn: row.lastPerformanceAt,
       weeklyPerformanceChange: row.delta,
+      weeklyTaskForms: row.weeklyTaskForms ?? [],
+      weeklyDimensions: row.weeklyDimensions ?? [],
       pendingPracticeContribution: row.pendingPractice ?? row.displayedTrack?.pendingPractice ?? null,
       progressClaim: row.delta.comparable ? "comparable_performance_change_only" : "no_new_comparable_progress_claim",
       missing: row.stale || row.evidenceStatus === "insufficient" ? "recent_comparable_performance_tasks" : null

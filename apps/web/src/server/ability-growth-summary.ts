@@ -128,15 +128,6 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
         tracks: [], pendingPractice: 0, displayScope: null, displaySubdimension: null };
       const selected = options.comparisonKey ? state.tracks.find(({ key }) => key === options.comparisonKey) : undefined;
       const summary = summarizeAbilityGrowth(state, day, selected ?? (needsRebuild.has(abilityCode) ? null : undefined));
-      const contributing = state.tracks.filter((track) => track.performanceBase !== null && summary.displayScope &&
-        sameScope(track, summary.displayScope) && (summary.overallScore !== null || track.key === summary.displayedTrack?.comparisonKey));
-      const trend = summary.delta.comparable ? [...new Set(contributing.flatMap((track) =>
-        track.performanceHistory?.map(({ localDate }) => localDate) ?? []))].sort()
-        .flatMap((date) => {
-          const estimates = contributing.map((track) => track.performanceHistory?.filter(({ localDate }) => localDate <= date).at(-1)?.score);
-          return estimates.length && estimates.every((score): score is number => score !== undefined)
-            ? [{ date, score: estimates.reduce((sum, score) => sum + score, 0) / estimates.length }] : [];
-        }) : [];
       const tracks = state.tracks.flatMap((track) => track.performanceBase === null ? [] : [{
         subdimension: track.subdimension, label: subdimensions.find(({ code }) => code === track.subdimension)?.label ?? track.subdimension,
         score: track.performanceBase + track.pendingPractice, performanceBase: track.performanceBase, pendingPractice: track.pendingPractice,
@@ -172,8 +163,8 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
         currentModelMae: metrics?.holdout?.currentModel?.mae ?? null,
         selectedMae: metrics?.holdout?.selected?.mae ?? null,
         admissionRuleVersion: metrics?.admission?.rule.version ?? null } as const;
-      const { displayScope: _scope, lastChange, ...publicSummary } = summary;
-      const performanceChange = projectAbilityPerformanceChange(summary.delta, trend, {
+      const { displayScope: _scope, lastChange, weeklyComparison, ...publicSummary } = summary;
+      const performanceChange = projectAbilityPerformanceChange(summary.delta, weeklyComparison?.trend ?? [], {
         reason: snapshot?.reason ?? null,
         scopeChanged: Boolean(selected && state.displayScope && !sameScope(selected, state.displayScope))
       });
@@ -182,7 +173,8 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
       const versionNote = separateSeries || needsRebuild.has(abilityCode)
         ? `${summary.note} 评分方式已变化，各版本分开积累和查看，不比较跨版本涨跌。` : summary.note;
       const note = !performanceChange.delta.comparable
-        ? `${versionNote} 当前不足以比较近 7 天的表现变化；练习贡献另列，仍待新表现验证。` : versionNote;
+        ? `${versionNote} ${weeklyComparison ? "当前为范围或估计更新，不计作新的表现变化。"
+          : "最近 7 天和此前 7 天缺少足够的同类任务，暂不比较表现变化。"}` : versionNote;
       const assessmentNotice = (summary.overallScore === null || pendingAttributionCodes.has(abilityCode)) && !updating
         ? reviewNotices.get(abilityCode) : null;
       return { ...publicSummary, scope, tracks: options.details ? tracks : [], updating, trend: performanceChange.trend,
@@ -190,6 +182,7 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
         displayedTrack: summary.displayedTrack ? { ...summary.displayedTrack, assistance: scope?.assistance ?? "unknown" } : null,
         pendingPractice: summary.displayedTrack ? summary.pendingPractice : null,
         delta: performanceChange.delta,
+        ...(performanceChange.delta.comparable && weeklyComparison ? { weeklyTaskForms: weeklyComparison.taskForms, weeklyDimensions: weeklyComparison.dimensions } : {}),
         lastChangeReason: selected && state.displayScope && !sameScope(selected, state.displayScope) ? "scope_change" :
           snapshot?.reason === "source_correction" || snapshot?.reason === "model_revision" ? snapshot.reason : lastChange?.reason ?? null,
         note: job?.status === "FAILED" || job?.status === "CANCELLED"

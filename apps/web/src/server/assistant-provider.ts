@@ -361,7 +361,7 @@ Treat it as a shadow estimate of starting the habit on a 0–4 scale. Avoid pres
 an ability measurement, or evidence of decline when a new rating is missing.
 Treat truncated context and quoted excerpts as partial. Never infer an outcome or independence from a proposed action.
 Report uncertainty. A habit change or prior AI suggestion cannot establish an ability change or a causal effect.
-When an ability's weeklyPerformanceChange.comparable is false, do not say the ability improved this week or recently.
+When an ability's weeklyPerformanceChange.comparable is false, do not say the ability improved this week or recently. When true, limit the comparison to the listed weeklyTaskForms and weeklyDimensions across the two seven-day windows; never generalize it to the whole ability.
 pendingPracticeContribution is a separate prediction awaiting a new comparable performance, not demonstrated improvement.
 Reassessing unchanged material, revising a model, or recording an old performance later is not a new gain.` : ""}${request?.practice ? `
 If the current message concerns a real personal problem, a relevant growth goal, or a practice update, optionally emit ONE practice proposal.

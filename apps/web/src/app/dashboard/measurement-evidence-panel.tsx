@@ -57,7 +57,7 @@ function AbilityDetails({ item, onViewHabit, comparisonKey, onCompare }: {
       {pendingPractice != null && <small>待表现验证的习惯贡献 {pendingPractice.toFixed(2)} 分</small>}
       {item.lastChangeReason && <small>最近变化 {changeLabels[item.lastChangeReason]}</small>}
       {item.delta.comparable && item.delta.value !== null && (
-        <small>近 7 天可比表现估计 {item.delta.value > 0 ? "+" : ""}{item.delta.value.toFixed(2)} 分，未计入待验证练习贡献</small>
+        <small>{item.weeklyDimensions?.length ? `${item.weeklyDimensions.join("、")} · ` : ""}近 7 天对比此前 7 天{item.weeklyTaskForms?.length ? `（仅${item.weeklyTaskForms.join("、")}）` : "（同类任务）"}：{item.delta.value > 0 ? "+" : ""}{item.delta.value.toFixed(2)} 分，未计入待验证练习贡献</small>
       )}
       </details>
       {item.tracks.length > 0 && (

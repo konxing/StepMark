@@ -1,0 +1,86 @@
+import { abilityGrowthDateIndex, growthMedian, type AbilityGrowthDailyObservation, type AbilityWeeklyTaskForm } from "./ability-growth-input.ts";
+
+const weeklyTaskFormLabels = {
+  short_answer: "短答题",
+  multi_source_analysis: "多源材料分析"
+} as const satisfies Record<AbilityWeeklyTaskForm, string>;
+
+export type AbilityWeeklyEvidenceDay = {
+  localDate: string;
+  taskForm: AbilityWeeklyTaskForm;
+  taskContext: string;
+  evidenceTier: AbilityGrowthDailyObservation["rows"][number]["evidenceTier"];
+  tasks: number;
+  score: number;
+};
+
+/** Only explicit task forms in the original task description qualify. A broad
+ * AI task context or the length of a submitted answer is not a task form. */
+export function identifyWrittenWeeklyTaskForm(action: string): AbilityWeeklyTaskForm | undefined {
+  const clause = action.split(/[。；;！？!?\r\n，,]/u, 1)[0]!.trimStart();
+  const description = clause.replace(/^(?:我)?(?:今天|昨天|刚才|本周)?(?:我)?(?:独立)?(?:完成了?|做了?|练习了?|回答了?|写了?)?\s*(?:一道|一份|一篇|一项)?\s*/u, "");
+  const short = /^(?:短答题|简答题)(?=$|[\s：:（(、]|练习)/u.test(description);
+  const multi = /^(?:多源材料分析|多份材料综合分析|多材料综合分析)(?=$|[\s：:（(、]|任务|练习|报告|题)/u.test(description);
+  // An explicitly mixed or comparative description is not a known form.
+  if (short && !/多源|多份材料|多材料|综合分析/u.test(action)) return "short_answer";
+  if (multi && !/短答题|简答题/u.test(action)) return "multi_source_analysis";
+  return undefined;
+}
+
+export function summarizeAbilityWeeklyDay(day: AbilityGrowthDailyObservation): AbilityWeeklyEvidenceDay[] {
+  const groups = new Map<string, { taskForm: AbilityWeeklyTaskForm; taskContext: string;
+    evidenceTier: AbilityWeeklyEvidenceDay["evidenceTier"]; scores: number[] }>();
+  for (const row of day.rows) {
+    if (!row.weeklyTaskForm || !Object.hasOwn(weeklyTaskFormLabels, row.weeklyTaskForm) || !row.taskContext ||
+      row.taskContext === "legacy" || row.level === null) continue;
+    const key = JSON.stringify([row.weeklyTaskForm, row.taskContext, row.evidenceTier]);
+    const group = groups.get(key) ?? { taskForm: row.weeklyTaskForm, taskContext: row.taskContext,
+      evidenceTier: row.evidenceTier, scores: [] };
+    group.scores.push(row.level * 25);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map(({ scores, ...group }) =>
+    ({ ...group, localDate: day.localDate, tasks: scores.length, score: growthMedian(scores) }));
+}
+
+const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+const minimumTasksPerWeek = 3;
+const minimumDaysPerWeek = 2;
+
+export function compareAbilityWeeks(tracks: readonly { weeklyEvidence?: readonly AbilityWeeklyEvidenceDay[] }[], asOfDate: string) {
+  const today = abilityGrowthDateIndex(asOfDate);
+  const forms = new Set<AbilityWeeklyTaskForm>();
+  const scores = tracks.map(({ weeklyEvidence }) => {
+    const groups = new Map<string, { form: AbilityWeeklyTaskForm; recent: AbilityWeeklyEvidenceDay[]; prior: AbilityWeeklyEvidenceDay[] }>();
+    for (const day of weeklyEvidence ?? []) {
+      const age = today - abilityGrowthDateIndex(day.localDate);
+      if (!(age >= 0 && age < 14) || !Object.hasOwn(weeklyTaskFormLabels, day.taskForm)) continue;
+      const key = JSON.stringify([day.taskForm, day.taskContext, day.evidenceTier]);
+      const group = groups.get(key) ?? { form: day.taskForm, recent: [], prior: [] };
+      (age < 7 ? group.recent : group.prior).push(day);
+      groups.set(key, group);
+    }
+    const enough = (days: AbilityWeeklyEvidenceDay[]) => new Set(days.map((day) => day.localDate)).size >= minimumDaysPerWeek &&
+      days.reduce((sum, day) => sum + day.tasks, 0) >= minimumTasksPerWeek;
+    const common = [...groups.values()].filter(({ recent, prior }) => enough(recent) && enough(prior));
+    if (!common.length) return null;
+    const byForm = new Map<AbilityWeeklyTaskForm, { recent: number; prior: number }[]>();
+    for (const { form, recent, prior } of common) {
+      forms.add(form);
+      const parts = byForm.get(form) ?? [];
+      parts.push({ recent: growthMedian(recent.map(({ score }) => score)), prior: growthMedian(prior.map(({ score }) => score)) });
+      byForm.set(form, parts);
+    }
+    // Fixed weights in both periods: first by form, then by contributing
+    // ability subdimension. The newer period's task mix assigns no weights.
+    const summaries = [...byForm.values()];
+    return { recent: mean(summaries.map((parts) => mean(parts.map(({ recent }) => recent)))),
+      prior: mean(summaries.map((parts) => mean(parts.map(({ prior }) => prior)))) };
+  });
+  if (!scores.length || scores.some((score) => score === null)) return null;
+  const common = scores.flatMap((score) => score ? [score] : []);
+  const prior = mean(common.map((score) => score.prior));
+  const recent = mean(common.map((score) => score.recent));
+  return { delta: recent - prior, taskForms: [...forms].sort().map((form) => weeklyTaskFormLabels[form]),
+    trend: [{ date: new Date((today - 7) * 86_400_000).toISOString().slice(0, 10), score: prior }, { date: asOfDate, score: recent }] };
+}

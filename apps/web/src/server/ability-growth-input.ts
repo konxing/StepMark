@@ -1,4 +1,4 @@
-import { abilityCatalog, abilityGrowthRubricVersion, type AbilityCode, type AbilityGrowthObservation } from "@stepmark/core";
+import { abilityCatalog, abilityGrowthRubricVersion, identifyWrittenWeeklyTaskForm, type AbilityCode, type AbilityGrowthObservation } from "@stepmark/core";
 import type { Prisma } from "@/generated/prisma/client";
 import { readDerivedAssessmentContext } from "./ability-assessment";
 import { dateKey, growthLocalDate, type GrowthClock } from "./ability-growth-date";
@@ -54,7 +54,7 @@ export async function readGrowthInputs(db: AbilityGrowthInputDb, userId: string,
   const revisedLegacyIds = rows.filter((row) => row.revision > 0 && !derivations.get(row.id)).map((row) => row.id);
   const [sources, revisions] = await Promise.all([
     refs.length ? db.workEvidence.findMany({ where: { userId, id: { in: refs }, reviewStatus: { not: "rejected" }, createdAt: { lte: asOf } },
-      select: { id: true, revision: true, assessmentRevision: true, taskId: true } }) : [],
+      select: { id: true, revision: true, assessmentRevision: true, taskId: true, actionQuote: true } }) : [],
     revisedLegacyIds.length ? db.auditLog.findMany({ where: { userId, subject: { in: revisedLegacyIds },
       createdAt: { lte: asOf }, action: { startsWith: "work_evidence." } },
       orderBy: { createdAt: "asc" }, select: { subject: true, createdAt: true, details: true } }) : []
@@ -89,6 +89,8 @@ export async function readGrowthInputs(db: AbilityGrowthInputDb, userId: string,
     if ((context && context.occurredLocalDate !== localDate) || localDate > growthLocalDate(asOf, clock)) continue;
     const source = context?.sourceRefs.length === 1 ? sourceById.get(context.sourceRefs[0]!.evidenceId) : undefined;
     const taskId = source ? naturalWorkEpisodeKey(source) : row.taskId;
+    const weeklyTaskForm = abilityCode === "expression" && context?.referenceScope === "written_communication" && source?.actionQuote
+      ? identifyWrittenWeeklyTaskForm(source.actionQuote) : undefined;
     observations.push({
       id: row.id, revision: row.revision, episodeKey: source ? taskId : context?.episodeKey ?? taskId, taskId,
       localDate, rubricVersion: row.rubric, subdimension: dimension.code,
@@ -99,6 +101,7 @@ export async function readGrowthInputs(db: AbilityGrowthInputDb, userId: string,
       level: row.behaviorLevel as 0 | 1 | 2 | 3 | 4, difficulty: row.taskDifficulty, assistance: row.assistanceLevel,
       referenceScope: context?.referenceScope ?? "legacy", evidenceTier: context?.evidenceTier ?? "inspectable_artifact",
       reviewStatus: row.reviewStatus, independentContribution: true, taskContext: context?.taskContext ?? "legacy",
+      ...(weeklyTaskForm ? { weeklyTaskForm } : {}),
       supports: context?.support ?? [],
       availableAtMs: row.revision > 0 ? revisedAt.get(`${row.id}:${row.revision}`) ?? null : row.createdAt.getTime(),
       sourceRefs: context?.sourceRefs ?? [], excerpt: context?.support[0]?.excerpt ?? row.actionQuote, clock
@@ -120,7 +123,11 @@ export async function readGrowthInputs(db: AbilityGrowthInputDb, userId: string,
   };
   const throughDate = [growthLocalDate(asOf, clock), ...observations.map(({ localDate }) => localDate), ...practices.map(({ localDate }) => localDate)]
     .reduce((last, day) => day > last ? day : last);
-  const performanceRevisionHash = sha256Text(canonicalJsonText(observations));
+  // Trend-only annotations must not turn existing observations into a new
+  // performance revision or trigger a scoring/parameter change.
+  const performanceRevisionHash = sha256Text(canonicalJsonText(observations.map(
+    ({ weeklyTaskForm: _weeklyTaskForm, ...row }) => row
+  )));
   const assessmentProtocolId = currentAbilityAssessmentProtocol(abilityCode)?.id ??
     [...observations].sort((a, b) => (b.availableAtMs ?? 0) - (a.availableAtMs ?? 0) || b.id.localeCompare(a.id))[0]?.assessmentProtocolId ?? null;
   const inputRevisionHash = sha256Text(canonicalJsonText({ performanceRevisionHash, practices, assessmentProtocolId }));

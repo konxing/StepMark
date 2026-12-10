@@ -46,7 +46,8 @@ function prepareGrowth({ db, job, fence }: QueueAttempt) {
     const sameInputs = previous?.inputRevisionHash === inputs.inputRevisionHash && previous.parameterVersion === parameterVersion;
     const observations = inputs.observations.map(({ availableAtMs: _availableAt, sourceRefs: _refs, excerpt: _excerpt, clock: _clock, ...row }) => row);
     const priorScope = previous?.growth.displaySubdimension ? previous.growth.displayScope : null;
-    const growth = sameInputs ? previous.growth : replayAbilityGrowth({ abilityCode, ...inputs, observations, parameters,
+    const hasWeeklyEvidence = previous?.growth.tracks.every((track) => track.weeklyEvidence !== undefined);
+    const growth = sameInputs && hasWeeklyEvidence ? previous.growth : replayAbilityGrowth({ abilityCode, ...inputs, observations, parameters,
       displayScope: priorScope, displaySubdimension: previous?.growth.displaySubdimension ?? null });
     const grouped = groupAbilityGrowthObservations(abilityCode, observations, inputs.throughDate);
     const evidenceThrough = grouped.map(({ localDate }) => localDate).sort().at(-1) ?? null;
