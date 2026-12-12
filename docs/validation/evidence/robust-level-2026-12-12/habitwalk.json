@@ -1,0 +1,137 @@
+{
+  "source": "habitwalk",
+  "policy": {
+    "version": "diary-local-level-1",
+    "initialPosterior": 0.3,
+    "processPerDay": 0.1285714285714286,
+    "imqScale": 25
+  },
+  "participants": 40,
+  "included": 31,
+  "targets": 652,
+  "possible": 652,
+  "metrics": {
+    "last": {
+      "mae": 5.00771,
+      "rmse": 9.1334,
+      "early": 9.37397,
+      "late": 8.86667
+    },
+    "median": {
+      "mae": 4.6889,
+      "rmse": 8.80558,
+      "early": 8.7344,
+      "late": 8.79668
+    },
+    "slow": {
+      "mae": 6.26746,
+      "rmse": 9.02776,
+      "early": 9.18721,
+      "late": 8.81291
+    },
+    "standard": {
+      "mae": 5.12183,
+      "rmse": 7.99185,
+      "early": 8.21263,
+      "late": 7.71518
+    },
+    "fast": {
+      "mae": 4.92851,
+      "rmse": 8.26356,
+      "early": 8.48346,
+      "late": 8.00961
+    },
+    "weighted12": {
+      "mae": 6.03208,
+      "rmse": 8.93305,
+      "early": 9.20019,
+      "late": 8.60747
+    },
+    "combined": {
+      "mae": 4.98236,
+      "rmse": 7.89886,
+      "early": 8.13159,
+      "late": 7.61916
+    },
+    "kalman": {
+      "mae": 4.99896,
+      "rmse": 7.90814,
+      "early": 8.0968,
+      "late": 7.67508
+    },
+    "wolf": {
+      "mae": 5.08402,
+      "rmse": 8.11071,
+      "early": 8.32312,
+      "late": 7.8443
+    }
+  },
+  "comparisons": {
+    "last": {
+      "improvement": 1.022691,
+      "ci95": {
+        "low": 0.127662,
+        "high": 1.825289
+      },
+      "win": false
+    },
+    "median": {
+      "improvement": 0.694873,
+      "ci95": {
+        "low": 0.32768,
+        "high": 1.042607
+      },
+      "win": false
+    },
+    "slow": {
+      "improvement": 0.917057,
+      "ci95": {
+        "low": 0.378362,
+        "high": 1.553785
+      },
+      "win": true
+    },
+    "standard": {
+      "improvement": -0.118856,
+      "ci95": {
+        "low": -0.3041,
+        "high": 0.059834
+      },
+      "win": false
+    },
+    "fast": {
+      "improvement": 0.152851,
+      "ci95": {
+        "low": -0.404837,
+        "high": 0.673307
+      },
+      "win": false
+    },
+    "weighted12": {
+      "improvement": 0.822342,
+      "ci95": {
+        "low": 0.3838,
+        "high": 1.305985
+      },
+      "win": true
+    },
+    "combined": {
+      "improvement": -0.211844,
+      "ci95": {
+        "low": -0.536466,
+        "high": 0.081738
+      },
+      "win": false
+    },
+    "kalman": {
+      "improvement": -0.202564,
+      "ci95": {
+        "low": -0.399786,
+        "high": 0.005229
+      },
+      "win": false
+    }
+  },
+  "stableWin": false,
+  "productionFormulaChanged": false
+}

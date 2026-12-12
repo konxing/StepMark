@@ -1,0 +1,193 @@
+{
+  "source": "simulation",
+  "policy": {
+    "version": "diary-local-level-1",
+    "initialPosterior": 0.3,
+    "processPerDay": 0.1285714285714286,
+    "imqScale": 25
+  },
+  "participants": 100,
+  "included": 100,
+  "targets": 1800,
+  "possible": 1800,
+  "metrics": {
+    "last": {
+      "mae": 23.61111,
+      "rmse": 35.48278,
+      "early": 36.26676,
+      "late": 34.68109
+    },
+    "median": {
+      "mae": 20.23611,
+      "rmse": 31.15263,
+      "early": 32.43583,
+      "late": 29.81424
+    },
+    "slow": {
+      "mae": 20.94202,
+      "rmse": 27.01526,
+      "early": 27.67931,
+      "late": 26.33448
+    },
+    "standard": {
+      "mae": 20.24266,
+      "rmse": 27.54947,
+      "early": 28.21567,
+      "late": 26.86676
+    },
+    "fast": {
+      "mae": 21.84159,
+      "rmse": 31.18535,
+      "early": 31.90217,
+      "late": 30.45167
+    },
+    "weighted12": {
+      "mae": 20.49805,
+      "rmse": 27.22355,
+      "early": 27.90792,
+      "late": 26.52153
+    },
+    "combined": {
+      "mae": 20.3062,
+      "rmse": 27.66493,
+      "early": 28.32134,
+      "late": 26.99257
+    },
+    "kalman": {
+      "mae": 20.24266,
+      "rmse": 27.54947,
+      "early": 28.21567,
+      "late": 26.86676
+    },
+    "wolf": {
+      "mae": 19.60601,
+      "rmse": 27.6652,
+      "early": 28.11012,
+      "late": 27.21301
+    }
+  },
+  "comparisons": {
+    "last": {
+      "improvement": 7.817582,
+      "ci95": {
+        "low": 6.632976,
+        "high": 9.011524
+      },
+      "win": true
+    },
+    "median": {
+      "improvement": 3.487426,
+      "ci95": {
+        "low": 2.667309,
+        "high": 4.339489
+      },
+      "win": true
+    },
+    "slow": {
+      "improvement": -0.649935,
+      "ci95": {
+        "low": -0.990208,
+        "high": -0.298861
+      },
+      "win": false
+    },
+    "standard": {
+      "improvement": -0.115725,
+      "ci95": {
+        "low": -0.603742,
+        "high": 0.319459
+      },
+      "win": false
+    },
+    "fast": {
+      "improvement": 3.520155,
+      "ci95": {
+        "low": 2.727821,
+        "high": 4.309785
+      },
+      "win": true
+    },
+    "weighted12": {
+      "improvement": -0.441649,
+      "ci95": {
+        "low": -0.810292,
+        "high": -0.075504
+      },
+      "win": false
+    },
+    "combined": {
+      "improvement": -0.000268,
+      "ci95": {
+        "low": -0.426329,
+        "high": 0.368253
+      },
+      "win": false
+    },
+    "kalman": {
+      "improvement": -0.115725,
+      "ci95": {
+        "low": -0.603742,
+        "high": 0.319459
+      },
+      "win": false
+    }
+  },
+  "stableWin": false,
+  "productionFormulaChanged": false,
+  "stress": {
+    "last": {
+      "afterOneReport": 75,
+      "postSpikeMae": 4.54545,
+      "observationsToHalfShift": 1,
+      "shiftMae": 4.16667
+    },
+    "median": {
+      "afterOneReport": 25,
+      "postSpikeMae": 0,
+      "observationsToHalfShift": 2,
+      "shiftMae": 8.33333
+    },
+    "slow": {
+      "afterOneReport": 30,
+      "postSpikeMae": 3.11904,
+      "observationsToHalfShift": 7,
+      "shiftMae": 29.89877
+    },
+    "standard": {
+      "afterOneReport": 40,
+      "postSpikeMae": 4.45558,
+      "observationsToHalfShift": 2,
+      "shiftMae": 13.69665
+    },
+    "fast": {
+      "afterOneReport": 60,
+      "postSpikeMae": 4.54545,
+      "observationsToHalfShift": 1,
+      "shiftMae": 5.95238
+    },
+    "weighted12": {
+      "afterOneReport": 29.63531,
+      "postSpikeMae": 4.20655,
+      "observationsToHalfShift": 6,
+      "shiftMae": 26.10093
+    },
+    "combined": {
+      "afterOneReport": 46,
+      "postSpikeMae": 3.52905,
+      "observationsToHalfShift": 2,
+      "shiftMae": 8.27479
+    },
+    "kalman": {
+      "afterOneReport": 40,
+      "postSpikeMae": 4.45558,
+      "observationsToHalfShift": 2,
+      "shiftMae": 13.69665
+    },
+    "wolf": {
+      "afterOneReport": 28.94737,
+      "postSpikeMae": 1.10563,
+      "observationsToHalfShift": 5,
+      "shiftMae": 22.8393
+    }
+  }
+}
