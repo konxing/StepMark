@@ -43,7 +43,19 @@ const associationRef = z.strictObject({
   referenceScope: z.string(),
   assessmentProtocolId: z.string().optional()
 });
+// A scored practice shares the habit event's JSON column. Retain the original
+// record and identity aliases without copying arbitrary model fields.
+const eventHistory = z.object({
+  sourceQuote: z.string().optional(),
+  timingAmendmentQuote: z.string().optional(),
+  opportunityAliases: z.array(z.string()).optional()
+});
+export function practiceEventHistory(value: unknown) {
+  return eventHistory.safeParse(value).data ?? {};
+}
+
 const practiceContext = z.strictObject({
+  ...eventHistory.shape,
   kind: z.literal("ability_practice"),
   formatVersion: z.literal(1),
   source: z.literal("chat_coded"),

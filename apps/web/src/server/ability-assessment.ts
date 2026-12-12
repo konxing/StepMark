@@ -8,7 +8,7 @@ import { callAiJson, resolveAiProvider } from "./ai-gateway";
 import type { GrowthClock } from "./ability-growth-date";
 import { sha256Text } from "./evidence-trace";
 import {
-  readHabitAbilityLinks, readHabitPracticeContext, readOwnerPracticeAbilityCodes, type HabitPracticeContext
+  practiceEventHistory, readHabitAbilityLinks, readHabitPracticeContext, readOwnerPracticeAbilityCodes, type HabitPracticeContext
 } from "./habit-training-evidence";
 import { canGroundWorkEvidence, groundedWorkSource, REPORTED_WORK_RUBRICS } from "./work-evidence";
 import { readGrowthAssessmentAttribution, readGrowthMetadata } from "./work-evidence-context";
@@ -443,6 +443,7 @@ export async function saveDerivedAbilityReview(
       const quality = feedback && revisionExcerpt && taskFit && new Set([feedback, revisionExcerpt, taskFit, action]).size === 4
         ? "reviewed_revision" : feedback && feedback !== action ? "feedback" : "concrete";
       const context: HabitPracticeContext = {
+        ...practiceEventHistory(event.context),
         kind: "ability_practice", formatVersion: 1, source: "chat_coded", modelId: review.modelId,
         promptVersion: review.assessmentProtocol?.promptVersion ?? promptVersion,
         assessmentProtocolId: reviewProtocolId,
