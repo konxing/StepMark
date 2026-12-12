@@ -8,6 +8,7 @@ import { readHabitPredictionDiagnostics } from "./habit-prediction-diagnostics";
 import { readPracticePrediction } from "./growth-practice-store";
 import { QUANT_MODELS } from "./quant-models";
 import { readHabitGrowthSummaries } from "./habit-growth-summary";
+import { habitExecutionCalendar } from "./habit-execution-calendar";
 import { legacyHabitSourceIds, usableHabitSourceValue } from "./habit-source-policy";
 
 const DAY_MS = 86_400_000;
@@ -39,7 +40,8 @@ function excerpt(text: string, limit: number, tail = false) {
 
 export async function readAssistantPersonalContext(db: PrismaClient, ownerId: string, body: AssistantRequest,
   goals: readonly OwnedGoal[], habits: readonly OwnedHabit[], candidateBytes = 0, previousTurn = "") {
-  if (body.personalGrowthContext !== "summary-v1") return;
+  if (body.personalGrowthContext !== "summary-v1" ||
+    (body.consentUserId && body.consentUserId.toLowerCase() !== ownerId.toLowerCase())) return;
   const budget = SUMMARY_LIMIT - candidateBytes;
   if (budget < 72) return;
   const now = new Date();
@@ -52,9 +54,11 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
     orderBy: { id: "asc" }, take: 12, select: { targetId: true, targetType: true }
   }) : [];
   const currentNamedHabits = habits.filter(({ title }) => title && body.message.includes(title));
+  const overview = /(?:哪些|我的|所有|各个|全部|多少|几个|今天的?|这周的?).{0,6}习惯(?:[？?！!。，,]|$|怎么样|如何|完成|进度|记录|情况|做到|还|没|执行|养成|列表|做了|有哪些)|习惯.{0,6}(?:有哪些|哪些|怎么样|进度如何|情况如何|完成情况|整体)|(?:今天|这周|最近|现在).{0,6}(?:做了什么|做了哪些|完成了什么|先做什么|还有什么|没做什么|有哪些没做|该做什么|要做什么|做得怎么样)|(?:回顾|总结|复盘).{0,4}(?:今天|这周|本周)|my habits/iu.test(body.message)
+    && (!currentNamedHabits.length || /哪些|所有|各个|全部/u.test(body.message));
   const previousNamedHabits = habits.filter(({ title }) => title && previousTurn.includes(title));
   const directlyNamedHabits = currentNamedHabits.length ? currentNamedHabits
-    : previousNamedHabits.length === 1 ? previousNamedHabits : [];
+    : !overview && previousNamedHabits.length === 1 ? previousNamedHabits : [];
   const relatedHabits = [...directlyNamedHabits, ...habits.filter((habit) => !directlyNamedHabits.includes(habit) &&
     links.some((link) => link.targetType === "habit" && link.targetId === habit.id))].slice(0, 2);
   const allAbilityCodes = Object.keys(abilityNames) as (keyof typeof abilityNames)[];
@@ -85,7 +89,7 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
       ...(practiceRef ? { id: practiceRef.id, revision: practiceRef.revision } :
         mentionedIds.length ? { id: { in: mentionedIds } } : { evidence: { not: "" } })
     }, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], take: 16, select: practiceFeedbackSelect }),
-    readHabitGrowthSummaries(db, ownerId, habitIds, now, body),
+    readHabitGrowthSummaries(db, ownerId, overview ? habits.map(h => h.id) : habitIds, now, body),
     legacyHabitSourceIds(db, ownerId, habitIds)
   ]);
   const pinnedPractices = Boolean(practiceRef || mentionedIds.length);
@@ -139,14 +143,42 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
         heldOutVerdicts: validations.filter(({ subjectId, metrics }) => subjectId === id &&
           usableHabitSourceValue(metrics, legacyHabits.has(id))).slice(0, 3).map(({ decision }) => decision) };
     });
+  const overviewRows = overview ? habits.flatMap(({ id, title }) => {
+    const current = currentHabitGrowth.get(id);
+    if (!current) return [];
+    const { execution, naturalInitiation } = current;
+    return [{ title: excerpt(title, 90), phase: current.phaseLabel,
+      minimumAction: excerpt(current.minimumAction, 70),
+      execution: { today: execution.today, completed: execution.completed, eligible: execution.eligible, recent: execution.recent },
+      naturalInitiation: { evidenceDays: naturalInitiation.evidenceDays, directRatingDays: naturalInitiation.directRatingDays,
+        inferredDays: naturalInitiation.inferredDays, freshness: current.freshness.status } }];
+  }) : [];
+  // A broad question needs the complete set of measured and unmeasured
+  // abilities before spending the byte budget on any one detailed track.
+  const abilityOverview = asksAllAbilities ? abilityRows.map(({ abilityCode, status, overallScore, subdimension,
+    independentTaskCount, comparison, stale, updating, lastPerformanceOn, pendingPracticeContribution,
+    weeklyPerformanceChange, weeklyTaskForms, weeklyDimensions }) => ({
+    abilityCode, status, overallScore, subdimension, independentTaskCount, comparison, stale, updating, lastPerformanceOn,
+    ...(pendingPracticeContribution ? { pendingPracticeContribution } : {}),
+    ...(weeklyPerformanceChange.comparable ? { weeklyPerformanceChange, weeklyTaskForms, weeklyDimensions } : {})
+  })).sort((a, b) => b.independentTaskCount - a.independentTaskCount) : [];
   const summary = {
+    abilityOverview: asksAllAbilities ? [] as typeof abilityOverview : undefined,
+    habitOverview: overview ? { asOfLocalDay: habitExecutionCalendar(now.getTime(), body).today,
+      totalActive: habits.length, items: [] as typeof overviewRows } : undefined,
     goals: [] as typeof goalRows,
     abilities: [] as typeof abilityRows,
     practices: [] as typeof feedbackRows,
     habits: [] as typeof habitRows,
     truncated: true as true | undefined
   };
-  let truncated = false;
+  let truncated = (overview && overviewRows.length < habits.length) || directlyNamedHabits.length > 2;
+  if (Buffer.byteLength(JSON.stringify(summary), "utf8") > budget) {
+    summary.habitOverview = undefined;
+    summary.abilityOverview = undefined;
+    truncated = true;
+    if (Buffer.byteLength(JSON.stringify(summary), "utf8") > budget) return;
+  }
   function retain<T>(target: T[], row: T, compact?: T) {
     target.push(row);
     if (Buffer.byteLength(JSON.stringify(summary), "utf8") <= budget) return;
@@ -165,14 +197,17 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
   }
   for (const row of goalRows) retain(summary.goals, row, { ...row, title: excerpt(row.title, 40), stage: null, feedback: null });
   if (pinnedPractices) for (const row of feedbackRows) retainFeedback(row);
-  for (const row of abilityRows) {
+  if (summary.habitOverview) for (const row of overviewRows) retain(summary.habitOverview.items, row);
+  if (summary.abilityOverview) for (const row of abilityOverview) retain(summary.abilityOverview, row);
+  if (!asksAllAbilities) for (const row of abilityRows) {
     const { taskCoverageNote, ...compact } = row;
     retain(summary.abilities, row, taskCoverageNote ? compact : undefined);
   }
   for (const row of habitRows) retain(summary.habits, row, { ...row, closedForecastError: null, heldOutVerdicts: [] });
   if (!pinnedPractices) for (const row of feedbackRows) retainFeedback(row);
   summary.truncated = truncated ? true : undefined;
-  return summary.goals.length || summary.abilities.length || summary.practices.length || summary.habits.length || truncated ? summary : undefined;
+  return summary.habitOverview || summary.abilityOverview || summary.goals.length || summary.abilities.length ||
+    summary.practices.length || summary.habits.length || truncated ? summary : undefined;
 }
 
 export type PersonalGrowthSummary = NonNullable<Awaited<ReturnType<typeof readAssistantPersonalContext>>>;

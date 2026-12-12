@@ -10,7 +10,7 @@ import {
 import { hasAssistantRequestAttempt } from "@/server/assistant-request-claim";
 import { projectAssistantResult } from "@/server/assistant-receipt";
 import { authorizeAssistantCommand, recentHabitContext, requestsHabitCreation } from "@/server/assistant-command";
-import { authorizeConversationalGoalAction } from "@/server/assistant-goal-command";
+import { clarifyGoalAction } from "@/server/assistant-goal-command";
 import { executeAssistantCommand } from "@/server/assistant-execute";
 import {
   buildAssistantEvidenceUtilityInput,
@@ -26,13 +26,12 @@ import {
 import { readEvidenceUtilityFollowUpDecision } from "@/server/research/evidence-utility-read";
 import { prepareAssistantGrowth } from "@/server/assistant-growth-application";
 import { readPersonalModelAiConsent } from "@/server/personal-model-ai-consent";
-import { listAssistantGoals } from "@/server/goal-service";
+import { allowLinkedGoal, authorizeAccountGoal, optionalPersonalContext, readAccountGoals } from "./assistant-account-context";
 import { safeAiErrorCode } from "@/server/ai-network";
 import type { AiCompletionDiagnostics } from "@/server/ai-completion-contract";
 import { acquireAiAdmission, AiCapacityError } from "@/server/ai-admission";
 import { groundAssistantPractice, issuePracticeProof, prepareAssistantPractice } from "@/server/assistant-practice";
 import { findPracticeFeedbackEvidence } from "@/server/assistant-practice-actions";
-import { readAssistantPersonalContext } from "@/server/assistant-personal-context";
 import { readConversationContext } from "./assistant-conversation-history";
 import { completedConversationHabit, groundConversationDateCorrection, groundConversationReflectionEvent,
   readAssistantHabitEventContext, readPreviousConversationHabit, requireHabitRecordingConsent,
@@ -67,18 +66,14 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
     const history = previousHabit ? [...savedHistory, { role: "assistant" as const,
       text: `上一轮已核对的习惯记录：「${previousHabit.title}」。` }] : savedHistory;
     const contextualBody = { ...body, history };
-    const goals = body.includeGoalContext
-      ? await listAssistantGoals(db, ownerId, {
-          message: body.message,
-          previousTurn: history.at(-1)?.text,
-          goalId: body.selectedGoalId
-        })
-      : [];
+    const selection = await readAccountGoals(db, ownerId, body, savedHistory, previousConversationRequestId);
+    const { goals } = selection;
+    const selectedGoalId = selection.scope === "selected" ? goals[0]?.id : undefined;
     let result;
     try {
       const decision = body.consentToResearch ? await prepareAssistantDecision(db, {
         ownerId: ownerId, message: body.message, habits, goals,
-        selectedGoalId: body.includeGoalContext ? body.selectedGoalId : undefined,
+        selectedGoalId,
         ...(currentGrant?.grantedAt ? { persistentGrantAtMs: currentGrant.grantedAt.getTime() } : {})
       }) : undefined;
       const researchAuthorization = decision ? {
@@ -89,10 +84,12 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
       const [growth, practice, habitEvents, pendingHabitPlans] = await Promise.all([
         prepareAssistantGrowth(db, ownerId, contextualBody, currentGrant, { habits, goals }),
         prepareAssistantPractice(db, ownerId, contextualBody),
-        readAssistantHabitEventContext(db, ownerId, body.localDate, body.message, habits, history, previousHabit?.eventId),
+        body.recordGrowthEvidence
+          ? readAssistantHabitEventContext(db, ownerId, body.localDate, body.message, habits, history, previousHabit?.eventId)
+          : [],
         readPendingHabitCreationContext(db, ownerId, contextualBody, habits)
       ]);
-      const personalGrowth = await readAssistantPersonalContext(db, ownerId, contextualBody, goals, habits,
+      const { personalGrowth, growthUnavailable } = await optionalPersonalContext(db, ownerId, contextualBody, goals, habits,
         practice ? Buffer.byteLength(JSON.stringify(practice), "utf8") : 0, history.at(-1)?.text);
       if (pendingHabitPlans.length) await waitForPendingHabitCreation(db, ownerId, contextualBody, null, habits);
       let decisionError: string | undefined;
@@ -107,6 +104,8 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
         { signal: signal, ...(permit ? { admission: permit.admission } : {}), clock: {
           localDate: body.localDate, timeZone: body.timeZone, timezoneOffsetMinutes: body.timezoneOffsetMinutes
         }, ...(growth.prompt ? { growth: growth.prompt } : {}),
+          goalContext: { scope: selection.scope, truncated: selection.truncated, selectedGoalId },
+          growthUnavailable,
           ...(practice ? { practice } : {}), ...(habitEvents.length ? { habitEvents } : {}),
           ...(pendingHabitPlans.length ? { pendingHabitPlans } : {}),
           ...(conversationHabit ? { conversationHabit } : {}),
@@ -152,18 +151,15 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
         allowed.reply = proposal.plan.reply;
       }
       const groundedPractice = groundAssistantPractice(proposal.practice, body.message, practice, body);
-      if (allowed.intent === "clarify" && (groundedPractice || (body.includeGoalContext && proposal.goalAction))) {
+      if (allowed.intent === "clarify" && ["chat", "clarify"].includes(proposal.plan.intent) &&
+          (groundedPractice || (body.includeGoalContext && proposal.goalAction && proposal.goalAction.op !== "none"))) {
         allowed.intent = "chat";
         allowed.reply = proposal.plan.reply;
       }
       allowed.reply = respectReplyQuestionPreference(allowed.reply, body.message);
-      const allowedGoal = authorizeConversationalGoalAction(
-        proposal.goalAction,
-        body.message,
-        goals,
-        history,
-        body.localDate
-      );
+      allowed.allowLinkedGoal = allowLinkedGoal(selection, body.message, savedHistory, allowed);
+      const allowedGoal = authorizeAccountGoal(selection, body, savedHistory, proposal.goalAction);
+      let goalAction = allowedGoal;
       let goalPlanProposal: AssistantGoalPlanProposal | undefined;
       if (allowedGoal?.op === "update_plan") {
         const goal = goals.find(({ id }) => id === allowedGoal.goalId);
@@ -173,6 +169,9 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
         if (goal && draft.success && goal.stages?.every((stage) => stage.status !== "COMPLETED" ||
           draft.data.stages.some(({ stageKey }) => stage.stageKey === stageKey)) !== false) {
           goalPlanProposal = { goalId: goal.id, title: goal.title, ...draft.data };
+          goalAction = null;
+        } else {
+          goalAction = clarifyGoalAction("调整方案需要包含有效阶段，并保留已完成的阶段。");
         }
       }
       const currentCapabilities = decision && proposal.decision.actions.some((action) => action.kind === "request_research")
@@ -202,7 +201,7 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
         requestFingerprint: digest,
         ...(researchAuthorization ? { researchAuthorization } : {}),
         ...groundedGrowth,
-        goalAction: allowedGoal?.op === "update_plan" ? null : allowedGoal,
+        goalAction,
         ...(decision ? {
           decide: (tx, executed) => executeAssistantDecision(tx, {
             ownerId: ownerId, request: decision, proposal: proposal.decision,

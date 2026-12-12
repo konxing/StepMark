@@ -1,0 +1,183 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import test from "node:test";
+import type { PrismaClient } from "../src/generated/prisma/client";
+import { listAssistantGoals, selectAssistantGoals, executeGoalAction } from "../src/server/goal-service";
+import { allowLinkedGoal, authorizeAccountGoal, foregroundGoalContext, optionalPersonalContext, readAccountGoals } from "../src/server/assistant-account-context";
+import { authorizeAssistantCommand, type SafeAssistantCommand } from "../src/server/assistant-command";
+import { clarifyGoalAction } from "../src/server/assistant-goal-command";
+import { executeAssistantHabitAction } from "../src/server/assistant-habit-actions";
+import { readAssistantPersonalContext } from "../src/server/assistant-personal-context";
+import { makeMockTx } from "./fixtures/goal-transaction";
+
+const owner = randomUUID();
+const request = (message: string) => ({ requestId: randomUUID(), message, consentToAI: true as const,
+  consentUserId: owner, localDate: new Date().toISOString().slice(0, 10), includeGoalContext: true,
+  personalGrowthContext: "summary-v1" as const });
+
+async function sampleGoal() {
+  const tx = makeMockTx();
+  await tx.goal.create({ data: { userId: owner, title: "读完认知科学", goalType: "simple", status: "ACTIVE",
+    progressMode: "quantity", quantityTotal: 240, quantityUnit: "页", dueDate: new Date("2027-04-30T00:00:00Z"),
+    nextAction: "阅读第二章", derivedProgress: { percent: 0, completed: 0 } } });
+  await tx.goal.create({ data: { userId: randomUUID(), title: "其他账户的目标", goalType: "simple", progressMode: "open" } });
+  return tx;
+}
+
+test("a general request can see current goal progress and the actual next action without repeating a title", async () => {
+  const tx = await sampleGoal();
+  const list = await listAssistantGoals(tx, owner, { message: "我的目标进度如何，今天先做什么？" });
+  assert.equal(list.length, 1);
+  assert.equal(list[0]!.completed, 0);
+  assert.equal(list[0]!.percent, 0);
+  assert.equal(list[0]!.quantityTotal, 240);
+  assert.equal(list[0]!.nextAction, "阅读第二章");
+  assert.equal(list[0]!.dueDate, "2027-04-30");
+  assert.equal(list[0]!.recentAmounts, undefined);
+});
+
+function habitFixture() {
+  const habits = ["晨间散步", "晚间阅读", "整理笔记"].map(title => ({ id: randomUUID(), title }));
+  const reads: string[][] = [];
+  const db = {
+    habit: { findMany: async ({ where, select }: { where: { userId: string; id: { in: string[] }; archivedAt: unknown }; select: Record<string, unknown> }) => {
+      assert.equal(where.userId, owner);
+      assert.equal(where.archivedAt, null);
+      reads.push(where.id.in);
+      return habits.filter(h => where.id.in.includes(h.id)).map(h => select.reflections
+        ? { id: h.id, reflections: [] }
+        : { id: h.id, action: "做两分钟", cue: "晚饭后", reviewEnabled: false, associations: [] });
+    } },
+    growthPractice: { findMany: async () => [] },
+    $queryRaw: async () => [{ habitId: habits[0]!.id, eligible: 9, completed: 8, recentGroups: [{ eligible: 9, completed: 8 }],
+      recentWindowEligible: 4, recentWindowCompleted: 3, todayEligible: 1, todayCompleted: 1, lastCompletedAt: new Date() }]
+  } as unknown as PrismaClient;
+  return { habits, reads, db };
+}
+
+test("an authorized overview uses a bounded batch for all requested habits, keeping no report distinct from a miss", async () => {
+  const { habits, db, reads } = habitFixture();
+  const body = request("我今天做了哪些习惯？还有什么值得关注？");
+  const context = await readAssistantPersonalContext(db, owner, body, [], habits);
+  assert.ok(context);
+  assert.equal(context.habitOverview?.items.length, 3);
+  assert.equal(context.habitOverview?.items[0]?.execution.completed, 8);
+  assert.deepEqual(context.habitOverview?.items[0]?.execution.today, { eligible: 1, completed: 1 });
+  assert.deepEqual(context.habitOverview?.items[1]?.execution.today, { eligible: 0, completed: 0 });
+  assert.equal(context.habitOverview?.items[1]?.naturalInitiation.evidenceDays, 0);
+  assert.ok(reads.length <= 3);
+  assert.ok(Buffer.byteLength(JSON.stringify(context)) <= 4096);
+  reads.length = 0;
+  assert.equal(await readAssistantPersonalContext(db, owner, { ...body, personalGrowthContext: undefined }, [], habits), undefined);
+  assert.equal(await readAssistantPersonalContext(db, owner, request("你好"), [], habits), undefined);
+  assert.deepEqual(reads, []);
+});
+
+test("the server query answer distinguishes today's opportunities from totals and unknowns", async () => {
+  const { habits, db } = habitFixture();
+  const answer = async (habit: typeof habits[number]) => {
+    const body = request(habit.title + "今天完成了吗？");
+    const command = authorizeAssistantCommand({ intent: "check_progress", habitId: habit.id, title: null, action: null, cue: null,
+      when: null, status: null, confidence: 1, initiationLevel: null, reply: "检查进度", quote: null }, body.message, habits);
+    const tx = { ...db, habit: { ...db.habit, findFirst: async () => ({ ...habit, reviewEnabled: false }) },
+      habitReflection: { findMany: async () => [] } } as unknown as PrismaClient;
+    return (await executeAssistantHabitAction({ tx, userId: owner, command, localDate: body.localDate,
+      message: body.message, model: "fixture" }))!.reply;
+  };
+  const reply = await answer(habits[0]!);
+  assert.match(reply, /今天.*1 次.*完成 1 次/u);
+  assert.match(reply, /累计.*9 次.*完成 8 次/u);
+  assert.match(await answer(habits[1]!), /今天暂无已确认的执行机会/u);
+});
+
+test("optional reads fail closed and never turn unavailable data into empty records", async () => {
+  const body = request("帮我添加目标：准备读书会");
+  const broken = { goal: { findMany: async () => { throw new Error("sensitive internals"); } } } as unknown as PrismaClient;
+  for (const [input, expected] of [[body, "unavailable"], [{ ...body, includeGoalContext: false }, "disabled"],
+    [{ ...body, consentUserId: randomUUID() }, "disabled"]] as const) {
+    const selection = await readAccountGoals(broken, owner, input, []);
+    assert.equal(selection.scope, expected);
+    assert.equal(authorizeAccountGoal(selection, input, [], null)?.op, "none");
+    assert.deepEqual(selection.goals, []);
+    assert.doesNotMatch(JSON.stringify(selection), /sensitive/);
+  }
+  const summary = await optionalPersonalContext(broken, owner, body, [], []);
+  assert.deepEqual(summary, { growthUnavailable: true, personalGrowth: undefined });
+  const { habits, reads, db } = habitFixture();
+  assert.equal(await readAssistantPersonalContext(db, owner, { ...request("我的习惯怎么样"), consentUserId: randomUUID() }, [], habits), undefined);
+  assert.deepEqual(reads, []);
+});
+
+test("a previous goal receipt can ground a scoped follow-up and progress is read back from the same goal", async () => {
+  const tx = await sampleGoal();
+  const [goal, foreign] = tx.state.goals;
+  const id = randomUUID();
+  const text = "帮我创建目标：读完认知科学";
+  const history = [{ role: "user" as const, text }, { role: "assistant" as const, text: "可以从第一章开始。" }];
+  const db = Object.assign(tx, { assistantAction: { findUnique: async ({ where }: { where: unknown }) => {
+    assert.deepEqual(where, { userId_requestId: { userId: owner, requestId: id } });
+    return { intent: "conversation", result: { userMessage: text, analysisReceipt: { goal: { op: "create_goal", goalId: goal!.id } } } };
+  } } }) as unknown as PrismaClient;
+  const body = { ...request("这个目标今天又读了20页。"), responseMode: "conversation" as const, historyRefs: [id + ":user"] };
+  const selected = await readAccountGoals(db, owner, body, history);
+  assert.equal(selected.scope, "selected");
+  const projection = foregroundGoalContext(selected);
+  assert.equal(projection.goals[0]?.completed, 0);
+  assert.doesNotMatch(JSON.stringify(projection), /其他账户|recentAmounts|revision|goalId|"id"/u);
+  const raw = { ...clarifyGoalAction(null), op: "record_progress" as const, kind: "completed_content" as const,
+    quote: "今天又读了20页", progressValue: 20, progressKind: "delta" as const, confidence: 1 };
+  const { followUp: _, ...proposal } = raw;
+  const action = authorizeAccountGoal(selected, body, history, proposal);
+  assert.ok(action && action.op === "record_progress");
+  assert.equal(action.goalId, goal!.id);
+  await executeGoalAction(tx, { userId: owner, action, requestId: body.requestId, messageDigest: "9".repeat(64), model: "mock" });
+  const after = await readAccountGoals(db, owner, request("我的目标进度如何"), []);
+  assert.equal(foregroundGoalContext(after).goals[0]?.completed, 20);
+  assert.equal(tx.state.evidence.length, 1);
+  const other = await readAccountGoals(db, owner, { ...body, selectedGoalId: foreign!.id }, history);
+  assert.equal(other.scope, "missing");
+  assert.equal(authorizeAccountGoal(other, body, history, proposal)?.op, "none");
+  const stale = await readAccountGoals(db, owner, body, [{ role: "user", text: "另一个话题" }]);
+  assert.equal(stale.scope, "titles");
+  assert.equal(authorizeAccountGoal(stale, body, history, proposal)?.op, "none");
+});
+
+test("topic matching precedes the provider cap, and conflicting or unrelated requests do not expose detail", async () => {
+  const tx = await sampleGoal();
+  for (let i = 0; i < 14; i++) await tx.goal.create({ data: {
+    userId: owner, title: "调研课题" + String(i).padStart(2, "0"), goalType: "simple", progressMode: "open" } });
+  const named = await selectAssistantGoals(tx, owner, { message: "调研课题13下一步做什么" });
+  assert.equal(named.goals[0]?.title, "调研课题13");
+  const conflict = await selectAssistantGoals(tx, owner, { message: "调研课题13今天写了摘要", goalId: tx.state.goals[0]!.id });
+  assert.equal(conflict.scope, "conflict");
+  assert.deepEqual(conflict.goals, []);
+  const titles = await selectAssistantGoals(tx, owner, { message: "今天天气很好" });
+  assert.equal(titles.truncated, true);
+  assert.equal(titles.goals.length, 12);
+  assert.doesNotMatch(JSON.stringify(foregroundGoalContext(titles)), /阅读第二章|quantity|2027-04-30/u);
+});
+
+test("the summary byte cap includes practice candidates and identifies omitted habits", async () => {
+  const { db, habits } = habitFixture();
+  const summary = await readAssistantPersonalContext(db, owner, request("我的习惯怎么样？"), [], habits, 3340);
+  assert.ok(summary?.truncated);
+  assert.ok(summary.habitOverview?.items.length);
+  assert.equal(summary.habitOverview.totalActive, 3);
+  assert.ok(Buffer.byteLength(JSON.stringify(summary)) <= 756);
+});
+
+test("a model cannot turn a goal-only request into an additional habit, or invent a linked goal", () => {
+  const message = "帮我添加目标：读完认知科学";
+  const habit = { intent: "create_habit", title: "每天读书", action: "每天读书", cue: null, quote: null,
+    habitId: null, when: null, status: null, confidence: 1, initiationLevel: null, reply: "好" };
+  assert.notEqual(authorizeAssistantCommand(habit, message, []).intent, "create_habit");
+  const selection = { scope: "titles" as const, goals: [], truncated: false };
+  const command = { ...habit, target: null, habitPlan: { goalTitle: "提升阅读效率" } } as SafeAssistantCommand;
+  assert.equal(allowLinkedGoal(selection, "创建每天读书习惯，不要关联目标提升阅读效率", [], command), false);
+  assert.equal(allowLinkedGoal(selection, "创建每天读书习惯", [], command), false);
+  const source = "名称：每天读书\n具体行为：每天读书\n成长目标：提升阅读效率";
+  assert.equal(allowLinkedGoal(selection, "好", [{ role: "assistant", text: source }], command), true);
+  assert.equal(allowLinkedGoal(selection, "好", [{ role: "assistant", text: "目的：提升阅读效率\n" +
+    source.replace("成长目标：提升阅读效率", "成长目标：每月读一本书") }], command), false);
+  assert.equal(allowLinkedGoal({ ...selection, scope: "disabled" }, "好", [{ role: "assistant", text: source }], command), false);
+});

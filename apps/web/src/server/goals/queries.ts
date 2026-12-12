@@ -61,42 +61,55 @@ export async function getGoalDetail(
   return { goal, stages, evidence, planRevisions, linkedHabits };
 }
 
-export async function listAssistantGoals(
-  db: Pick<GoalTx, "goal" | "goalProgressEvidence" | "goalStage">,
-  userId: string,
-  topic?: { message: string; previousTurn?: string | undefined; goalId?: string | undefined }
-): Promise<OwnedGoal[]> {
-  const rows = await db.goal.findMany({
-    where: topic?.goalId
-      ? { userId, id: topic.goalId }
-      : { userId, status: { in: ["PENDING", "ACTIVE", "PAUSED"] } },
-    orderBy: { updatedAt: "desc" },
-    take: 12,
-    select: {
-      id: true,
-      title: true,
-      status: true,
-      revision: true,
-      planVersion: true,
-      progressMode: true,
-      quantityUnit: true,
-      quantityTotal: true,
-      derivedProgress: true
-    }
-  });
-  if (rows.length === 0) return [];
+type AssistantGoalDb = Pick<GoalTx, "goal" | "goalProgressEvidence" | "goalStage">;
+type Topic = { message: string; previousTurn?: string | undefined; goalId?: string | undefined };
+export type AssistantGoalSelection = {
+  goals: OwnedGoal[];
+  scope: "selected" | "named" | "overview" | "titles" | "missing" | "conflict" | "disabled" | "unavailable";
+  truncated: boolean;
+};
 
-  const named = topic ? rows.filter((g) => titleGrounded(g.title, topic.message)) : rows;
-  const relevant =
-    !topic || topic.goalId
-      ? rows
-      : named.length
-        ? named
-        : rows.filter((g) => titleGrounded(g.title, topic.previousTurn ?? ""));
-  const minimal = rows.map(({ id, title, status, revision }) => ({ id, title, status, revision }));
-  if (!relevant.length) return minimal;
+export async function listAssistantGoals(db: AssistantGoalDb, userId: string, topic?: Topic): Promise<OwnedGoal[]> {
+  return (await selectAssistantGoals(db, userId, topic)).goals;
+}
+
+const fields = { id: true, title: true, status: true, revision: true, planVersion: true, progressMode: true,
+  quantityUnit: true, quantityTotal: true, derivedProgress: true, nextAction: true, dueDate: true } as const;
+const overview = /我的目标|目前的?目标|当前的?目标|哪些目标|目标.{0,8}(?:进展|进度|还有|怎么样|情况|阶段|下一步|列表|有哪些)|(?:今天|现在|接下来|下一步).{0,6}(?:做什么|做啥|先做|该做|要做|到哪|安排|进度)|(?:what|show|list).{0,16}my goals/iu;
+
+/** Resolve a target in the account before limiting what the provider sees.
+ * A client selection never substitutes for a missing or conflicting owner row. */
+export async function selectAssistantGoals(db: AssistantGoalDb, userId: string, topic?: Topic): Promise<AssistantGoalSelection> {
+  const active: Prisma.GoalWhereInput = { userId, status: { in: ["PENDING", "ACTIVE", "PAUSED"] } };
+  const orderBy = [{ updatedAt: "desc" }, { id: "desc" }] satisfies Prisma.GoalOrderByWithRelationInput[];
+  const pool = await db.goal.findMany({ where: active, orderBy, take: 51, select: fields });
+  const limit = 12;
+  const goalId = topic?.goalId;
+  // A quoted exact title can address an older goal outside the recent page.
+  const titles = [...(topic?.message ?? "").matchAll(/[「“《"]([^」”》"\r\n]{2,180})[」”》"]/gu)]
+    .map(match => match[1]!).slice(0, 4);
+  if (titles.length && pool.length >= 51) {
+    const extra = await db.goal.findMany({ where: { ...active, title: { in: titles } }, orderBy, take: limit + 1, select: fields });
+    pool.push(...extra.filter(g => !pool.some(item => item.id === g.id)));
+  }
+  const named = topic ? pool.filter(g => titleGrounded(g.title, topic.message)) : pool;
+  const broad = topic && overview.test(topic.message);
+  let matches = named.length || broad ? named : pool.filter(g => titleGrounded(g.title, topic?.previousTurn ?? ""));
+  if (goalId) {
+    const selected = pool.find(g => g.id === goalId) ??
+      (await db.goal.findMany({ where: { userId, id: goalId }, take: 1, select: fields }))[0];
+    if (!selected || selected.id !== goalId) return { goals: [], scope: "missing", truncated: false };
+    if (named.some(g => g.id !== goalId)) return { goals: [], scope: "conflict", truncated: false };
+    matches = [selected];
+  }
+  const scope = goalId ? "selected" : matches.length ? "named" : broad ? "overview" : "titles";
+  const candidates = matches.length ? matches : pool;
+  const truncated = candidates.length > limit;
+  const relevant = candidates.slice(0, limit);
+  if (!relevant.length || scope === "titles") return { scope, truncated,
+    goals: relevant.map(({ id, title, status, revision }) => ({ id, title, status, revision })) };
   const goalIds = relevant.map((row) => row.id);
-  const evidence = await db.goalProgressEvidence.findMany({
+  const evidence = scope === "overview" ? [] : await db.goalProgressEvidence.findMany({
     where: { goalId: { in: goalIds }, reviewStatus: "active" },
     orderBy: { createdAt: "desc" },
     take: 300
@@ -114,7 +127,7 @@ export async function listAssistantGoals(
     }
   });
 
-  return relevant.map((row) => {
+  const goals = relevant.map((row) => {
     const goalEvidence = evidence.filter((item) => item.goalId === row.id).slice(0, 30);
     const inputs = goalEvidence.map(toEvidenceInput);
     const activeStages = stages.filter(
@@ -127,7 +140,7 @@ export async function listAssistantGoals(
     const progress = row.derivedProgress;
     const snapshot = progress && typeof progress === "object" && !Array.isArray(progress) ? progress : null;
 
-    return {
+    const summary = {
       id: row.id,
       title: row.title,
       status: row.status,
@@ -135,18 +148,24 @@ export async function listAssistantGoals(
       progressMode: row.progressMode,
       quantityUnit: row.quantityUnit,
       quantityTotal: row.quantityTotal,
+      dueDate: row.dueDate?.toISOString().slice(0, 10) ?? null,
+      nextAction: row.nextAction ?? null,
+      currentStage: activeStages.find(stage => stage.stageKey === staged.currentStageKey)?.title ?? null,
       percent: typeof snapshot?.percent === "number" ? snapshot.percent : null,
-      completed: typeof snapshot?.completed === "number" ? snapshot.completed : null,
+      completed: typeof snapshot?.completed === "number" ? snapshot.completed : null
+    };
+    if (scope === "overview") return summary;
+    return {
+      ...summary,
       stages: activeStages.map(({ stageKey, title, status }) => ({ stageKey, title, status })),
       recentAmounts: goalEvidence
         .flatMap(({ id, revision, progressValue, progressKind }) => progressValue != null && progressKind
           ? [{ id, revision, progressValue, progressKind }]
           : [])
         .slice(0, 5),
-      currentStage:
-        activeStages.find((stage) => stage.stageKey === staged.currentStageKey)?.title ?? null,
       openIssues,
       planningStats: personalPlanningStats(inputs)
     };
   });
+  return { goals, scope, truncated };
 }
