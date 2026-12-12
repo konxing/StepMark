@@ -122,6 +122,14 @@
 .assistant-messages:empty { display: none; }
 .assistant-message { min-width: 0; }
 .assistant-turn-attachments { margin-top: .375rem; }
+.encouragement-sticker { display: block; margin-top: .625rem; max-width: 100%; height: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .encouragement-sticker { animation: sticker-arrive .24s ease-out; transform-origin: center bottom; }
+  @keyframes sticker-arrive {
+    from { opacity: 0; transform: translateY(.35rem) scale(.92); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+}
 .assistant-turn-status { margin: .25rem 0; padding-left: .625rem; border-left: 2px solid var(--accent); color: var(--muted); font-size: .75rem; white-space: pre-line; }
 .assistant-query-result { margin-top: .5rem; padding: .75rem; border-radius: .625rem; background: var(--page); }
 .assistant-query-result > small { color: var(--accent); font-size: .75rem; }
@@ -308,7 +316,7 @@
   z-index: 4;
   inset: auto 0 calc(100% + .375rem) auto;
   width: min(24rem, calc(100vw - var(--chat-gutter) * 2));
-  max-height: min(25rem, 50dvh);
+  max-height: min(36rem, 70dvh);
   overflow: auto;
   padding: 1rem;
   border: 1px solid var(--separator);
@@ -318,6 +326,9 @@
 }
 
 .assistant-permissions-panel h2 { font-size: 1.0625rem; font-weight: 600; margin: 0 0 .5rem; }
+.assistant-coaching-style { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: 0 0 .5rem 1.75rem; font-size: .875rem; }
+.assistant-coaching-style select { width: auto; padding: .375rem .625rem; min-height: 2.25rem; font-size: inherit; }
+.assistant-profile-question { font-size: .8125rem; color: var(--accent); }
 
 .assistant-consent {
   display: flex;

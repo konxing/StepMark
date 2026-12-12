@@ -1,5 +1,6 @@
 import type { AssistantHistory } from "@stepmark/contracts";
 import type { PracticeReference } from "@/lib/assistant-practice";
+import type { CoachingStyle } from "@/lib/assistant-coaching";
 
 export type GoalDiscussion = { id: string; title: string; text: string; fromLink?: boolean };
 
@@ -22,7 +23,14 @@ type SendPermissions = {
   researchConsent: boolean;
   researchGrantAt?: string | undefined;
   personalGrowth?: boolean | undefined;
+  coachingStyle?: CoachingStyle | undefined;
 };
+
+type CardConsent = Pick<SendPermissions, "personalGrowth" | "researchConsent">;
+export function revokesCardConsent(previous: CardConsent, next: CardConsent & { consent: boolean }) {
+  return !next.consent || (previous.personalGrowth === true && !next.personalGrowth) ||
+    (previous.researchConsent && !next.researchConsent);
+}
 
 export function freezeChatRequest(input: SendPermissions & {
   message: string; history: AssistantHistory; historyRefs?: string[]; selectedGoalId?: string | undefined;
@@ -44,6 +52,7 @@ export function freezeChatRequest(input: SendPermissions & {
     ...(input.selectedPractice ? { selectedPractice: { ...input.selectedPractice } } : {}),
     ...(input.recordEvidence && input.growthEvidenceTarget ? { growthEvidenceTarget: { ...input.growthEvidenceTarget } } : {}),
     ...(input.personalGrowth ? { personalGrowthContext: "summary-v1" as const } : {}),
+    ...(input.personalGrowth && input.coachingStyle ? { coachingStyle: input.coachingStyle } : {}),
     history: input.history.map(({ role, text }) => ({ role, text })),
     ...(input.historyRefs?.length ? { historyRefs: [...input.historyRefs] } : {})
   };
@@ -58,5 +67,6 @@ export function permitsOriginalRequest(pending: PendingChatRequest, permissions:
   const { body } = pending;
   return !pending.receiptOnly && body.consentUserId === permissions.userId && permissions.consent &&
     (!body.consentToResearch || (permissions.researchConsent && body.researchGrantAt === permissions.researchGrantAt)) &&
-    (!body.recordGrowthEvidence || permissions.recordEvidence) && (!body.personalGrowthContext || permissions.personalGrowth === true);
+    (!body.recordGrowthEvidence || permissions.recordEvidence) && (!body.personalGrowthContext || permissions.personalGrowth === true) &&
+    (!body.coachingStyle || body.coachingStyle === permissions.coachingStyle);
 }

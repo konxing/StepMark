@@ -1,7 +1,31 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chatRequestHistory, mergeChatHistory, upsertChatMessage } from "../src/app/dashboard/assistant-message-state";
-import { canDiscussGoal, withoutGoalPrefill } from "../src/app/dashboard/assistant-send-state";
+import { canDiscussGoal, freezeChatRequest, permitsOriginalRequest, revokesCardConsent, withoutGoalPrefill } from "../src/app/dashboard/assistant-send-state";
+
+test("a sticker display change from another tab keeps pending plans, revoking consent clears them", () => {
+  const initial = { consent: true, personalGrowth: false, researchConsent: false, encouragementEnabled: true };
+  const hidden = { ...initial, encouragementEnabled: false };
+  assert.equal(revokesCardConsent(initial, hidden), false);
+  assert.equal(revokesCardConsent({ ...initial, personalGrowth: true }, hidden), true);
+  assert.equal(revokesCardConsent({ ...initial, researchConsent: true }, hidden), true);
+  assert.equal(revokesCardConsent(initial, { ...hidden, consent: false }), true);
+});
+
+test("coaching style belongs to this account and freezes for retries only with growth consent", () => {
+  const preferences = { userId: "owner", consent: true, recordEvidence: false, researchConsent: false,
+    coachingStyle: "steps" as const, personalGrowth: true };
+  const input = { ...preferences, message: "我今天先做什么？", history: [], encouragement: true };
+  const body = freezeChatRequest(input);
+  assert.equal(body.coachingStyle, "steps");
+  assert.ok(!("encouragement" in body));
+  assert.ok(!("coachingStyle" in freezeChatRequest({ ...input, personalGrowth: false })));
+  const pending = { body, receiptOnly: false };
+  assert.equal(permitsOriginalRequest(pending, preferences), true);
+  assert.equal(permitsOriginalRequest(pending, { ...preferences, coachingStyle: "questions" }), false);
+  assert.equal(permitsOriginalRequest(pending, { ...preferences, personalGrowth: false }), false);
+  assert.equal(permitsOriginalRequest(pending, { ...preferences, userId: "other" }), false);
+});
 
 test("goal discussion waits for account drafts and never reassigns user text or an outstanding request", () => {
   const ready = { draft: "", draftsReady: true, locked: false, habitFeedback: null };

@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { aiErrorMessage } from "@/lib/ai-errors";
+import { coachingStyles, profileQuestion, type CoachingStyle } from "@/lib/assistant-coaching";
 import WorkEvidencePanel from "./work-evidence-panel";
 import { useDictation } from "./use-dictation";
 import { WorkbenchIcon } from "./workbench-icon";
 import {
-  canDiscussGoal, freezeChatRequest, permitsOriginalRequest, withoutGoalPrefill,
+  canDiscussGoal, freezeChatRequest, permitsOriginalRequest, revokesCardConsent, withoutGoalPrefill,
   type GoalDiscussion, type PendingChatRequest
 } from "./assistant-send-state";
 import AssistantPracticeCard from "./assistant-practice-card";
@@ -28,6 +29,7 @@ type Availability = keyof typeof availabilityLabels;
 
 type Reply = {
   reply: string;
+  encouragement?: string;
   followUp?: string | null;
   change: { kind: string; habitId: string; habitTitle: string } | null;
   progress: {
@@ -63,11 +65,17 @@ type ResearchOutcome = {
 };
 type ResearchDecision = { decisionId: string; outcomes: ResearchOutcome[] };
 type Bubble = ChatMessage & { receipt?: Reply | undefined; analysisRequestId?: string };
-type ChatPreferences = { consent: boolean; recordEvidence: boolean; researchConsent: boolean; personalGrowth: boolean };
+const stickerLabels = new Map([["highFive", "击掌"], ["starEyes", "星星眼"], ["strength", "加油"], ["trophy", "目标达成奖杯"]]);
+const coachingLabels = { concise: "先说结论", steps: "分步建议", questions: "提问引导" };
+type ChatPreferences = {
+  consent: boolean; recordEvidence: boolean; researchConsent: boolean; personalGrowth: boolean;
+  encouragementEnabled: boolean; coachingStyle?: CoachingStyle | undefined;
+};
 const defaultPreferences: ChatPreferences = {
   consent: false,
   recordEvidence: false,
   personalGrowth: false,
+  encouragementEnabled: true,
   researchConsent: false
 };
 const researchStatusLabels: Record<string, string> = {
@@ -189,7 +197,9 @@ function readPreferences(userId: string): ChatPreferences {
       consent: stored?.consent === true && stored.scope === "goals-v1",
       recordEvidence: stored?.recordEvidence === true && stored.growthEvidenceScope === "history-v1",
       researchConsent: stored?.researchConsent === true && stored.scope === "goals-v1",
-      personalGrowth: stored?.personalGrowth === true
+      personalGrowth: stored?.personalGrowth === true,
+      encouragementEnabled: stored?.encouragementEnabled !== false,
+      coachingStyle: coachingStyles.find(value => value === stored?.coachingStyle)
     };
   } catch {
     return defaultPreferences;
@@ -250,6 +260,7 @@ export default function AssistantChatPanel({
   const [researchDecision, setResearchDecision] = useState<ResearchDecision | null>(null);
   const researchPoll = useRef<{ requestId: string; controller: AbortController } | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
+  const permissionsRef = useRef<HTMLDetailsElement | null>(null);
   const researchAllowed = useRef(false);
   const researchGrantAt = useRef<string | undefined>(undefined);
   const owner = useRef<string | null>(null);
@@ -498,13 +509,13 @@ export default function AssistantChatPanel({
       const next = readPreferences(userId);
       researchAllowed.current = next.consent && next.researchConsent;
       setPreferences(next);
-      if (!next.consent || !next.personalGrowth) clearCards();
+      if (revokesCardConsent({ personalGrowth, researchConsent }, next)) clearCards();
       setRetry((pending) => pending && !permitsOriginalRequest(pending, { ...next, userId, researchGrantAt: researchGrantAt.current })
         ? { ...pending, receiptOnly: true } : pending);
     };
     window.addEventListener("storage", syncPreferences);
     return () => window.removeEventListener("storage", syncPreferences);
-  }, [consentUser]);
+  }, [consentUser, personalGrowth, researchConsent]);
 
   function checkAvailability() {
     setAvailability("checking");
@@ -517,12 +528,10 @@ export default function AssistantChatPanel({
     researchAllowed.current = next.consent && next.researchConsent;
     setPreferences(next);
     if (!next.recordEvidence) setGrowthEvidenceTarget(undefined);
-    if (!next.consent || (!next.personalGrowth && preferences.personalGrowth)) clearCards();
-    if (!next.consent || (!next.personalGrowth && preferences.personalGrowth) ||
-        (!next.researchConsent && preferences.researchConsent)) clearCards();
+    if (revokesCardConsent(preferences, next)) clearCards();
     setRetry((pending) => pending && !permitsOriginalRequest(pending, { ...next, userId: consentUser, researchGrantAt: researchGrantAt.current })
       ? { ...pending, receiptOnly: true } : pending);
-    setNotice("");
+    if (preferences.encouragementEnabled === next.encouragementEnabled && preferences.coachingStyle === next.coachingStyle) setNotice("");
     try {
       localStorage.setItem(
         preferencesStorageKey(consentUser),
@@ -928,6 +937,23 @@ export default function AssistantChatPanel({
     </>;
   }
 
+  function turnDetails(item: Bubble) {
+    const turnId = item.turnId ?? item.id.split(":")[0];
+    const attached = messages.filter(part => part.id !== item.id &&
+      (part.kind === "status" || part.kind === "answer" || part.id.endsWith(":receipt")) &&
+      (part.turnId ?? analysisParents.current.get(part.id.split(":")[0]!)) === turnId);
+    // History attaches a receipt to the reply. Live analysis attaches it to
+    // the status just below. Render one local sticker for the whole turn.
+    const key = item.receipt?.encouragement ?? attached.find(part => part.receipt?.encouragement)?.receipt?.encouragement;
+    const label = key && stickerLabels.get(key);
+    return <div className="assistant-turn-attachments">
+      {turnAttachments(item)}
+      {attached.map(part => <div key={part.id} id={`chat-${part.id}`}>{turnAttachments(part)}</div>)}
+      {preferences.encouragementEnabled && label && <img className="encouragement-sticker"
+        src={`/stickers/${key}.webp`} width={76} height={76} loading="lazy" alt={label} />}
+    </div>;
+  }
+
   return (
     <section className="assistant-chat" aria-label="StepMark AI 对话">
       <div
@@ -998,12 +1024,7 @@ export default function AssistantChatPanel({
                 <div className="assistant-bubble">{item.role === "assistant" ? <ChatMarkdown text={item.text} /> : messageContent(item.text)}</div>
                 {item.role === "assistant" && <>
                   <button type="button" className="text-button assistant-copy" aria-label="复制回复" onClick={() => void copyReply(item.text)}>复制</button>
-                  <div className="assistant-turn-attachments">
-                    {turnAttachments(item)}
-                    {messages.filter(attached => attached.id !== item.id && (attached.kind === "status" || attached.kind === "answer" || attached.id.endsWith(":receipt")) &&
-                      (attached.turnId ?? analysisParents.current.get(attached.id.split(":")[0]!)) === (item.turnId ?? item.id.split(":")[0]))
-                      .map(attached => <div key={attached.id} id={`chat-${attached.id}`}>{turnAttachments(attached)}</div>)}
-                  </div>
+                  {turnDetails(item)}
                 </>}
               </div>
             ))}
@@ -1139,6 +1160,16 @@ export default function AssistantChatPanel({
             </div>
           </div>
           <div className="assistant-composer-meta">
+            {consent && personalGrowth && !draft.trim() && !busy && !retry && !dictating &&
+              !selectedGoal && !selectedPractice && !habitFeedback && !growthEvidenceTarget && (
+              <button type="button" className="text-button assistant-profile-question"
+                disabled={!consentUser || draftOwner !== consentUser}
+                onClick={() => {
+                  if (permissionsRef.current) permissionsRef.current.open = false;
+                  setDraft(current => current.trim() ? current : profileQuestion);
+                  document.getElementById("assistant-message")?.focus();
+                }}>看看我的成长画像</button>
+            )}
             {(dictating || dictationNotice || ["starting", "stopping"].includes(dictationPhase)) && <p id="assistant-dictation-help" className="assistant-dictation-help" role="status">
               {dictationNotice ||
                 (dictationPhase === "listening"
@@ -1151,6 +1182,7 @@ export default function AssistantChatPanel({
             </p>}
             {consent && (
               <details
+                ref={permissionsRef}
                 className="assistant-permissions"
                 onKeyDown={(event) => {
                   if (event.key === "Escape" && event.currentTarget.open) {
@@ -1189,7 +1221,21 @@ export default function AssistantChatPanel({
                         changePreferences({ ...preferences, personalGrowth: event.target.checked })
                       }
                     />
-                    <span>允许 AI 按需使用我的长期成长摘要，包括目标阶段、习惯执行与启动情况、能力表现和已核对反馈。</span>
+                    <span>允许 AI 按需使用长期成长摘要，从目标阶段、习惯执行与启动情况、能力表现和已核对反馈整理我的成长画像。</span>
+                  </label>
+                  {personalGrowth && <label className="assistant-coaching-style">
+                    <span>指导方式</span>
+                    <select value={preferences.coachingStyle ?? ""} disabled={busy || !consentUser}
+                      onChange={event => changePreferences({ ...preferences,
+                        coachingStyle: coachingStyles.find(value => value === event.target.value) })}>
+                      <option value="">自然对话</option>
+                      {coachingStyles.map(style => <option key={style} value={style}>{coachingLabels[style]}</option>)}
+                    </select>
+                  </label>}
+                  <label className="assistant-consent">
+                    <input type="checkbox" checked={preferences.encouragementEnabled}
+                      onChange={event => changePreferences({ ...preferences, encouragementEnabled: event.target.checked })} />
+                    <span>鼓励贴纸 · 完成习惯或达成目标后，随保存回执显示。仅影响本机显示。</span>
                   </label>
                   <label className="assistant-consent">
                     <input
