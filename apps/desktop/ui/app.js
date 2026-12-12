@@ -18,6 +18,7 @@ let workBusy = false;
 let starterPrompt = "";
 let researchGeneration = 0;
 let accountGeneration = 0;
+let workspaceUserId = null;
 let pendingRequest = null;
 let selectedPractice = null;
 let goalContext = null;
@@ -356,10 +357,18 @@ async function readProvider() {
   try {
     const result = await invoke("assistant_status");
     if (generation !== accountGeneration) return;
+    const nextUser = typeof result.userId === "string" ? result.userId : null;
+    // Checking the provider cannot switch the account that owns the open
+    // workspace, its draft, or the conversation used for the next request.
+    if ((workspaceUserId && nextUser && nextUser !== workspaceUserId) ||
+        (provider.userId && provider.userId !== nextUser)) {
+      resetWorkspaceAccount();
+      status("work-status", "登录账户已变化。请在连接设置中刷新账号后继续对话。", true);
+      return;
+    }
     provider.readFailed = false;
     provider.configured = result.configured === true;
     provider.signedIn = result.signedIn === true;
-    const nextUser = typeof result.userId === "string" ? result.userId : null;
     const changedAccount = nextUser !== provider.userId;
     if (changedAccount) {
       goalContext = null;
@@ -1173,10 +1182,14 @@ function initialize() {
   el("research-consent").addEventListener("change", () =>
     void changeResearchConsent(el("research-consent").checked));
   document.addEventListener?.("account-ready", (event) => {
+    workspaceUserId = event.detail?.userId ?? null;
     if (event.detail?.sessionChanged) resetWorkspaceAccount();
     void readProvider();
   });
-  document.addEventListener?.("account-signed-out", resetWorkspaceAccount);
+  document.addEventListener?.("account-signed-out", () => {
+    workspaceUserId = null;
+    resetWorkspaceAccount();
+  });
   syncProvider();
   if (invoke) {
     void readProvider();

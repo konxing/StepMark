@@ -401,11 +401,13 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   const consentWrites = [];
   const localWrites = [];
   const userId = "9f329603-d0b9-46b1-9a7f-d005e25db8a8";
+  let assistantUser = userId;
   const goal = { id: "9f329603-d0b9-46b1-9a7f-d005e25db8a9", title: "独立分析", status: "ACTIVE" };
   const links = [];
   const grantedAt = "2026-12-03T00:00:00.000Z";
   const invoke = async (command, args) => {
-    if (command === "load_assistant_local_state") return { coachingStyle: "questions" };
+    if (command === "load_assistant_local_state") return args.userId === userId
+      ? { coachingStyle: "questions" } : { draft: "乙自己的草稿" };
     if (command === "save_assistant_local_state") { localWrites.push(structuredClone(args)); return; }
     if (command === "set_personal_growth_preference") return;
     if (command === "start_dictation") {
@@ -418,7 +420,7 @@ test("workbench starters guide the user's own task and preserve drafts and follo
       finishSpeech();
       return;
     }
-    if (command === "assistant_status") return { configured: true, signedIn: true, researchGranted: false, userId };
+    if (command === "assistant_status") return { configured: true, signedIn: true, researchGranted: false, userId: assistantUser };
     if (command === "get_status") return { signedIn: true, apiOrigin: "https://stepmark.xin" };
     if (command === "get_me") return { user: { email: "owner@example.test", id: userId }, desktopWorkspace: true };
     if (command === "get_goals") return { items: [goal], nextOffset: null };
@@ -707,7 +709,7 @@ test("workbench starters guide the user's own task and preserve drafts and follo
 
   holdStream = false;
   recoveredWork = null;
-  const emitAccount = name => listeners[name].forEach(fn => fn({ detail: { userId, workspace: true } }));
+  const emitAccount = (name, detail = {}) => listeners[name].forEach(fn => fn({ detail: { userId, workspace: true, ...detail } }));
   emitAccount("account-ready");
   await new Promise(resolve => setImmediate(resolve));
   goTo("habits");
@@ -769,6 +771,28 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   assert.equal(nodes.get("habit-feedback-context").hidden, false);
   action.events.click();
   assert.equal(nodes.get("habit-feedback-context").hidden, true);
+  input.value = "甲的未发草稿";
+  assistantUser = "0f329603-d0b9-46b1-9a7f-d005e25db8a8";
+  for (let i = 0; i < 2; i++) {
+    nodes.get("retry-ai").events.click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(input.value, "", "the new provider must not inherit the previous owner's draft");
+    assert.equal(nodes.get("conversation").children.length, 0);
+    assert.equal(nodes.get("ai-consent").checked, false);
+    assert.equal(nodes.get("send").disabled, true);
+    assert.match(nodes.get("work-status").textContent, /刷新账号/);
+  }
+  assert.equal(localWrites.at(-1).userId, userId);
+  assert.equal(localWrites.at(-1).state.draft, "甲的未发草稿");
+  emitAccount("account-ready", { userId: assistantUser, sessionChanged: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(input.value, "乙自己的草稿");
+  assert.equal(nodes.get("ai-consent").checked, false);
+  nodes.get("ai-consent").checked = true;
+  nodes.get("ai-consent").events.change();
+  await submit();
+  assert.equal(calls.at(-1).request.consentUserId, assistantUser);
+  assert.deepEqual(calls.at(-1).request.history, []);
   emitAccount("account-signed-out");
   assert.equal(nodes.get("coaching-style").value, "");
   assert.equal(nodes.get("goal-context").hidden, true);
