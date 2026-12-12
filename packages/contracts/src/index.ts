@@ -1,5 +1,5 @@
 import { z } from "zod";
-export type { AbilityCode, AbilityScoreSummary } from "./ability-growth";
+export type { AbilityCode, AbilityScoreSummary, ForecastCheck } from "./ability-growth";
 export { default as aiProviderCatalog } from "./ai-provider-catalog.json" with { type: "json" };
 
 export const apiVersion = "v1" as const;

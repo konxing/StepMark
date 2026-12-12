@@ -20,6 +20,19 @@ type AbilityTrack = {
   comparisonKey: string;
 };
 
+/** Next observation in this series only. This never contributes to a score. */
+export type ForecastCheck = {
+  version: "fixed-share-v1";
+  count: number;
+  supported: boolean;
+  currentMae: number;
+  lastMae: number;
+  medianMae: number;
+  bestSmoothingMae: number;
+  combinedMae: number;
+  next: number | null;
+};
+
 export type AbilityScoreSummary = {
   abilityCode: AbilityCode;
   title: string;
@@ -54,6 +67,8 @@ export type AbilityScoreSummary = {
   relatedHabits: { id: string; title: string; reason: string; lastPracticeOn: string | null }[];
   validation?: {
     mode: "within_user";
+    online?: ForecastCheck | null;
+    matchedLabel?: string;
     targetCount: number;
     practicePairs: number;
     decision: "insufficient" | "no_improvement" | "candidate";

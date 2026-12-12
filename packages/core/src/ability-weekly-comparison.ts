@@ -1,6 +1,6 @@
 import { abilityGrowthDateIndex, growthMedian, type AbilityGrowthDailyObservation, type AbilityWeeklyTaskForm } from "./ability-growth-input.ts";
 
-const weeklyTaskFormLabels = {
+export const weeklyTaskFormLabels = {
   short_answer: "短答题",
   multi_source_analysis: "多源材料分析"
 } as const satisfies Record<AbilityWeeklyTaskForm, string>;

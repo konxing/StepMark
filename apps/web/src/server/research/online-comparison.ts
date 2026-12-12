@@ -1,4 +1,5 @@
 import { nextObservedForecast, onlineForecastPolicy } from "@stepmark/core";
+import type { ForecastCheck } from "@stepmark/contracts";
 import { assessForecastAdmission, forecastAdmissionRule } from "./forecast-admission";
 
 type Forecast = NonNullable<ReturnType<typeof nextObservedForecast>>;
@@ -7,7 +8,7 @@ export type OnlineTarget = { value: number; forecast: Forecast; currentModel: nu
 /** A separate one-step prediction. Neither the candidate nor its error changes
  * an observed score, a training label or any model's active parameters. */
 export function compareOnlineForecast(test: readonly OnlineTarget[], next: Forecast | null,
-  additional: Record<string, number[]> = {}) {
+  additional: Record<string, number[]> = {}): ForecastCheck | null {
   if (test.length !== forecastAdmissionRule.minimumHoldoutRecords || !next) return null;
   const errors = (field: keyof Forecast) => test.map(row => row.forecast[field] - row.value);
   const trial = assessForecastAdmission(errors("combined"), {

@@ -1,5 +1,5 @@
 import { abilityCatalog, abilityCodes, abilityGrowthCatalogVersion, abilityGrowthModelCode, abilityGrowthParameters, abilityGrowthScopeKey,
-  summarizeAbilityGrowth, type AbilityGrowthScope, type AbilityGrowthState } from "@stepmark/core";
+  onlineForecastPolicy, summarizeAbilityGrowth, weeklyTaskFormLabels, type AbilityGrowthScope, type AbilityGrowthState } from "@stepmark/core";
 import type { AbilityScoreSummary } from "@stepmark/contracts";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { z } from "zod";
@@ -28,10 +28,18 @@ export function describeScoreBasis(summary: Pick<ReturnType<typeof summarizeAbil
 }
 
 const mae = z.object({ mae: z.number() });
+const indexValue = z.number().min(0).max(100);
+const onlineCheck = z.object({
+  version: z.literal(onlineForecastPolicy.version), count: z.literal(8),
+  currentMae: indexValue, combinedMae: indexValue, medianMae: indexValue, lastMae: indexValue,
+  bestSmoothingMae: indexValue, supported: z.boolean(), next: indexValue.nullable()
+}).refine(check => check.supported === (check.next !== null));
 const reviewTargets = z.object({ abilityCodes: z.array(z.enum(abilityCodes)) });
 const reviewOutcome = z.object({ assessmentCount: z.number().int().nonnegative(),
   assessmentNotice: z.object({ code: z.string().max(80), message: z.string().max(240) }).nullable() });
 const validationMetrics = z.object({ mode: z.literal("within_user"), inputRevisionHash: z.string(), comparisonKey: z.string().nullable(), targetCount: z.number(),
+  comparisonPolicy: z.literal("matched-context-v2"),
+  online: onlineCheck.nullable(), matchedForm: z.enum(["short_answer", "multi_source_analysis"]).nullable(),
   practicePairs: z.number(), supported: z.boolean(),
   holdout: z.object({ legacyMedian: mae, noPractice: mae, engineeringPrior: mae,
     lastComparable: mae.optional(), recentThreeMedian: mae.optional(), currentModel: mae.optional(), selected: mae.optional() }).nullable(),
@@ -170,6 +178,10 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
       const metrics = comparison?.inputRevisionHash === snapshot?.inputRevisionHash &&
         comparison?.comparisonKey === summary.displayedTrack?.comparisonKey ? comparison : undefined;
       const validation = { mode: "within_user", targetCount: metrics?.targetCount ?? 0, practicePairs: metrics?.practicePairs ?? 0,
+        online: !updating && !summary.stale && !needsRebuild.has(abilityCode) && (!job || job.status === "DONE")
+          ? metrics?.online ?? null : null,
+        matchedLabel: [summary.displayedTrack?.label, metrics?.matchedForm && weeklyTaskFormLabels[metrics.matchedForm],
+          scope?.label].filter(Boolean).join(" · "),
         decision: !metrics?.holdout || !metrics.admission ? "insufficient" : metrics.admission.supported ? "candidate" : "no_improvement",
         legacyMae: metrics?.holdout?.legacyMedian.mae ?? null, noPracticeMae: metrics?.holdout?.noPractice.mae ?? null,
         practiceMae: metrics?.holdout?.engineeringPrior.mae ?? null,
@@ -203,7 +215,7 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
         note: job?.status === "FAILED" || job?.status === "CANCELLED"
           ? `${note} 最新更新暂未完成。` : note,
         ...(assessmentNotice ? { note: `${note} ${assessmentNotice}` } : {}),
-        evidence: visibleEvidence, relatedHabits, ...(options.details ? { validation } : {}) };
+        evidence: visibleEvidence, relatedHabits, ...(options.details && metrics ? { validation } : {}) };
     });
   }, { isolationLevel: "RepeatableRead" });
 }
