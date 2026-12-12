@@ -1,3 +1,4 @@
+import { trainingPrefix70 } from "./training-prefix.ts";
 /**
  * RESEARCH ONLY: matched-person prediction error audit.
  * Cluster resampling of participants respects within-person correlation.
@@ -110,7 +111,7 @@ export function auditRecordedMissingness(
     rows.sort((a,b)=>a.day-b.day);
     if(rows.some(x=>x.missing))withMissing++;
     // Split by chronological *recorded* study rows, not observed scores.
-    const cut=Math.max(1,Math.floor(rows.length*.7));
+    const cut=Math.max(1,trainingPrefix70(rows.length));
     for(let i=0;i<rows.length;i++){
       if(i<cut){earlyRecordedRows++;if(rows[i]!.missing)earlyMissing++;}
       else{lateRecordedRows++;if(rows[i]!.missing)lateMissing++;}

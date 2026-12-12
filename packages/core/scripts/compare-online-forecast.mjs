@@ -1,3 +1,4 @@
+import { trainingPrefix70 } from "../src/training-prefix.ts";
 /** Public research and simulation only. Write aggregate results, never diaries. */
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -16,7 +17,7 @@ export function scoreDiary(history) {
   if (history.length < 20) return null;
   if (history.some(({ day, score }, i) => !Number.isSafeInteger(day) || (i && history[i - 1].day >= day) ||
       !Number.isFinite(score) || score < 0 || score > 100)) throw new Error("INVALID_DIARY");
-  const split = Math.floor(history.length * 0.7);
+  const split = trainingPrefix70(history.length);
   const errors = Object.fromEntries(candidates.map(name => [name, []]));
   for (let i = split; i < history.length; i++) {
     const prior = history.slice(0, i);

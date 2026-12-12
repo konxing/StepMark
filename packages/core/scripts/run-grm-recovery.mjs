@@ -1,3 +1,4 @@
+import { trainingPrefix70 } from "../src/training-prefix.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fitGrmGrid, simulateGrm, summarizeRecovery } from "../src/research-grm.ts";
@@ -35,7 +36,7 @@ const trueItems = Array.from({ length: itemCount }, (_, index) => ({
 }));
 const abilities = Array.from({ length: persons }, (_, index) => -2.5 + (5 * index) / (persons - 1));
 const responses = simulateGrm(trueItems, abilities, seed);
-const fitPersonCount = Math.floor(persons * 0.7);
+const fitPersonCount = trainingPrefix70(persons);
 const trainResponses = responses.filter((row) => row.personIndex < fitPersonCount);
 const testResponses = responses.filter((row) => row.personIndex >= fitPersonCount);
 const fit = fitGrmGrid(trainResponses, itemCount, {

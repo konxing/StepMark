@@ -1,3 +1,4 @@
+import { trainingPrefix70 } from "../src/training-prefix.ts";
 /** Public offline research only; no StepMark DB, AI, account, or production policy writes. */
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -80,7 +81,7 @@ export function currentWeightedSelfRatings(history) {
 
 export function habitWalkPersonForecasts(history) {
   if (history.length < 20) return null;
-  const holdoutFrom = Math.floor(history.length * 0.7);
+  const holdoutFrom = trainingPrefix70(history.length);
   const errors = { lastSelfRating: [], recentThreeMedian: [], currentWeightingAdaptation: [] };
   const predictions = [];
   for (let index = holdoutFrom; index < history.length; index++) {

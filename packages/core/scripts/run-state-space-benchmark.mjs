@@ -1,3 +1,4 @@
+import { trainingPrefix70 } from "../src/training-prefix.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import {
@@ -34,7 +35,7 @@ if (
 }
 const parameters = { q: 0.05, discrimination: 1.2, thresholds: [-1.5, -0.5, 0.5, 1.5] };
 const rows = simulateOrdinalStateSpace({ persons, days, seed, ...parameters });
-const calibrationPersonCount = Math.floor(persons * 0.7);
+const calibrationPersonCount = trainingPrefix70(persons);
 const calibrationRows = rows.filter(
   (row) => Number(row.personId.slice(1)) < calibrationPersonCount
 );
@@ -43,7 +44,7 @@ const evaluationRows = rows.filter(
 );
 const selected = selectStateSpaceQ(calibrationRows, [0.01, 0.05, 0.2]);
 const selectedParameters = { ...parameters, q: selected.q };
-const splitDay = Math.floor(days * 0.7);
+const splitDay = trainingPrefix70(days);
 const trainRows = evaluationRows.filter((row) => row.atMs < splitDay * 86_400_000);
 const testRows = evaluationRows.filter((row) => row.atMs >= splitDay * 86_400_000);
 const filtered = filterOrdinalStateSpaceHoldout(trainRows, testRows, selectedParameters);

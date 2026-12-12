@@ -644,7 +644,8 @@ SmStatus sm_personal_fit_batch(
   double first_test_day = INFINITY;
   const size_t days = sm_batch_distinct_days(sorted, chronological_count);
   if (days > 1) {
-    const size_t train_days = (size_t)fmax(1.0, floor((double)days * 0.7));
+    /* days is in [2, SM_HABIT_MAX_OBSERVATIONS]. Use the exact TS boundary. */
+    const size_t train_days = (days * 7) / 10;
     size_t day_index = 0;
     for (size_t index = 1; index < chronological_count; index++) {
       const int64_t day = sm_batch_day(sorted[index].at_ms);

@@ -1,3 +1,4 @@
+import { trainingPrefix70 } from "../src/training-prefix.ts";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { pairedRmseBootstrap } from "../src/research-audit.ts";
@@ -20,7 +21,7 @@ function forecasts(scores, weight) {
 // The subsequent holdout may update the state, but never the chosen weight.
 export function comparePerson(scores) {
   if (scores.length < 10) return null;
-  const holdoutFrom = Math.floor(scores.length * 0.7);
+  const holdoutFrom = trainingPrefix70(scores.length);
   const train = scores.slice(0, holdoutFrom);
   const losses = rates.map((weight) => {
     const predictions = forecasts(train, weight);

@@ -8,6 +8,16 @@ import {
   splitTimeSeries
 } from "../src/model-validation.js";
 
+test("the 70 percent training boundary uses exact day counts, including 90 and 170", () => {
+  const day = 86_400_000;
+  for (let n = 2; n <= 500; n++) {
+    const rows = Array.from({ length: n }, (_, i) => ({ atMs: i * day }));
+    const { train, test } = splitTimeSeries(rows);
+    assert.equal(train.length, Math.floor(7 * n / 10), String(n));
+    assert.equal(test[0]!.atMs, train.length * day);
+  }
+});
+
 const metrics = {
   ordinalLogLoss: 0.8,
   mae: 0.5,

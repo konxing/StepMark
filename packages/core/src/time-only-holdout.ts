@@ -1,3 +1,4 @@
+import { trainingPrefix70 } from "./training-prefix.ts";
 /**
  * Research-only time-index forecast check.
  *
@@ -64,7 +65,7 @@ export function evaluateTimeOnlyAutomaticityHoldout(
       throw new RangeError("duplicate person-day observation");
     const observed=rows.filter((r):r is {day:number;automaticity:number}=>r.automaticity!==null);
     if(observed.length<9)continue;
-    const cut=Math.floor(observed.length*.7);
+    const cut=trainingPrefix70(observed.length);
     const train=observed.slice(0,cut),test=observed.slice(cut);
     if(train.length<6||test.length<3||train.length>500||test.length>500)continue;
     eligible++;held+=test.length;

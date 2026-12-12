@@ -1,3 +1,4 @@
+import { trainingPrefix70 } from "./training-prefix.ts";
 import {fitHabitCurve,habitCurve} from "./habit.ts";
 import {fitTrend,predictTrend,type TrendShape} from "./trend-benchmarks.ts";
 import {pairedRmseBootstrap,auditRecordedMissingness,type PairedErrorSeries,type PairedRmseAudit,type RecordedMissingnessAudit} from "./research-audit.ts";
@@ -95,7 +96,7 @@ export function evaluateAutomaticitySeries(
     }
     const points=rows.filter(x=>x.automaticity!==null);
     if(points.length<9)continue;
-    const boundary=Math.floor(points.length*0.7);
+    const boundary=trainingPrefix70(points.length);
     const train=points.slice(0,boundary),test=points.slice(boundary);
     if(train.length<6||test.length<3||train.length>500||test.length>500)continue;
     people++;recordsHeld+=test.length;

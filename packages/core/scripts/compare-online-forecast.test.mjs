@@ -2,6 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { compareDiaries, scoreDiary } from "./compare-online-forecast.mjs";
 
+test("ninety observed days leave exactly twenty-seven matched targets", () => {
+  const diary = Array.from({ length: 90 }, (_, day) => ({ day, score: 70 }));
+  assert.equal(scoreDiary(diary).combined.length, 27);
+});
+
 test("matching uses strictly earlier days and preserves the zero-error tie", () => {
   const diary = Array.from({ length: 20 }, (_, i) => ({ day: i + 1, score: 0 }));
   assert.equal(scoreDiary(diary.slice(1)), null);

@@ -418,6 +418,20 @@ static void test_personal_fit_batch(void) {
   sm_workspace_destroy(repeat_workspace);
 }
 
+static void test_exact_training_boundary(void) {
+  fill_observations(90);
+  SmPersonalFitRequest request = {0};
+  request.fit = request_for(90, 0, 1);
+  SmHabitFitWorkspace *workspace = sm_workspace_create(90);
+  SmPersonalFitBatch batch = {0};
+  SmError error = {0};
+  assert(workspace != NULL);
+  assert(sm_personal_fit_batch(&request, &batch, workspace, &error) == SM_OK);
+  assert(batch.training_summary.observation_days == 63);
+  assert(batch.evaluation.holdout_count == 27);
+  sm_workspace_destroy(workspace);
+}
+
 static void test_personal_fit_protocol(void) {
   const char *text =
       "{\"protocolVersion\":1,\"requestId\":77,\"operation\":\"personal-fit\",\"request\":{"
@@ -458,6 +472,7 @@ int main(int argc, char **argv) {
   test_protocol_response_validation();
   test_validation_metrics_and_bootstrap();
   test_personal_fit_batch();
+  test_exact_training_boundary();
   test_personal_fit_protocol();
   puts("C17 habit-fit tests passed");
   return 0;

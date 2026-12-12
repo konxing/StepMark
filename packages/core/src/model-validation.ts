@@ -1,3 +1,4 @@
+import { trainingPrefix70 } from "./training-prefix.ts";
 import { orderedLogLoss, weightedKappa } from "./ordinal";
 
 export type ValidationGate = {
@@ -40,7 +41,8 @@ export function splitTimeSeries<T extends { atMs: number }>(
   const sorted = [...rows].sort((a, b) => a.atMs - b.atMs);
   const days = [...new Set(sorted.map((row) => Math.floor(row.atMs / VALIDATION_DAY_MS)))];
   if (days.length < 2) return { train: sorted, test: [] };
-  const firstTestDay = days[Math.max(1, Math.floor(days.length * trainRatio))]!;
+  const prefix = trainRatio === 0.7 ? trainingPrefix70(days.length) : Math.floor(days.length * trainRatio);
+  const firstTestDay = days[Math.max(1, prefix)]!;
   const trainCount = sorted.findIndex((row) => row.atMs >= firstTestDay * VALIDATION_DAY_MS);
   return { train: sorted.slice(0, trainCount), test: sorted.slice(trainCount) };
 }

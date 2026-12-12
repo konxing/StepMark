@@ -1,3 +1,4 @@
+import { trainingPrefix70 } from "../src/training-prefix.ts";
 import { createHash } from "node:crypto";
 import { fitHabitCurve, habitCurve } from "../src/habit.ts";
 import { fitTrend, predictTrend } from "../src/trend-benchmarks.ts";
@@ -88,7 +89,7 @@ export function compareDecay(parsed) {
       }
       const valid = sorted.filter((x) => x.automaticity !== null);
       if (valid.length < 10) continue;
-      const n = Math.floor(valid.length * 0.7);
+      const n = trainingPrefix70(valid.length);
       const train = valid.slice(0, n),
         test = valid.slice(n);
       if (train.length < 6 || test.length < 3) continue;
