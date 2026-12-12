@@ -28,6 +28,7 @@ export function freezeAssistantRequest(question, conversation, preferences, now 
     consentUserId: preferences.userId, requestId: newRequestId(),
     consentToResearch: preferences.research, recordGrowthEvidence: preferences.recordGrowth,
     personalGrowth: preferences.personalGrowth === true,
+    ...(preferences.personalGrowth === true && preferences.coachingStyle ? { coachingStyle: preferences.coachingStyle } : {}),
     ...(preferences.selectedGoalId ? { selectedGoalId: preferences.selectedGoalId } : {}),
     ...(preferences.selectedPractice ? { selectedPractice: Object.freeze({ ...preferences.selectedPractice }) } : {}),
     researchGrantAt: preferences.research ? preferences.researchGrantAt : undefined
@@ -38,7 +39,8 @@ export function canRetryAssistantRequest(request, receipt, preferences) {
   return receipt?.receiptState === "not_found" && !preferences.receiptOnly &&
     request.consentUserId === preferences.userId && preferences.ai &&
     (!request.consentToResearch || (preferences.research && request.researchGrantAt === preferences.researchGrantAt)) &&
-    (!request.recordGrowthEvidence || preferences.recordGrowth) && (!request.personalGrowth || preferences.personalGrowth === true);
+    (!request.recordGrowthEvidence || preferences.recordGrowth) && (!request.personalGrowth || preferences.personalGrowth === true) &&
+    (!request.coachingStyle || request.coachingStyle === preferences.coachingStyle);
 }
 
 export function assistantErrorMessage(error) {

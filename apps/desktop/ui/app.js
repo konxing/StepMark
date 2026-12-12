@@ -28,6 +28,7 @@ let accountPanel;
 let historyLoadedFor = null;
 let historyCursor = null;
 let conversationVersion = 0;
+let localStateReady = false;
 let draftTimer;
 let generationRun = null;
 const pendingAnalysis = new Set();
@@ -212,6 +213,12 @@ function syncConsentSummary(aiConsent) {
     }
   }
   if (controls.hidden) controls.open = false;
+  const profileAvailable = aiConsent && el("personal-growth-consent").checked;
+  el("profile-guidance").hidden = !profileAvailable;
+  el("coaching-style").disabled = !localStateReady || providerBusy || workBusy;
+  el("ask-growth-profile").disabled = el("coaching-style").disabled || Boolean(pendingRequest || dictation);
+  el("encouragement-enabled").disabled = !localStateReady;
+  el("conversation").dataset.encouragement = el("encouragement-enabled").checked ? "on" : "off";
   const onOff = (id) => el(id).checked ? "开" : "关";
   const summary = el("consent-summary");
   const text = aiConsent ? `AI 已授权 · 成长证据：${onOff("record-growth-evidence")} · 长期摘要：${onOff("personal-growth-consent")} · 研究：${onOff("research-consent")}` : "";
@@ -357,6 +364,9 @@ async function readProvider() {
     if (changedAccount) {
       goalContext = null;
       selectedPractice = null;
+      localStateReady = false;
+      el("coaching-style").value = "";
+      el("encouragement-enabled").checked = true;
       el("personal-growth-consent").checked = !!nextUser && result.personalGrowth === true;
     }
     provider.userId = nextUser;
@@ -486,16 +496,22 @@ function addTurn({ question, result }) {
 }
 
 function saveWorkspaceDraft() {
-  if (!invoke || !provider.userId) return;
+  if (!invoke || !provider.userId || !localStateReady) return;
   void invoke("save_assistant_local_state", { userId: provider.userId,
-    state: { draft: el("question").value, pendingAnalysis: [...pendingAnalysis], researchReceipt } }).catch(() => {
-      status("work-status", "本机草稿未能保存，请保留当前窗口。", true);
+    state: { draft: el("question").value, pendingAnalysis: [...pendingAnalysis], researchReceipt,
+      coachingStyle: el("coaching-style").value || null,
+      encouragementDisabled: !el("encouragement-enabled").checked } }).catch(() => {
+      status("work-status", "本机草稿和偏好未能保存，请保留当前窗口。", true);
     });
 }
 
 async function restoreWorkspace(userId, generation) {
   const local = await invoke("load_assistant_local_state", { userId }).catch(() => null);
   if (generation !== accountGeneration || userId !== provider.userId) return;
+  el("coaching-style").value = local?.coachingStyle ?? "";
+  el("encouragement-enabled").checked = local?.encouragementDisabled !== true;
+  localStateReady = true;
+  syncWorkspace();
   if (!el("question").value && typeof local?.draft === "string") el("question").value = local.draft;
   for (const id of local?.pendingAnalysis ?? []) pendingAnalysis.add(id);
   researchReceipt = local?.researchReceipt ?? null;
@@ -539,6 +555,7 @@ async function restoreHistory(earlier = false) {
           const answer = textElement("div", "", "receipt-query"); renderChatMarkdown(answer, note.text); turn.append(answer);
         } else presentAnalysisNotice(turn, note.text, shownHabit);
       }
+      presentEncouragement(turn, answer.receipt?.encouragement);
       loaded.push(completed);
       index += 1;
     }
@@ -597,6 +614,7 @@ async function watchGrowthAnalysis(requestId, turn) {
           const shownHabit = presentHabitReceipt(turn, result);
           if (result.analysisNotice) presentAnalysisNotice(turn, result.analysisNotice, shownHabit);
           else presentGrowthReceipt(turn, result);
+          presentEncouragement(turn, result.encouragement);
           if (el("ai-consent").checked) {
             presentPractice(turn, result.practiceProposal);
             presentGoalPlan(turn, result.goalPlanProposal);
@@ -685,6 +703,16 @@ function presentHabitReceipt(turn, result) {
     turn.append(textElement("p", "这条习惯记录本身不更新能力评分。", "receipt"));
   }
   return change.habitTitle;
+}
+
+function presentEncouragement(turn, key) {
+  const labels = { highFive: "击掌庆祝", starEyes: "星星眼", strength: "加油", trophy: "达成目标，送你一座奖杯" };
+  if (typeof key !== "string" || !Object.hasOwn(labels, key) || turn.querySelector(".encouragement-sticker")) return;
+  const image = document.createElement("img");
+  image.className = "encouragement-sticker";
+  image.alt = labels[key];
+  image.src = "./stickers/" + key + ".webp";
+  turn.append(image);
 }
 
 function presentAnalysisNotice(turn, notice, shownHabit) {
@@ -833,6 +861,7 @@ async function sendQuestion(event) {
     researchGrantAt: provider.researchGrantAt,
     recordGrowth: el("record-growth-evidence").checked === true,
     personalGrowth: el("personal-growth-consent").checked === true, selectedPractice,
+    coachingStyle: el("coaching-style").value,
     selectedGoalId: goalContext?.id
   };
   const retry = Boolean(pendingRequest);
@@ -894,6 +923,7 @@ async function sendQuestion(event) {
     turn = addTurn(completed);
     presentHabitReceipt(turn, result);
     presentGrowthReceipt(turn, result);
+    presentEncouragement(turn, result.encouragement);
     if (!pending.request.consentToResearch || researchConsent) {
       presentPractice(turn, result.practiceProposal);
       presentGoalPlan(turn, result.goalPlanProposal);
@@ -978,6 +1008,9 @@ function resetWorkspaceAccount() {
   el("ai-consent").checked = false;
   el("record-growth-evidence").checked = false;
   el("personal-growth-consent").checked = false;
+  localStateReady = false;
+  el("coaching-style").value = "";
+  el("encouragement-enabled").checked = true;
   el("consent-controls").open = false;
   el("question").value = "";
   el("conversation").replaceChildren();
@@ -1083,6 +1116,27 @@ function initialize() {
     if (invoke) void invoke("open_growth_practices").catch((error) => status("work-status", assistantErrorMessage(error), true));
   });
   el("clear-practice").addEventListener("click", () => { selectedPractice = null; syncProvider(); });
+  el("encouragement-enabled").addEventListener("change", () => {
+    syncWorkspace();
+    saveWorkspaceDraft();
+  });
+  el("coaching-style").addEventListener("change", () => {
+    if (pendingRequest?.request.coachingStyle) pendingRequest.receiptOnly = true;
+    saveWorkspaceDraft();
+  });
+  el("ask-growth-profile").addEventListener("click", () => {
+    if (el("profile-guidance").hidden || el("ask-growth-profile").disabled) return;
+    controls.open = false;
+    const input = el("question");
+    input.focus();
+    if (input.value.trim() || goalContext || habitFeedback || selectedPractice) {
+      status("work-status", "请先处理当前草稿或取消关联，再查看成长画像。");
+      return;
+    }
+    input.value = "看看我的成长画像，结合当前目标、习惯和能力表现，建议今天最值得做的一小步。";
+    saveWorkspaceDraft();
+    status("work-status", "可以修改问题，发送后再查看成长画像。");
+  });
   el("personal-growth-consent").addEventListener("change", () => {
     const checked = el("personal-growth-consent").checked;
     const userId = provider.userId;

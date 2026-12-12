@@ -324,6 +324,8 @@ svg {
 .chat-content, .chat-scroll, .conversation, .turn { min-width: 0; }
 .chat-scroll { overflow-x: hidden; }
 .turn .receipt { line-height: 1.6; }
+.encouragement-sticker { width: 72px; height: 72px; object-fit: contain; }
+#conversation[data-encouragement="off"] .encouragement-sticker { display: none; }
 .habit-plan-detail { margin-block: 8px; font-size: .8667rem; }
 .habit-plan-detail summary { color: var(--accent); cursor: pointer; }
 .habit-plan-detail > p { margin-top: 8px; color: var(--muted); line-height: 1.7; }
@@ -425,10 +427,27 @@ svg {
   padding-inline: 12px;
 }
 .consent-choice { display: flex; align-items: baseline; gap: 9px; padding: 8px 0; cursor: pointer; }
-.consent-choices .consent-choice + .consent-choice { border-top: 1px solid var(--line); }
+.consent-choices .consent-choice:not(:first-child) { border-top: 1px solid var(--line); }
 .consent-choice input { flex: none; width: 16px; height: 16px; vertical-align: middle; accent-color: var(--accent); }
 .consent-choice strong { display: block; font-weight: 600; }
 .consent-choice small { display: block; }
+.profile-guidance {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0 0 10px 25px;
+  font-size: .9333rem;
+}
+.profile-guidance select {
+  border: 1px solid var(--input-border);
+  border-radius: 8px;
+  padding: 5px 8px;
+  background: var(--surface);
+  font: inherit;
+  color: inherit;
+}
+.profile-guidance button { margin-inline-start: auto; }
 .inline-notice {
   display: flex;
   align-items: center;

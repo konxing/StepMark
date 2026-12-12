@@ -195,6 +195,20 @@
                         <input id="personal-growth-consent" type="checkbox" />
                         <span><strong>使用长期成长摘要</strong><small>允许 AI 结合目标阶段、习惯执行与启动情况、能力表现和已核对反馈回答你。</small></span>
                       </label>
+                      <div id="profile-guidance" class="profile-guidance" hidden>
+                        <label for="coaching-style">指导方式</label>
+                        <select id="coaching-style">
+                          <option value="">不指定</option>
+                          <option value="concise">先说结论</option>
+                          <option value="steps">分步建议</option>
+                          <option value="questions">提问引导</option>
+                        </select>
+                        <button id="ask-growth-profile" type="button" class="text-button">看看我的成长画像</button>
+                      </div>
+                      <label class="consent-choice" for="encouragement-enabled">
+                        <input id="encouragement-enabled" type="checkbox" checked />
+                        <span><strong>鼓励贴纸</strong><small>完成习惯或达成目标后，随保存回执显示一张贴纸。仅影响本机显示。</small></span>
+                      </label>
                       <label class="consent-choice" for="research-consent">
                         <input id="research-consent" type="checkbox" disabled />
                         <span><strong>允许后台研究</strong><small>AI 可选择后台研究。在记录成长证据时，AI 可根据你主动提供的信息提出待确认的情境。撤回授权会请求取消所属任务。</small></span>

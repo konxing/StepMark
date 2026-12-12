@@ -145,20 +145,61 @@ test("restoring a habit receipt shows one save with a link and preserves other n
   const extract = name => source.match(new RegExp("(?:async )?function " + name + "\\([^]*?\\n\\}", "u"))?.[0] ?? "";
   const change = { kind: "opportunity_recorded", habitId: "habit", habitTitle: "练习" };
   const history = { messages: [{ role: "user", text: "练习做了" },
-    { id: "abc:assistant", role: "assistant", text: "好", receipt: { change } },
+    { id: "abc:assistant", role: "assistant", text: "好", receipt: { change, encouragement: "highFive" } },
     { id: "xyz:receipt", role: "assistant", kind: "status", text: "已保存练习的记录。\n目标已更新。" }] };
   const context = {
     provider: { userId: "owner" }, accountGeneration: 1, conversationVersion: 0, workBusy: false,
     conversation: [], pendingAnalysis: new Set(), historyLoadedFor: null, historyCursor: null, window: {},
-    invoke: async () => history, el: () => ({}), addTurn: () => ({ append: row => rows.push(row) }),
+    invoke: async () => history, el: () => ({}), addTurn: () => ({ append: row => rows.push(row), querySelector: () => null }),
+    document: { createElement: tag => ({ tag, text:"" }) },
     textElement: (tag, text) => ({ tag, text, addEventListener() {}, append(link) { this.link = link; } }),
     presentPractice() {}, presentGoalPlan() {}, syncWorkspace() {}, status() { assert.fail("restore failed"); }
   };
-  await runInNewContext(["restoreHistory", "presentHabitReceipt", "presentAnalysisNotice"]
+  await runInNewContext(["restoreHistory", "presentHabitReceipt", "presentAnalysisNotice", "presentEncouragement"]
     .map(extract).join("\n") + "\nrestoreHistory()", context);
   assert.equal(rows.filter(row => row.text.startsWith("已保存")).length, 1);
   assert.equal(rows[0].link.text, "查看记录");
   assert.ok(rows.some(row => row.text === "目标已更新。"));
+  assert.deepEqual(rows.filter(row => row.tag === "img").map(row => row.src), ["./stickers/highFive.webp"]);
+});
+
+test("desktop style needs growth permission and a retry cannot reuse a withdrawn preference", async () => {
+  const { freezeAssistantRequest, canRetryAssistantRequest } = await import(new URL("ui/assistant-state.js", root));
+  const prefs = { userId:"owner", ai:true, coachingStyle:"steps", personalGrowth:false };
+  assert.equal(freezeAssistantRequest("聊天", [], prefs).coachingStyle, undefined);
+  prefs.personalGrowth = true;
+  const prior = { question:"完成了", result:{ analysis:"欢迎回来", encouragement:"trophy" } };
+  const request = freezeAssistantRequest("继续", [prior], prefs);
+  assert.equal(request.coachingStyle, "steps");
+  assert.equal(request.history[0].result.encouragement, undefined);
+  const receipt = { receiptState:"not_found" };
+  assert.ok(canRetryAssistantRequest(request, receipt, prefs));
+  assert.ok(!canRetryAssistantRequest(request, receipt, { ...prefs, coachingStyle:"" }));
+  assert.ok(!canRetryAssistantRequest(request, receipt, { ...prefs, personalGrowth:false }));
+});
+
+test("late analysis attaches one bundled sticker to its own turn and rejects arbitrary paths", async () => {
+  const source = read("ui/app.js");
+  const extract = name => source.match(new RegExp("(?:async )?function " + name + "\\([^]*?\\n\\}", "u"))?.[0] ?? "";
+  const images = [];
+  const makeTurn = id => ({ dataset: {requestId:id}, isConnected:true, append: img => images.push([id,img.src]),
+    querySelector: () => images.some(row => row[0] === id) });
+  const children = [makeTurn("old"),makeTurn("latest")];
+  const context = {
+    activeAnalysis:new Set(),pendingAnalysis:new Set(),accountGeneration:1,researchConsent:false,
+    provider:{userId:"owner"},el:()=>({children,checked:false}),waitForResearchPoll:async()=>{},
+    document:{createElement:()=>({}),dispatchEvent(){}},CustomEvent:class {},
+    saveWorkspaceDraft(){},presentHabitReceipt(){},presentGrowthReceipt(){},
+    async invoke(){return {workResult:{conversationRequestId:"old",encouragement:"trophy"}};}
+  };
+  await runInNewContext(["presentEncouragement","watchGrowthAnalysis"].map(extract).join("\n") + `
+    (async()=>{
+      await watchGrowthAnalysis("analysis-1");
+      await watchGrowthAnalysis("analysis-1");
+      presentEncouragement(el().children[1], "../outside");
+      presentEncouragement(el().children[1], "constructor");
+    })()`, context);
+  assert.deepEqual(images, [["old","./stickers/trophy.webp"]]);
 });
 
 test("desktop uses bundled local assets with no remote scripts or network-capable webview", () => {
@@ -358,11 +399,15 @@ test("workbench starters guide the user's own task and preserve drafts and follo
     freshness: { status: "unknown" }
   } }];
   const consentWrites = [];
+  const localWrites = [];
   const userId = "9f329603-d0b9-46b1-9a7f-d005e25db8a8";
   const goal = { id: "9f329603-d0b9-46b1-9a7f-d005e25db8a9", title: "独立分析", status: "ACTIVE" };
   const links = [];
   const grantedAt = "2026-12-03T00:00:00.000Z";
   const invoke = async (command, args) => {
+    if (command === "load_assistant_local_state") return { coachingStyle: "questions" };
+    if (command === "save_assistant_local_state") { localWrites.push(structuredClone(args)); return; }
+    if (command === "set_personal_growth_preference") return;
     if (command === "start_dictation") {
       speechChannel = args.events;
       speechChannel.onmessage({ kind: "ready" });
@@ -469,6 +514,33 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   await nodes.get("research-consent").events.change();
   const input = nodes.get("question");
   const submit = () => nodes.get("composer").events.submit({ preventDefault() {} });
+  const stickerToggle = nodes.get("encouragement-enabled");
+  assert.equal(stickerToggle.checked, true);
+  stickerToggle.checked = false;
+  stickerToggle.events.change();
+  assert.equal(localWrites.at(-1).userId, userId);
+  assert.equal(localWrites.at(-1).state.encouragementDisabled, true);
+  assert.equal(nodes.get("conversation").dataset.encouragement, "off");
+  assert.equal(nodes.get("coaching-style").value, "questions");
+  assert.equal(nodes.get("profile-guidance").hidden, true);
+  const personalGrowth = nodes.get("personal-growth-consent");
+  personalGrowth.checked = true;
+  personalGrowth.events.change();
+  assert.equal(nodes.get("profile-guidance").hidden, false);
+  nodes.get("coaching-style").value = "steps";
+  nodes.get("coaching-style").events.change();
+  assert.equal(localWrites.at(-1).state.coachingStyle, "steps");
+  input.value = "我的草稿";
+  nodes.get("ask-growth-profile").events.click();
+  assert.equal(input.value, "我的草稿");
+  input.value = "";
+  nodes.get("ask-growth-profile").events.click();
+  assert.match(input.value, /看看我的成长画像/);
+  assert.equal(calls.length, 0);
+  personalGrowth.checked = false;
+  personalGrowth.events.change();
+  stickerToggle.checked = true;
+  stickerToggle.events.change();
   let presses = 0, submissions = 0, reducedMotion = false;
   globals.window.matchMedia = query => ({ matches: query === "(prefers-reduced-motion: no-preference)" && !reducedMotion });
   nodes.get("send").animate = () => { presses++; };
@@ -516,6 +588,7 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   assert.equal(input.value, "Investigate why the result changed");
   await submit();
   assert.equal(calls[0].request.recordGrowthEvidence, false);
+  assert.equal(calls[0].request.coachingStyle, undefined);
   assert.equal(input.value, "Investigate why the result changed");
   assert.equal(nodes.get("work-status").dataset.error, "true");
   shouldFail = false;
@@ -555,9 +628,10 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   assert.equal(calls.at(-1).request.consentToResearch, false);
   assert.equal(calls.at(-1).request.recordGrowthEvidence, true);
   const writes = calls.length;
-  recoveredWork = { ...result, decision: null, workEvidenceAdded: 0 };
+  recoveredWork = { ...result, decision: null, workEvidenceAdded: 0, encouragement:"starEyes" };
   await submit();
   assert.equal(calls.length, writes, "recovering a saved receipt never posts another attempt");
+  assert.equal(nodes.get("conversation").children.at(-1).querySelector(".encouragement-sticker").src, "./stickers/starEyes.webp");
   assert.equal(nodes.get("conversation").children.at(-1).children[1].children[1].textContent, result.analysis);
 
   const goTo = (view) => views.find((button) => button.dataset.view === view).events.click();
@@ -696,6 +770,7 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   action.events.click();
   assert.equal(nodes.get("habit-feedback-context").hidden, true);
   emitAccount("account-signed-out");
+  assert.equal(nodes.get("coaching-style").value, "");
   assert.equal(nodes.get("goal-context").hidden, true);
   assert.equal(nodes.get("goal-context-label").textContent, "");
   action.events.click();

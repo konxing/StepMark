@@ -1,0 +1,15 @@
+Noto Emoji 2D illustrations
+Copyright Google LLC and the Noto Emoji contributors.
+Distributed under the Apache License, Version 2.0. See LICENSE.txt.
+
+Upstream SVGs
+https://github.com/googlefonts/noto-emoji/tree/99701e07d3d1fe1bdbcdb14964547f0fd592966f/2D/svg
+
+AI WebChat converted the illustrations to 112px WebP.
+https://github.com/konxing/ai-chat-web/tree/47980b71d3d1c72461955fca74de26285b9cd25e/public/stickers/reactions
+
+StepMark uses these files unchanged, with shorter filenames.
+highFive.webp   notoGestureHighFive.webp    U+1F64C
+starEyes.webp   notoSymbolStarEyes.webp     U+1F929
+strength.webp   notoGestureStrength.webp    U+1F4AA
+trophy.webp     notoSymbolTrophy.webp       U+1F3C6

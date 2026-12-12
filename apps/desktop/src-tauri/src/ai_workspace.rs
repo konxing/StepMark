@@ -35,6 +35,8 @@ pub(crate) struct WorkResult {
     #[serde(default)]
     habit_change: Option<HabitChange>,
     #[serde(default)]
+    encouragement: Option<String>,
+    #[serde(default)]
     growth_evidence: Option<Value>,
     #[serde(default)]
     practice_proposal: Option<Value>,
@@ -126,6 +128,10 @@ impl From<String> for WorkspaceError {
     }
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum CoachingStyle { Concise, Steps, Questions }
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct WorkRequest {
@@ -142,6 +148,7 @@ pub(crate) struct WorkRequest {
     selected_goal_id: Option<String>,
     #[serde(default)]
     personal_growth: bool,
+    coaching_style: Option<CoachingStyle>,
     selected_practice: Option<PracticeReference>,
 }
 
@@ -362,6 +369,9 @@ pub(crate) struct LocalAssistantState {
     pending_analysis: Vec<String>,
     #[serde(default)]
     research_receipt: Option<LocalResearchReceipt>,
+    coaching_style: Option<CoachingStyle>,
+    #[serde(default)]
+    encouragement_disabled: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -453,7 +463,10 @@ impl WorkRequest {
         if let Some(goal_id) = self.selected_goal_id { payload["selectedGoalId"] = json!(goal_id); }
         if let Some(grant_at) = self.research_grant_at { payload["researchGrantAt"] = json!(grant_at); }
         if self.record_growth_evidence { payload["growthEvidenceScope"] = json!("history-v1"); }
-        if self.personal_growth { payload["personalGrowthContext"] = json!("summary-v1"); }
+        if self.personal_growth {
+            payload["personalGrowthContext"] = json!("summary-v1");
+            if let Some(style) = self.coaching_style { payload["coachingStyle"] = json!(style); }
+        }
         if let Some(practice) = self.selected_practice { payload["selectedPractice"] = json!(practice); }
         Ok(payload)
     }
@@ -578,6 +591,7 @@ fn work_result(value: &Value, request_id: String) -> Result<WorkResult, Workspac
         work_evidence_added: value["workEvidenceAdded"].as_u64().and_then(|count| u32::try_from(count).ok()),
         habit_changed: value["change"].is_object() || value["progress"].is_object(),
         habit_change: parse_habit_change(&value["change"]),
+        encouragement: value["encouragement"].as_str().map(str::to_owned),
         growth_evidence: value.get("growthEvidence").filter(|value| value.is_object()).cloned(),
         practice_proposal: value.get("practiceProposal").filter(|value| value.is_object()).cloned(),
         practice: value.get("practice").filter(|value| value.is_object()).cloned(),
@@ -613,6 +627,7 @@ mod tests {
             work_evidence_added: None,
             habit_changed: false,
             habit_change: None,
+            encouragement: None,
             growth_evidence: None,
             practice_proposal: None,
             practice: None,
@@ -622,6 +637,24 @@ mod tests {
             analysis_reply: None,
             conversation_request_id: None,
         }
+    }
+
+    #[test]
+    fn chat_preferences_accept_old_drafts_and_keep_sticker_metadata_out_of_history() {
+        let old: LocalAssistantState = serde_json::from_value(json!({"draft":"草稿","pendingAnalysis":[]})).unwrap();
+        assert!(old.coaching_style.is_none());
+        assert!(!old.encouragement_disabled);
+        let saved: LocalAssistantState = serde_json::from_value(json!({
+            "draft":"草稿","pendingAnalysis":[],"coachingStyle":"steps","encouragementDisabled":true
+        })).unwrap();
+        let recovered = serde_json::to_value(saved).unwrap();
+        assert_eq!(recovered["coachingStyle"], "steps");
+        assert_eq!(recovered["encouragementDisabled"], true);
+        let work = work_result(&json!({"reply":"已保存","encouragement":"highFive"}), result().request_id).unwrap();
+        assert_eq!(work.encouragement.as_deref(), Some("highFive"));
+        let history = assistant_history(vec![WorkTurn { question:"完成了".to_owned(),result:work }]).unwrap();
+        assert_eq!(history[1]["text"], "已保存");
+        assert!(history[1].get("encouragement").is_none());
     }
 
     #[test]
@@ -704,11 +737,14 @@ mod tests {
         assert_eq!(first["growthEvidenceScope"], "history-v1");
         assert!(first.get("personalGrowthContext").is_none());
         let mut personalized = base.clone();
+        personalized["coachingStyle"] = json!("steps");
+        assert!(payload(personalized.clone()).get("coachingStyle").is_none());
         personalized["personalGrowth"] = json!(true);
         personalized["selectedPractice"] = json!({ "id": result().request_id, "revision": 2 });
         let frozen = payload(personalized.clone());
         assert_eq!(frozen, payload(personalized));
         assert_eq!(frozen["personalGrowthContext"], "summary-v1");
+        assert_eq!(frozen["coachingStyle"], "steps");
         assert_eq!(frozen["practiceScope"], "conversation-v1");
         assert_eq!(frozen["selectedPractice"]["revision"], 2);
         let mut off = base;
