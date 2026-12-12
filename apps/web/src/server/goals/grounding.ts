@@ -41,6 +41,19 @@ export function reportedGoalUnit(quote: string, value: number): string | null {
   return units.length === 1 ? units[0]! : null;
 }
 
+/** A bare continuation can only narrow an existing receipt. Keep the whole
+ * sentence so a change of subject, a refusal or a question cannot be cut off. */
+const continuation = new RegExp(
+  "^(?:我)?(?:(?:今天|今日|今早|今晚|昨天|昨日|昨晚|刚才)[，,]?\\s*)?(?:我)?(?:又|继续)(阅读|读|看|写|练|背|做)了\\s*" +
+  amount.source + "\\s*([^\\s，,。！？!?；;]{1,3})[。！!]?$", "u");
+export function continuedGoalAmount(text: string) {
+  const match = continuation.exec(text.trim());
+  if (!match) return;
+  const value = parseAmount(match[2]!);
+  if (reportedGoalUnit(text.trim(), value) !== match[3]) return;
+  return { verb: match[1] === "阅读" ? "读" : match[1]!, unit: match[3]! };
+}
+
 export function groundedAmount(
   quote: string,
   value: number,

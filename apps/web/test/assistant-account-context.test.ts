@@ -140,6 +140,26 @@ test("a previous goal receipt can ground a scoped follow-up and progress is read
   const stale = await readAccountGoals(db, owner, body, [{ role: "user", text: "另一个话题" }]);
   assert.equal(stale.scope, "titles");
   assert.equal(authorizeAccountGoal(stale, body, history, proposal)?.op, "none");
+
+  const follow = { ...body, message: "今天又读了 20 页。" };
+  const progress = { ...proposal, quote: "又读了 20 页" };
+  const match = await readAccountGoals(db, owner, follow, history);
+  assert.equal(match.scope, "selected");
+  assert.equal(authorizeAccountGoal(match, follow, history, progress)?.goalId, goal!.id);
+  for (const bad of [{ ...progress, quote: "又读了 20" }, { ...progress, progressValue: null, progressKind: null },
+    { ...progress, kind: "stage_complete" as const }, { ...progress, goalId: foreign!.id }])
+    assert.notEqual(authorizeAccountGoal(match, follow, history, bad)?.op, "record_progress");
+  for (const message of ["明天再读20页", "今天又写了 20 页", "我今天又读了 20 分钟", "她今天又读了 20 页",
+    "今天又读了 20 页，跟上次那本无关", "今天又读了 20 页吗？", "今天又读了 20 页，不要记"]) {
+    const attempt = { ...follow, message };
+    assert.notEqual((await readAccountGoals(db, owner, attempt, history)).scope, "selected", message);
+  }
+  await tx.goal.create({ data: { userId: owner, title: "读完统计学", goalType: "simple", status: "ACTIVE", progressMode: "open" } });
+  const ambiguous = await readAccountGoals(db, owner, follow, history);
+  assert.equal(ambiguous.scope, "conflict");
+  assert.deepEqual(ambiguous.goals, []);
+  assert.notEqual(authorizeAccountGoal(ambiguous, follow, history, { ...progress, goalId: goal!.id })?.op, "record_progress");
+  assert.equal((await readAccountGoals(db, owner, body, history)).scope, "selected");
 });
 
 test("short follow-ups bind only the referenced receipt and preserve the distinction between reading and correcting", async () => {

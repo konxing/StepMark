@@ -63,7 +63,8 @@ export async function getGoalDetail(
 }
 
 type AssistantGoalDb = Pick<GoalTx, "goal" | "goalProgressEvidence" | "goalStage">;
-type Topic = { message: string; previousTurn?: string | undefined; goalId?: string | undefined };
+type Topic = { message: string; previousTurn?: string | undefined; goalId?: string | undefined;
+  continuation?: { verb: string; unit: string } | undefined };
 export type AssistantGoalSelection = {
   goals: OwnedGoal[];
   scope: "selected" | "named" | "overview" | "titles" | "missing" | "conflict" | "disabled" | "unavailable";
@@ -84,6 +85,17 @@ export async function selectAssistantGoals(db: AssistantGoalDb, userId: string, 
   const active: Prisma.GoalWhereInput = { userId, status: { in: ["PENDING", "ACTIVE", "PAUSED"] } };
   const orderBy = [{ updatedAt: "desc" }, { id: "desc" }] satisfies Prisma.GoalOrderByWithRelationInput[];
   const pool = await db.goal.findMany({ where: active, orderBy, take: 51, select: fields });
+  if (topic?.continuation) {
+    const { verb, unit } = topic.continuation;
+    const prior = pool.find(g => g.id === topic.goalId);
+    if (!prior || prior.status === "PAUSED" || !prior.title.includes(verb) || (prior.quantityUnit && prior.quantityUnit !== unit))
+      return { scope: "titles", goals: [], truncated: false };
+    // Never infer uniqueness from a capped page or when the same activity
+    // could reasonably refer to a second goal.
+    if (pool.length >= 51 || pool.some(g => g.id !== prior.id &&
+        (g.title.includes(verb) || g.quantityUnit === unit || (verb === "读" && /书|看完/u.test(g.title)))))
+      return { scope: "conflict", goals: [], truncated: pool.length >= 51 };
+  }
   const limit = 12;
   const goalId = topic?.goalId;
   // A quoted exact title can address an older goal outside the recent page.

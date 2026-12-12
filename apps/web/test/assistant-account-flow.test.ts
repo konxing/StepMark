@@ -96,7 +96,7 @@ test("conversation analysis sends scoped data to the API and commits only ground
       result: { userMessage: body.message, analysisReceipt: receipt } });
     return [{ role: "user" as const, text: body.message }, { role: "assistant" as const, text: "请以处理结果为准。" }];
   };
-  const progress = { ...request("这个目标我今天又读了20页。"), history: remember(create, created) };
+  const progress = { ...request("今天又读了20页。"), history: remember(create, created) };
   goalAction = { op: "record_progress", kind: "completed_content", quote: "今天又读了20页",
     progressKind: "delta", progressValue: 20, confidence: 1 };
   const saved = await send(progress, created.conversationRequestId);
@@ -116,7 +116,12 @@ test("conversation analysis sends scoped data to the API and commits only ground
   assert.deepEqual(prompts.at(-1)?.ownedGoals, []);
   assert.equal(tx.state.evidence.length, 1);
   assert.equal(receipts.size, 3);
-  const correction = { ...request("更正上一条，其实是12页。"), history: remember(progress, saved) };
+  const progressHistory = remember(progress, saved);
+  const switched = await readAccountGoals(db, owner, { ...request("今天又读了20分钟。"),
+    historyRefs: [saved.conversationRequestId + ":user"] }, progressHistory);
+  assert.notEqual(switched.scope, "selected");
+  assert.deepEqual(switched.goals, []);
+  const correction = { ...request("更正上一条，其实是12页。"), history: progressHistory };
   const parent = receipts.get(saved.conversationRequestId)!;
   const committed = parent.result;
   waiting = { requestId: saved.conversationRequestId, analysisId: progress.requestId, notBefore: new Date(Date.now() + 30_000) };

@@ -4,7 +4,7 @@ import type { AssistantRequest } from "./assistant-request";
 import { readAcceptedHabitProposal, type SafeAssistantCommand } from "./assistant-command";
 import { authorizeConversationalGoalAction, clarifyGoalAction, declinesLinkedGoal, type ParsedGoalAction } from "./assistant-goal-command";
 import { selectAssistantGoals, type AssistantGoalSelection } from "./goal-service";
-import { mentionsGoalCorrection, mentionsPreviousEntry } from "./goals/grounding";
+import { continuedGoalAmount, mentionsGoalCorrection, mentionsPreviousEntry, reportedGoalUnit } from "./goals/grounding";
 import { readAssistantPersonalContext } from "./assistant-personal-context";
 
 export type AccountGoals = Omit<AssistantGoalSelection, "scope"> & {
@@ -12,6 +12,7 @@ export type AccountGoals = Omit<AssistantGoalSelection, "scope"> & {
   readOnly?: boolean;
   correctionEvidenceId?: string;
   pendingAnalysisId?: string;
+  continuationUnit?: string;
 };
 
 const goalReference = /(?:这个|该|刚才(?:说的|建的|的)?|刚刚(?:建的|的)?|上面那个)目标/u;
@@ -53,7 +54,8 @@ export async function readAccountGoals(db: Parameters<typeof selectAssistantGoal
     const selected = body.selectedGoalId?.toLowerCase();
     const query = progressQuery.test(body.message.trim());
     const correcting = mentionsPreviousEntry(body.message) && mentionsGoalCorrection(body.message);
-    const previous = correcting || (!selected && (query || goalReference.test(body.message)))
+    const continuation = !selected && body.responseMode === "conversation" ? continuedGoalAmount(body.message) : undefined;
+    const previous = correcting || (!selected && (query || continuation || goalReference.test(body.message)))
       ? await previousGoal(db, userId, body, history, previousConversationRequestId) : undefined;
     if (previous?.pendingAnalysisId) return { scope: "pending", goals: [], truncated: false,
       pendingAnalysisId: previous.pendingAnalysisId };
@@ -63,9 +65,23 @@ export async function readAccountGoals(db: Parameters<typeof selectAssistantGoal
     // Keep explicit names and selections usable when the receipt is absent.
     const needsReference = body.responseMode === "conversation" && correcting && !selected && !previous?.goalId;
     const selection = await selectAssistantGoals(db, userId, { message: body.message,
-      previousTurn: needsReference ? undefined : history.at(-1)?.text, goalId: selected ?? previous?.goalId });
+      previousTurn: needsReference ? undefined : history.at(-1)?.text, goalId: selected ?? previous?.goalId,
+      continuation: previous?.goalId ? continuation : undefined });
     if (needsReference && selection.scope !== "named") return { scope: "titles", goals: [], truncated: false };
     if (selection.scope === "conflict" || selection.scope === "missing") return selection;
+    if (continuation && previous?.goalId && selection.scope === "selected") {
+      const goal = selection.goals[0]!;
+      const latest = goal.recentAmounts?.[0];
+      if (previous.evidenceId && previous.evidenceId !== latest?.id)
+        return { scope: "stale", goals: [], truncated: false };
+      const priorUnit = goal.quantityUnit ?? latest?.reportedUnit;
+      // An open goal has no configured scale. Only infer a first report
+      // when its unit fits the activity unambiguously.
+      const compatible = priorUnit ? priorUnit === continuation.unit
+        : /^(?:读|看|写)$/u.test(continuation.verb) && /^(?:页|章|篇|本|字|千字)$/u.test(continuation.unit);
+      if (!compatible) return { scope: "conflict", goals: [], truncated: false };
+      return { ...selection, continuationUnit: continuation.unit };
+    }
     if (correcting && previous?.goalId) {
       // The latest active quantity may have changed since the reply. Never
       // redirect an edit to another entry, even on the same goal.
@@ -101,7 +117,7 @@ const blocked = {
   pending: "上一轮还没有可核对的结果，先等它处理完成。",
   disabled: "本轮未启用目标授权，目标没有改动。",
   missing: "无法找到所选目标，请说一下目标名称。",
-  conflict: "所选目标和提到的目标不同，请确认是哪一个。",
+  conflict: "无法唯一确认对应的目标和单位，请说一下目标名称和这次的进展。",
   unavailable: "暂时无法读取目标，请稍后重试。"
 } as const;
 
@@ -109,6 +125,10 @@ export function authorizeAccountGoal(selection: AccountGoals, body: AssistantReq
   raw: ParsedGoalAction | null) {
   const { scope, goals } = selection;
   if (selection.readOnly) return null;
+  if (selection.continuationUnit && (raw?.op !== "record_progress" || raw.kind !== "completed_content" ||
+      raw.progressKind !== "delta" || raw.progressValue == null || !raw.quote ||
+      reportedGoalUnit(raw.quote, raw.progressValue) !== selection.continuationUnit))
+    return clarifyGoalAction("请核对这次新增的数量和单位。");
   if (scope === "stale" || scope === "pending") return clarifyGoalAction(blocked[scope]);
   if (selection.correctionEvidenceId && (raw?.op !== "record_progress" || raw.kind !== "correction" ||
     raw.evidenceId !== selection.correctionEvidenceId))
