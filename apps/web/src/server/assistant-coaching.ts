@@ -17,7 +17,7 @@ export function isProfileInquiry(message: string) {
 
 export function wantsGrowthProfile(body: AssistantRequest) {
   return body.personalGrowthContext === "summary-v1" && body.responseMode === "conversation" &&
-    (isProfileInquiry(body.message) || /我的(?:个人|成长|用户)画像|(?:结合|根据|按照)我(?:的|目前的|现在的)(?:情况|习惯|目标|成长记录).{0,16}(?:建议|安排|规划|计划|先做)/u.test(body.message));
+    (isProfileInquiry(body.message) || /我的(?:个人|成长|用户)画像|(?:结合|根据|按照)我(?:目前|现在|最近|已有)?的(?:情况|习惯|目标|成长记录|表现|能力|评分).{0,16}(?:建议|推荐|安排|规划|计划|先做|练什么)/u.test(body.message));
 }
 
 export function coachingGuidance(body: AssistantRequest) {

@@ -69,6 +69,19 @@ test("a coverage gap reaches the authorized chat without becoming a transfer cla
   assert.equal(measured?.length, 1);
   assert.equal(measured?.[0]?.subdimension?.score, 75);
   assert.equal(measured?.[0]?.overallScore, null);
+  const habits = Array.from({ length: 30 }, (_, i) => ({ id: randomUUID(), title: "晚餐后练习" + i }));
+  const mixedSource = Object.assign(db, {
+    habit: { findMany: async ({ select }: { select: { reflections?: unknown } }) => habits.map(({ id }) =>
+      select.reflections ? { id, reflections: [] } : { id, reviewEnabled: false, cue: "晚餐", action: "阅读", associations: [] }) },
+    $queryRaw: async () => []
+  });
+  const mixed = await readAssistantPersonalContext(mixedSource, owner, {
+    ...body, message: "我的习惯有哪些？已有能力评分呢？", personalGrowthContext: "summary-v1"
+  }, [], habits);
+  assert.equal(mixed?.habitOverview?.totalActive, 30);
+  assert.equal(mixed?.abilityOverview?.[0]?.subdimension?.score, 75);
+  assert.equal(mixed?.truncated, true);
+  assert.ok(Buffer.byteLength(JSON.stringify(mixed)) <= 4096);
   for (status of ["CLAIMED", "FAILED"]) {
     assert.equal((await read())!.abilities[0]!.taskCoverageNote, undefined);
     assert.deepEqual((await profile())?.abilityOverview, [], status);

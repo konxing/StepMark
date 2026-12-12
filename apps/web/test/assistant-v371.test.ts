@@ -216,7 +216,7 @@ test("authorized habit context uses only the owner's fresh personal shadow state
   } as unknown as PrismaClient;
   const body: AssistantRequest = {
     requestId: randomUUID(), localDate: "2026-12-04", consentToAI: true,
-    personalGrowthContext: "summary-v1", message: "晚间阅读该怎么开始？"
+    consentUserId: owner, personalGrowthContext: "summary-v1", message: "晚间阅读该怎么开始？"
   };
   const summary = () => readAssistantPersonalContext(db, owner, body, [], [habit]);
   const active = (await summary())?.habits[0];

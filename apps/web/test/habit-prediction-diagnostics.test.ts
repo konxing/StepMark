@@ -112,13 +112,22 @@ function forecastFixture() {
 
 test("AI habit context excludes candidate losses before limiting observations and preserves research rows", async () => {
   const { db, rows } = forecastFixture();
+  db.habit = { findMany: async ({ select }: any) => select.reflections ? [{ id: habitId, reflections: [] }] :
+    [{ id: habitId, reviewEnabled: false, cue: "晚餐后", action: "读两页", associations: [] }] };
   rows.unshift({ ...rows[0]!, targetDefinition: "other", ordinalLogLoss: 5 });
   const context = await readAssistantPersonalContext(db, userId, {
-    requestId: userId, localDate: "2026-12-12", consentToAI: true, personalGrowthContext: "summary-v1", message: "晚间阅读怎么开始？"
+    requestId: userId, localDate: "2026-12-12", consentToAI: true, consentUserId: userId, personalGrowthContext: "summary-v1", message: "晚间阅读怎么开始？"
   }, [], [{ id: habitId, title: "晚间阅读" }]);
   const forecast = context?.habits[0]?.closedForecastError;
   assert.equal(forecast?.samples, 8);
   assert.ok(Math.abs(forecast!.meanLogLoss! - 0.1) < 1e-10);
+  // A stale habit reference that no longer resolves in the owner's active set
+  // must not reappear in the prompt with fabricated zero counts.
+  db.habit = { findMany: async () => [] };
+  const stale = await readAssistantPersonalContext(db, userId, {
+    requestId: userId, localDate: "2026-12-12", consentToAI: true, consentUserId: userId, personalGrowthContext: "summary-v1", message: "晚间阅读怎么开始？"
+  }, [], [{ id: habitId, title: "晚间阅读" }]);
+  assert.equal(stale?.habits.length ?? 0, 0);
   const diagnostics = await readHabitPredictionDiagnostics(db, { userId, habitId });
   assert.ok(diagnostics.models.some(model => model.parameterVersion === "CANDIDATE"));
 });

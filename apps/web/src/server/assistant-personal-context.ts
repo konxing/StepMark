@@ -1,3 +1,4 @@
+import { abilityCatalog, abilityCodes } from "@stepmark/core";
 import type { PrismaClient } from "@/generated/prisma/client";
 import type { AssistantRequest } from "./assistant-request";
 import type { OwnedHabit } from "./assistant-command";
@@ -20,7 +21,7 @@ const practiceFeedbackSelect = {
   id: true, revision: true, dimension: true, title: true, nextAction: true,
   evidence: true, reflection: true, completedAt: true, prediction: true
 } as const;
-const abilityNames = {
+const abilityAliases = {
   thinking: /思维|思考|推理|反例|问题分解|reasoning/iu,
   expression: /表达|写作|沟通|解释|语言|writing/iu,
   observation: /观察|异常|日志|核对|observation/iu,
@@ -33,6 +34,22 @@ const abilityNames = {
   collaboration: /协作|分工|协同|collaboration/iu
 };
 
+function requestedAbilities(message: string, previous: string) {
+  const titles = abilityCodes.filter(code => message.includes(abilityCatalog[code].title));
+  // Habit execution is not a request for the goal-execution ability.
+  const named = titles.length ? titles : abilityCodes.filter(code =>
+    !(code === "goal_execution" && message.includes("习惯")) && abilityAliases[code].test(message));
+  const overview = /(?:各项|各个|全部|所有|已有|哪些|多少项|每项)能力/u.test(message) ||
+    (!named.length &&
+      /(?:我的|当前|整体|为什么|为何|我现在|我有).{0,8}能力|能力.{0,8}(?:分数|评分|得分|状态|未评估|多少|怎么样|如何|进步)|我的(?:评分|得分)/u.test(message));
+  if (overview || named.length) return { overview, named };
+  if (/^(?:那|那我|我)?(?:现在|目前|这项|这个|它|的)?(?:有)?(?:多少分|几分|得分|评分|分数|有进步吗|提高了吗|有变化吗)(?:呢|了|是多少)?[？?。！!]*$/u.test(message)) {
+    const prior = abilityCodes.filter(code => previous.includes(abilityCatalog[code].title));
+    return { overview: prior.length !== 1, named: prior };
+  }
+  return { overview, named };
+}
+
 function excerpt(text: string, limit: number, tail = false) {
   const characters = Array.from(text.trim());
   if (characters.length <= limit) return characters.join("");
@@ -41,8 +58,7 @@ function excerpt(text: string, limit: number, tail = false) {
 
 export async function readAssistantPersonalContext(db: PrismaClient, ownerId: string, body: AssistantRequest,
   goals: readonly OwnedGoal[], habits: readonly OwnedHabit[], candidateBytes = 0, previousTurn = "") {
-  if (body.personalGrowthContext !== "summary-v1" ||
-    (body.consentUserId && body.consentUserId.toLowerCase() !== ownerId.toLowerCase())) return;
+  if (body.personalGrowthContext !== "summary-v1" || body.consentUserId?.toLowerCase() !== ownerId.toLowerCase()) return;
   const budget = SUMMARY_LIMIT - candidateBytes;
   if (budget < 72) return;
   const now = new Date();
@@ -58,25 +74,24 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
     orderBy: { id: "asc" }, take: 12, select: { targetId: true, targetType: true }
   }) : [];
   const currentNamedHabits = habits.filter(({ title }) => title && body.message.includes(title));
-  const overview = /(?:哪些|我的|所有|各个|全部|多少|几个|今天的?|这周的?).{0,6}习惯(?:[？?！!。，,]|$|怎么样|如何|完成|进度|记录|情况|做到|还|没|执行|养成|列表|做了|有哪些)|习惯.{0,6}(?:有哪些|哪些|怎么样|进度如何|情况如何|完成情况|整体)|(?:今天|这周|最近|现在).{0,6}(?:做了什么|做了哪些|完成了什么|先做什么|还有什么|没做什么|有哪些没做|该做什么|要做什么|做得怎么样)|(?:回顾|总结|复盘).{0,4}(?:今天|这周|本周)|my habits/iu.test(body.message)
+  const overview = /(?:哪些|我的|所有|各个|全部|多少|几个|今天的?|这周的?|养成|培养|坚持|已有|正在练).{0,8}习惯|习惯.{0,6}(?:有哪些|哪些|怎么样|进度|情况|整体|养成|评分|得分|完成|执行)|(?:今天|这周|最近|现在).{0,6}(?:做了什么|做了哪些|完成了什么|先做什么|还有什么|没做什么|有哪些没做|该做什么|要做什么|做得怎么样|在练什么|在坚持什么)|(?:回顾|总结|复盘).{0,4}(?:今天|这周|本周)|my habits/iu.test(body.message)
     && (!currentNamedHabits.length || /哪些|所有|各个|全部/u.test(body.message));
   const previousNamedHabits = habits.filter(({ title }) => title && previousTurn.includes(title));
   const directlyNamedHabits = profile ? [] : currentNamedHabits.length ? currentNamedHabits
     : !overview && previousNamedHabits.length === 1 ? previousNamedHabits : [];
   const relatedHabits = [...directlyNamedHabits, ...habits.filter((habit) => !directlyNamedHabits.includes(habit) &&
     links.some((link) => link.targetType === "habit" && link.targetId === habit.id))].slice(0, 2);
-  const allAbilityCodes = Object.keys(abilityNames) as (keyof typeof abilityNames)[];
-  const directlyNamedAbility = allAbilityCodes.some(code => abilityNames[code].test(body.message));
-  const asksAllAbilities = profile || (!directlyNamedAbility && /(?:我的|当前|各项|整体|所有|哪些|多少|为什么|为何).{0,8}能力|能力.{0,8}(?:分数|评分|状态|未评估|多少|怎么样)/u.test(body.message));
-  const abilityCodes = allAbilityCodes.filter((code) =>
-    abilityNames[code].test(body.message) || links.some((link) => link.targetType === "ability" && link.targetId === code) || asksAllAbilities);
+  const requested = requestedAbilities(body.message, previousTurn);
+  const asksAllAbilities = profile || requested.overview;
+  const selectedCodes = abilityCodes.filter(code => asksAllAbilities || requested.named.includes(code) ||
+    links.some(link => link.targetType === "ability" && link.targetId === code));
   const habitIds = relatedHabits.map(({ id }) => id);
   const practiceRef = body.selectedPractice;
   const mentionedIds = (body.message.match(/\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/giu) ?? [])
     .slice(0, 4).map((id) => id.toLowerCase());
   const habitModel = { code: HABIT_SHADOW_MODEL.code, version: HABIT_SHADOW_MODEL.version };
   const [abilities, forecastErrors, validations, snapshots, practiceRows, currentHabitGrowth, legacyHabits] = await Promise.all([
-    abilityCodes.length ? readAbilityGrowthSummaries(db, ownerId, now, { currentOnly: profile }) : [],
+    selectedCodes.length ? readAbilityGrowthSummaries(db, ownerId, now, { currentOnly: profile }) : [],
     Promise.all(relatedHabits.map(({ id }) => readHabitPredictionDiagnostics(db, {
       userId: ownerId, habitId: id, limit: 14, closedAsOf: now, incumbentOnly: true
     }))),
@@ -103,8 +118,9 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
       reportedQuantity: progressMode === "quantity" ? completed ?? null : null,
       feedback: planningStats ? { avgIntervalDays: planningStats.avgIntervalDays, avgDelta: planningStats.avgDelta } : null
     }));
-  const abilityRows = abilities.filter(({ abilityCode }) => abilityCodes.includes(abilityCode)).map((row) => ({
-      abilityCode: row.abilityCode, status: row.evidenceStatus, independentTaskCount: row.independentTaskCount,
+  const abilityRows = abilities.filter(({ abilityCode }) => selectedCodes.includes(abilityCode)).map((row) => ({
+      abilityCode: row.abilityCode, title: abilityCatalog[row.abilityCode].title,
+      status: row.evidenceStatus, independentTaskCount: row.independentTaskCount,
       stale: row.stale, updating: row.updating, scale: row.scale, validationLevel: row.model.validationLevel,
       overallScore: row.overallScore, reason: excerpt(row.note, 120), subdimension: row.overallScore === null && row.displayedTrack
         ? { label: row.displayedTrack.label, score: row.displayedTrack.score } : null,
@@ -126,8 +142,9 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
         source: "user_report" as const, mostRecentAssistance: mostRecentAssistance ?? "unknown",
         selfReportedForecast: resolution ? { outcome: resolution.outcome, brier: resolution.brier } : null };
     });
-  const habitRows = relatedHabits.map(({ id, title }, index) => {
+  const habitRows = relatedHabits.flatMap(({ id, title }, index) => {
       const current = currentHabitGrowth.get(id);
+      if (!current) return [];
       const forecast = forecastErrors[index];
       const snapshot = snapshots[index];
       const state = snapshot?.state;
@@ -138,9 +155,9 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
           standardDeviation: Math.sqrt(state.variance),
           ratedThrough: snapshot.evidenceThrough.toISOString().slice(0, 10)
         } : null;
-      return { id, title: excerpt(title, 90), ...(current ? { current } : {}),
-        recent: { observed: current?.execution.recent.eligible ?? 0, completed: current?.execution.recent.completed ?? 0 },
-        previous: { observed: current?.execution.previous.eligible ?? 0, completed: current?.execution.previous.completed ?? 0 },
+      return { id, title: excerpt(title, 90), current,
+        recent: { observed: current.execution.recent.eligible, completed: current.execution.recent.completed },
+        previous: { observed: current.execution.previous.eligible, completed: current.execution.previous.completed },
         windowBasis: "occurred_at_not_saved_at" as const, capped: false,
         personalInitiationEstimate: personalEstimate,
         closedForecastError: forecast?.scoredCount ? { samples: forecast.scoredCount, meanLogLoss: forecast.meanLogLoss } : null,
@@ -151,8 +168,8 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
     const current = currentHabitGrowth.get(id);
     if (!current) return [];
     const { execution, naturalInitiation } = current;
-    return [{ title: excerpt(title, 90), phase: current.phaseLabel,
-      ...(profile && current.trigger ? { trigger: excerpt(current.trigger, 60) } : {}),
+    return [{ title: excerpt(title, 90), phase: current.phaseLabel, progress: current.progress,
+      ...(current.trigger ? { trigger: excerpt(current.trigger, 60) } : {}),
       minimumAction: excerpt(current.minimumAction, 70),
       execution: { today: execution.today, completed: execution.completed, eligible: execution.eligible, recent: execution.recent },
       naturalInitiation: { evidenceDays: naturalInitiation.evidenceDays, directRatingDays: naturalInitiation.directRatingDays,
@@ -160,10 +177,10 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
   }) : [];
   // A broad question needs the complete set of measured and unmeasured
   // abilities before spending the byte budget on any one detailed track.
-  const abilityOverview = asksAllAbilities ? abilityRows.map(({ abilityCode, status, overallScore, subdimension,
+  const abilityOverview = asksAllAbilities ? abilityRows.map(({ abilityCode, title, status, overallScore, subdimension,
     independentTaskCount, comparison, stale, updating, lastPerformanceOn, pendingPracticeContribution,
     weeklyPerformanceChange, weeklyTaskForms, weeklyDimensions }) => ({
-    abilityCode, status, overallScore, subdimension, independentTaskCount, comparison, stale, updating, lastPerformanceOn,
+    abilityCode, title, status, overallScore, subdimension, independentTaskCount, comparison, stale, updating, lastPerformanceOn,
     ...(pendingPracticeContribution ? { pendingPracticeContribution } : {}),
     ...(weeklyPerformanceChange.comparable ? { weeklyPerformanceChange, weeklyTaskForms, weeklyDimensions } : {})
   })).sort((a, b) => b.independentTaskCount - a.independentTaskCount) : [];
@@ -202,23 +219,19 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
   }
   for (const row of goalRows) retain(summary.goals, row, { ...row, title: excerpt(row.title, 40), stage: null, feedback: null });
   if (pinnedPractices) for (const row of feedbackRows) retainFeedback(row);
-  if (profile) {
-    // Reserve room for both kinds of evidence even with many active habits.
-    const measured = abilityOverview.filter(row => row.overallScore !== null || row.subdimension !== null);
-    for (let i = 0; i < Math.max(overviewRows.length, measured.length); i++) {
-      const habit = overviewRows[i], ability = measured[i];
-      if (habit && summary.habitOverview) retain(summary.habitOverview.items, habit);
-      if (ability && summary.abilityOverview) retain(summary.abilityOverview, ability);
-    }
-  } else {
-    if (summary.habitOverview) for (const row of overviewRows) retain(summary.habitOverview.items, row);
-    if (summary.abilityOverview) for (const row of abilityOverview) retain(summary.abilityOverview, row);
-  }
   if (!asksAllAbilities) for (const row of abilityRows) {
     const { taskCoverageNote, ...compact } = row;
     retain(summary.abilities, row, taskCoverageNote ? compact : undefined);
   }
   for (const row of habitRows) retain(summary.habits, row, { ...row, closedForecastError: null, heldOutVerdicts: [] });
+  // Named details come first. For a joint overview, neither a long habit list
+  // nor a long score history should crowd the other domain out of the budget.
+  const scores = profile ? abilityOverview.filter(row => row.overallScore !== null || row.subdimension !== null) : abilityOverview;
+  for (let i = 0; i < Math.max(overviewRows.length, scores.length); i++) {
+    const habit = overviewRows[i], ability = scores[i];
+    if (habit && summary.habitOverview) retain(summary.habitOverview.items, habit);
+    if (ability && summary.abilityOverview) retain(summary.abilityOverview, ability);
+  }
   if (!pinnedPractices) for (const row of feedbackRows) retainFeedback(row);
   summary.truncated = truncated ? true : undefined;
   return summary.habitOverview || summary.abilityOverview || summary.goals.length || summary.abilities.length ||

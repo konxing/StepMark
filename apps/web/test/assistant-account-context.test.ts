@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
+import { abilityCatalog, abilityCodes } from "@stepmark/core";
 import type { PrismaClient } from "../src/generated/prisma/client";
 import { listAssistantGoals, selectAssistantGoals, executeGoalAction } from "../src/server/goal-service";
 import { allowLinkedGoal, authorizeAccountGoal, foregroundGoalContext, optionalPersonalContext, readAccountGoals } from "../src/server/assistant-account-context";
@@ -71,6 +72,55 @@ test("an authorized overview uses a bounded batch for all requested habits, keep
   assert.equal(await readAssistantPersonalContext(db, owner, { ...body, personalGrowthContext: undefined }, [], habits), undefined);
   assert.equal(await readAssistantPersonalContext(db, owner, request("你好"), [], habits), undefined);
   assert.deepEqual(reads, []);
+});
+
+test("natural habit questions include the same progress, trigger and direct evidence as the habit page", async () => {
+  const { habits, db } = habitFixture();
+  for (const message of ["我正在养成什么习惯？", "看看我养成的习惯", "我在培养哪些习惯", "哪些习惯已经养成了？", "我的习惯执行情况呢？"]) {
+    const context = await readAssistantPersonalContext(db, owner, request(message), [], habits);
+    const first = context?.habitOverview?.items[0];
+    assert.equal(first?.execution.completed, 8, message);
+    assert.equal(first?.execution.eligible, 9);
+    assert.equal(first?.trigger, "晚饭后");
+    assert.equal(typeof first?.progress, "number");
+    assert.equal(first?.naturalInitiation.directRatingDays, 0);
+    assert.equal(context?.abilityOverview, undefined);
+    assert.equal(context?.abilities.length, 0);
+  }
+});
+
+test("a summary needs an explicit binding to this account even when called outside the HTTP route", async () => {
+  const { db, habits, reads } = habitFixture();
+  const body = { ...request("我的习惯有哪些？"), consentUserId: undefined };
+  assert.equal(await readAssistantPersonalContext(db, owner, body, [], habits), undefined);
+  assert.deepEqual(reads, []);
+});
+
+test("habit execution does not narrow an all-scores question and every catalog title supports drill-down", async () => {
+  const { habits, db } = habitFixture();
+  Object.assign(db, {
+    $transaction: async (read: (tx: unknown) => unknown) => read({
+      modelVersion: { findUnique: async () => null }, modelFitJob: { findMany: async () => [] }, $queryRaw: async () => []
+    })
+  });
+  const mixed = await readAssistantPersonalContext(db, owner, request("我的习惯执行情况和已有能力评分"), [], habits);
+  assert.equal(mixed?.habitOverview?.items[0]?.execution.completed, 8);
+  assert.ok(mixed?.abilityOverview?.some(row => row.abilityCode === "expression"));
+  const plan = await readAssistantPersonalContext(db, owner, {
+    ...request("根据我最近的表现，推荐今天练什么"), responseMode: "conversation"
+  }, [], habits);
+  assert.equal(plan?.habitOverview?.items[0]?.execution.completed, 8);
+  assert.deepEqual(plan?.abilityOverview, []);
+  for (const code of abilityCodes) {
+    const title = abilityCatalog[code].title;
+    const named = await readAssistantPersonalContext(db, owner, request("我的" + title + "现在多少分？"), [], habits);
+    assert.deepEqual(named?.abilities.map(row => row.abilityCode), [code], title);
+    assert.equal(named?.abilities[0]?.overallScore, null);
+  }
+  const followUp = await readAssistantPersonalContext(db, owner, request("那我现在多少分？"), [], habits, 0, "刚才说的是元认知。");
+  assert.equal(followUp?.abilities[0]?.abilityCode, "metacognition");
+  const unrelated = await readAssistantPersonalContext(db, owner, request("给我讲个故事"), [], habits, 0, "刚才说的是元认知。");
+  assert.equal(unrelated, undefined);
 });
 
 test("an explicit growth profile joins current account facts without importing unrelated notes or assigning traits", async () => {
