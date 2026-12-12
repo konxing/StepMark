@@ -173,7 +173,8 @@ export async function resolveHabitPredictions(
   const limit = Math.max(1, Math.min(200, options.limit ?? 50));
   const lateGraceMs = Math.max(0, options.lateGraceMs ?? PREDICTION_OUTCOME_GRACE_MS);
   const rows = await db.predictionRecord.findMany({
-    where: { status: "PENDING", targetThrough: { lt: now } },
+    where: { status: "PENDING", subjectType: "habit", targetDefinition: HABIT_NEXT_DAY_TARGET,
+      targetThrough: { lt: now } },
     orderBy: { targetThrough: "asc" },
     take: limit,
     select: {
@@ -200,9 +201,14 @@ export async function resolveHabitPredictions(
       continue;
     }
     const perSourceLimit = 4;
+    // A stalled worker must not extend the observation deadline. Bound both
+    // the reflection and the linked event, including the overflow tie check.
+    const deadline = row.targetThrough.getTime() + lateGraceMs;
+    const knownBy = new Date(Math.min(now.getTime(), deadline));
     const ratings = await readHabitSelfRatings(db, row.userId, row.subjectId, perSourceLimit, {
       from: row.targetFrom,
-      through: row.targetThrough
+      through: row.targetThrough,
+      knownBy
     });
     const reflection = ratings[ratings.length - 1];
     const latest = ratings.filter(rating => rating.atMs === reflection?.atMs);
@@ -212,11 +218,11 @@ export async function resolveHabitPredictions(
     if (!conflict && reflection?.level != null && latest.length >= perSourceLimit) {
       const at = new Date(reflection.atMs);
       conflict = (await readHabitSelfRatings(db, row.userId, row.subjectId, 1, {
-        from: at, through: at, excludeLevel: reflection.level
+        from: at, through: at, knownBy, excludeLevel: reflection.level
       })).length > 0;
     }
     if (!reflection || reflection.level === null || conflict) {
-      if (now.getTime() <= row.targetThrough.getTime() + lateGraceMs) {
+      if (now.getTime() <= deadline) {
         waiting++;
         continue;
       }

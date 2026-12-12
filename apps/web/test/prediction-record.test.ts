@@ -27,6 +27,7 @@ function fakeDb(
     habitId: string;
     initiationLevel: number;
     observedAt: Date;
+    createdAt?: Date;
     revision: number;
     timePrecision: string;
   }[]
@@ -35,9 +36,9 @@ function fakeDb(
   const db: any = {
     predictionRecord: {
       findMany: async ({ where, take }: any) => {
-        const rows = predictions.filter((row) =>
-          row.status === where.status && !where.userId ? true : row.userId === where.userId
-        );
+        assert.equal(where.subjectType, "habit");
+        assert.equal(where.targetDefinition, "habit_initiation_next_day_ordinal");
+        const rows = predictions.filter(row => row.status === where.status && (!where.userId || row.userId === where.userId));
         // Prisma returns only rows whose target window has closed.
         return rows.filter((row) => row.targetThrough < where.targetThrough.lt).slice(0, take);
       },
@@ -51,6 +52,7 @@ function fakeDb(
         if (where.event) return [];
         const range = where.observedAt ?? {};
         return reflections.filter((row) =>
+          (!where.createdAt || (row.createdAt ?? row.observedAt) <= where.createdAt.lte) &&
           (!range.gte || row.observedAt >= range.gte) &&
           (!range.lte || row.observedAt <= range.lte) &&
           row.initiationLevel !== where.initiationLevel.not
@@ -113,6 +115,19 @@ test("future windows are not scored and predictions without an outcome stay pend
 function rating(id: string, initiationLevel: number, hour = 1) {
   return { id, habitId, initiationLevel, observedAt: new Date(39 * DAY + hour * 3600_000), revision: 0, timePrecision: "exact" };
 }
+
+test("delayed settlement cannot use a backfill entered after the outcome grace period", async () => {
+  const deadline = 42 * DAY - 1;
+  const backfill = { ...rating("late", 4), createdAt: new Date(deadline + 1) };
+  for (const [at, status] of [[41, "waiting"], [43, "missing"]] as const) {
+    const { db } = fakeDb([prediction()], [backfill]);
+    assert.equal((await resolveHabitPredictions(db, { now: new Date(at * DAY) }))[status], 1);
+  }
+  const { db, updates } = fakeDb([prediction()], [backfill,
+    { ...rating("in-time", 1), createdAt: new Date(deadline) }]);
+  assert.equal((await resolveHabitPredictions(db, { now: new Date(43 * DAY) })).scored, 1);
+  assert.equal(updates[0].data.outcomeEvidenceId, "in-time");
+});
 
 test("a valid zero probability is a prediction miss and remains in the loss denominator", async () => {
   for (const probability of [0, 1e-40]) {

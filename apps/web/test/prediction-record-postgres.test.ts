@@ -112,19 +112,22 @@ test("concurrent settlement uses the owned completed event and one writer wins",
       habitId,
       opportunityKey: "daily:2026-12-11",
       occurredAt: new Date(targetAtMs + 3600_000),
+      createdAt: new Date(targetAtMs + 3600_000),
       eligible: true,
       completed: true,
       source: "test"
     }
   });
   const owned = await db.habitReflection.create({
-    data: { habitId, eventId: event.id, initiationLevel: 2, revision: 2, aiConsent: false }
+    data: { habitId, eventId: event.id, initiationLevel: 2, revision: 2, aiConsent: false,
+      createdAt: new Date(targetAtMs + 3600_000) }
   });
   await db.habitReflection.create({
     data: {
       habitId: otherHabit.id,
       initiationLevel: 4,
       observedAt: new Date(targetAtMs + 7200_000),
+      createdAt: new Date(targetAtMs + 7200_000),
       timePrecision: "exact",
       aiConsent: false
     }
@@ -236,6 +239,7 @@ test("evidence corrections invalidate evaluations without rewriting their origin
       habitId,
       initiationLevel: 2,
       observedAt: new Date(targetAtMs + 3600_000),
+      createdAt: new Date(targetAtMs + 3600_000),
       timePrecision: "exact",
       aiConsent: false
     }
@@ -280,6 +284,7 @@ test("reflection correction and deletion routes invalidate affected predictions"
       habitId,
       initiationLevel: 2,
       observedAt: new Date(targetAtMs + 3600_000),
+      createdAt: new Date(targetAtMs + 3600_000),
       timePrecision: "exact",
       aiConsent: false
     }
@@ -329,13 +334,15 @@ test("event corrections invalidate the target day's predictions in the same tran
       habitId,
       opportunityKey: "daily:2026-12-11",
       occurredAt: new Date(targetAtMs + 3600_000),
+      createdAt: new Date(targetAtMs + 3600_000),
       eligible: true,
       completed: true,
       source: "test"
     }
   });
   await db.habitReflection.create({
-    data: { habitId, eventId: event.id, initiationLevel: 2, aiConsent: false }
+    data: { habitId, eventId: event.id, initiationLevel: 2, aiConsent: false,
+      createdAt: new Date(targetAtMs + 3600_000) }
   });
   await issueHabitPredictions(db, issueInput(userId, habitId, targetAtMs, "event-correction"));
   await resolveHabitPredictions(db, { now: new Date(targetAtMs + DAY + 3600_000) });
