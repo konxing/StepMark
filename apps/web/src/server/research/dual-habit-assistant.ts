@@ -36,7 +36,7 @@ async function projectFeedback(input: AssistantFeedbackInput) {
       targetsScored: closed.scoredCount,
       meanLogLoss: closed.meanLogLoss,
       meanBrier: null,
-      meanRps: null,
+      meanRps: closed.meanRps,
       coverage: null
     },
     closed: true,

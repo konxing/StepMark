@@ -75,6 +75,20 @@ test("eight scored days make the history evaluable", async () => {
   assert.equal(diagnostics.meanLogLoss, 1);
 });
 
+test("equal mass on the realized level can hide a much larger ordinal miss", async () => {
+  const row = { modelCode: "habit", parameterVersion: "fixed", targetThrough: new Date(30 * DAY),
+    ordinalLogLoss: -Math.log(0.1), realizedLevel: 4 };
+  const near = { ...row, distribution: [0, 0, 0, 0.9, 0.1] };
+  const far = { ...row, distribution: [0.9, 0, 0, 0, 0.1] };
+  const read = (rows: unknown[]) => readHabitPredictionDiagnostics(fakeDb(rows, 0), { userId, habitId });
+  assert.equal((await read([near])).meanRps, 0.81);
+  assert.equal((await read([far])).meanRps, 3.24);
+  const perfect = { ...row, targetThrough: new Date(31 * DAY), distribution: [0, 0, 0, 0, 1], ordinalLogLoss: 0 };
+  assert.equal((await read([far, far, perfect])).meanRps, 1.62);
+  assert.equal((await read([near, row])).meanRps, null, "missing legacy forecasts must not change the denominator");
+  assert.equal((await read([perfect])).meanRps, 0);
+});
+
 function forecastFixture() {
   const rows = Array.from({ length: 8 }, (_, i) => ["INCUMBENT", "CANDIDATE"].map(predictionRole => ({
     modelCode: "habit-state-space-v1", predictionRole, parameterVersion: predictionRole,
@@ -116,6 +130,10 @@ test("assistant research feedback does not assign a pooled loss to one parameter
   const stable = await dualHabitAssistantHandler.projectFeedback(input);
   assert.equal(stable?.modelVersion, "INCUMBENT");
   assert.equal(stable?.scoredDays, 8);
+  assert.equal(stable?.score?.meanRps, null);
+  for (const row of rows) Object.assign(row, { realizedLevel: 4, distribution: [0, 0, 0, 0.9, 0.1] });
+  const measured = await dualHabitAssistantHandler.projectFeedback(input);
+  assert.ok(Math.abs(measured!.score!.meanRps! - 0.81) < 1e-12);
   rows.unshift({ ...rows[0]!, parameterVersion: "changed", ordinalLogLoss: 1.7 });
   const mixed = await dualHabitAssistantHandler.projectFeedback(input);
   assert.equal(mixed?.modelVersion, null);

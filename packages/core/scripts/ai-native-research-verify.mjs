@@ -133,7 +133,29 @@ async function main() {
   const predict = execute("volatility-predict.json");
   assertRunStatus(predict, "OK", "volatility-predict");
   const { updateAbilityLatentState } = await import("../src/ability-state-space.ts");
-  const { gradedResponseProbability } = await import("../src/ordinal.ts");
+  const { gradedResponseProbability, orderedLogLoss, rankedProbabilityScore } = await import("../src/ordinal.ts");
+  // The legacy select result above starts the test at the prior. A separate
+  // diagnostic carries the trained state across the boundary. Verify both.
+  const continuation = select.output.methodComparison.continueTrainingState;
+  assert.equal(continuation.methodVersion, "continue_training_state_v1");
+  const ordered = [...tsObservations].sort((a, b) => a.atMs - b.atMs);
+  assert.equal(ordered.length, tsStudy.distinctDays, "this fixture has one observation per day");
+  for (const [key, q] of [["candidateLoss", tsStudy.selectedQ], ["baselineLoss", selectFixture.payload.input.parameters.q]]) {
+    const parameters = { ...selectFixture.payload.input.parameters, q };
+    let prior = { mean: 0, variance: 1, lastObservationAtMs: null };
+    let loss = 0;
+    for (const [i, row] of ordered.entries()) {
+      const atMs = Math.floor(row.atMs / 86_400_000) * 86_400_000;
+      if (i >= ordered.length - tsStudy.holdoutDays) {
+        const probabilities = [0, 1, 2, 3, 4].map(level =>
+          gradedResponseProbability(level, prior.mean, parameters.discrimination, parameters.thresholds));
+        loss += orderedLogLoss(row.level, probabilities);
+      }
+      prior = updateAbilityLatentState(prior, parameters, { atMs, level: row.level }, atMs);
+    }
+    near(continuation[key], loss / tsStudy.holdoutDays, 1e-12, "continued " + key);
+  }
+  checks.push("continued volatility losses use training history and score before updating");
   const locked = predictFixture.payload.input.locked;
   let state = { mean: 0, variance: 1, lastObservationAtMs: null };
   const dayMap = new Map();
@@ -177,15 +199,19 @@ async function main() {
   const score = execute("volatility-score.json");
   assertRunStatus(score, "OK", "volatility-score");
   let lossSum = 0;
+  let rpsSum = 0;
   let baselineSum = 0;
   for (const [index, prediction] of scoreFixture.payload.input.predictions.entries()) {
     const label = scoreFixture.payload.input.labels[index];
+    rpsSum += rankedProbabilityScore(label.actual, prediction.probabilities);
     lossSum += -Math.log(Math.max(prediction.probabilities[label.actual], Number.EPSILON));
     baselineSum += -Math.log(
       Math.max(prediction.baselineProbabilities[label.actual], Number.EPSILON)
     );
   }
   near(score.metrics.meanOrdinalLogLoss, lossSum / 3, 1e-12, "meanOrdinalLogLoss");
+  near(score.metrics.meanRps, rpsSum / 3, 1e-12, "meanRps");
+  checks.push("sum-form ranked probability score matches the TypeScript reference");
   near(score.metrics.baselineMeanOrdinalLogLoss, baselineSum / 3, 1e-12, "baseline log loss");
   assert.equal(score.metrics.targetsScored, 3);
   assert.equal(score.metrics.coverage, 1);

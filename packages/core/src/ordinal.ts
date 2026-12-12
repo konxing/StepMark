@@ -78,6 +78,19 @@ export function logLossForProbability(probability: number): number {
   return -Math.log(Math.max(probability, Number.EPSILON));
 }
 
+/** Sum-form RPS, matching native-research/src/stats.rs. For five ordered
+ * levels the four cumulative errors give a total in [0, 4]. Lower is better. */
+export function rankedProbabilityScore(actual: number, probabilities: readonly number[]): number {
+  if (!isOrdinalDistribution(probabilities) || !Number.isInteger(actual) || actual < 0 || actual >= probabilities.length)
+    throw new RangeError("invalid ordinal forecast");
+  let cumulative = 0, score = 0;
+  for (let i = 0; i < probabilities.length - 1; i++) {
+    cumulative += probabilities[i]!;
+    score += (cumulative - Number(actual <= i)) ** 2;
+  }
+  return score;
+}
+
 /** Quadratic weighted kappa for equally ordered integer categories. */
 export function weightedKappa(
   actual: readonly number[],

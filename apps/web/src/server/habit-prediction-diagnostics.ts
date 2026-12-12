@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import { isOrdinalDistribution, rankedProbabilityScore } from "@stepmark/core";
 import { HABIT_NEXT_DAY_TARGET } from "./prediction-record-service";
 
 type DiagnosticsClient = Pick<PrismaClient, "predictionRecord" | "habitReflection">;
@@ -11,6 +12,8 @@ export type HabitPredictionModelDiagnostics = {
 };
 
 export type HabitPredictionDiagnostics = {
+  /** Only available for the same complete set of outcomes as log loss. */
+  meanRps: number | null;
   scoredCount: number;
   pendingCount: number;
   meanLogLoss: number | null;
@@ -73,6 +76,8 @@ export async function readHabitPredictionDiagnostics(
       modelCode: true,
       parameterVersion: true,
       ordinalLogLoss: true,
+      distribution: true,
+      realizedLevel: true,
       outcomeEvidenceId: true,
       targetThrough: true
     }
@@ -103,13 +108,21 @@ export async function readHabitPredictionDiagnostics(
     }
   >();
   const scoredDays: DailyLosses = new Map();
+  const rankedLosses: DailyLosses = new Map();
+  let complete = true;
   let lastScoredThrough: Date | null = null;
   for (const row of rows) {
     if (row.outcomeEvidenceId && excludedTargets.has(row.outcomeEvidenceId)) continue;
     const loss = row.ordinalLogLoss;
-    if (loss === null || !Number.isFinite(loss)) continue;
+    if (loss === null || !Number.isFinite(loss) || loss < 0) continue;
+    if (row.distribution != null && !isOrdinalDistribution(row.distribution, 5)) continue;
     const targetDay = row.targetThrough.toISOString().slice(0, 10);
     addLoss(scoredDays, targetDay, loss);
+    const level = row.realizedLevel;
+    if (level !== null && Number.isInteger(level) && level >= 0 && level < 5 &&
+        isOrdinalDistribution(row.distribution, 5)) {
+      addLoss(rankedLosses, targetDay, rankedProbabilityScore(level, row.distribution));
+    } else complete = false;
     if (!lastScoredThrough || row.targetThrough > lastScoredThrough) {
       lastScoredThrough = row.targetThrough;
     }
@@ -135,6 +148,7 @@ export async function readHabitPredictionDiagnostics(
     scoredCount: scoredDays.size,
     pendingCount,
     meanLogLoss: meanDailyLoss(scoredDays),
+    meanRps: complete ? meanDailyLoss(rankedLosses) : null,
     lastScoredThrough: lastScoredThrough?.toISOString() ?? null,
     evaluable: models.some((model) => model.scoredCount >= MIN_EVALUABLE_DAYS),
     models
