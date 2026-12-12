@@ -66,11 +66,15 @@ export function initializeAbilitySummary(invoke, { stopDictation, recheckSession
       const view = describeAbilityScore(item);
       const card = document.createElement("div");
       const body = document.createElement("dd");
-      if (view.trackLabel) body.append(textElement("span", view.trackLabel, "ability-track-label"));
+      if (view.trackLabel) body.append(textElement("span", `专项 · ${view.trackLabel}`, "ability-track-label"));
       body.append(textElement("strong", entries ? view.scoreText : "—", view.score === null ? "ability-unrated" : ""));
       if (entries) body.append(textElement("span", view.statusText));
       if (item.coverage && !view.trackLabel)
         body.append(textElement("span", `已覆盖 ${item.coverage.observed}/${item.coverage.required} 项`));
+      if (view.score !== null && item.scoreBasis) {
+        body.append(textElement("span", item.scoreBasis.conditions, "ability-score-source"));
+        if (item.scoreBasis.breakdown) body.append(textElement("span", item.scoreBasis.breakdown, "ability-score-source"));
+      }
       card.append(textElement("dt", item.title), body);
       return card;
     }));

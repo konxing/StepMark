@@ -249,7 +249,6 @@
 
 .home-abilities-grid strong { font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .home-abilities-grid small, .home-abilities-status { font-size: .8125rem; color: var(--muted); }
-.home-abilities-grid .home-ability-track { width: 100%; color: var(--text); }
 .home-abilities-grid .ability-unrated { color: var(--muted); font-size: .9375rem; font-weight: 500; }
 .home-abilities-status { margin-block: .125rem 0; }
 .home-abilities-status-failed { color: var(--warning); }
@@ -406,8 +405,8 @@
 .home-abilities-grid dd { min-height: 3.375rem; gap: .125rem .25rem; margin-top: .25rem; }
 .home-abilities-grid strong { font-size: 1.75rem; letter-spacing: -.045em; line-height: 1.25; }
 .home-abilities-grid .ability-unrated { font-size: 1.625rem; }
-.home-abilities-grid dd > small { width: 100%; font-size: .625rem; line-height: 1.6; }
-.home-abilities-grid .home-ability-track { color: var(--muted); font-size: .625rem; }
+.home-abilities-grid dd > small { width: 100%; font-size: .75rem; line-height: 1.5; }
+.home-abilities-grid dt .home-ability-track { display: inline; margin-left: .5em; color: var(--accent); font-weight: 500; }
 .home-ability-unit { color: var(--muted); font-size: .6875rem; }
 .home-ability-delta { display: inline-flex; gap: .25rem; align-items: baseline; color: var(--accent); font-size: .6875rem; }
 .home-ability-delta span { color: var(--muted); font-size: .625rem; }
@@ -445,7 +444,6 @@
   .home-abilities-grid dd { min-height: 2.625rem; }
   .home-abilities-grid strong { font-size: 1.375rem; }
   .home-abilities-status { margin-block: .25rem 0; }
-  .home-abilities-grid .home-ability-track { display: block; }
   .home-abilities-grid .home-ability-delta { display: none; }
 }
 
@@ -465,4 +463,17 @@
   .home-abilities-header .home-abilities-compact { grid-column: 1/-1; grid-row: 2; font-size: .75rem; }
   .home-abilities-actions { flex-wrap: wrap; }
   .home-abilities-actions a, .home-abilities-actions button { min-height: 2.25rem; padding-inline: .375rem; }
+}
+@media (max-width: 47rem) {
+  .workbench-view-chat > .home-abilities { max-height: 44dvh; }
+  .home-abilities-header:has(.home-abilities-expand[aria-expanded="true"]) .home-abilities-compact { display: none; }
+  #home-ability-basis .home-abilities-grid { margin-block: .375rem 0; }
+  #home-ability-basis .home-abilities-grid dd { gap: 0 .25rem; margin-top: .125rem; }
+  .workbench-view-chat:has(#home-ability-basis:not([hidden])) {
+    & .assistant-empty-icon { display: none; }
+    & .assistant-empty, & .assistant-transcript-content:has(.assistant-empty) { padding-block: .25rem; }
+    & .assistant-empty h2 { font-size: 1.25rem; margin-block: 0 .25rem; }
+    & .assistant-suggestions { margin-top: .5rem; gap: .25rem; }
+    & .assistant-suggestions button { padding-inline: .5rem; font-size: .875rem; }
+  }
 }

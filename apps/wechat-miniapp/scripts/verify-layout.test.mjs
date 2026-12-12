@@ -242,6 +242,7 @@ test("home and detail share ability values while visibility and reads follow the
     ability("thinking", { overallScore: 0, evidenceStatus: "forming" }),
     ability("expression", {
       evidenceStatus: "forming", stale: true, lastChangeReason: "source_correction", pendingPractice: 0.037,
+      scoreBasis: { conditions: "AI 协作 · 3 个任务 · 2 天", breakdown: "任务表现 72.40 · 练习预测 +0.04（待验证）" },
       coverage: { observed: 1, required: 5, labels: ["准确性"], missingLabels: ["简洁性"] },
       displayedTrack: { label: "准确性", score: 72.438, pendingPractice: 0.037 },
       evidence: [{ id: "evidence", label: "准确性", observedOn: "2026-12-01", rubric: "natural", level: 3 }]
@@ -270,6 +271,8 @@ test("home and detail share ability values while visibility and reads follow the
   });
   const view = makePage(page);
   await view.readHomeAbilities();
+  assert.deepEqual(view.data.homeAbilityRows[1].scoreBasis, summary.abilities[1].scoreBasis);
+  assert.equal(view.data.homeAbilityRows[0].scoreBasis, null);
   const display = view.data.homeAbilityRows.map(({ scoreText, statusText, trackLabel }) => [scoreText, statusText, trackLabel]);
   assert.deepEqual(display.slice(0, 3), [
     ["0.0 / 100", "初步估计", ""],
@@ -300,6 +303,7 @@ test("home and detail share ability values while visibility and reads follow the
   assert.deepEqual(detail.data.rows.slice(0, 3).map(({ scoreText, statusText, trackLabel }) => [scoreText, statusText, trackLabel]), display.slice(0, 3));
   assert.equal(detail.data.rows[1].detailScoreText, "72.44 / 100");
   assert.equal(detail.data.rows[1].pendingPractice, "0.04");
+  assert.deepEqual(detail.data.rows[1].scoreBasis, summary.abilities[1].scoreBasis);
   assert.equal(detail.data.rows[1].lastChange, "源材料更正后重新估计");
   assert.equal(detail.data.rows[1].evidence[0].level, 3);
   assert.equal(detail.data.rows[3].unavailableForecast, "预测准确性、校准程度");

@@ -79,9 +79,11 @@
         <view class="ability-overview-grid">
           <view wx:for="{{homeAbilityRows || homeAbilityPlaceholders}}" wx:key="abilityCode" class="ability-overview-item">
             <text class="ability-overview-title">{{item.title}}</text>
-            <text wx:if="{{item.trackLabel}}" class="ability-track-label">{{item.trackLabel}}</text>
+            <text wx:if="{{item.trackLabel}}" class="ability-track-label">专项 · {{item.trackLabel}}</text>
             <text class="ability-overview-score {{item.scored ? '' : 'ability-unrated'}}">{{homeAbilityRows ? item.scoreText : '—'}}</text>
             <text wx:if="{{homeAbilityRows}}" class="meta">{{item.statusText}}</text>
+            <text wx:if="{{item.scoreBasis}}" class="meta">{{item.scoreBasis.conditions}}</text>
+            <text wx:if="{{item.scoreBasis.breakdown}}" class="meta">{{item.scoreBasis.breakdown}}</text>
           </view>
         </view>
         <view wx:if="{{homeAbilityBusy && !homeAbilityRows}}" class="meta ability-message" aria-live="polite">正在读取能力概览…</view>

@@ -63,23 +63,24 @@ export default function AbilitySummary({
         </div>
       </header>
       <div id="home-ability-basis" hidden={!expanded}>
-      <p className="home-abilities-status">整体分依据可比任务表现，专项分只反映对应范围。完成习惯不会直接提高能力分。</p>
+      <p className="home-abilities-status">专项分只反映该项表现。练习预测还需新任务验证。</p>
       <dl className="home-abilities-grid" style={{ gridTemplateColumns: `repeat(${selectedCodes.length}, minmax(0, 1fr))` }} aria-busy={status === "loading"}>
         {selectedCodes.map((code) => {
           const item = abilities?.find((entry) => entry.abilityCode === code);
           const scaled = item?.scale === "0_100" ? item : null;
           const track = scaled?.overallScore == null ? scaled?.displayedTrack : null;
-          const score = scaled?.overallScore ?? null;
+          const score = scaled?.overallScore ?? track?.score ?? null;
           return (
             <div key={code}>
-              <dt>{abilityDisplayNames[code]}</dt>
+              <dt>{abilityDisplayNames[code]}{track && <span className="home-ability-track">专项 · {track.label}</span>}</dt>
               <dd>
-                {track && <small className="home-ability-track">{track.label} · {formatAbilityScore(track.score)}</small>}
                 <strong className={score === null ? "ability-unrated" : undefined}>
-                  {score === null ? (track ? "整体未评估" : "未评估") : score.toFixed(1)}
+                  {score === null ? "未评估" : score.toFixed(1)}
                 </strong>
                 {score !== null && <span className="home-ability-unit">/ 100</span>}
                 {scaled && <small>{abilityStatusLabel(scaled)} · 已覆盖 {scaled.coverage.observed}/{scaled.coverage.required} 项</small>}
+                {score !== null && scaled?.scoreBasis && <small>{scaled.scoreBasis.conditions}</small>}
+                {score !== null && scaled?.scoreBasis?.breakdown && <small>{scaled.scoreBasis.breakdown}</small>}
               </dd>
             </div>
           );

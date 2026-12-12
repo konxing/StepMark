@@ -31,6 +31,7 @@ function displayAbility(item) {
     abilityCode: item.abilityCode,
     title: item.title,
     scored: score !== null,
+    scoreBasis: score !== null ? scaled?.scoreBasis ?? null : null,
     scoreText: formatScore(score, 1),
     trackLabel: track?.label ?? "",
     statusText: [item.updating && "正在更新证据", state, coverage].filter(Boolean).join(" · ")
@@ -59,7 +60,7 @@ function displayAbilityDetails(items) {
       uncovered: item.coverage.missingLabels.filter((label) => !unavailableForecast.includes(label)).join("、"),
       unavailableForecast: unavailableForecast.join("、"),
       comparison: item.scope?.label ?? "",
-      counts: `${item.independentTaskCount} 个独立任务 · ${item.observedDayCount} 个表现日`,
+      counts: `${item.independentTaskCount} 个不同任务 · ${item.observedDayCount} 个表现日`,
       lastPerformanceAt: item.lastPerformanceAt?.slice(0, 10) ?? "",
       lastChange: changeLabels[item.lastChangeReason] ?? "",
       pendingPractice: pendingPractice != null ? pendingPractice.toFixed(2) : "",

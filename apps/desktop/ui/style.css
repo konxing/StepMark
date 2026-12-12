@@ -534,7 +534,20 @@ svg {
 }
 .ability-summary-grid > div { border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; background: var(--page); }
 .ability-summary-grid strong { font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
-.ability-summary-grid dd > span:last-child { font-size: 11px; }
+.ability-summary-grid dd > .ability-score-source { width: 100%; line-height: 1.5; font-size: 12px; }
+@media (max-height: 620px) {
+  .ability-summary-grid > div { padding: 6px 10px; }
+  .ability-summary-grid dt { font-weight: 600; }
+  .ability-summary-grid dd { gap: 0 6px; }
+  .ability-summary-grid strong { font-size: 1.1rem; }
+  .ability-summary-grid dd span { font-size: .8rem; }
+  .chat-scroll:has(#ability-evidence[open]) .welcome {
+    padding-block: 0;
+    & h2, & p, & .examples small { display: none; }
+    & .examples { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; border: none; margin: 0 auto; }
+    & .examples button { padding: 4px 10px; grid-template-columns: 22px 1fr 8px; gap: 4px; border: 1px solid var(--line); border-radius: 10px; }
+  }
+}
 .navigation button { min-height: 40px; border-radius: 10px; }
 .habit-card, .goal-card { border-radius: 14px; }
 .habit-signals { display: grid; gap: 3px; padding: 10px 14px; background: var(--page); border-radius: 10px; }

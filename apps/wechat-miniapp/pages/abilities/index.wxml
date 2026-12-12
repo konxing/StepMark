@@ -18,11 +18,13 @@
         <text wx:if="{{!item.trackLabel}}" class="ability-detail-score {{item.scored ? '' : 'ability-detail-unrated'}}">{{item.detailScoreText}}</text>
       </view>
       <view wx:if="{{item.trackLabel}}" class="ability-detail-partial">
-        <text>{{item.trackLabel}}</text>
+        <text>专项 · {{item.trackLabel}}</text>
         <text class="ability-detail-score">{{item.detailScoreText}}</text>
         <text class="meta">综合分尚在形成</text>
       </view>
       <text class="meta">{{item.statusText}}{{item.trackLabel ? '' : ' · ' + item.coverageText}}</text>
+      <text wx:if="{{item.scoreBasis}}" class="meta">{{item.scoreBasis.conditions}}</text>
+      <text wx:if="{{item.scoreBasis.breakdown}}" class="meta">{{item.scoreBasis.breakdown}}</text>
       <text wx:if="{{item.comparison}}" class="meta">范围 {{item.comparison}}</text>
       <text wx:if="{{item.lastPerformanceAt}}" class="meta">最近表现 {{item.lastPerformanceAt}}</text>
       <button class="ability-detail-toggle" bindtap="toggleAbility" data-code="{{item.abilityCode}}"
@@ -31,8 +33,8 @@
         <text wx:if="{{item.covered}}" class="meta">已覆盖 {{item.covered}}</text>
         <text wx:if="{{item.uncovered}}" class="meta">待覆盖 {{item.uncovered}}</text>
         <text wx:if="{{item.unavailableForecast}}" class="meta">{{item.unavailableForecast}}暂未评分，尚无可核验的事前预测和独立结算来源。</text>
-        <text class="meta">{{item.counts}}</text>
-        <text wx:if="{{item.pendingPractice}}" class="meta">待表现验证的习惯贡献 {{item.pendingPractice}} 分</text>
+        <text wx:if="{{!item.scoreBasis}}" class="meta">{{item.counts}}</text>
+        <text wx:if="{{!item.scoreBasis && item.pendingPractice}}" class="meta">待表现验证的习惯贡献 {{item.pendingPractice}} 分</text>
         <text wx:if="{{item.lastChange}}" class="meta">最近变化 {{item.lastChange}}</text>
         <text wx:if="{{item.delta}}" class="meta">{{item.weeklyDimensions}}近 7 天对比此前 7 天（仅 {{item.weeklyTaskForms}}）：{{item.delta}} 分</text>
         <text wx:else class="meta">暂无足够依据比较两周同类任务的表现</text>
