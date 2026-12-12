@@ -58,6 +58,65 @@ test("habit records preserve progress on a legacy-token error and keep timestamp
   assert.equal((text(list).match(/发生时间未明确/gu) ?? []).length, 5);
 });
 
+test("habit filters preserve open cards, reveal a receipt target and reset with the account", async () => {
+  const nodes = new Map();
+  const node = (textContent = "") => ({
+    textContent, value: "", hidden: false, events: {}, children: [], dataset: {},
+    setAttribute(name, value) { this[name] = String(value); },
+    addEventListener(name, handler) { this.events[name] = handler; },
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+    focus() {}
+  });
+  const el = id => { if (!nodes.has(id)) nodes.set(id, node()); return nodes.get(id); };
+  const source = read("ui/account.js");
+  const setup = source.slice(source.indexOf("export function initializeAccountPanel")).replace("export ", "");
+  const shown = [];
+  let owner = "first";
+  const habits = [{ id: "h1", title: "写作", growth: { minimumAction: "记录 1 段", trigger: "晚饭后", needsFeedback: true } }];
+  const invoke = async command => ({
+    get_status: { signedIn: true }, get_me: { user: { id: owner } }, get_habits: { habits }
+  })[command];
+  const panel = runInNewContext(setup + "\ninitializeAccountPanel(invoke)", {
+    invoke, el, document: { createElement: () => node() }, localHabitClock: () => ({}),
+    textElement: (_, text) => node(text), status() {}, habitDetails: (_, id) => ({ showRecords: () => shown.push(id) })
+  });
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  await tick();
+  assert.equal(el("habit-filters").hidden, true);
+  habits.push({ id: "h2", title: "练习", action: "练习 Code", cue: "午饭后" });
+  panel.invalidateHabits();
+  await tick();
+  assert.equal(el("habit-filters").hidden, false);
+  const [first, second] = el("habit-list").children;
+  const details = first.children.at(-1);
+  details.open = true;
+  const search = value => {
+    el("habit-search").value = value;
+    el("habit-search").events.input();
+    return [first.hidden, second.hidden];
+  };
+  assert.deepEqual(search("记录 1"), [false, true]);
+  assert.deepEqual(search("晚饭"), [false, true]);
+  assert.deepEqual(search(" code "), [true, false]);
+  el("habit-needs-feedback").events.click();
+  assert.equal(second.hidden, true);
+  assert.deepEqual(search(""), [false, true]);
+  assert.equal(first.children.at(-1), details);
+  assert.equal(details.open, true);
+  await panel.showHabitRecord({ habitId: "h2", eventId: "event" });
+  assert.deepEqual(shown, ["h2"]);
+  assert.equal(second.hidden, false);
+  search("午饭");
+  el("habit-needs-feedback").events.click();
+  owner = "second";
+  el("refresh").events.click();
+  await tick();
+  assert.equal(el("habit-search").value, "");
+  assert.equal(el("habit-needs-feedback")["aria-pressed"], "false");
+  assert.ok(el("habit-list").children.every(card => !card.hidden));
+});
+
 test("a delayed desktop history read cannot replace a conversation started while it waited", async () => {
   const source = read("ui/app.js");
   const restore = source.match(/async function restoreHistory\(earlier = false\) \{[\s\S]*?\n\}/u)?.[0];

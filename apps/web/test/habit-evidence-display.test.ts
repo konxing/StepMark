@@ -1,7 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { habitEvidenceSummary } from "../src/app/dashboard/habit-evidence-display";
+import { filterHabits, habitEvidenceSummary } from "../src/app/dashboard/habit-evidence-display";
 import { habitRecordExcerpts } from "../src/server/habit-service";
+
+test("habit search matches the displayed plan and trusts the server's feedback flag only", () => {
+  const a = { title: "先列假设", action: "写下第二个解释", cue: "每天晚饭后",
+    growth: { minimumAction: "写 1 个反例", trigger: "复盘时", needsFeedback: true } };
+  const b = { title: "写下复盘", action: "打开 Markdown", cue: "完成任务时",
+    growth: { execution: { completed: 8, eligible: 9 }, needsFeedback: false } };
+  const c = { title: "复盘前深呼吸", action: "深吸气", cue: null,
+    growth: { freshness: { status: "historical" as const } } };
+  const rows = [a, b, c];
+  assert.deepEqual(filterHabits(rows, "复盘", false), rows);
+  assert.deepEqual(filterHabits(rows, "复盘", true), [a]);
+  assert.deepEqual(filterHabits(rows, "  mARKdown ", false), [b]);
+  assert.deepEqual(filterHabits(rows, "写 1", false), [a]);
+  assert.deepEqual(filterHabits(rows, "晚饭", true), [a]);
+  assert.deepEqual(filterHabits(rows, "深吸气", true), []);
+  assert.deepEqual(filterHabits(rows, "", true), [a]);
+  assert.deepEqual(filterHabits(rows, "", false), rows);
+});
 
 test("event history returns only bounded user excerpts with their linked reflection", () => {
   const source = "我".repeat(159) + "🙂追加";

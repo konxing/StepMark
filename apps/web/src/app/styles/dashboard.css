@@ -17,6 +17,11 @@
 .dashboard-panel :is(input, select, textarea):not([type="checkbox"], [type="radio"]) { min-width: 0; }
 .text-button { border: 0; background: transparent; color: var(--accent); }
 .text-button:hover { text-decoration: underline; text-underline-offset: .2em; }
+#habit-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .75rem; }
+#habit-search { flex: 1 1 10.75rem; }
+#habit-needs-feedback { background: var(--page); border-color: var(--separator); white-space: nowrap; }
+#habit-needs-feedback[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+#habit-clear-filters { padding-inline: .25rem; margin-left: auto; }
 .habit-row { padding: .875rem 0; border-top: 1px solid var(--separator); }
 .habit-row h3 { margin: 0 0 .375rem; }
 .habit-row p { margin: .375rem 0; color: var(--muted); }

@@ -18,6 +18,8 @@ export async function readHabitGrowthSummaries(db: Pick<Prisma.TransactionClient
     })[0];
     return [habit.id, { habitId: habit.id, phase: progress.stage, progress: progress.progress,
       phaseLabel: habitEstimateStageLabel(progress), policyVersion: progress.policyVersion,
+      needsFeedback: progress.reviewDue || progress.evidenceStale ||
+        (progress.execution.completed > 0 && progress.naturalInitiation.evidenceDays === 0),
       evidenceBasis: progress.evidenceBasis, directRatingDays: progress.directRatingDays, inferredDays: progress.inferredDays,
       evidenceLevel: progress.evidenceLevel, note: progress.note, ratedDays: progress.evidenceCount,
       evidenceSpanDays: progress.evidenceSpanDays, evidenceStale: progress.evidenceStale,

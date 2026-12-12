@@ -406,6 +406,10 @@ svg {
 .segments button { min-width: 62px; min-height: 30px; padding-block: 3px; border: 0; background: transparent; }
 .segments button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .segments button:hover:not([aria-pressed="true"]) { background: var(--hover); }
+#habit-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 12px 6px; }
+#habit-search { min-width: 0; flex: 1 1 190px; min-height: 36px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--input-border); background: var(--surface); }
+#habit-search::placeholder { color: var(--muted); }
+#habit-needs-feedback[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
 .habit-list:not(:empty) { display: grid; margin-top: 12px; border-top: 1px solid var(--line); }
 .habit-card { display: grid; gap: 4px; padding-block: 12px; border-bottom: 1px solid var(--line); }
 .habit-card h3 { font-size: 1.0667rem; font-weight: 600; }

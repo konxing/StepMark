@@ -23,7 +23,7 @@ import { useAbilityEvidence } from "./use-ability-evidence";
 import { WorkbenchIcon, type WorkbenchIconName } from "./workbench-icon";
 import { abilityDisplayNames } from "./ability-labels";
 import type { GoalSummaryRow } from "./goal-view-types";
-import { habitEvidenceSummary, type HabitEvidenceDisplay } from "./habit-evidence-display";
+import { filterHabits, habitEvidenceSummary, type HabitEvidenceDisplay } from "./habit-evidence-display";
 
 type WorkbenchView = "assistant" | "goals" | "habits" | "ability";
 
@@ -77,6 +77,15 @@ type DueHabitReview = {
 
 export default function DashboardClient({ email, userId }: { email: string; userId: string }) {
   const [habits, setHabits] = useState<Habit[]>([]);
+  const [habitSearch, setHabitSearch] = useState("");
+  const [feedbackOnly, setFeedbackOnly] = useState(false);
+  const habitFiltersActive = habits.length > 1 && Boolean(habitSearch.trim() || feedbackOnly);
+  const feedbackHabits = filterHabits(habits, habitSearch, true);
+  const visibleHabits = !habitFiltersActive ? habits : feedbackOnly ? feedbackHabits : filterHabits(habits, habitSearch, false);
+  function clearHabitFilters() {
+    setHabitSearch("");
+    setFeedbackOnly(false);
+  }
   const [showManual, setShowManual] = useState(false);
   const [showCorrections, setShowCorrections] = useState(false);
   const [dueReviews, setDueReviews] = useState<DueHabitReview[]>([]);
@@ -197,6 +206,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
     if (!result.ok) throw new Error("LOAD_FAILED");
     const data = (await result.json()) as { habits: Habit[] };
     setHabits(data.habits);
+    if (data.habits.length < 2) clearHabitFilters();
     setHabitsLoaded(true);
     if (goalResult.ok) {
       const page = await goalResult.json() as { items: GoalSummaryRow[] };
@@ -272,6 +282,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
       setTitle("");
       setAction("");
       setCue("");
+      clearHabitFilters();
       await load();
       setMessage("习惯已添加。");
     } catch {
@@ -398,6 +409,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
         eventResponse.json() as Promise<{ events: OpportunityEvent[] }>
       ]);
       if (request !== detailRequest.current) return;
+      if (habitFiltersActive && !visibleHabits.some(habit => habit.id === id)) clearHabitFilters();
       setSelected(id);
       setReflectionEventId(eventId);
       setInsights(report);
@@ -665,7 +677,21 @@ export default function DashboardClient({ email, userId }: { email: string; user
                 </article>
               )}
               <article className="dashboard-panel">
-                <h2>培养中的习惯 <span className="section-count">{habits.length}</span></h2>
+                <h2>培养中的习惯 <span className="section-count" role="status">
+                  {habitFiltersActive ? `${visibleHabits.length} / ${habits.length}` : habits.length}
+                </span></h2>
+                {habits.length > 1 && (
+                  <div id="habit-filters" role="search" aria-label="筛选习惯">
+                    <input id="habit-search" type="search" autoComplete="off" aria-label="搜索习惯名称、触发情境或行动"
+                      placeholder="搜名称、触发或行动" value={habitSearch} onChange={event => setHabitSearch(event.target.value)} />
+                    <button id="habit-needs-feedback" type="button" aria-pressed={feedbackOnly} aria-controls="habit-list"
+                      onClick={() => setFeedbackOnly(active => !active)}>待反馈 {feedbackHabits.length}</button>
+                    {habitFiltersActive && <button id="habit-clear-filters" type="button" className="text-button" onClick={() => {
+                      clearHabitFilters();
+                      document.getElementById("habit-search")?.focus();
+                    }}>清除筛选</button>}
+                  </div>
+                )}
                 {!habitsLoaded ? (
                   <p>正在读取习惯…</p>
                 ) : habits.length === 0 ? (
@@ -673,8 +699,9 @@ export default function DashboardClient({ email, userId }: { email: string; user
                     <p>和 AI 聊聊想改变的事，一起找到适合你的练习。</p>
                     <button type="button" onClick={showComposer}>与 AI 设计习惯</button></div>
                 ) : (
-                  <div className="habits-list">
-                    {habits.map((h) => (
+                  <div className="habits-list" id="habit-list">
+                    {!visibleHabits.length && <p className="notice" role="status">没有符合筛选条件的习惯。</p>}
+                    {visibleHabits.map((h) => (
                       <div className="habit-row" key={h.id}>
                         <div className="habit-row-heading"><span className="habit-row-icon"><WorkbenchIcon name="leaf" /></span><h3>{h.title}</h3></div>
                         {h.growth && <span className="habit-formation-stage">{h.growth.phaseLabel ?? ({ collecting_evidence: "积累证据", developing: "形成中", maintaining: "保持中",
@@ -757,7 +784,10 @@ export default function DashboardClient({ email, userId }: { email: string; user
                 habitTitle={habits.find((habit) => habit.id === selected)?.title ?? "习惯"}
                 eventId={reflectionEventId}
                 revision={detailRevision}
-                onEvidenceChanged={() => setTrainingRevision((value) => value + 1)}
+                onEvidenceChanged={() => {
+                  setTrainingRevision((value) => value + 1);
+                  void load().catch(() => setMessage("习惯列表暂未更新，请稍后刷新。"));
+                }}
               />
             )}
             {selected && insights && <HabitInsightsPanel insights={insights} />}

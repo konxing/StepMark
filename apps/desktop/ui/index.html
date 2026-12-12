@@ -190,7 +190,12 @@
                   <button id="refresh" type="button" class="quiet" hidden>刷新</button>
                 </div>
               </header>
-              <p id="list-hint" class="subtle">连接 StepMark 账号后查看已记录的习惯。</p>
+              <div id="habit-filters" role="search" aria-label="筛选习惯" hidden>
+                <input id="habit-search" type="search" aria-label="搜索习惯名称、触发情境或行动" placeholder="搜名称、触发或行动" autocomplete="off" />
+                <button id="habit-needs-feedback" class="quiet" type="button" aria-pressed="false" aria-controls="habit-list">待反馈</button>
+                <button id="habit-clear-filters" class="text-button" type="button" hidden>清除筛选</button>
+              </div>
+              <p id="list-hint" class="subtle" role="status">连接 StepMark 账号后查看已记录的习惯。</p>
               <div id="habit-list" class="habit-list"></div>
               <p id="habit-status" class="status-line" role="status"></p>
               <button id="habit-login" type="button" class="primary">连接 StepMark 账号</button>

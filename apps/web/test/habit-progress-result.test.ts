@@ -99,5 +99,6 @@ test("morning no-opportunity, evening completion and its retelling produce one c
   assert.deepEqual(summary.execution, detail.execution);
   assert.deepEqual(summary.naturalInitiation, detail.naturalInitiation);
   assert.deepEqual(summary.freshness, detail.freshness);
+  assert.equal(summary.needsFeedback, true, "completion without a startup report is easy to find");
   assert.equal(summary.progress, detail.progress);
 });

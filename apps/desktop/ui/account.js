@@ -189,6 +189,44 @@ export function initializeAccountPanel(invoke, { onHabitFeedback } = {}) {
   let habitListDirty = true;
   let habitLoad = null;
   let habitDetailsById = new Map();
+  let habitRows = [];
+  let feedbackOnly = false;
+
+  function resetHabitFilters() {
+    el("habit-search").value = "";
+    feedbackOnly = false;
+    filterHabits();
+  }
+
+  function filterHabits() {
+    const query = el("habit-search").value.trim().toLowerCase();
+    const active = Boolean(query || feedbackOnly);
+    let count = 0, feedbackCount = 0;
+    for (const row of habitRows) {
+      const matches = !query || row.fields.some(value => value.includes(query));
+      if (matches && row.needsFeedback) feedbackCount++;
+      row.card.hidden = !matches || (feedbackOnly && !row.needsFeedback);
+      if (!row.card.hidden) count++;
+    }
+    const total = habitRows.length;
+    el("habit-filters").hidden = total < 2;
+    el("habit-needs-feedback").textContent = "待反馈 " + feedbackCount;
+    el("habit-needs-feedback").setAttribute("aria-pressed", String(feedbackOnly));
+    el("habit-clear-filters").hidden = !active;
+    el("list-hint").textContent = active
+      ? (count ? `显示 ${count} / ${total} 项习惯` : "没有符合筛选条件的习惯。")
+      : !total ? "当前没有未归档习惯。" : total === 50 ? "显示最多 50 项未归档习惯。" : "";
+  }
+
+  el("habit-search").addEventListener("input", filterHabits);
+  el("habit-needs-feedback").addEventListener("click", () => {
+    feedbackOnly = !feedbackOnly;
+    filterHabits();
+  });
+  el("habit-clear-filters").addEventListener("click", () => {
+    resetHabitFilters();
+    el("habit-search").focus();
+  });
 
   function presentAccountError(error) {
     const message = "暂时无法同步账号。检查网络与服务器连接后可重试。";
@@ -221,6 +259,8 @@ export function initializeAccountPanel(invoke, { onHabitFeedback } = {}) {
     if (sessionChanged || !connected) {
       markHabitsDirty();
       habitDetailsById.clear();
+      habitRows = [];
+      resetHabitFilters();
       el("habit-list").replaceChildren();
     }
     if (!connected) {
@@ -241,16 +281,15 @@ export function initializeAccountPanel(invoke, { onHabitFeedback } = {}) {
   }
 
   function renderHabits(habits) {
-    el("list-hint").textContent = habits.length
-      ? (habits.length === 50 ? "显示最多 50 项未归档习惯。" : "")
-      : "当前没有未归档习惯。";
     const detailsById = new Map();
-    const cards = habits.map((habit) => {
+    habitRows = habits.map((habit) => {
       const card = document.createElement("article");
       card.className = "habit-card";
       card.append(textElement("h3", habit.title ?? "未命名习惯"));
-      if (habit.action) card.append(textElement("p", habit.action));
-      if (habit.cue) card.append(textElement("p", "触发情境：" + habit.cue));
+      const action = habit.growth?.minimumAction || habit.action;
+      const trigger = habit.growth?.trigger || habit.cue;
+      if (action) card.append(textElement("p", action));
+      if (trigger) card.append(textElement("p", "触发情境：" + trigger));
       const details = habitDetails(invoke, habit.id, habitDetailsById.get(habit.id)?.open);
       detailsById.set(habit.id, details);
       const growth = habit.growth;
@@ -273,10 +312,14 @@ export function initializeAccountPanel(invoke, { onHabitFeedback } = {}) {
         card.append(feedback);
       }
       card.append(details);
-      return card;
+      const fields = [habit.title, habit.cue, habit.action, growth?.trigger, growth?.minimumAction]
+        .filter(value => typeof value === "string").map(value => value.toLowerCase());
+      return { card, fields, needsFeedback: growth?.needsFeedback === true, id: habit.id };
     });
     habitDetailsById = detailsById;
-    el("habit-list").replaceChildren(...cards);
+    if (habitRows.length < 2) resetHabitFilters();
+    else filterHabits();
+    el("habit-list").replaceChildren(...habitRows.map(row => row.card));
   }
 
   function markHabitsDirty() {
@@ -323,6 +366,7 @@ export function initializeAccountPanel(invoke, { onHabitFeedback } = {}) {
     try {
       if (habitListDirty || habitLoad) await readHabits();
       if (owner !== accountId || el("view-habits").hidden) return;
+      if (habitRows.some(row => row.id === change.habitId && row.card.hidden)) resetHabitFilters();
       const details = habitDetailsById.get(change.habitId);
       if (!details) {
         status("habit-status", "这条记录所属的习惯不在当前列表。", true);
