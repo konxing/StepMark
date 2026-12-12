@@ -1,0 +1,47 @@
+{
+  "source": "habitwalk",
+  "includedPeople": 31,
+  "heldOut": 652,
+  "eligible": {
+    "people": 27,
+    "targets": 571,
+    "metrics": {
+      "last": {
+        "mae": 4.82624,
+        "rmse": 8.71016
+      },
+      "median": {
+        "mae": 4.48671,
+        "rmse": 8.23356
+      },
+      "slow": {
+        "mae": 6.21364,
+        "rmse": 8.9788
+      },
+      "standard": {
+        "mae": 4.92163,
+        "rmse": 7.62781
+      },
+      "fast": {
+        "mae": 4.81474,
+        "rmse": 7.86602
+      },
+      "combined": {
+        "mae": 4.81479,
+        "rmse": 7.50417
+      },
+      "weighted12": {
+        "mae": 5.6436,
+        "rmse": 8.6431
+      }
+    }
+  },
+  "issued": {
+    "people": 0,
+    "targets": 0,
+    "metrics": null
+  },
+  "coverageOfEligible": 0,
+  "coverageOfAll": 0,
+  "productionFormulaChanged": false
+}

@@ -1,0 +1,76 @@
+{
+  "source": "edgren",
+  "includedPeople": 184,
+  "heldOut": 3565,
+  "eligible": {
+    "people": 156,
+    "targets": 3015,
+    "metrics": {
+      "last": {
+        "mae": 4.88467,
+        "rmse": 10.87411
+      },
+      "median": {
+        "mae": 4.47397,
+        "rmse": 10.15934
+      },
+      "slow": {
+        "mae": 5.70007,
+        "rmse": 9.89838
+      },
+      "standard": {
+        "mae": 4.72593,
+        "rmse": 9.15937
+      },
+      "fast": {
+        "mae": 4.70039,
+        "rmse": 9.80714
+      },
+      "combined": {
+        "mae": 4.61657,
+        "rmse": 9.22118
+      },
+      "weighted12": {
+        "mae": 5.1322,
+        "rmse": 9.53145
+      }
+    }
+  },
+  "issued": {
+    "people": 1,
+    "targets": 1,
+    "metrics": {
+      "last": {
+        "mae": 6.25,
+        "rmse": 6.25
+      },
+      "median": {
+        "mae": 12.5,
+        "rmse": 12.5
+      },
+      "slow": {
+        "mae": 13.3826,
+        "rmse": 13.3826
+      },
+      "standard": {
+        "mae": 11.35357,
+        "rmse": 11.35357
+      },
+      "fast": {
+        "mae": 8.06025,
+        "rmse": 8.06025
+      },
+      "combined": {
+        "mae": 10.83211,
+        "rmse": 10.83211
+      },
+      "weighted12": {
+        "mae": 14.3977,
+        "rmse": 14.3977
+      }
+    }
+  },
+  "coverageOfEligible": 0.00033,
+  "coverageOfAll": 0.00028,
+  "productionFormulaChanged": false
+}

@@ -1,0 +1,99 @@
+{
+  "synthetic": true,
+  "seed": 42,
+  "persons": 100,
+  "calibrationPersonCount": 70,
+  "evaluationPersonCount": 30,
+  "days": 60,
+  "splitDay": 42,
+  "trainRowCount": 1260,
+  "testRowCount": 540,
+  "rowCount": 6000,
+  "parameters": {
+    "q": 0.05,
+    "discrimination": 1.2,
+    "thresholds": [
+      -1.5,
+      -0.5,
+      0.5,
+      1.5
+    ]
+  },
+  "calibrationMetrics": {
+    "candidate": {
+      "ordinalLogLoss": 1.3503392285336484,
+      "mae": 0.959047619047619,
+      "rmse": 1.399149401464707,
+      "weightedKappa": 0.5853488784316598,
+      "intervalCoverage": null,
+      "intervalWidth": null
+    },
+    "baselines": {
+      "last": {
+        "ordinalLogLoss": 1.55544261226065,
+        "mae": 1.2383333333333333,
+        "rmse": 1.7593965415665085,
+        "weightedKappa": 0.4289006027542779,
+        "intervalCoverage": null,
+        "intervalWidth": null
+      },
+      "median": {
+        "ordinalLogLoss": 1.412067988877413,
+        "mae": 1.046904761904762,
+        "rmse": 1.5160255055022436,
+        "weightedKappa": 0.5321148079236342,
+        "intervalCoverage": null,
+        "intervalWidth": null
+      },
+      "ewma": {
+        "ordinalLogLoss": 1.3892851972813496,
+        "mae": 0.9997619047619047,
+        "rmse": 1.4434581492275516,
+        "weightedKappa": 0.5598673856538001,
+        "intervalCoverage": null,
+        "intervalWidth": null
+      }
+    }
+  },
+  "metrics": {
+    "candidate": {
+      "ordinalLogLoss": 1.2526318419550844,
+      "mae": 0.8666666666666667,
+      "rmse": 1.36218778278017,
+      "weightedKappa": 0.6442046816004083,
+      "intervalCoverage": null,
+      "intervalWidth": null
+    },
+    "baselines": {
+      "last": {
+        "ordinalLogLoss": 1.4661302058689742,
+        "mae": 1.1203703703703705,
+        "rmse": 1.7325853086794463,
+        "weightedKappa": 0.486487247537856,
+        "intervalCoverage": null,
+        "intervalWidth": null
+      },
+      "median": {
+        "ordinalLogLoss": 1.284690236000403,
+        "mae": 0.8944444444444445,
+        "rmse": 1.4459393973264372,
+        "weightedKappa": 0.6260598834128246,
+        "intervalCoverage": null,
+        "intervalWidth": null
+      },
+      "ewma": {
+        "ordinalLogLoss": 1.306942703287212,
+        "mae": 0.9092592592592592,
+        "rmse": 1.409623012382047,
+        "weightedKappa": 0.6061999951065549,
+        "intervalCoverage": null,
+        "intervalWidth": null
+      }
+    }
+  },
+  "limitations": [
+    "Synthetic ordinal state-space benchmark only; not real StepMark user validation.",
+    "Candidate is not promoted unless it beats simple baselines on independent holdout data.",
+    "No causal, clinical or population-norm interpretation."
+  ]
+}

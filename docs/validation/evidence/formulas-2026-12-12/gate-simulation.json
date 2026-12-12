@@ -1,0 +1,47 @@
+{
+  "source": "simulation",
+  "includedPeople": 100,
+  "heldOut": 1800,
+  "eligible": {
+    "people": 100,
+    "targets": 300,
+    "metrics": {
+      "last": {
+        "mae": 25.91667,
+        "rmse": 37.4444
+      },
+      "median": {
+        "mae": 21.33333,
+        "rmse": 32.27486
+      },
+      "slow": {
+        "mae": 21.34851,
+        "rmse": 28.17137
+      },
+      "standard": {
+        "mae": 21.08351,
+        "rmse": 28.90836
+      },
+      "fast": {
+        "mae": 23.79441,
+        "rmse": 33.049
+      },
+      "combined": {
+        "mae": 21.44806,
+        "rmse": 29.09807
+      },
+      "weighted12": {
+        "mae": 20.89395,
+        "rmse": 28.31961
+      }
+    }
+  },
+  "issued": {
+    "people": 0,
+    "targets": 0,
+    "metrics": null
+  },
+  "coverageOfEligible": 0,
+  "coverageOfAll": 0,
+  "productionFormulaChanged": false
+}
