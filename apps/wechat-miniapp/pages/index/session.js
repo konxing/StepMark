@@ -94,6 +94,7 @@ const sessionHandlers = {
       inactiveGoals: [],
       goalDetailOpen: {},
       selectedGoalId: "",
+      selectedGoalTitle: "",
       goalsBusy: false,
       goalsNextOffset: null,
       goalStatus: "",

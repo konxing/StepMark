@@ -106,7 +106,7 @@
         <view class="chat-consent">
           <view class="consent-label">
             <text class="field-title">允许向 AI 发送内容</text>
-            <text class="meta">向服务器配置的第三方 AI 服务商发送你提交的消息、最近对话、习惯名称以及目标、阶段、困难和进展摘要。本设备记住此账户的授权，可随时关闭。</text>
+            <text class="meta">向服务器配置的第三方 AI 服务商发送你提交的消息、最近对话、习惯名称以及目标、阶段、困难和进展摘要。可在对话中请 AI 新建目标、记录进展，保存结果以回执为准。本设备记住此账户的授权，可随时关闭。</text>
           </view>
           <switch checked="{{chatConsent}}" disabled="{{chatBusy || !chatConsentUser}}" color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}"
             aria-label="允许向 AI 发送内容" bindchange="onChatConsent"/>
@@ -144,6 +144,11 @@
       </scroll-view>
       <button wx:if="{{chatHasNewReply}}" class="progress-button" bindtap="scrollToLatestChat">查看最新消息</button>
       <view class="chat-compose">
+        <view wx:if="{{selectedGoalId}}" class="chat-goal">
+          <text class="meta">当前目标{{selectedGoalTitle ? ' · ' + selectedGoalTitle : ''}}</text>
+          <button wx:if="{{!chatBusy && !chatPending}}" class="text-button" disabled="{{voiceActive}}"
+            bindtap="clearGoalSelection">取消关联目标</button>
+        </view>
         <textarea value="{{chatInput}}" maxlength="16000" auto-height="true" disabled="{{chatBusy || chatPending || voiceActive}}"
           class="chat-textarea" focus="{{chatFocus}}" bindinput="onChatInput" bindblur="onChatBlur"
           cursor-spacing="84" adjust-position="true" show-confirm-bar="false"
@@ -208,7 +213,7 @@
           <view class="chat-consent">
             <view class="consent-label">
               <text class="field-title">允许向 AI 发送内容</text>
-              <text class="meta">发送当前内容与相关对话、习惯和目标摘要。本设备按账户记住设置。</text>
+              <text class="meta">发送当前内容与相关对话、习惯和目标摘要。可请 AI 新建目标、记录进展，保存结果以回执为准。本设备按账户记住设置。</text>
             </view>
             <switch checked="{{chatConsent}}" disabled="{{chatBusy || !chatConsentUser}}" color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}"
               aria-label="允许向 AI 发送内容" bindchange="onChatConsent"/>
@@ -224,7 +229,7 @@
           <view class="chat-consent">
             <view class="consent-label">
               <text class="field-title">使用长期成长摘要</text>
-              <text class="meta">允许 AI 使用与你相关的长期成长摘要和已核对反馈。</text>
+              <text class="meta">允许 AI 按需使用你的长期成长摘要，包括目标阶段、习惯执行与启动情况、能力表现和已核对反馈。</text>
             </view>
             <switch checked="{{personalGrowth}}" disabled="{{chatBusy || !chatConsentUser}}" color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}"
               aria-label="使用长期成长摘要" bindchange="onPersonalGrowthConsent"/>

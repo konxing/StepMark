@@ -46,4 +46,12 @@ function permitsOriginalRequest(pending, data, researchGrantAt) {
     (!pending.body.recordGrowthEvidence || data.recordGrowthEvidence) && (!pending.body.personalGrowthContext || data.personalGrowth === true);
 }
 
-module.exports = { freezeChatRequest, permitsOriginalRequest, boundedChatHistory };
+function goalPrompt(title) {
+  return `聊聊我的目标「${title}」：现在的进展和下一步。`;
+}
+
+function withoutGoalPrefill({ chatInput, selectedGoalId, selectedGoalTitle }) {
+  return selectedGoalId && selectedGoalTitle && chatInput === goalPrompt(selectedGoalTitle) ? "" : chatInput;
+}
+
+module.exports = { freezeChatRequest, permitsOriginalRequest, boundedChatHistory, goalPrompt, withoutGoalPrefill };

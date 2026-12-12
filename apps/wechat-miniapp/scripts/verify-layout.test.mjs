@@ -572,6 +572,43 @@ test("research formatter shows native no_action without treating unavailable rec
   assert.equal(render({ decision: "recommend", selectedCandidateId: "stale", available: false }), "");
 });
 
+test("goal discussion protects drafts, identifies the attached goal, and can be cancelled without losing edits", (t) => {
+  const originalWx = globalThis.wx;
+  globalThis.wx = { pageScrollTo() {}, setStorageSync() {} };
+  t.after(() => { globalThis.wx = originalWx; });
+  const client = {
+    ...page, data: { ...structuredClone(page.data), chatConsentUser: "owner", chatInput: "这是尚未发出的原话" },
+    setData(update) { Object.assign(this.data, update); }
+  };
+  const discuss = (id, title) => client.discussGoal({ currentTarget: { dataset: { id, title } } });
+  discuss("a", "练琴");
+  assert.equal(client.data.chatInput, "这是尚未发出的原话");
+  assert.ok(!client.data.selectedGoalId);
+  assert.match(client.data.goalStatus, /草稿/);
+  client.onChatInput({ detail: { value: "" } });
+  discuss("a", "练琴");
+  assert.equal(client.data.selectedGoalId, "a");
+  assert.equal(client.data.selectedGoalTitle, "练琴");
+  assert.equal(client.data.chatConsent, false);
+  assert.equal(client.data.recordGrowthEvidence, false);
+  client.clearGoalSelection();
+  assert.equal(client.data.chatInput, "");
+  discuss("a", "练琴");
+  client.onChatInput({ detail: { value: "今天练了半小时" } });
+  discuss("b", "阅读");
+  assert.equal(client.data.selectedGoalId, "a");
+  client.data.chatPending = true;
+  client.clearGoalSelection();
+  assert.equal(client.data.selectedGoalId, "a");
+  client.data.chatPending = false;
+  client.clearGoalSelection();
+  assert.equal(client.data.chatInput, "今天练了半小时");
+  assert.equal(client.data.selectedGoalId, "");
+  assert.equal(client.data.selectedGoalTitle, "");
+  assert.match(wxml, /selectedGoalTitle/);
+  assert.match(wxml, /bindtap="clearGoalSelection"/);
+});
+
 test("retries preserve the mini-program request and resolve a lost response by its original ID", async (t) => {
   const originalWx = globalThis.wx;
   let auth = "fixture-token";
@@ -584,7 +621,7 @@ test("retries preserve the mini-program request and resolve a lost response by i
     ...page,
     data: { ...structuredClone(page.data), authenticated: true, chatAvailability: "ready",
       chatConsentUser: "user-a", chatConsent: true, recordGrowthEvidence: true,
-      chatInput: "我核对了两份报告", selectedGoalId: "goal-a" },
+      chatInput: "我核对了两份报告", selectedGoalId: "goal-a", selectedGoalTitle: "报告核对" },
     setData(update) { Object.assign(this.data, update); },
     async api(path, method, payload) {
       if (method === "POST") {
@@ -599,6 +636,10 @@ test("retries preserve the mini-program request and resolve a lost response by i
   };
   await user.sendChat();
   const original = posts[0];
+  user.discussGoal({ currentTarget: { dataset: { id: "goal-b", title: "阅读" } } });
+  user.clearGoalSelection();
+  assert.equal(user.data.selectedGoalId, "goal-a");
+  assert.equal(user.data.selectedGoalTitle, "报告核对");
   user.data.selectedGoalId = "goal-b";
   user.data.chatInput = "另一条消息";
   await user.sendChat();
@@ -608,6 +649,8 @@ test("retries preserve the mini-program request and resolve a lost response by i
   assert.equal(posts.length, 2);
   assert.deepEqual(reads, Array(2).fill("/api/v1/assistant?requestId=" + original.requestId));
   assert.equal(user.data.chatMessages.at(-1).text, "已处理");
+  assert.equal(user.data.selectedGoalId, "");
+  assert.equal(user.data.selectedGoalTitle, "");
 
   user.data.chatInput = "我做了第二轮对照";
   await user.sendChat();

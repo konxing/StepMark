@@ -1,6 +1,20 @@
 import type { AssistantHistory } from "@stepmark/contracts";
 import type { PracticeReference } from "@/lib/assistant-practice";
 
+export type GoalDiscussion = { id: string; title: string; text: string; fromLink?: boolean };
+
+export function withoutGoalPrefill(draft: string, selectedGoal: GoalDiscussion): string {
+  return draft === selectedGoal.text ? "" : draft;
+}
+
+export function canDiscussGoal(state: {
+  draft: string; selectedGoal?: GoalDiscussion | undefined; draftsReady: boolean;
+  locked: boolean; habitFeedback: string | null;
+}): boolean {
+  return state.draftsReady && !state.locked && !state.habitFeedback &&
+    (!state.draft.trim() || state.draft === state.selectedGoal?.text);
+}
+
 type SendPermissions = {
   userId: string;
   consent: boolean;

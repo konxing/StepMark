@@ -27,6 +27,8 @@ Page({
       { label: "回顾结果", prompt: "帮我梳理这次行动、结果和下一步：" }
     ],
     chatInput: "",
+    selectedGoalId: "",
+    selectedGoalTitle: "",
     chatFocus: false,
     chatBusy: false,
     chatConsent: false,

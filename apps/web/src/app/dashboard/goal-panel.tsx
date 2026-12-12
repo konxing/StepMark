@@ -159,7 +159,7 @@ export default function GoalPanel({ revision, onViewHabit }: { revision: number;
   function discuss(goal: GoalSummaryRow, fromLink = false) {
     window.dispatchEvent(
       new CustomEvent("stepmark:discuss-goal", {
-        detail: { id: goal.id, text: `聊聊我的目标「${goal.title}」：现在的进展和下一步。`, fromLink }
+        detail: { id: goal.id, title: goal.title, text: `聊聊我的目标「${goal.title}」：现在的进展和下一步。`, fromLink }
       })
     );
   }
@@ -216,6 +216,7 @@ export default function GoalPanel({ revision, onViewHabit }: { revision: number;
             </p>
             </div>
             <div className="goal-actions">
+              <button type="button" className="goal-discuss" onClick={() => discuss(goal)}>与 AI 讨论</button>
               <button type="button" className="goal-open" aria-expanded={detail?.goal.id === goal.id}
                 aria-label={`查看目标「${goal.title}」详情`} title="查看详情"
                 onClick={(event) => {
@@ -238,7 +239,6 @@ export default function GoalPanel({ revision, onViewHabit }: { revision: number;
                 menu.open = false;
                 menu.querySelector("summary")?.focus();
               }}>
-              <button type="button" onClick={() => discuss(goal)}>与 AI 讨论</button>
               {goal.status === "ACTIVE" && (
                 <button
                   type="button"

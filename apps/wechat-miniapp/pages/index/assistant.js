@@ -1,5 +1,5 @@
 const { getAccessToken } = require("./session");
-const { freezeChatRequest, permitsOriginalRequest } = require("./assistant-send-state");
+const { freezeChatRequest, permitsOriginalRequest, withoutGoalPrefill } = require("./assistant-send-state");
 const { markdownBlocks } = require("../../lib/chat-markdown");
 const assistantEndpoint = "/api/v1/assistant";
 const activeResearchStatuses = new Set(["PENDING", "CLAIMED"]);
@@ -178,7 +178,7 @@ const assistantHandlers = {
     this.chatScrollTop = undefined;
     this.chatReadingHistory = false;
     if (updatePage) this.setData({
-      chatPending: false, chatBusy: false, chatInput: "", chatFocus: false, selectedGoalId: "",
+      chatPending: false, chatBusy: false, chatInput: "", chatFocus: false, selectedGoalId: "", selectedGoalTitle: "",
       chatStopping: false,
       chatConsent: false, chatConsentUser: "", recordGrowthEvidence: false,
       researchConsent: false, researchBusy: false, researchDecision: null,
@@ -244,7 +244,7 @@ const assistantHandlers = {
   saveAssistantDraft() {
     if (!this.data.chatConsentUser) return;
     try { wx.setStorageSync(workspaceKey(this.data.chatConsentUser), {
-      draft: this.data.chatInput, pendingAnalysis: this.pendingAnalysis || [],
+      draft: withoutGoalPrefill(this.data), pendingAnalysis: this.pendingAnalysis || [],
       researchReceipt: this.researchReceiptRequestId && this.researchReceiptGrantAt
         ? { requestId: this.researchReceiptRequestId, grantAt: this.researchReceiptGrantAt } : null
     }); } catch { /* Draft remains available while this page is open. */ }
@@ -679,7 +679,7 @@ const assistantHandlers = {
         chatStatus: "",
         chatPending: false,
         chatInput: "",
-        selectedGoalId: ""
+        selectedGoalId: "", selectedGoalTitle: ""
       });
       if (result.analysisRequestId) {
         const analysis = { requestId: result.analysisRequestId, sourceId: requestId };
@@ -705,6 +705,7 @@ const assistantHandlers = {
       if (attempt.stopped) {
         this.pendingChat = null;
         this.setData({ chatPending: false, chatInput: streamedText ? "" : message,
+          ...(streamedText ? { selectedGoalId: "", selectedGoalTitle: "" } : {}),
           chatStatusKind: "notice", chatStatus: streamedText ? "已停止生成，部分回复已保留。" : "已停止生成。",
           chatMessages: this.data.chatMessages.map(item => item.id === streamedId ? { ...item, streaming: false } : item) });
         this.saveAssistantDraft();

@@ -372,6 +372,7 @@
 
 .assistant-feedback-context { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; font-size: .875rem; }
 .assistant-feedback-context small { flex-basis: 100%; color: var(--muted); }
+.assistant-feedback-context span { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 35rem) and (min-height: 36rem) {
   .assistant-compose { grid-template-columns: minmax(0, 1fr); }
   .assistant-compose textarea { min-height: 3rem; }

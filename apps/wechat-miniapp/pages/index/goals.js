@@ -1,5 +1,11 @@
 const { getAccessToken } = require("./session");
 const { newGoalPages, acceptGoalPage } = require("./goal-pages");
+const { goalPrompt, withoutGoalPrefill } = require("./assistant-send-state");
+
+function goalSelectionLocked(page) {
+  return page.pendingChat || page.activeChatAttempt || page.dictation ||
+    page.data.chatBusy || page.data.chatPending || page.data.voiceActive;
+}
 
 const GOAL_STATUS_TEXT = {
   PENDING: "待开始",
@@ -143,18 +149,32 @@ const goalHandlers = {
   },
   discussGoal(event) {
     const { id, title } = event.currentTarget.dataset;
-    if (!title) return;
-    if (this.pendingChat) {
-      this.setData({ goalStatus: "请先查看原请求，或明确发起新请求。" });
+    if (!id || !title) return;
+    if (!this.data.chatConsentUser || goalSelectionLocked(this)) {
+      const goalStatus = !this.data.chatConsentUser ? "请先确认当前账户，再讨论目标。" :
+        "请先处理原请求或结束语音输入，再讨论目标。";
+      this.setData({ goalStatus });
+      wx.showToast?.({ title: goalStatus, icon: "none" });
       return;
     }
-    this.stopDictation?.(true);
-    this.setData({
-      chatInput: `聊聊我的目标「${title}」：现在的进展和下一步。`,
-      selectedGoalId: id,
-      goalStatus: "已在对话中预填目标讨论内容，确认授权后发送即可。"
-    });
+    if (withoutGoalPrefill(this.data).trim()) {
+      const message = "已保留原草稿和关联。请先发送或清空草稿，再讨论目标。";
+      this.setData({ goalStatus: message, chatStatusKind: "notice", chatStatus: message });
+    } else {
+      this.setData({
+        chatInput: goalPrompt(title), selectedGoalId: id, selectedGoalTitle: title,
+        goalStatus: "", chatStatus: ""
+      });
+    }
     wx.pageScrollTo?.({ selector: "#section-chat", duration: 220 });
+  },
+  clearGoalSelection() {
+    if (goalSelectionLocked(this)) return;
+    this.setData({
+      chatInput: withoutGoalPrefill(this.data), selectedGoalId: "", selectedGoalTitle: "",
+      goalStatus: "", chatStatus: ""
+    });
+    this.saveAssistantDraft();
   },
   dismissGoalPlan() {
     if (!this.goalPlanWrite) this.setData({ goalPlanProposal: null });

@@ -1,10 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chatRequestHistory, mergeChatHistory, upsertChatMessage } from "../src/app/dashboard/assistant-message-state";
+import { canDiscussGoal, withoutGoalPrefill } from "../src/app/dashboard/assistant-send-state";
+
+test("goal discussion waits for account drafts and never reassigns user text or an outstanding request", () => {
+  const ready = { draft: "", draftsReady: true, locked: false, habitFeedback: null };
+  const goal = { id: "goal-a", title: "练琴", text: "聊聊我的目标「练琴」" };
+  assert.equal(canDiscussGoal(ready), true);
+  assert.equal(canDiscussGoal({ ...ready, draftsReady: false }), false);
+  assert.equal(canDiscussGoal({ ...ready, draft: "我刚走了五公里" }), false);
+  assert.equal(canDiscussGoal({ ...ready, locked: true }), false);
+  assert.equal(canDiscussGoal({ ...ready, habitFeedback: "阅读" }), false);
+  assert.equal(canDiscussGoal({ ...ready, draft: goal.text, selectedGoal: goal }), true);
+  assert.equal(canDiscussGoal({ ...ready, draft: goal.text + "补充", selectedGoal: goal }), false);
+  assert.equal(withoutGoalPrefill(goal.text, goal), "");
+  assert.equal(withoutGoalPrefill("昨天读了十页", goal), "昨天读了十页");
+});
 
 test("a slow history page preserves turns sent while it was loading", () => {
   const current = [{ id: "new:user", role: "user" as const, text: "new" }];
-  const merged = mergeChatHistory(current, [{ id: "old:assistant", role: "assistant" as const, text: "old" }]);
+  const merged = mergeChatHistory<import("../src/app/dashboard/assistant-message-state").ChatMessage>(current,
+    [{ id: "old:assistant", role: "assistant", text: "old" }]);
   assert.deepEqual(merged.map(item => item.id), ["old:assistant", "new:user"]);
 });
 

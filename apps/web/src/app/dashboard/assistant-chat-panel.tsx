@@ -6,7 +6,10 @@ import { aiErrorMessage } from "@/lib/ai-errors";
 import WorkEvidencePanel from "./work-evidence-panel";
 import { useDictation } from "./use-dictation";
 import { WorkbenchIcon } from "./workbench-icon";
-import { freezeChatRequest, permitsOriginalRequest, type PendingChatRequest } from "./assistant-send-state";
+import {
+  canDiscussGoal, freezeChatRequest, permitsOriginalRequest, withoutGoalPrefill,
+  type GoalDiscussion, type PendingChatRequest
+} from "./assistant-send-state";
 import AssistantPracticeCard from "./assistant-practice-card";
 import type { AssistantPracticeProposal, PracticeReference } from "@/lib/assistant-practice";
 import type { AssistantGoalPlanProposal } from "@stepmark/contracts";
@@ -234,10 +237,12 @@ export default function AssistantChatPanel({
   const [historyHost, setHistoryHost] = useState<HTMLElement | null>(null);
   const analysisPolls = useRef(new Set<string>());
   const [draft, setDraft] = useState("");
+  const [draftOwner, setDraftOwner] = useState<string | null>(null);
   const [habitFeedback, setHabitFeedback] = useState<string | null>(null);
   const { start: startDictation, stop: stopDictation, cancel: cancelDictation, phase: dictationPhase,
     notice: dictationNotice, active: dictating } = useDictation(setDraft, 16000);
-  const [selectedGoalId, setSelectedGoalId] = useState<string>();
+  const [requestedGoal, setRequestedGoal] = useState<GoalDiscussion>();
+  const [selectedGoal, setSelectedGoal] = useState<GoalDiscussion>();
   const [selectedPractice, setSelectedPractice] = useState<PracticeReference>();
   const [growthEvidenceTarget, setGrowthEvidenceTarget] = useState<PracticeReference>();
   const [preferences, setPreferences] = useState(defaultPreferences);
@@ -265,20 +270,25 @@ export default function AssistantChatPanel({
     const compose = (event: Event) => {
       const title = (event as CustomEvent<{ title?: string }>).detail?.title;
       if (typeof title === "string" && title.trim() && !activeRequest.current && !retry) {
-        setHabitFeedback(title);
+        if (selectedGoal) setNotice("请先发送当前目标的消息或取消关联目标，再反馈习惯。", "info");
+        else setHabitFeedback(title);
         onReturnToChat();
         requestAnimationFrame(() => document.getElementById("assistant-message")?.focus());
       }
     };
     window.addEventListener("stepmark-chat-compose", compose);
     return () => window.removeEventListener("stepmark-chat-compose", compose);
-  }, [onReturnToChat, retry]);
+  }, [onReturnToChat, retry, selectedGoal]);
 
   useEffect(() => {
-    if (!consentUser) return;
+    if (!consentUser) { setDraftOwner(null); return; }
     const controller = new AbortController();
     const taskOwner = consentUser;
-    try { setDraft(localStorage.getItem(`stepmark-chat-draft:${taskOwner}`) ?? ""); } catch {}
+    const switchingAccounts = lastOwner.current !== null;
+    let saved = "";
+    try { saved = localStorage.getItem(`stepmark-chat-draft:${taskOwner}`) ?? ""; } catch {}
+    setDraft(current => switchingAccounts ? saved : current || saved);
+    setDraftOwner(taskOwner);
     setHistoryBusy(true);
     void fetch(`${assistantEndpoint}?view=history`, { signal: controller.signal, cache: "no-store" }).then(async response => {
       if (!response.ok) return;
@@ -295,9 +305,10 @@ export default function AssistantChatPanel({
     return () => controller.abort();
   }, [consentUser]);
   useEffect(() => {
-    if (!consentUser) return;
-    try { localStorage.setItem(`stepmark-chat-draft:${consentUser}`, draft); } catch {}
-  }, [draft, consentUser]);
+    if (!consentUser || draftOwner !== consentUser) return;
+    const saved = selectedGoal ? withoutGoalPrefill(draft, selectedGoal) : draft;
+    try { localStorage.setItem(`stepmark-chat-draft:${consentUser}`, saved); } catch {}
+  }, [draft, consentUser, draftOwner, selectedGoal]);
 
   function rememberAnalysisParents(items: Bubble[]) {
     for (const item of items) {
@@ -620,9 +631,10 @@ export default function AssistantChatPanel({
     analysisParents.current.clear();
     setHistoryCursor(null);
     setRetry(null);
-    setDraft("");
+    if (!consentUser) setDraft("");
     setHabitFeedback(null);
-    setSelectedGoalId(undefined);
+    setSelectedGoal(undefined);
+    setRequestedGoal(undefined);
     setBusy(false);
     setResearchBusy(false);
     followsLatest.current = true;
@@ -655,18 +667,41 @@ export default function AssistantChatPanel({
 
   useEffect(() => {
     function prefill(event: Event) {
-      const detail = (event as CustomEvent<{ id: string; text: string; fromLink?: boolean }>).detail;
-      if (!retry && !activeRequest.current && typeof detail?.text === "string" &&
-          typeof detail.id === "string" && !(detail.fromLink && draft.trim())) {
-        cancelDictation();
-        setDraft(detail.text.trim().slice(0, 16000));
-        setSelectedGoalId(detail.id);
-        onReturnToChat();
-      }
+      const detail = (event as CustomEvent<GoalDiscussion>).detail;
+      if (typeof detail?.text !== "string" || !detail.text.trim() ||
+          typeof detail.id !== "string" || !detail.id.trim()) return;
+      setRequestedGoal({
+        id: detail.id, text: detail.text.trim().slice(0, 16000),
+        title: typeof detail.title === "string" ? detail.title.trim() : "",
+        fromLink: detail.fromLink === true
+      });
     }
     window.addEventListener("stepmark:discuss-goal", prefill);
     return () => window.removeEventListener("stepmark:discuss-goal", prefill);
-  }, [retry, draft, cancelDictation, onReturnToChat]);
+  }, []);
+
+  // A goal deep link may resolve before the account and its saved draft.
+  useEffect(() => {
+    if (!requestedGoal) return;
+    const draftsReady = !!consentUser && draftOwner === consentUser;
+    const locked = !!retry || !!activeRequest.current || dictating;
+    if (!draftsReady && availability === "checking") return;
+    setRequestedGoal(undefined);
+    if (!canDiscussGoal({ draft, selectedGoal, draftsReady, locked, habitFeedback })) {
+      if (!requestedGoal.fromLink) {
+        onReturnToChat();
+        setNotice(locked ? "请先处理当前请求或结束语音输入，再讨论目标。" :
+          !draftsReady ? "请先确认当前账户，再讨论目标。" :
+          "已保留原草稿和关联。请先发送或清空草稿、取消习惯关联，再讨论目标。", "info");
+      }
+      return;
+    }
+    setSelectedGoal(requestedGoal);
+    setDraft(requestedGoal.text);
+    setNotice("");
+    onReturnToChat();
+    requestAnimationFrame(() => document.getElementById("assistant-message")?.focus());
+  }, [requestedGoal, draft, draftOwner, consentUser, selectedGoal, retry, dictating, availability, habitFeedback, onReturnToChat]);
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -677,7 +712,7 @@ export default function AssistantChatPanel({
 
     const permissions = { userId: consentUser, ...preferences, researchGrantAt: researchGrantAt.current };
     const pending = retry ?? { body: freezeChatRequest({
-      ...permissions, message, selectedGoalId, selectedPractice, growthEvidenceTarget,
+      ...permissions, message, selectedGoalId: selectedGoal?.id, selectedPractice, growthEvidenceTarget,
       history: chatRequestHistory(messages),
       historyRefs: messages.filter(item => !item.kind || item.kind === "message")
         .map(item => item.id).filter(id => /^[0-9a-f-]{36}:(?:user|assistant)$/iu.test(id)).slice(-128)
@@ -806,7 +841,7 @@ export default function AssistantChatPanel({
       setRetry(null);
       setDraft("");
       setHabitFeedback(null);
-      setSelectedGoalId(undefined);
+      setSelectedGoal(undefined);
       setGrowthEvidenceTarget(undefined);
       const researchVisible = !pending.body.consentToResearch || researchAllowed.current;
       const followUp = researchVisible && typeof data.followUp === "string" ? data.followUp.trim() : "";
@@ -866,6 +901,7 @@ export default function AssistantChatPanel({
       <span>
         允许向服务器配置的第三方 AI
         服务商发送我提交的消息、最近对话、习惯名称，以及目标、阶段、困难和进展摘要。
+        可在对话中请 AI 新建目标、记录进展，保存结果以回执为准。
         本浏览器记住此账户的授权，可随时关闭。
       </span>
     </label>
@@ -995,7 +1031,20 @@ export default function AssistantChatPanel({
               {notice.text}
             </p>
           )}
-          {(selectedGoalId || selectedPractice || growthEvidenceTarget || retry) && !busy && (
+          {selectedGoal && (
+            <div className="assistant-feedback-context">
+              <span>当前目标{selectedGoal.title && ` · ${selectedGoal.title}`}</span>
+              {!busy && !retry && (
+                <button type="button" className="text-button" disabled={dictating} onClick={() => {
+                  setDraft(current => withoutGoalPrefill(current, selectedGoal));
+                  setSelectedGoal(undefined);
+                  setNotice("");
+                  document.getElementById("assistant-message")?.focus();
+                }}>取消关联目标</button>
+              )}
+            </div>
+          )}
+          {(selectedPractice || growthEvidenceTarget || retry) && !busy && (
             <div className="assistant-inline-actions assistant-associations">
               {retry ? (
                 <button
@@ -1010,15 +1059,6 @@ export default function AssistantChatPanel({
                 </button>
               ) : (
                 <>
-                  {selectedGoalId && (
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => setSelectedGoalId(undefined)}
-                    >
-                      取消关联目标
-                    </button>
-                  )}
                   {selectedPractice && (
                     <button
                       type="button"
@@ -1149,7 +1189,7 @@ export default function AssistantChatPanel({
                         changePreferences({ ...preferences, personalGrowth: event.target.checked })
                       }
                     />
-                    <span>允许 AI 使用本人相关的长期成长摘要和已核对反馈。</span>
+                    <span>允许 AI 按需使用我的长期成长摘要，包括目标阶段、习惯执行与启动情况、能力表现和已核对反馈。</span>
                   </label>
                   <label className="assistant-consent">
                     <input

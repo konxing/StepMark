@@ -20,7 +20,12 @@ test("goal panel exposes the required quick actions and discuss entry", () => {
     assert.ok(panel.includes(label), `missing quick action ${label}`);
   }
   assert.ok(panel.includes("stepmark:discuss-goal"), "discuss must prefill the assistant");
+  assert.ok(panel.indexOf("与 AI 讨论") < panel.indexOf('className="goal-more"'), "discussion should be a visible action on each active goal");
   assert.ok(chat.includes("stepmark:discuss-goal"), "assistant must accept the prefill event");
+  assert.ok(panel.includes("title: goal.title"), "the composer needs a human-readable label");
+  assert.ok(chat.includes("selectedGoal.title") && chat.includes("取消关联目标"));
+  assert.ok(chat.includes("canDiscussGoal(") && chat.includes("withoutGoalPrefill("));
+  assert.ok(chat.includes("draftOwner !== consentUser"), "wait for the owner's stored draft before saving or accepting deep links");
 });
 
 test("dashboard mounts the goal panel and chat refreshes it after goal changes", () => {

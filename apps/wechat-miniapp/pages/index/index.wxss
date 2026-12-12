@@ -300,6 +300,19 @@
 .chat-compose:focus-within {
   border-color: var(--accent);
 }
+.chat-goal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chat-goal .meta {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.chat-goal button {
+  flex-shrink: 0;
+}
 .chat-textarea {
   width: 100%;
   min-width: 0;
