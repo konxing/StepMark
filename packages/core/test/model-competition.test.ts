@@ -47,6 +47,56 @@ test("a candidate that does not beat the incumbent is not declared an improvemen
   assert.equal(result.weights!.find((row) => row.id === "last-value")?.weight, 1);
 });
 
+test("equal predictions retain the incumbent even when averaging 0.2 rounds upward", () => {
+  const uniform = Array.from({ length: 8 }, () => [0.2, 0.2, 0.2, 0.2, 0.2]);
+  const result = comparePredictionCandidates(
+    ["a", "b", "incumbent"].map((id) => candidate(id, uniform)),
+    { incumbentId: "incumbent" }
+  );
+  assert.equal(result.improvesIncumbent, false);
+  assert.equal(result.mixedLogLoss, result.incumbentLogLoss);
+  assert.equal(result.weights?.find((row) => row.id === "incumbent")?.weight, 1);
+});
+
+test("an equal mixture can still beat complementary single models on the selection window", () => {
+  const a = confident.map((row, i) => (i % 2 ? row : diffuse[i]!));
+  const b = diffuse.map((row, i) => (i % 2 ? row : confident[i]!));
+  const result = comparePredictionCandidates([candidate("a", a), candidate("b", b)], {
+    incumbentId: "a"
+  });
+  assert.equal(result.improvesIncumbent, true);
+  assert.deepEqual(
+    result.weights?.map(({ weight }) => weight),
+    [0.5, 0.5]
+  );
+  assert.ok(Math.abs(result.mixedLogLoss! + Math.log(0.55)) < 1e-12);
+});
+
+test("ambiguous model identities and duplicate target instants cannot enter selection", () => {
+  const a = candidate("a", diffuse);
+  const b = candidate("b", confident);
+  assert.equal(
+    comparePredictionCandidates([a, { ...b, id: "a" }], { incumbentId: "a" }).usable,
+    false
+  );
+  for (const item of [a, b]) item.predictions.push(item.predictions[0]!);
+  assert.equal(comparePredictionCandidates([a, b], { incumbentId: "a" }).usable, false);
+});
+
+test("invalid mass or an undefined minimum cannot manufacture a usable comparison", () => {
+  const a = candidate("a", diffuse);
+  const b = candidate("b", confident);
+  const bad = candidate("bad", [[0, 0, 0, 0.01, 0], ...confident.slice(1)]);
+  assert.equal(
+    comparePredictionCandidates([a, bad], { incumbentId: "a" }).reason,
+    "invalid_probabilities"
+  );
+  assert.equal(
+    comparePredictionCandidates([a, b], { incumbentId: "a", minDays: NaN }).usable,
+    false
+  );
+});
+
 test("different target windows or scales are refused instead of mixed", () => {
   const shifted = candidate("shifted", confident);
   shifted.predictions[0] = { ...shifted.predictions[0]!, atMs: 2 * DAY };

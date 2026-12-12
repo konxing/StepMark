@@ -22,6 +22,8 @@ export type CompetitionResult = {
   reason:
     | "usable"
     | "insufficient_candidates"
+    | "invalid_candidate_id"
+    | "invalid_selection_options"
     | "insufficient_days"
     | "invalid_probabilities"
     | "window_mismatch"
@@ -47,11 +49,13 @@ function realizedProbability(row: CompetitionPrediction): number | null {
     !Number.isInteger(row.actual) ||
     row.actual < 0 ||
     row.actual >= LEVELS ||
-    row.probabilities.some((value) => !Number.isFinite(value) || value < 0)
+    Array.from(row.probabilities).some((value) => !Number.isFinite(value) || value < 0 || value > 1)
   )
     return null;
   const total = row.probabilities.reduce((sum, value) => sum + value, 0);
-  return Number.isFinite(total) && total > 0 ? row.probabilities[row.actual]! / total : null;
+  // Match the ordinal validator. Normalizing arbitrary positive mass could
+  // otherwise turn a malformed forecast such as [0,0,0,0.01,0] into certainty.
+  return Math.abs(total - 1) <= 1e-6 ? row.probabilities[row.actual]! / total : null;
 }
 
 function sameWindow(left: CompetitionCandidate, right: CompetitionCandidate): boolean {
@@ -92,7 +96,16 @@ export function comparePredictionCandidates(
   };
   const first = candidates[0];
   if (!first) return { ...base, reason: "insufficient_candidates" };
-  if (candidates.slice(1).some((candidate) => !sameWindow(first, candidate))) {
+  if (!Number.isSafeInteger(minDays) || !Number.isFinite(margin)) {
+    return { ...base, reason: "invalid_selection_options" };
+  }
+  const ids = new Set(candidates.map((candidate) => candidate.id));
+  if (ids.size !== candidates.length || ids.has(""))
+    return { ...base, reason: "invalid_candidate_id" };
+  if (
+    new Set(first.predictions.map((row) => row.atMs)).size !== first.predictions.length ||
+    candidates.slice(1).some((candidate) => !sameWindow(first, candidate))
+  ) {
     return { ...base, reason: "window_mismatch" };
   }
 
@@ -123,8 +136,10 @@ export function comparePredictionCandidates(
   for (const [index, model] of perModel.entries()) {
     if (model.logLoss < perModel[best]!.logLoss) best = index;
   }
-  const equalProbability = first.predictions.map(
-    (_, index) => probabilities.reduce((sum, rows) => sum + rows[index]!, 0) / candidates.length
+  // The incremental mean preserves a tie exactly for identical forecasts.
+  // Summing three 0.2s then dividing by 3 rounds up and falsely improves loss.
+  const equalProbability = first.predictions.map((_, index) =>
+    probabilities.reduce((mean, rows, i) => mean + (rows[index]! - mean) / (i + 1), 0)
   );
   const equalLoss = averageLoss(first.predictions, equalProbability);
   const useEqual = equalLoss < perModel[best]!.logLoss;
