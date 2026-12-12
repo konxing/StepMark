@@ -47,6 +47,18 @@ test("a split provider promise never appears as a saved receipt, even in a parti
   assert.equal(plain.finish(), "可以先保存草稿。\n\n再核对假设。");
 });
 
+test("streaming goal claims are not receipts, while suggestions and conditional advice survive", () => {
+  const chunks: string[] = [];
+  const advice = conversationAdvice(text => chunks.push(text));
+  advice.write("已为你添");
+  advice.write("加了目标「读完认知科学」。这个目标已加入目标列表。目标创建成功！");
+  advice.write("我把「阅读」加入了你的目标列表。目标进度已改为20页。");
+  const suggestion = "可以添加一个目标。目标创建成功后，可以直接说读到了哪一页。";
+  advice.write(suggestion);
+  assert.equal(advice.finish(), suggestion);
+  assert.equal(chunks.join(""), suggestion);
+});
+
 test("check-in and object-first write claims stay out of both deltas and the final reply", () => {
   const chunks: string[] = [];
   const advice = conversationAdvice(text => chunks.push(text));
