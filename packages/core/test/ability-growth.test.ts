@@ -65,6 +65,39 @@ test("archived practice predictions do not consume the current assessor's bounde
     state.tracks.find((track) => track.assessmentProtocolId === "old")!.pendingPractice);
 });
 
+test("same-day practices on an unsaturated archived protocol cannot dilute the active protocol's daily budget", () => {
+  const observations = ["old", "new"].flatMap(assessmentProtocolId =>
+    baseline.map(row => ({ ...row, assessmentProtocolId, level: 0 as const })));
+  const assigned = (id: string, assessmentProtocolId: string) => {
+    const entry = practice(id, 3, "hypothesis_testing", id);
+    return { ...entry, targets: entry.targets.map(target => ({ ...target, assessmentProtocolId })) };
+  };
+  const current = assigned("current", "new");
+  const archived = assigned("archived", "old");
+  const run = (practices: AbilityGrowthPractice[]) => replayAbilityGrowth({ abilityCode: "thinking", observations,
+    practices, throughDate: date(3), assessmentProtocolId: "new" });
+  assert.equal(run([current]).pendingPractice, 0.2);
+  assert.equal(run([current, archived]).pendingPractice, run([current]).pendingPractice);
+  assert.equal(run([archived, current, assigned("another", "new")]).pendingPractice, 0.25);
+});
+
+test("an explicit subdimension without enough evidence never borrows another score or trend", () => {
+  const scored = [1, 1, 2, 8, 8, 9].map((day, index) =>
+    observation("week-" + index, day, { level: index < 3 ? 2 : 3, weeklyTaskForm: "short_answer" }));
+  const requested = observation("single", 4, { subdimension: "logical_reasoning" });
+  const state = replay([...scored, requested], [], 11);
+  const summary = summarizeAbilityGrowth(state, date(11), requested);
+  assert.equal(summary.displayedTrack, null);
+  assert.equal(summary.evidenceStatus, "insufficient");
+  assert.equal(summary.weeklyComparison, null);
+  assert.equal(summary.independentTaskCount, 1);
+  assert.equal(summary.observedDayCount, 1);
+  assert.equal(summary.lastPerformanceAt, date(4));
+  const original = summarizeAbilityGrowth(state, date(11));
+  assert.equal(original.displayedTrack?.subdimension, "hypothesis_testing");
+  assert.equal(original.delta.value, 25);
+});
+
 test("one physical practice retains its first recorded protocol across later habit links", () => {
   const assigned = (protocol: string, availableAtMs: number): AbilityGrowthPractice => {
     const entry = practice("one-episode", 3, "hypothesis_testing", `${protocol}-habit`);
@@ -190,6 +223,23 @@ test("repeated comparable performances usually stabilize a track while new resul
   ], [], 38).tracks[0]!;
   assert.equal(revised.evidenceStatus, "forming");
   assert.ok(established.performanceBase! - revised.performanceBase! > 0.25);
+});
+
+test("conflicting probabilities for a forecast cannot satisfy a calibration band by changing input order", () => {
+  const records = Array.from({ length: 24 }, (_, i) => ({
+    episodeKey: "forecast-" + i, issuedAt: date(0), resolvedAt: date(1), probability: i < 4 ? 0.1 : i < 14 ? 0.5 : 0.9
+  }));
+  const eligible = (forecastRecords: typeof records) => replayAbilityGrowth({
+    abilityCode: "prediction", throughDate: date(3), practices: [],
+    observations: [observation("batch", 3, { subdimension: "calibration", referenceScope: "resolved_forecasts",
+      reviewStatus: "system_verified", evidenceTier: "objective_outcome", forecastRecords })]
+  }).tracks.length;
+  const first = records[0]!;
+  assert.equal(eligible([...records, first]), 1);
+  assert.equal(eligible([...records.slice(0, 23), first]), 0);
+  const conflict = { ...first, probability: 0.9 };
+  assert.equal(eligible([...records, conflict]), 0);
+  assert.equal(eligible([conflict, ...records]), 0);
 });
 
 test("scope, assistance, versions and sparse forecast records cannot silently substitute for required coverage", () => {

@@ -260,18 +260,23 @@ export function replayAbilityGrowth(input: AbilityGrowthReplayInput): AbilityGro
       const candidate = practiceGain * (1 - track.performanceBase! / 100) * dose;
       return { track, value: Math.min(100 - scoreOf(track), candidate) };
     });
-    const bounded = candidates.map(({ track, value }) => {
-      const protocolId = track.assessmentProtocolId;
-      const pending = [...tracks.values()].filter(({ state }) => state.assessmentProtocolId === protocolId)
+    // Both caps belong to one assessor's series. On a transition day a
+    // separate archived exercise must not dilute the active estimate.
+    const byProtocol = new Map<AbilityGrowthTrack["assessmentProtocolId"], typeof candidates>();
+    for (const candidate of candidates) {
+      const protocol = candidate.track.assessmentProtocolId;
+      const group = byProtocol.get(protocol) ?? [];
+      group.push(candidate);
+      byProtocol.set(protocol, group);
+    }
+    for (const [protocol, group] of byProtocol) {
+      const pending = [...tracks.values()].filter(({ state }) => state.assessmentProtocolId === protocol)
         .reduce((sum, { state }) => sum + state.pendingPractice, 0);
-      const proposed = candidates.filter((candidate) => candidate.track.assessmentProtocolId === protocolId)
-        .reduce((sum, candidate) => sum + candidate.value, 0);
-      return { track, value: proposed > 0 ? value * Math.min(1, Math.max(0, parameters.pendingPracticeCap - pending) / proposed) : 0 };
-    });
-    const proposed = bounded.reduce((sum, { value }) => sum + value, 0);
-    if (proposed > 0) {
-      const factor = Math.min(1, parameters.dailyPracticeCap / proposed);
-      for (const { track, value } of bounded) {
+      const proposed = group.reduce((sum, candidate) => sum + candidate.value, 0);
+      if (proposed <= 0) continue;
+      const available = Math.min(parameters.dailyPracticeCap, Math.max(0, parameters.pendingPracticeCap - pending));
+      const factor = Math.min(1, available / proposed);
+      for (const { track, value } of group) {
         const accepted = value * factor;
         if (accepted <= 0) continue;
         track.pendingPractice += accepted;
@@ -349,13 +354,17 @@ export function summarizeAbilityGrowth(
     displayScope && state.displayScope && abilityGrowthScopeKey(displayScope) === abilityGrowthScopeKey(state.displayScope)
       ? state.displaySubdimension : null
   );
-  const focus = covered.find(({ subdimension }) => subdimension === fixedSubdimension) ?? covered[0];
+  const focus = covered.find(({ subdimension }) => subdimension === fixedSubdimension)
+    ?? (requestedScope?.subdimension ? undefined : covered[0]);
   const displayedTrack = focus ? {
     label: getAbilitySubdimension(state.abilityCode, focus.subdimension)!.label,
     score: scoreOf(focus), performanceBase: focus.performanceBase!, pendingPractice: focus.pendingPractice,
     comparisonKey: focus.key, subdimension: focus.subdimension
   } : null;
   const contributing = overallScore !== null ? covered : focus ? [focus] : [];
+  const evidenceTracks = requestedScope?.subdimension && overallScore === null
+    ? selected.filter(track => track.subdimension === requestedScope.subdimension)
+    : selected;
   let weeklyTracks = requestedScope?.subdimension && focus ? [focus] : contributing;
   let matchedWeeks = compareAbilityWeeks(weeklyTracks, asOfDate);
   // If broader evidence cannot be compared, keep a clearly labelled comparison
@@ -366,8 +375,8 @@ export function summarizeAbilityGrowth(
   }
   const weeklyComparison = matchedWeeks && { ...matchedWeeks, dimensions: weeklyTracks.map(({ subdimension }) =>
     getAbilitySubdimension(state.abilityCode, subdimension)!.label) };
-  const latestDates = (contributing.length ? contributing : selected).map(({ lastPerformanceAt }) => lastPerformanceAt).sort();
-  const evidenceStatus: "insufficient" | "forming" | "established" = !covered.length
+  const latestDates = (contributing.length ? contributing : evidenceTracks).map(({ lastPerformanceAt }) => lastPerformanceAt).sort();
+  const evidenceStatus: "insufficient" | "forming" | "established" = !contributing.length
     ? "insufficient" : overallScore !== null && covered.every((track) => established(track, asOfDate, state.parameters))
       ? "established" : "forming";
   return {
@@ -381,8 +390,8 @@ export function summarizeAbilityGrowth(
       missingLabels: catalog.subdimensions.filter(({ code }) => !covered.some(({ subdimension }) => subdimension === code))
         .map(({ label }) => label)
     },
-    independentTaskCount: new Set(selected.flatMap(({ taskIds }) => taskIds)).size,
-    observedDayCount: new Set(selected.flatMap(({ observedDates }) => observedDates)).size,
+    independentTaskCount: new Set(evidenceTracks.flatMap(({ taskIds }) => taskIds)).size,
+    observedDayCount: new Set(evidenceTracks.flatMap(({ observedDates }) => observedDates)).size,
     lastPerformanceAt: latestDates.at(-1) ?? null,
     delta: {
       value: weeklyComparison?.delta ?? null,

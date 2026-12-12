@@ -106,15 +106,22 @@ function qualifiesForecast(
   requirement: NonNullable<NonNullable<ReturnType<typeof getAbilitySubdimension>>["forecastRequirement"]>
 ): boolean {
   const bands = [0, 0, 0];
-  const episodes = new Set<string>();
+  const episodes = new Map<string, { issuedAt: number; resolvedAt: number; probability: number }>();
   const through = (abilityGrowthDateIndex(localDate) + 1) * dayMs;
   for (const row of records) {
     const issuedAt = Date.parse(row.issuedAt);
     const resolvedAt = Date.parse(row.resolvedAt);
-    if (!row.episodeKey || episodes.has(row.episodeKey) || !Number.isFinite(issuedAt) ||
+    if (!row.episodeKey || !Number.isFinite(issuedAt) ||
       !Number.isFinite(resolvedAt) || issuedAt >= resolvedAt || resolvedAt >= through ||
       !Number.isFinite(row.probability) || row.probability < 0 || row.probability > 1) continue;
-    episodes.add(row.episodeKey);
+    const previous = episodes.get(row.episodeKey);
+    if (previous) {
+      // The supplied level describes the whole batch. Without a revision
+      // record we cannot choose which forecast was actually evaluated.
+      if (previous.issuedAt !== issuedAt || previous.resolvedAt !== resolvedAt || previous.probability !== row.probability) return false;
+      continue;
+    }
+    episodes.set(row.episodeKey, { issuedAt, resolvedAt, probability: row.probability });
     const band = Math.min(2, Math.floor(row.probability * 3));
     bands[band] = bands[band]! + 1;
   }
