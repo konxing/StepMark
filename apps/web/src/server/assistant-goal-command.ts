@@ -1,4 +1,4 @@
-import { groundedAmount, groundedUnderstanding, observationDate } from "./goals/grounding";
+import { correctedAmount, groundedAmount, groundedUnderstanding, mentionsGoalCorrection, observationDate } from "./goals/grounding";
 import { z } from "zod";
 import { goalStageInputSchema, type AssistantHistory } from "@stepmark/contracts";
 
@@ -13,7 +13,7 @@ export type OwnedGoal = {
   percent?: number | null;
   completed?: number | null;
   stages?: { stageKey: string; title: string; status: string }[];
-  recentAmounts?: { id: string; revision: number; progressValue: number; progressKind: string }[];
+  recentAmounts?: { id: string; revision: number; progressValue: number; progressKind: string; reportedUnit?: string | null }[];
   currentStage?: string | null;
   nextAction?: string | null;
   dueDate?: string | null;
@@ -324,7 +324,7 @@ export function authorizeGoalAction(
   if (action.op === "record_progress" && !namedGoals.length && (selected || refersBack)) {
     const quote = action.quote ?? "";
     if (/(?:另|其他|其它|换|别的|第二|上一个).{0,6}目标|《[^》]+》|(?:你|他|她|同事|朋友|同学|老师|别人|助手|模型).{0,8}(?:说|读|看|完成|做|写|学|练)/u.test(userText) ||
-      !/(?:读|看|学|写|练|做|跑|背|画|整理|完成|提交|交付|发布|解决|掌握|理解)(?:了|完|到|过)|(?:已经|刚|今天|昨天)(?:完成|提交|交付|理解)|(?:更正|改为|实际是|其实是)/u.test(quote))
+      (action.kind !== "correction" && !/(?:读|看|学|写|练|做|跑|背|画|整理|完成|提交|交付|发布|解决|掌握|理解)(?:了|完|到|过)|(?:已经|刚|今天|昨天)(?:完成|提交|交付|理解)/u.test(quote)))
       return none("请说明是哪项目标，以及你实际完成的进展。");
     if (selected && references.length === 0) references.push(goal);
   }
@@ -340,7 +340,7 @@ export function authorizeGoalAction(
     return none("我会保持这项目标的现有记录。");
 
   if (action.op === "record_progress") {
-    if (/(?:别|不要|不用|先不|暂不|不必)(?:再)?(?:帮我|给我)?(?:记|保存|写入|添加|更新)/u.test(userText))
+    if (/(?:别|不要|不用|先不|暂不|不必)(?:再)?(?:帮我|给我)?(?:记|保存|写入|添加|更新|改|更正|纠正)/u.test(userText))
       return none("我会保持这项目标的现有记录。");
     if (action.expectedRevision != null && action.expectedRevision !== goal.revision)
       return none("目标已变化，请核对最新进度后再记录。");
@@ -366,47 +366,35 @@ export function authorizeGoalAction(
         .slice(0, quoteStart)
         .split(/[，。；！？,;!?]/u)
         .at(-1) ?? "";
+    const correcting = mentionsGoalCorrection(userText);
     if (
       nonActualProgress.test(prefix) ||
       /(没有|没能|还没|并未|不会|尚未|还未|没)(?:能|够)?\s*$/u.test(prefix) ||
+      (!correcting && /(?:没有|没能|并未|不会|尚未|还未|没|不是|并非)(?:能|够)?(?:又|再|已经|额外|多)?(?:阅读|完成|[看读做写学练背](?:完|到|了)|提交)/u.test(prefix + action.quote)) ||
       /(?:没有|没能|并未|不会|尚未|还未|没)(?:能|够)?(?:完成|[看读做写学练](?:完|到|了)|提交)/u.test(action.quote)
     )
       return none("请说一下已经发生的进展。");
 
-    const correcting = /(更正|纠正|说错|记错|改正|实际是|其实是)/u.test(userText);
     if (correcting !== (action.kind === "correction"))
       return none("请说明要更正哪一次记录，以及正确的数值。");
+    if ((action.progressValue === null) !== (action.progressKind === null))
+      return none("请说明这是累计到达还是新增数量。");
     if (action.kind === "correction") {
       const candidates = goal.recentAmounts ?? [];
       const target = candidates.find((item) => item.id === action.evidenceId);
-      const namesPrevious = /(?:上次|上一条|上条|刚才|最近一次)/u.test(userText);
-      const specifiesOld = (item: (typeof candidates)[number]) =>
-        new RegExp(
-          "(?:原来|之前|上次|不是|误记|记成|说成)[^，。；]{0,12}?(?<![0-9.])" +
-            String(item.progressValue).replace(".", "\\.") +
-            "(?![0-9.])",
-          "u"
-        ).test(userText);
-      const matches = candidates.filter(specifiesOld);
-      if (
-        !target ||
-        (matches.length
-          ? matches.length !== 1 || matches[0]?.id !== target.id
-          : !namesPrevious || candidates[0]?.id !== target.id) ||
-        target.progressKind !== action.progressKind
-      )
+      if (!target || action.progressValue === null || !action.progressKind || target.progressKind !== action.progressKind)
         return none("请指明要更正的那次进度记录。");
-    }
-    if ((action.progressValue === null) !== (action.progressKind === null))
-      return none("请说明这是累计到达还是新增数量。");
-    if (action.progressValue !== null && action.progressKind !== null) {
-      const numericQuote =
-        action.kind === "correction"
-          ? action.quote.split(/(?:实际是|其实是|应为|应该是|改为|更正为)/u).at(-1)!
-          : action.quote;
-      if (
-        !groundedAmount(numericQuote, action.progressValue, action.progressKind, goal.quantityUnit)
-      )
+      const correction = correctedAmount(userText, action.quote, action.progressValue, action.progressKind,
+        goal.quantityUnit ?? target.reportedUnit);
+      if (!correction) return none("请说明更正后的实际数量和单位，并区分累计位置与新增数量。");
+      const matches = correction.oldValue === undefined ? [] : candidates.filter(item => item.progressValue === correction.oldValue);
+      if (correction.latest ? candidates[0]?.id !== target.id ||
+          (correction.oldValue !== undefined && target.progressValue !== correction.oldValue)
+        : matches.length !== 1 || matches[0]?.id !== target.id)
+        return none("请指明要更正的那次进度记录。");
+    } else if (action.progressValue !== null && action.progressKind !== null) {
+      if (!groundedAmount(action.quote, action.progressValue, action.progressKind, goal.quantityUnit,
+        prefix, userText.slice(quoteStart + action.quote.length)))
         return none("请说明实际到达的位置或新增的数量及单位。");
     }
     if (
@@ -426,7 +414,11 @@ export function authorizeGoalAction(
       : null;
     if (action.kind === "understanding" && understandingLevel === null)
       return none("请说明实际理解、独立应用或迁移的情况。");
-    const occurredAt = observationDate(prefix + action.quote, localDate);
+    // Carry only a day heading directly before this clause. An unrelated
+    // event in the previous clause cannot date the current observation.
+    const heading = /(?:^|[。；！？;!?\n])\s*(今天|今日|今早|今晚|昨天|昨日|昨晚)[，,]\s*$/u
+      .exec(userText.slice(0, quoteStart - prefix.length))?.[1] ?? "";
+    const occurredAt = observationDate(heading + prefix + action.quote, localDate);
     return {
       ...action,
       goalId: goal.id,

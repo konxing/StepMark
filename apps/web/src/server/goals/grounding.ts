@@ -2,7 +2,7 @@
  * elsewhere in a message cannot authorize an amount. */
 const amount = /(\d+(?:\.\d+)?|[零〇一二两三四五六七八九十百千万]+)/u;
 const absolute =
-  /(?:[看读学做写练]到|完成到|到达|累计(?:完成|读|看)?|总共(?:完成|读|看)?)了?\s*第?\s*$/u;
+  /(?:[看读学做写练]到|完成到|到达|(?:累计|总共|一共|总计|合计)(?:完成|阅读|[看读学做练写背])?)了?\s*第?\s*$/u;
 const delta =
   /(?:(?:又|再|新增|额外|多)(?:阅读|完成|[看读学做练写背])?|(?:阅读|完成|[看读学做练写背])了)了?\s*$/u;
 const chineseDigits = "零一二三四五六七八九";
@@ -29,20 +29,80 @@ function parseAmount(text: string): number {
   return total + section + digit;
 }
 
+// Open goals have no configured unit. Recover one only from the observation
+// itself, never from the goal title, an adjacent amount or a model guess.
+const reportedUnit = /^(分钟|秒钟|小时|公里|千米|厘米|千克|公斤|千字|页|章|篇|本|字|次|题|组|节|课|个|步|米|秒|分|天)(?=$|[\s，,。！？!?；;、]|了(?:$|[\s，,。！？!?；;]))/u;
+export function reportedGoalUnit(quote: string, value: number): string | null {
+  const units = [...quote.matchAll(new RegExp(amount.source, "gu"))].flatMap(match => {
+    if (parseAmount(match[0]) !== value) return [];
+    const unit = reportedUnit.exec(quote.slice(match.index + match[0].length).trimStart())?.[1];
+    return unit ? [unit] : [];
+  });
+  return units.length === 1 ? units[0]! : null;
+}
+
 export function groundedAmount(
   quote: string,
   value: number,
   kind: "absolute" | "delta",
-  unit?: string | null
+  unit?: string | null,
+  before = "",
+  after = ""
 ): boolean {
   for (const match of quote.matchAll(new RegExp(amount.source, "gu"))) {
     if (parseAmount(match[0]) !== value) continue;
     const prefix = quote.slice(0, match.index);
     const suffix = quote.slice(match.index + match[0].length).trimStart();
-    if (unit && !suffix.startsWith(unit)) continue;
-    if ((kind === "absolute" ? absolute : delta).test(prefix)) return true;
+    if (!suffix && /^(?:\d|\.\d)/u.test(after)) continue;
+    if (unit) {
+      if (!suffix.startsWith(unit)) continue;
+      const observed = reportedUnit.exec(suffix + after)?.[1];
+      if (observed && observed !== unit) continue;
+    }
+    // "累计读了" and "读了" have the same suffix. The model may quote only
+    // that suffix, so keep the original clause when interpreting the verb.
+    if (absolute.test(before + prefix) ? kind === "absolute" : kind === "delta" && delta.test(prefix)) return true;
   }
   return false;
+}
+
+export function mentionsGoalCorrection(text: string): boolean {
+  return /更正|纠正|说错|记错|改正|实际(?:上)?是|其实是|改为|改成/u.test(text);
+}
+
+export function mentionsPreviousEntry(text: string): boolean {
+  return /上次|上一条|上条|刚才|最近一次/u.test(text);
+}
+
+/** Separate the old reference from the replacement before matching either
+ * number. "上次其实是12页" identifies the last row, not any older 12-page row. */
+export function correctedAmount(text: string, quote: string, value: number, kind: "absolute" | "delta", unit?: string | null) {
+  const marker = /实际(?:上)?是|其实是|应为|应该是|改为|改成|更正为|而是/u.exec(text);
+  const reference = marker ? text.slice(0, marker.index) : text;
+  const latest = mentionsPreviousEntry(reference);
+  const oldValues = marker ? [...reference.matchAll(new RegExp(
+    "(?:原来|之前|上次|不是|误记|记成|说成|上一条|上条|刚才|最近一次)[^，。；,;]{0,12}?" + amount.source, "gu"
+  ))].map(match => parseAmount(match[1]!)) : [];
+  if (oldValues.length > 1) return null;
+  const oldValue = oldValues[0];
+  const oldUnit = oldValue === undefined ? null : reportedGoalUnit(reference, oldValue);
+  if (oldUnit && unit !== oldUnit) return null;
+  const start = marker ? marker.index + marker[0].length : 0;
+  const replacement = text.slice(start).trimEnd().replace(/[。！!]$/u, "").trim();
+  if (/并非|不是|没有|没|未|不会|打算|明天|计划|准备|可能|也许/u.test(replacement)) return null;
+  if (!marker) return groundedAmount(quote, value, kind, unit) ? { latest, oldValue } : null;
+  const numbers = [...replacement.matchAll(new RegExp(amount.source, "gu"))];
+  if (numbers.length !== 1 || parseAmount(numbers[0]![0]) !== value) return null;
+  const number = numbers[0]!;
+  const suffix = replacement.slice(number.index + number[0].length);
+  if (unit && !suffix.trimStart().startsWith(unit)) return null;
+  const quantity = unit ? number[0] + suffix.slice(0, suffix.length - suffix.trimStart().length + unit.length) : number[0];
+  if (!quote.includes(quantity) || text.indexOf(quote) + quote.length <= start) return null;
+  // An isolated "12页" is safe only when the old row supplies both its unit
+  // and the same amount kind. An explicit verb must still agree with that kind.
+  const bare = unit && replacement === quantity;
+  if (!bare && !groundedAmount(replacement, value, kind, unit)) return null;
+  return { latest, oldValue };
 }
 
 export function observationDate(text: string, localDate: string | null): string | null {
