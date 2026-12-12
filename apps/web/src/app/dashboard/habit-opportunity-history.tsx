@@ -19,6 +19,9 @@ export type OpportunityEvent = {
   eligible: boolean;
   completed: boolean;
   outcomeState?: string | null;
+  sourceQuote?: string | null;
+  reflectionQuote?: string | null;
+  timingAmendmentQuote?: string | null;
   occurredAt: string;
   createdAt?: string | null;
   revision: number;
@@ -42,6 +45,7 @@ const correctionChoices = [
 ] as const;
 
 type OpportunityHistoryProps = {
+  habitTitle?: string | undefined;
   events: OpportunityEvent[];
   expanded: boolean;
   correcting: string | null;
@@ -64,6 +68,7 @@ function stateLabel(eligible: boolean, completed: boolean, outcome?: string | nu
 }
 
 export default function HabitOpportunityHistory({
+  habitTitle,
   events,
   expanded,
   correcting,
@@ -83,15 +88,12 @@ export default function HabitOpportunityHistory({
         aria-expanded={expanded}
         onClick={onToggle}
       >
-        {expanded ? "收起历史更正工具" : "查看或更正最近执行记录"}
+        {expanded ? "收起原话与更正" : "查看原话与更正记录"}
       </button>
       {expanded && (
-        <section className="dashboard-panel">
-          <h2>最近记录 · 更正状态</h2>
-          <p>
-            误选“已执行 / 没执行 /
-            没机会”时，可在这里更正。每次更正会保留审计历史，不会重复增加次数。
-          </p>
+        <section id="habit-history" className="dashboard-panel habit-history">
+          <h2>{habitTitle ?? "最近记录"} · 原话与更正</h2>
+          <p>每次更正都会保留历史，执行次数不会重复累计。</p>
           <p>记录与更正时间按当前设备时区显示；发生时间保留已明确的日期或时段。</p>
           {events.length === 0 ? (
             <p>暂无记录。</p>
@@ -103,6 +105,14 @@ export default function HabitOpportunityHistory({
                   {stateLabel(event.eligible, event.completed, event.outcomeState)} · 版本 {event.revision}
                 </p>
                 <p>发生时间：{habitOccurrenceTime(event.opportunityKey) ?? "未明确"}</p>
+                {(event.sourceQuote || event.reflectionQuote || event.timingAmendmentQuote) && (
+                  <blockquote>
+                    {event.sourceQuote && <p><strong>执行原话</strong> {event.sourceQuote}</p>}
+                    {event.reflectionQuote && event.reflectionQuote !== event.sourceQuote &&
+                      <p><strong>同次感受</strong> {event.reflectionQuote}</p>}
+                    {event.timingAmendmentQuote && <p><strong>时间更正</strong> {event.timingAmendmentQuote}</p>}
+                  </blockquote>
+                )}
                 <p>
                   记录时间：<time dateTime={event.createdAt ?? undefined}>{formatHabitTimestamp(event.createdAt) ?? "未知"}</time>
                 </p>

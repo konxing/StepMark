@@ -234,8 +234,8 @@ function syncWorkspace() {
   el("dictation-label").textContent = dictation ? "停止" : "语音";
   el("question").placeholder = started
     ? "补充事实、反馈结果，或让 AI 继续完善成果。"
-    : starterPrompt || "说说你希望解决什么，或希望得到什么成果。";
-  el("composer-label").textContent = started ? "继续这件事" : "你的问题";
+    : starterPrompt || "输入目标、今天的行动或感受…";
+  el("composer-prompt").textContent = started ? "继续这件事" : "和 AI 聊聊";
   el("send").textContent = workBusy ? "正在处理…" : pendingRequest ? "查看原请求" : "发送";
   el("send").disabled = !provider.userId || (!pendingRequest && (!provider.configured || !aiConsent)) || workBusy || providerBusy || Boolean(dictation);
   el("new-assistant-request").hidden = !pendingRequest;
@@ -538,7 +538,10 @@ async function restoreHistory(earlier = false) {
     el("restore-history").textContent = historyCursor ? "加载更早对话" : "恢复历史";
     historyLoadedFor = userId;
     syncWorkspace();
-    if (!earlier) window.requestAnimationFrame?.(() => { const scroll = el("chat-scroll"); scroll.scrollTop = scroll.scrollHeight; });
+    if (!earlier && conversation.length) window.requestAnimationFrame?.(() => {
+      const scroll = el("chat-scroll");
+      scroll.scrollTop = scroll.scrollHeight;
+    });
   } catch {
     if (generation === accountGeneration) status("work-status", "暂时无法恢复历史，可点“恢复历史”重试。", true);
   } finally {
@@ -1013,14 +1016,22 @@ function initialize() {
     el("question").focus();
   });
   el("composer").addEventListener("submit", sendQuestion);
+  let composing = false;
+  el("question").addEventListener("compositionstart", () => { composing = true; });
+  el("question").addEventListener("compositionend", () => { composing = false; });
+  el("question").addEventListener("blur", () => { composing = false; });
+  el("question").addEventListener("beforeinput", (event) => {
+    if (composing && event.inputType === "insertLineBreak") event.preventDefault();
+  });
   el("restore-history").addEventListener("click", () => { void restoreHistory(Boolean(historyCursor)); });
   el("question").addEventListener("input", () => {
     clearTimeout(draftTimer);
     draftTimer = setTimeout(saveWorkspaceDraft, 250);
   });
   el("question").addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229 || el("send").disabled) return;
+    if (event.key !== "Enter" || event.shiftKey || composing || event.isComposing || event.keyCode === 229 || el("send").disabled) return;
     event.preventDefault();
+    if (event.repeat) return;
     el("composer").requestSubmit();
   });
   el("dictation").addEventListener("click", () => void toggleDictation());

@@ -137,8 +137,14 @@
 .workbench-view .goal-row[data-selected="true"] { background: var(--accent-soft); border-radius: .625rem; }
 .goal-row-copy { min-width: 0; }
 .goal-row header { align-items: center; gap: .5rem; }
-.workbench-view .goal-row h3 { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9375rem; line-height: 1.4; }
-.workbench-view .goal-row .goal-row-next { margin: .25rem 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
+.workbench-view .goal-row h3 { display: block; min-width: 0; overflow-wrap: anywhere; font-size: .9375rem; line-height: 1.4; }
+.workbench-view .goal-row .goal-row-next, .goal-stage-now { margin: .25rem 0 0; overflow-wrap: anywhere; font-size: .875rem; line-height: 1.5; }
+.goal-stage-now, .goal-stage-list li[aria-current="step"] strong { color: var(--accent); font-weight: 600; }
+.habit-signals, .habit-history blockquote { margin: .75rem 0; display: grid; gap: .3rem; background: var(--page); padding: .625rem .875rem; border-radius: .625rem; overflow-wrap: anywhere; }
+.habit-signals small:first-child { font-weight: 600; color: var(--text); }
+.habit-history blockquote { border-inline-start: 3px solid var(--accent); }
+.habit-history blockquote p { margin: 0; white-space: pre-wrap; }
+.habit-history blockquote strong { font-weight: 600; color: var(--accent); margin-right: .5rem; }
 .goal-row .goal-status { font-size: .75rem; }
 .goal-row .goal-actions { flex-wrap: nowrap; gap: .125rem; margin: 0; }
 .goal-row .goal-open, .goal-row .goal-more > summary { min-height: 2rem; padding: .25rem .5rem; font-size: .8125rem; white-space: nowrap; }

@@ -53,6 +53,13 @@ export function initializeAbilitySummary(invoke, { stopDictation, recheckSession
     const available = catalog.length ? catalog : defaults;
     const selected = selection.map((code) => available.find((item) => item.abilityCode === code)).filter(Boolean);
     const rows = selected.length ? selected : defaults;
+    const rated = rows.filter(item => item.scale === "0_100" && item.overallScore != null);
+    const partial = rows.filter(item => item.scale === "0_100" && item.overallScore == null && item.displayedTrack);
+    el("ability-brief").textContent = !entries || failed ? "" : [
+      rated.length ? `${rated.length} 项有整体估计` : "整体未评估",
+      partial.length ? `${partial.length} 项仅有专项表现` : "",
+      rows.some(item => item.stale) ? "有历史证据待更新" : ""
+    ].filter(Boolean).join(" · ");
     el("ability-summary-intro").hidden = !entries || catalog.some((item) => describeAbilityScore(item).score !== null);
     el("ability-summary-grid").setAttribute("aria-busy", String(loading));
     el("ability-summary-grid").replaceChildren(...rows.map((item) => {
@@ -62,6 +69,8 @@ export function initializeAbilitySummary(invoke, { stopDictation, recheckSession
       if (view.trackLabel) body.append(textElement("span", view.trackLabel, "ability-track-label"));
       body.append(textElement("strong", entries ? view.scoreText : "—", view.score === null ? "ability-unrated" : ""));
       if (entries) body.append(textElement("span", view.statusText));
+      if (item.coverage && !view.trackLabel)
+        body.append(textElement("span", `已覆盖 ${item.coverage.observed}/${item.coverage.required} 项`));
       card.append(textElement("dt", item.title), body);
       return card;
     }));
@@ -126,6 +135,7 @@ export function initializeAbilitySummary(invoke, { stopDictation, recheckSession
     if (!detail?.sessionChanged && userId === nextUser && workspace === (detail?.workspace === true)) return;
     generation += 1;
     userId = nextUser;
+    el("ability-evidence").open = false;
     workspace = detail?.workspace === true;
     visible = detail?.homeAbilityVisible !== false;
     selection = Array.isArray(detail?.homeAbilitySelection) && detail.homeAbilitySelection.length

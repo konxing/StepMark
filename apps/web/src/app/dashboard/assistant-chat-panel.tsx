@@ -934,7 +934,7 @@ export default function AssistantChatPanel({
                 <WorkbenchIcon name="spark" />
               </span>
               <h2>今天，想推进什么？</h2>
-              <p>从手头的问题出发，一起梳理事实和下一步。</p>
+              <p>说说今天做了什么，或一起规划下一步。</p>
               <div className="assistant-suggestions">
                 {suggestions.map(({ label, text }) => (
                   <button
@@ -1069,12 +1069,12 @@ export default function AssistantChatPanel({
                   event.keyCode !== 229
                 ) {
                   event.preventDefault();
-                  event.currentTarget.form?.requestSubmit();
+                  if (!event.repeat) event.currentTarget.form?.requestSubmit();
                 }
               }}
               maxLength={16000}
               rows={2}
-              placeholder="输入问题、行动或结果…"
+              placeholder="输入目标、今天的行动或感受…"
             />
             <div className="assistant-compose-actions">
               {busy && <button type="button" className="assistant-dictation" onClick={() => {
@@ -1136,7 +1136,7 @@ export default function AssistantChatPanel({
                       }
                     />
                     <span>
-                      记录成长证据时，AI 会结合当前原话和少量已有记录区分新行为与历史补充。
+                      记录成长证据，允许保存习惯执行、感受和任务材料。保存结果以回执为准。
                     </span>
                   </label>
                   <label className="assistant-consent">

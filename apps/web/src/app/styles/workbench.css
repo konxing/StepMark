@@ -449,16 +449,20 @@
   .home-abilities-grid .home-ability-delta { display: none; }
 }
 
-.home-abilities-actions .home-abilities-expand, .home-abilities-compact { display: none; }
+.workbench-view-chat > .home-abilities { padding-block: .375rem; max-height: 36dvh; overflow-y: auto; }
+.home-abilities-header { margin-bottom: 0; }
+.home-abilities-header .home-abilities-compact { display: block; font-size: .8125rem; }
+.home-abilities-actions .home-abilities-expand { display: inline-flex; gap: .375rem; font-weight: 600; }
+.home-abilities-expand::after { content: ""; border: solid currentColor; border-width: 0 1.5px 1.5px 0; width: .4rem; height: .4rem; transform: translateY(-1px) rotate(45deg); }
+.home-abilities-expand[aria-expanded="true"]::after { transform: translateY(1px) rotate(225deg); }
+.home-abilities-actions a, .home-abilities-actions button { min-height: 2.25rem; font-size: .8125rem; }
+#home-ability-basis .home-abilities-grid { margin-block: .5rem; }
+#home-ability-basis small, .home-abilities-status { font-size: .75rem; }
+#home-ability-basis .ability-unrated { font-size: 1rem; }
 @media (max-width: 47rem), (max-height: 720px) {
-  .workbench-view-chat > .home-abilities { padding-block: .375rem; }
-  .home-abilities-actions .home-abilities-expand { display: inline-flex; }
-  .home-abilities-compact { display: block; margin: 0; color: var(--muted); font-size: .75rem; }
-  .home-abilities[data-expanded="false"] > .home-abilities-grid,
-  .home-abilities[data-expanded="false"] > .home-abilities-status:not(.home-abilities-status-failed) { display: none; }
-  .home-abilities[data-expanded="true"] > .home-abilities-compact { display: none; }
-  .home-abilities-actions a, .home-abilities-actions button { min-height: 2rem; }
-  .home-abilities-grid { display: flex; overflow-x: auto; padding-bottom: .25rem; }
-  .home-abilities-grid > div { flex: 0 0 8.5rem; }
-  .home-abilities-grid dd { min-height: 2.25rem; }
+  .home-abilities-header { display: grid; grid-template-columns: minmax(0,1fr) auto; }
+  .home-abilities-header > div:first-child { display: contents; }
+  .home-abilities-header .home-abilities-compact { grid-column: 1/-1; grid-row: 2; font-size: .75rem; }
+  .home-abilities-actions { flex-wrap: wrap; }
+  .home-abilities-actions a, .home-abilities-actions button { min-height: 2.25rem; padding-inline: .375rem; }
 }

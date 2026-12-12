@@ -18,7 +18,7 @@ function habitRecordDetails(records) {
   const section = document.createElement("details");
   section.className = "habit-plan-detail";
   section.dataset.habitRecords = "";
-  section.append(textElement("summary", "最近记录与时间"));
+  section.append(textElement("summary", "最近记录 · 原话与更正"));
   if (records.error) {
     section.append(textElement("p", records.error));
     return section;
@@ -34,6 +34,10 @@ function habitRecordDetails(records) {
     const state = event.outcomeState === "UNKNOWN" ? "状态未明确" : !event.eligible ? "没有触发机会" : event.completed ? "已执行" : "有机会未执行";
     row.append(textElement("p", `${eventOccurrenceLabel(event)} · ${state}`),
       textElement("p", timestampLabel(event.createdAt), "subtle"));
+    if (event.sourceQuote) row.append(textElement("p", "执行原话 · " + event.sourceQuote));
+    if (event.reflectionQuote && event.reflectionQuote !== event.sourceQuote)
+      row.append(textElement("p", "同次感受 · " + event.reflectionQuote));
+    if (event.timingAmendmentQuote) row.append(textElement("p", "时间更正 · " + event.timingAmendmentQuote));
     if (event.revision > 0) row.append(textElement("p", `已更正 · 版本 ${event.revision}`, "subtle"));
     section.append(row);
   }
@@ -254,11 +258,14 @@ export function initializeAccountPanel(invoke, { onHabitFeedback } = {}) {
       const initiation = growth?.naturalInitiation;
       const freshness = growth?.freshness?.status === "recent" ? "近期有证据"
         : growth?.freshness?.status === "historical" ? "历史证据 · 待近期反馈" : "新鲜度未知";
-      card.append(textElement("small", execution
+      const signals = document.createElement("div");
+      signals.className = "habit-signals";
+      signals.append(textElement("strong", execution
         ? `完成 ${execution.completed} 次 / ${execution.eligible} 次已记录机会` : "完成与机会证据待读取"));
-      card.append(textElement("small", (initiation?.evidenceDays > 0
+      signals.append(textElement("small", (initiation?.evidenceDays > 0
         ? `自然启动：本人自评 ${initiation.directRatingDays} 天 · 对话估计 ${initiation.inferredDays} 天`
         : "自然启动未评估") + " · " + freshness));
+      card.append(signals);
       if (onHabitFeedback && typeof habit.title === "string" && habit.title.trim()) {
         const feedback = textElement("button", "跟 AI 说近况", "text-button");
         feedback.type = "button";

@@ -5,7 +5,7 @@ import { requireOwnedGoal, toEvidenceInput, toStageInput } from "./shared";
 import type { GoalTx } from "./types";
 
 export async function listGoals(
-  db: { goal: Pick<GoalTx["goal"], "findMany"> },
+  db: { goal: Pick<GoalTx["goal"], "findMany">; goalStage: Pick<GoalTx["goalStage"], "findMany"> },
   userId: string,
   options: { status?: GoalStatus | undefined; offset: number }
 ) {
@@ -19,8 +19,15 @@ export async function listGoals(
     take: 51
   });
 
+  const page = rows.slice(0, 50);
+  const ids = page.flatMap(row => row.currentStageId ? [row.currentStageId] : []);
+  const stages = ids.length ? await db.goalStage.findMany({
+    where: { id: { in: ids }, goal: { userId } },
+    select: { id: true, goalId: true, planVersion: true, title: true }
+  }) : [];
   return {
-    items: rows.slice(0, 50),
+    items: page.map(row => ({ ...row, currentStageTitle: stages.find(stage =>
+      stage.id === row.currentStageId && stage.goalId === row.id && stage.planVersion === row.planVersion)?.title ?? null })),
     nextOffset: rows.length > 50 ? options.offset + 50 : null
   };
 }

@@ -236,10 +236,23 @@ export async function findOwnHabit(userId: string, habitId: string) {
     select: { id: true }
   });
 }
+// Only expose the three user-facing excerpts, never the internal context or
+// assessment metadata. Keep a 60-row response inside the desktop transport limit.
+export function habitRecordExcerpts(context: Prisma.JsonValue, reflection: { sourceQuote: string | null; note: string | null } | null) {
+  const data = context && typeof context === "object" && !Array.isArray(context) ? context : {};
+  function excerpt(value: unknown) {
+    if (typeof value !== "string" || !value.trim()) return null;
+    const chars = Array.from(value.trim());
+    return chars.length > 160 ? chars.slice(0, 160).join("") + "…" : value.trim();
+  }
+  return { sourceQuote: excerpt(data.sourceQuote), timingAmendmentQuote: excerpt(data.timingAmendmentQuote),
+    reflectionQuote: excerpt(reflection?.sourceQuote ?? reflection?.note) };
+}
+
 export async function listOwnEvents(userId: string, habitId: string) {
   const own = await findOwnHabit(userId, habitId);
   if (!own) return null;
-  return getDb().habitEvent.findMany({
+  const events = await getDb().habitEvent.findMany({
     where: { habitId, habit: { userId } },
     orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
     take: 60,
@@ -250,9 +263,12 @@ export async function listOwnEvents(userId: string, habitId: string) {
       completed: true,
       outcomeState: true,
       contextTag: true,
+      context: true,
+      reflection: { select: { sourceQuote: true, note: true } },
       occurredAt: true,
       createdAt: true,
       revision: true
     }
   });
+  return events.map(({ context, reflection, ...event }) => ({ ...event, ...habitRecordExcerpts(context, reflection) }));
 }

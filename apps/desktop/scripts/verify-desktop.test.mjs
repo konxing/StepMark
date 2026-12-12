@@ -392,6 +392,12 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(input.value, "键入的草稿 边说边转写。");
   assert.equal(input.readOnly, false);
+  let prevented = false;
+  input.events.compositionstart();
+  input.events.beforeinput({ inputType: "insertLineBreak", preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  input.events.compositionend();
+  input.events.beforeinput({ inputType: "insertLineBreak", preventDefault() { assert.fail("normal newlines must work"); } });
   input.value = "";
   starters[0].events.click();
   assert.equal(input.value, "");
@@ -450,10 +456,11 @@ test("workbench starters guide the user's own task and preserve drafts and follo
 
   const goTo = (view) => views.find((button) => button.dataset.view === view).events.click();
   const firstCard = () => nodes.get("habit-list").children[0];
+  const signals = (card = firstCard()) => card.children.find(child => child.className === "habit-signals").children;
   const firstDetails = () => firstCard().children.at(-1);
   goTo("habits");
-  assert.equal(firstCard().children.at(-4).textContent, "完成 1 次 / 1 次已记录机会");
-  assert.match(firstCard().children.at(-3).textContent, /自然启动未评估.*新鲜度未知/);
+  assert.equal(signals()[0].textContent, "完成 1 次 / 1 次已记录机会");
+  assert.match(signals()[1].textContent, /自然启动未评估.*新鲜度未知/);
   firstDetails().open = true;
   await firstDetails().events.toggle();
   assert.match(firstDetails().children.at(-1).children[1].textContent, /累计完成 1 \/ 1 次/);
@@ -482,7 +489,7 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   goTo("habits");
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(habitReads, initialHabitReads + 1);
-  assert.equal(firstCard().children.at(-4).textContent, "完成 2 次 / 2 次已记录机会");
+  assert.equal(signals()[0].textContent, "完成 2 次 / 2 次已记录机会");
   assert.equal(firstDetails().open, true);
   assert.match(firstDetails().children.at(-1).children[1].textContent, /累计完成 2 \/ 2 次/);
 
@@ -493,8 +500,9 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   goTo("habits");
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(nodes.get("habit-list").children[1].children[0].textContent, "晨间阅读");
-  assert.equal(nodes.get("habit-list").children[1].children.at(-4).textContent, "完成与机会证据待读取");
-  assert.match(nodes.get("habit-list").children[1].children.at(-3).textContent, /自然启动未评估.*新鲜度未知/);
+  const pendingSignals = signals(nodes.get("habit-list").children[1]);
+  assert.equal(pendingSignals[0].textContent, "完成与机会证据待读取");
+  assert.match(pendingSignals[1].textContent, /自然启动未评估.*新鲜度未知/);
   goTo("workspace");
   goTo("habits");
   await new Promise((resolve) => setImmediate(resolve));

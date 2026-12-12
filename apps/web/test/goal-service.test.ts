@@ -6,6 +6,7 @@ import {
   createGoal,
   addGoalLink,
   listAssistantGoals,
+  listGoals,
   recordGoalProgress,
   recalculateGoal,
   updateGoalPlan
@@ -19,6 +20,28 @@ const baseGoal = {
   quantityTotal: 500,
   quantityUnit: "页"
 };
+
+test("goal list only exposes the current plan's stage for each owned goal on this page", async () => {
+  const rows = Array.from({ length: 51 }, (_, i) => ({ id: "goal" + i, currentStageId: "stage" + i, planVersion: 2 }));
+  const db = {
+    goal: { findMany: async ({ take, skip }: { take: number; skip: number }) => {
+      assert.deepEqual([take, skip], [51, 50]);
+      return rows;
+    } },
+    goalStage: { findMany: async ({ where }: { where: unknown }) => {
+      assert.deepEqual(where, { id: { in: rows.slice(0, 50).map(row => row.currentStageId) }, goal: { userId: "owner" } });
+      return [
+        { id: "stage0", goalId: "goal0", planVersion: 2, title: "当前阶段" },
+        { id: "stage1", goalId: "goal1", planVersion: 1, title: "上一版" },
+        { id: "stage2", goalId: "goal3", planVersion: 2, title: "其他目标" }
+      ];
+    } }
+  } as unknown as Parameters<typeof listGoals>[0];
+  const page = await listGoals(db, "owner", { offset: 50 });
+  assert.equal(page.nextOffset, 100);
+  assert.equal(page.items.length, 50);
+  assert.deepEqual(page.items.slice(0, 3).map(item => item.currentStageTitle), ["当前阶段", null, null]);
+});
 
 test("creating a duplicate active goal conflicts without writing twice", async () => {
   const tx = makeMockTx();

@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { habitEvidenceSummary } from "../src/app/dashboard/habit-evidence-display";
+import { habitRecordExcerpts } from "../src/server/habit-service";
+
+test("event history returns only bounded user excerpts with their linked reflection", () => {
+  const source = "我".repeat(159) + "🙂追加";
+  assert.deepEqual(habitRecordExcerpts({ sourceQuote: source, timingAmendmentQuote: "其实是昨天", internal: "hidden" },
+    { sourceQuote: "开始得很自然", note: "summary" }), {
+    sourceQuote: "我".repeat(159) + "🙂…", timingAmendmentQuote: "其实是昨天", reflectionQuote: "开始得很自然"
+  });
+  assert.deepEqual(habitRecordExcerpts(["untrusted"], null),
+    { sourceQuote: null, timingAmendmentQuote: null, reflectionQuote: null });
+});
 
 test("list and chat sidebar describe one completion without treating two source records as days or automaticity", () => {
   const habit = { _count: { events: 2 }, growth: { execution: { completed: 1, eligible: 1 },

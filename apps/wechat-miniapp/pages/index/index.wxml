@@ -290,6 +290,7 @@
         <progress wx:if="{{item.derivedProgress && item.derivedProgress.percent != null}}" percent="{{item.derivedProgress.percent}}"
           activeColor="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}" backgroundColor="{{darkTheme ? '#3A3A40' : '#D2D2D7'}}"
           stroke-width="4" border-radius="2" />
+        <text wx:if="{{item.currentStageTitle}}" class="meta">当前阶段 · {{item.currentStageTitle}}</text>
         <text wx:if="{{item.nextAction}}" class="meta">下一步：{{item.nextAction}}</text>
         <template is="goal-detail" data="{{detail: goalDetailOpen[item.id]}}" />
         <view class="goal-actions">
@@ -441,6 +442,9 @@
         <view wx:for="{{recentEvents}}" wx:key="id" class="reflection-item">
           <text class="meta">{{item.occurredTimeLabel}} · {{item.stateLabel}} · 版本 {{item.revision}}</text>
           <text class="meta">{{item.recordedTimeLabel}}</text>
+          <text wx:if="{{item.sourceQuote}}" class="meta">执行原话 · {{item.sourceQuote}}</text>
+          <text wx:if="{{item.reflectionQuote && item.reflectionQuote != item.sourceQuote}}" class="meta">同次感受 · {{item.reflectionQuote}}</text>
+          <text wx:if="{{item.timingAmendmentQuote}}" class="meta">时间更正 · {{item.timingAmendmentQuote}}</text>
           <view wx:if="{{showAdvanced}}" class="opportunity-row">
             <button data-id="{{item.id}}" data-kind="done" disabled="{{correcting}}" bindtap="correctOpportunity">改为已执行</button>
             <button data-id="{{item.id}}" data-kind="missed" disabled="{{correcting}}" bindtap="correctOpportunity">改为未执行</button>

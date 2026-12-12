@@ -45,7 +45,8 @@ function goalCard(invoke, reload, goal, current) {
     bar.setAttribute("aria-label", goal.title + "进度");
     card.append(bar);
   }
-  if (goal.nextAction) card.append(textElement("small", "下一步：" + goal.nextAction));
+  if (goal.currentStageTitle) card.append(textElement("p", "当前阶段 · " + goal.currentStageTitle, "goal-current-stage"));
+  if (goal.nextAction) card.append(textElement("p", "下一步 · " + goal.nextAction, "goal-next-action"));
 
   const details = document.createElement("details");
   const body = document.createElement("div");

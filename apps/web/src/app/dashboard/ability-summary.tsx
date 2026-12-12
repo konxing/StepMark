@@ -33,18 +33,23 @@ export default function AbilitySummary({
   onRetry: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const hasScores = abilities?.some((item) => item.scale === "0_100" &&
-    item.overallScore != null);
+  const selected = abilities?.filter(item => selectedCodes.includes(item.abilityCode) && item.scale === "0_100") ?? [];
+  const rated = selected.filter(item => item.overallScore != null).length;
+  const partial = selected.filter(item => item.overallScore == null && item.displayedTrack).length;
+  const brief = [rated ? `${rated} 项有整体估计` : "整体未评估", partial ? `${partial} 项仅有专项表现` : "",
+    selected.some(item => item.stale) ? "有历史证据待更新" : ""].filter(Boolean).join(" · ");
   return (
     <section className="home-abilities" data-expanded={expanded} aria-labelledby="home-abilities-heading">
       <header className="home-abilities-header">
         <div>
           <h2 id="home-abilities-heading">能力概览</h2>
-          <p>从日常表现中，了解自己</p>
+          {status !== "failed" && <p className="home-abilities-compact" role="status">
+            {status === "loading" ? "正在读取能力状态…" : brief}
+          </p>}
         </div>
         <div className="home-abilities-actions">
-          <button type="button" className="text-button home-abilities-expand" aria-expanded={expanded}
-            onClick={() => setExpanded(value => !value)}>{expanded ? "收起" : `${selectedCodes.length} 项 · 展开`}</button>
+          <button type="button" className="text-button home-abilities-expand" aria-expanded={expanded} aria-controls="home-ability-basis"
+            onClick={() => setExpanded(value => !value)}>{expanded ? "收起依据" : "展开依据"}</button>
           <a href="/dashboard#assessment-records" onClick={(event) => {
             if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey &&
                 !event.altKey && location.pathname === "/dashboard") {
@@ -57,12 +62,8 @@ export default function AbilitySummary({
           </button>
         </div>
       </header>
-      <p className="home-abilities-compact">{status === "loading" ? "正在读取能力状态"
-        : status === "failed" ? abilities ? "更新未成功，保留上次能力状态" : "暂时无法读取能力状态"
-        : hasScores ? "能力状态已更新" : "正在积累真实表现，整体能力暂未评估"}</p>
-      {abilities && !hasScores && (
-        <p className="home-abilities-status">正在了解你的能力。可比的日常作品、任务结果和复盘会逐步形成估计。</p>
-      )}
+      <div id="home-ability-basis" hidden={!expanded}>
+      <p className="home-abilities-status">整体分依据可比任务表现，专项分只反映对应范围。完成习惯不会直接提高能力分。</p>
       <dl className="home-abilities-grid" style={{ gridTemplateColumns: `repeat(${selectedCodes.length}, minmax(0, 1fr))` }} aria-busy={status === "loading"}>
         {selectedCodes.map((code) => {
           const item = abilities?.find((entry) => entry.abilityCode === code);
@@ -73,17 +74,18 @@ export default function AbilitySummary({
             <div key={code}>
               <dt>{abilityDisplayNames[code]}</dt>
               <dd>
-                {track && <small className="home-ability-track">已有专项表现</small>}
+                {track && <small className="home-ability-track">{track.label} · {formatAbilityScore(track.score)}</small>}
                 <strong className={score === null ? "ability-unrated" : undefined}>
                   {score === null ? (track ? "整体未评估" : "未评估") : score.toFixed(1)}
                 </strong>
                 {score !== null && <span className="home-ability-unit">/ 100</span>}
-                {scaled && <small>{abilityStatusLabel(scaled)}{track && ` · 已覆盖 ${scaled.coverage.observed}/${scaled.coverage.required} 项`}</small>}
+                {scaled && <small>{abilityStatusLabel(scaled)} · 已覆盖 {scaled.coverage.observed}/{scaled.coverage.required} 项</small>}
               </dd>
             </div>
           );
         })}
       </dl>
+      </div>
       {status === "loading" && <p className="home-abilities-status" role="status">正在读取能力概览…</p>}
       {status === "failed" && (
         <p className="home-abilities-status home-abilities-status-failed" role="status">

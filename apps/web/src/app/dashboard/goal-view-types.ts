@@ -8,6 +8,7 @@ export type GoalSummaryRow = {
   planVersion: number;
   revision: number;
   nextAction: string | null;
+  currentStageTitle?: string | null;
   derivedProgress: {
     percent: number | null;
     completed: number | null;

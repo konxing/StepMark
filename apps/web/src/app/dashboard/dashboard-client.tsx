@@ -44,7 +44,7 @@ const navigation: { href: string; view?: WorkbenchView; label: string; icon: Wor
 
 function viewForHash(hash: string): WorkbenchView {
   if (hash === "#goals" || /^#goal-[0-9a-f-]{36}$/i.test(hash)) return "goals";
-  if (hash === "#habit-records" || hash === "#habit-reviews" || hash === "#habit-progress")
+  if (hash === "#habit-records" || hash === "#habit-reviews" || hash === "#habit-progress" || hash === "#habit-history")
     return "habits";
   if (hash === "#ability" || hash === "#assessment-records" || hash === "#work-evidence")
     return "ability";
@@ -376,7 +376,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
       }
       abilityEvidence.refresh();
       await Promise.all([refreshEvents(selected), load()]);
-      await detail(selected);
+      await detail(selected, null, true, true);
       setMessage("更正已保存，可点击“更正历史”核对每次修改。");
     } catch {
       setMessage("网络错误，更正未确认。");
@@ -385,7 +385,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
     }
   }
 
-  async function detail(id: string, eventId: string | null = null, reveal = true) {
+  async function detail(id: string, eventId: string | null = null, reveal = true, openHistory = false) {
     const request = ++detailRequest.current;
     try {
       const [insightResponse, eventResponse] = await Promise.all([
@@ -403,9 +403,10 @@ export default function DashboardClient({ email, userId }: { email: string; user
       setInsights(report);
       setEvents(history.events);
       setDetailRevision((value) => value + 1);
-      setShowCorrections(false);
+      setShowCorrections(openHistory);
       setCorrectionHistory(null);
-      if (reveal && location.hash !== "#habit-progress") location.hash = "#habit-progress";
+      const destination = openHistory ? "#habit-history" : "#habit-progress";
+      if (reveal && location.hash !== destination) location.hash = destination;
     } catch {
       if (request === detailRequest.current) setMessage("无法读取记录。");
     }
@@ -682,6 +683,9 @@ export default function DashboardClient({ email, userId }: { email: string; user
                           <p><span>触发情境</span>{h.growth?.trigger || h.cue || "可与 AI 一起明确触发情境"}</p>
                           <p><span>{h.growth?.minimumAction ? "最小行动" : "当前行动"}</span>{h.growth?.minimumAction || h.action}</p>
                         </div>
+                        <div className="habit-signals">
+                          <HabitEvidenceSummary growth={h.growth} />
+                        </div>
                         <div className="habit-actions habit-opportunity-actions">
                           <button disabled={busy} onClick={() => window.dispatchEvent(new CustomEvent("stepmark-chat-compose", {
                             detail: { title: h.title }
@@ -708,8 +712,8 @@ export default function DashboardClient({ email, userId }: { email: string; user
                           <button className="text-button" onClick={() => detail(h.id)}>
                             成长进度
                           </button>
+                          <button className="text-button" onClick={() => detail(h.id, null, true, true)}>原话与更正</button>
                         </div>
-                        <HabitEvidenceSummary growth={h.growth} />
                       </div>
                     ))}
                   </div>
@@ -759,6 +763,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
             {selected && insights && <HabitInsightsPanel insights={insights} />}
             {selected && (
               <HabitOpportunityHistory
+                habitTitle={habits.find(habit => habit.id === selected)?.title}
                 events={events}
                 expanded={showCorrections}
                 correcting={correcting}
@@ -793,6 +798,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
                 <p className="context-empty">告诉 AI 你想达成什么，一起明确下一步。</p> :
                 goals.slice(0, 3).map((goal) => <a className="context-item" key={goal.id} href={`#goal-${goal.id}`}>
                   <strong>{goal.title}</strong>
+                  {goal.currentStageTitle && <small>当前阶段 · {goal.currentStageTitle}</small>}
                   {goal.nextAction && <span>{goal.nextAction}</span>}
                   {goal.derivedProgress?.percent != null && <><progress max={100} value={goal.derivedProgress.percent} aria-label={`${goal.title} 已完成 ${goal.derivedProgress.percent}%`} />
                     <small>{goal.derivedProgress.percent}% · 按实际进展</small></>}

@@ -25,7 +25,7 @@ test("goal panel exposes the required quick actions and discuss entry", () => {
 
 test("dashboard mounts the goal panel and chat refreshes it after goal changes", () => {
   assert.ok(
-    client.includes("<GoalPanel revision={goalRevision} />"),
+    /<GoalPanel\s+revision=\{goalRevision\}\s+onViewHabit=/u.test(client),
     "dashboard must mount the panel"
   );
   assert.ok(chat.includes("data.goal"), "assistant must refresh when a goal changed");

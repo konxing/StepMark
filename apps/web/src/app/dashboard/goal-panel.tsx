@@ -210,7 +210,8 @@ export default function GoalPanel({ revision, onViewHabit }: { revision: number;
                 {STATUS_LABELS[goal.status] ?? goal.status}
               </span>
             </header>
-            <p className="goal-row-next" title={goal.nextAction ?? progressText(goal)}>
+            {goal.currentStageTitle && <p className="goal-stage-now">当前阶段 · {goal.currentStageTitle}</p>}
+            <p className="goal-row-next">
               {goal.nextAction ? `下一步 · ${goal.nextAction}` : progressText(goal)}
             </p>
             </div>
@@ -368,8 +369,9 @@ export default function GoalPanel({ revision, onViewHabit }: { revision: number;
               .filter((stage) => stage.planVersion === detail.goal.planVersion)
               .sort((a, b) => a.orderIndex - b.orderIndex)
               .map((stage) => (
-                <li key={stage.id} data-status={stage.status}>
-                  <strong>{stage.title}</strong>
+                <li key={stage.id} data-status={stage.status}
+                  aria-current={stage.stageKey === detail.goal.derivedProgress?.currentStageKey ? "step" : undefined}>
+                  <strong>{stage.stageKey === detail.goal.derivedProgress?.currentStageKey && "当前阶段 · "}{stage.title}</strong>
                   <span>{STAGE_STATUS_LABELS[stage.status] ?? stage.status}</span>
                   {stage.objective && <small>{stage.objective}</small>}
                   {stage.content && <small>{stage.content}</small>}
