@@ -12,6 +12,22 @@ const own = (): HypothesisAttribution => ({
 });
 const material = (...quotes: string[]) => [quotes.join("。") + "。"];
 
+test("a second explanation after an AI hint cannot become independent through a later polishing quote", () => {
+  const alternative = "我主动想到了第二个解释：结束日期排除了边界记录";
+  const afterHint = "AI 提示我换个角度后，我才想到了第二个解释：结束日期排除了边界记录";
+  const polishing = "完成后我才请 AI 仅润色文字";
+  const candidate = { ...own(), hypothesis: { actor: "user" as const, excerpt: alternative } };
+  assert.equal(resolveHypothesisAttribution(candidate, material(alternative, comparison, conclusion))?.assistance, "independent");
+  assert.equal(resolveHypothesisAttribution(candidate, ["我只说做完了。"]), null);
+  const assisted = { ...candidate, hypothesis: { actor: "user" as const, excerpt: "我才想到了第二个解释：结束日期排除了边界记录" } };
+  const source = material(afterHint, comparison, conclusion, polishing);
+  assert.equal(resolveHypothesisAttribution({ ...assisted, aiRole: "reasoning", aiRoleEvidence: afterHint }, source)?.assistance, "ai_assisted");
+  assert.equal(resolveHypothesisAttribution({ ...assisted, aiRole: "wording_afterwards", aiRoleEvidence: polishing }, source), null);
+  const unprompted = material("没有 AI 提示，我才想到了第二个解释：结束日期排除了边界记录", comparison, conclusion, polishing);
+  assert.equal(resolveHypothesisAttribution({ ...assisted, aiRole: "wording_afterwards", aiRoleEvidence: polishing },
+    unprompted)?.assistance, "independent");
+});
+
 test("AI-proposed hypothesis and personally executed replication stay in the AI-assisted scope", () => {
   const proposed = "假设由 AI 提出：结束日期排除了边界记录";
   const item = { ...own(), hypothesis: { actor: "ai" as const, excerpt: proposed },

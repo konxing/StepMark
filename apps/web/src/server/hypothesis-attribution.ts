@@ -28,7 +28,19 @@ const deniedStageAction = /(?:没有|并未|未曾|未能|并非|不是|不曾|�
 const deniedAi = /(?:没有|没|从未|并未|未曾|不曾)(?:使用|借助|请|让)?(?:任何)?\s*(?:AI\b|人工智能|大模型)|(?:未|不)(?:使用|用|借助|让|请)\s*(?:AI\b|人工智能|大模型)/iu;
 const aiWordingActor = /(?:AI\b|人工智能|大模型|智能助手|ChatGPT\b|DeepSeek\b)\s*(?:(?:只|仅|仅仅|帮我|替我|给我)\s*)*(?:润色|修改措辞|修改文字)|(?:我|本人)(?:才|只|仅)?(?:请|让)\s*(?:AI\b|人工智能|大模型|智能助手|ChatGPT\b|DeepSeek\b)\s*(?:只|仅|仅仅)?(?:润色|修改措辞|修改文字)/iu;
 
+// A hint and the user's subsequent idea often straddle a comma. A later
+// request to polish the text cannot erase that earlier assistance.
+function ideaAfterHint(sentence: string) {
+  const clauses = sentence.split(/[，,]/u);
+  return clauses.some((clause, index) => {
+    if (!ai.test(clause) || deniedAi.test(clause) || /(?:没有|并未|没|未)(?:给我)?(?:提示|提醒|引导|启发)/u.test(clause)) return false;
+    const following = [clause, clauses[index + 1]].join("，");
+    return /(?:提示|提醒|引导|启发).{0,30}(?:才|后).{0,8}(?:想到|提出|发现|意识到|列出).{0,16}(?:假设|解释|可能|原因)/u.test(following);
+  });
+}
+
 function hasAiReasoning(fragments: readonly string[]) {
+  if (fragments.some((text) => text.split(/[。！？!?；;\r\n]/u).some(ideaAfterHint))) return true;
   return fragments.some((text) => text.split(/[。；;，,\r\n]/u).some((clause) =>
     ai.test(clause) && !deniedAi.test(clause) && !deniedStageAction.test(clause) &&
     /(?:提出|设计|设置|执行|得出|推翻|重写|推导|判断).{0,18}(?:假设|对照|结论|解释)|(?:假设|对照|结论).{0,18}(?:由|是).{0,6}(?:AI\b|人工智能|大模型)/iu.test(clause)));
