@@ -1,4 +1,4 @@
-import { abilityGrowthScopeKey, groupAbilityGrowthObservations, nextObservedForecast, replayAbilityGrowth,
+import { abilityGrowthScopeKey, groupAbilityGrowthObservations, knownAbilityTaskContext, nextObservedForecast, replayAbilityGrowth,
   type AbilityCode, type AbilityGrowthObservation, type AbilityGrowthState } from "@stepmark/core";
 import type { Prisma } from "@/generated/prisma/client";
 import type { GrowthInputs } from "../ability-growth-input";
@@ -13,7 +13,7 @@ const minimumSpanDays = 56;
 // One daily target at each end is needed to span the required number of days.
 const comparisonTargetLimit = minimumSpanDays + 1;
 function condition(row: AbilityGrowthObservation) {
-  if (!row.taskContext || /^(legacy|unknown)$/u.test(row.taskContext) ||
+  if (!knownAbilityTaskContext(row.taskContext) ||
       (row.referenceScope === "written_communication" && !row.weeklyTaskForm)) return null;
   return JSON.stringify([row.weeklyTaskForm ?? null, row.taskContext, row.evidenceTier]);
 }

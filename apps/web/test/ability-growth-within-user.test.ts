@@ -95,6 +95,7 @@ test("same-form predictions never compare a short answer to a multi-source analy
   assert.equal(result.online?.next, null);
   assert.deepEqual(run([...observations].reverse()).online, result.online);
   assert.equal(run(observations.map(({ weeklyTaskForm: _, ...row }) => row)).online, null);
+  assert.equal(run(observations.map(row => ({ ...row, taskContext: " Unknown " }))).online, null);
 });
 
 test("without practice only the performance comparison runs, not practice parameter selection", () => {
