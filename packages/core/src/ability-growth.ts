@@ -218,16 +218,11 @@ function byDate<T extends { localDate: string }>(rows: readonly T[]): Map<string
 
 export function replayAbilityGrowth(input: AbilityGrowthReplayInput): AbilityGrowthState {
   const parameters = input.parameters ?? abilityGrowthParameters;
-  const observations = groupAbilityGrowthObservations(input.abilityCode, input.observations, input.throughDate);
+  const performanceEpisodes = new Map<string, Set<string>>();
+  const observations = groupAbilityGrowthObservations(input.abilityCode, input.observations, input.throughDate, performanceEpisodes);
   const practices = groupAbilityGrowthPractices(input.abilityCode, input.practices, input.throughDate);
   const observationDays = byDate(observations);
   const practiceDays = byDate(practices);
-  const performanceEpisodes = new Map<string, Set<string>>();
-  for (const { key, rows } of observations) {
-    const episodes = performanceEpisodes.get(key) ?? new Set<string>();
-    for (const row of rows) episodes.add(row.episodeKey);
-    performanceEpisodes.set(key, episodes);
-  }
   const dates = [...new Set([...observationDays.keys(), ...practiceDays.keys()])].sort();
   const tracks = new Map<string, WorkingTrack>();
   let evidenceThrough: string | null = null;

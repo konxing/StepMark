@@ -147,8 +147,39 @@ function compareObservations(left: AbilityGrowthObservation, right: AbilityGrowt
     compareGrowthText(left.id, right.id);
 }
 
+function resolveWorkAssessments(rows: AbilityGrowthObservation[]) {
+  // A correction can retain either identifier. Join all aliases before
+  // selecting a winner, so a discarded revision cannot reappear under the other ID.
+  const aliases = new Map<string, string>();
+  const root = (key: string) => {
+    while (aliases.has(key)) {
+      const parent = aliases.get(key)!;
+      const next = aliases.get(parent) ?? parent;
+      aliases.set(key, next);
+      key = next;
+    }
+    return key;
+  };
+  for (const row of rows) {
+    const episode = root("episode:" + row.episodeKey);
+    const task = root("task:" + row.taskId);
+    if (episode !== task) aliases.set(episode, task);
+  }
+  const winners = new Map<string, AbilityGrowthObservation>();
+  const disputed = new Set<string>();
+  for (const row of rows.sort(compareObservations)) {
+    const work = root("task:" + row.taskId);
+    const winner = winners.get(work);
+    if (!winner) winners.set(work, row);
+    else if (evaluationPriority(winner) === evaluationPriority(row) &&
+      (winner.revision ?? 0) === (row.revision ?? 0) && winner.level !== row.level) disputed.add(work);
+  }
+  return [...winners].flatMap(([work, row]) => disputed.has(work) ? [] : [row]);
+}
+
 export function groupAbilityGrowthObservations(
-  abilityCode: AbilityCode, observations: readonly AbilityGrowthObservation[], throughDate: string
+  abilityCode: AbilityCode, observations: readonly AbilityGrowthObservation[], throughDate: string,
+  reservedEpisodes?: Map<string, Set<string>>
 ): AbilityGrowthDailyObservation[] {
   const groups = new Map<string, { comparison: AbilityGrowthTrackKey; rows: AbilityGrowthObservation[] }>();
   for (const row of observations) {
@@ -167,17 +198,17 @@ export function groupAbilityGrowthObservations(
   }
   const result: AbilityGrowthDailyObservation[] = [];
   for (const [key, { comparison, rows }] of groups) {
+    // A dispute or superseded ID must not convert assessed work into practice.
+    reservedEpisodes?.set(key, new Set(rows.map(row => row.episodeKey)));
     const daily = new Map<string, AbilityGrowthObservation[]>();
-    const taskIds = new Set<string>();
     const episodeKeys = new Set<string>();
-    for (const row of rows.sort(compareObservations)) {
+    for (const row of resolveWorkAssessments(rows)) {
       const episodes = row.forecastRecords?.map(({ episodeKey }) => episodeKey) ?? [];
-      if (taskIds.has(row.taskId) || episodeKeys.has(row.episodeKey) || episodes.some((episode) => episodeKeys.has(episode)))
+      if (episodeKeys.has(row.episodeKey) || episodes.some((episode) => episodeKeys.has(episode)))
         continue;
       const dateRows = daily.get(row.localDate) ?? [];
       dateRows.push(row);
       daily.set(row.localDate, dateRows);
-      taskIds.add(row.taskId);
       episodeKeys.add(row.episodeKey);
       for (const episode of episodes) episodeKeys.add(episode);
     }

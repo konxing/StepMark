@@ -212,6 +212,34 @@ test("cold start requires independent tasks, more than one day and directly insp
   assert.equal(summarizeAbilityGrowth(state, date(2)).overallScore, null);
 });
 
+test("equally ranked conflicting assessments cannot create a score by ID or revive older task aliases", () => {
+  const before = baseline.slice(0, 2);
+  const low = observation("opinion", 2, { taskId: "task", episodeKey: "episode", level: 0, revision: 1 });
+  const high = { ...low, id: "alternative", episodeKey: "alias", level: 4 as const };
+  const stale = { ...high, id: "superseded", taskId: "older-task", revision: 0 };
+  for (const rows of [[low, high], [low, { ...high, id: "z" }], [high, low, stale],
+    [low, { ...high, taskId: "other-task", episodeKey: low.episodeKey }]]) {
+    assert.equal(pointsAt(replay([...before, ...rows], [], 2)), null);
+  }
+  const corrected = { ...stale, id: "correction", revision: 2, level: 2 as const };
+  for (const winner of [corrected, { ...corrected, reviewStatus: "human_reviewed" as const, revision: 0 }]) {
+    const result = replay([...before, low, stale, high, winner], [], 2);
+    assert.equal(pointsAt(result), 62.5);
+    assert.equal(result.tracks[0]?.independentTaskCount, 3);
+  }
+  assert.equal(pointsAt(replay([...before, low, { ...low, id: "copy" }], [], 2)), 37.5);
+});
+
+test("a disputed task cannot silently become an extra practice prediction", () => {
+  const first = observation("opinion-a", 3, { taskId: "task", episodeKey: "work", level: 0 });
+  const other = { ...first, id: "opinion-b", episodeKey: "alias", level: 4 as const };
+  const entries = [practice("work", 3), practice("alias", 3)];
+  const result = replay([...baseline, first, other], entries, 3);
+  assert.equal(pointsAt(result), 75);
+  assert.equal(result.pendingPractice, 0);
+  assert.equal(result.tracks[0]?.independentTaskCount, 3);
+});
+
 test("replay deduplicates work and practices and budgets small predictions across the ability", () => {
   const observations = abilityCatalog.thinking.subdimensions.flatMap(({ code }) =>
     baseline.map((row) => ({ ...row, subdimension: code })));
