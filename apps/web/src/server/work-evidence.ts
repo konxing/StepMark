@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { assistantMessageDigest } from "./assistant-command";
+import { declinesRecording } from "./recording-consent";
 
 export const workDomains = {
   thinking: "发现问题与系统推理",
@@ -109,7 +110,7 @@ function sourceSpan(message: string, quote: string, offset?: number) {
 }
 
 export function canGroundWorkEvidence(message: string): boolean {
-  return !excludedMessage.test(message) && !sensitive.test(message);
+  return !declinesRecording(message) && !excludedMessage.test(message) && !sensitive.test(message);
 }
 
 /** Exact source and safety checks. How excerpts relate to past events is a proposal. */

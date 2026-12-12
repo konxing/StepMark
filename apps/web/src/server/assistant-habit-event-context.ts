@@ -3,6 +3,7 @@ import { conversationalOpportunityKey, observationDay, recentHabitContext, type 
 import type { AssistantHistory } from "@stepmark/contracts";
 import { isOpportunityCorrection } from "./assistant-opportunity-identity";
 import type { AssistantRequest } from "./assistant-request";
+import { declinesRecording } from "./recording-consent";
 
 /** Only the referenced preceding conversation's committed receipt can carry
  * an unnamed target forward. Neither a global recent event nor client metadata
@@ -85,8 +86,7 @@ export function groundConversationDateCorrection(command: SafeAssistantCommand, 
 
 export function requireHabitRecordingConsent(command: SafeAssistantCommand, enabled: boolean, message: string): SafeAssistantCommand {
   if (command.intent !== "record_opportunity" && command.intent !== "record_reflection") return command;
-  const declined = /(?:不要|别|不用|无需|不许|不想|不希望|暂时不|先不|这次不)\s*(?:(?:帮|为|给)我)?(?:记录|记下|保存|存档|记(?:了|吧)?(?=[\s，。！？,;；!?]|$))/u;
-  if (enabled && !declined.test(message)) return command;
+  if (enabled && !declinesRecording(message)) return command;
   return { ...command, intent: "clarify", target: null, requestRefit: false,
     reply: enabled ? "已按你的要求跳过这次习惯记录。" : "本次没有开启成长证据记录，未保存习惯执行或感受。" };
 }
