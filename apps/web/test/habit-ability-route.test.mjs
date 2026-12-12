@@ -57,13 +57,14 @@ test("one factual lagged research panel follows measurement evidence without ano
 
   const dashboard = readFileSync(join(root, "src/app/dashboard/dashboard-client.tsx"), "utf8");
   assert.ok(dashboard.includes('import HabitAbilityResearchPanel from "./habit-ability-research-panel";'));
-  const measurement = dashboard.match(/<MeasurementEvidencePanel\b[^>]*\/>/);
+  // JSX callback props contain =>. Only the self-closing tag ends the panel.
+  const measurement = dashboard.match(/<MeasurementEvidencePanel\b[\s\S]*?\/>/u);
   const habitAbility = dashboard.indexOf("<HabitAbilityResearchPanel />");
   assert.ok(measurement && habitAbility > measurement.index);
-  assert.equal(
+  assert.match(
     dashboard.slice(measurement.index + measurement[0].length, habitAbility).trim(),
-    "",
-    "B10 panel must be immediately after MeasurementEvidencePanel"
+    /^<details className="ability-research-detail">\s*<summary>研究关联与自主练习<\/summary>$/u,
+    "Research must be the first panel in the disclosure immediately after measurement evidence"
   );
   assert.equal((dashboard.match(/<HabitAbilityResearchPanel \/>/g) ?? []).length, 1);
 });
