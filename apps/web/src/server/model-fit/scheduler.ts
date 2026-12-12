@@ -113,7 +113,16 @@ export async function runModelFitBatch(db: PrismaClient, registry: JobRegistry, 
     }
   }
 
-  await Promise.all(Array.from({ length: Math.min(jobConcurrency, batchSize) }, () => workLane()));
+  const lanes = Array.from({ length: Math.min(jobConcurrency, batchSize) }, () => workLane());
+  try {
+    await Promise.all(lanes);
+  } catch (error) {
+    // A failed claim must not let the outer Worker close the shared native
+    // session and pool while sibling attempts still own those resources.
+    cleanupAbort.abort(new Error("WORKER_BATCH_FAILED"));
+    await Promise.allSettled(lanes);
+    throw error;
+  }
   cleanupAbort.signal.throwIfAborted();
   return summary;
 }

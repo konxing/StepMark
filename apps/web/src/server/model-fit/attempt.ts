@@ -66,9 +66,14 @@ export async function executeClaimedJob(db: PrismaClient, claim: ClaimedJob, han
       signal
     }
   };
-  const prepared = await handler.prepare(attempt);
-  signal.throwIfAborted();
-  const work = prepared.run(options.now());
+  // Async authorization is part of the same attempt budget. If it finishes
+  // after cancellation, it must never start a new native or AI request.
+  const work = Promise.resolve().then(async () => {
+    signal.throwIfAborted();
+    const prepared = await handler.prepare(attempt);
+    signal.throwIfAborted();
+    return { prepared, result: await prepared.run(options.now()) };
+  });
   let renewal: Promise<void> | null = null;
   let nextRenewalAt = Date.now() + options.leaseRenewIntervalMs;
   const heartbeat = setInterval(() => {
@@ -97,9 +102,9 @@ export async function executeClaimedJob(db: PrismaClient, claim: ClaimedJob, han
     });
   }, options.cancelPollIntervalMs);
   heartbeat.unref();
-  let result: unknown;
+  let completed: Awaited<typeof work>;
   try {
-    result = await withTimeout(work, options.fitTimeoutMs, attemptController, signal);
+    completed = await withTimeout(work, options.fitTimeoutMs, attemptController, signal);
   } catch (error) {
     // Keep this lane reserved until native teardown settles or the Worker must stop.
     if (signal.aborted && !await waitForCancelledWork(work)) {
@@ -111,6 +116,7 @@ export async function executeClaimedJob(db: PrismaClient, claim: ClaimedJob, han
     if (renewal) await renewal;
   }
   signal.throwIfAborted();
+  const { prepared, result } = completed;
   const completion = prepared.completion(result, options.now());
   const committed = await finishClaim(db, claim, completion, options.now());
   if (committed.count !== 1) await prepared.verifyAfterConflict?.();

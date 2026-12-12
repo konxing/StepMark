@@ -22,6 +22,8 @@ import { cancelResearchConsentJobs } from "../src/server/research/research-conse
 import { naturalAbilityCodesForSource, readNaturalAbilityAssessmentInput, type GroundedAbilityReview } from "../src/server/ability-assessment";
 import { applyAssistantGrowthEvidence, reviseWorkEvidence } from "../src/server/work-evidence-store";
 import { readWorkerConfig } from "../src/server/model-fit-worker-config";
+import { runModelFitBatch } from "../src/server/model-fit/scheduler";
+import type { JobRegistry } from "../src/server/model-fit/contracts";
 import { confirmAssistantPractice } from "../src/server/assistant-practice-actions";
 import { issuePracticeProof, type PracticeProof } from "../src/server/assistant-practice";
 import { readGrowthAssessmentAttribution, type GrowthMetadata } from "../src/server/work-evidence-context";
@@ -540,11 +542,11 @@ test("enqueue returns real receipts for new and merged owned jobs", async () => 
 
 test("different request sources on the same UTC day merge into one pending job", async () => {
   const { db, jobs } = jobStore();
-  db.habit.findFirst = async () => ({ id: habitId, user: {
+  Object.assign(db.habit, { findFirst: async () => ({ id: habitId, user: {
     personalModelAiConsentAt: new Date("2026-11-28T00:00:00Z"),
     personalModelAiConsentRevokedAt: null,
     personalModelAiConsentVersion: "v1"
-  } });
+  } }) });
   const base = { userId, habitId, dayKey: "2026-11-29" };
   const first = await enqueueHabitFitCheck(db, { ...base, source: "new_evidence", scope: "a" });
   assert.equal(first?.consentScope, "persistent");
@@ -774,8 +776,7 @@ test("stale claims are recovered before processing", async () => {
 
 test("a running job renews its fenced lease and stops the heartbeat when settled", async () => {
   const { db, jobs } = jobStore([{ id: "job-renew" }]);
-  let initialExpiry: Date | null = null;
-  let renewedExpiry: Date | null = null;
+  const expiry: { initial: Date | null; renewed: Date | null } = { initial: null, renewed: null };
   let renewalWrites = 0;
   const originalUpdateMany = db.modelFitJob.updateMany;
   db.modelFitJob.updateMany = (async (args: any) => {
@@ -787,15 +788,15 @@ test("a running job renews its fenced lease and stops the heartbeat when settled
     batchSize: 1,
     leaseRenewIntervalMs: 5,
     runFit: async () => {
-      initialExpiry = jobs[0]!.claimExpiresAt;
+      expiry.initial = jobs[0]!.claimExpiresAt;
       await new Promise((resolve) => setTimeout(resolve, 35));
-      renewedExpiry = jobs[0]!.claimExpiresAt;
+      expiry.renewed = jobs[0]!.claimExpiresAt;
       return { source: "renewed" } as any;
     }
-  } as any);
+  });
   assert.equal(summary.completed, 1);
-  assert.ok(initialExpiry && renewedExpiry);
-  assert.ok(renewedExpiry.getTime() > initialExpiry.getTime());
+  assert.ok(expiry.initial && expiry.renewed);
+  assert.ok(expiry.renewed.getTime() > expiry.initial.getTime());
   assert.ok(renewalWrites > 0);
   const writesAtSettle = renewalWrites;
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -1034,6 +1035,62 @@ test("an external stop aborts the active attempt and prevents later claims", asy
   assert.equal(summary.failed, 1);
   assert.equal(jobs[1]!.status, "PENDING");
   assert.equal(jobs[1]!.attempts, 0);
+});
+
+test("a failed claim cancels and drains other lanes before the worker releases shared resources", async () => {
+  const { db, jobs } = jobStore([{ id: "active" }, { id: "waiting", userId: otherUserId }]);
+  const findFirst = db.modelFitJob.findFirst;
+  let selections = 0;
+  let markRunning!: () => void;
+  const running = new Promise<void>(resolve => { markRunning = resolve; });
+  const failure = new Error("CLAIM_UNAVAILABLE");
+  db.modelFitJob.findFirst = (async (args: any) => {
+    if (args.where.status === "PENDING" && !args.where.id && ++selections === 2) {
+      await running;
+      throw failure;
+    }
+    return findFirst(args);
+  }) as typeof findFirst;
+  let cleaned = false;
+  const batch = processModelFitJobs(db, {
+    now, batchSize: 3, jobConcurrency: 2, fitTimeoutMs: 500,
+    runFit: async (_db, _input, fence) => {
+      markRunning();
+      await new Promise<void>(resolve => {
+        const timer = setTimeout(resolve, 200);
+        fence!.signal!.addEventListener("abort", () => {
+          clearTimeout(timer);
+          setImmediate(() => { cleaned = true; resolve(); });
+        }, { once: true });
+      });
+      throw new Error("NATIVE_CANCELLED");
+    }
+  });
+  await assert.rejects(batch, error => error === failure);
+  assert.equal(cleaned, true);
+  assert.equal(selections, 2);
+  assert.deepEqual(jobs.map(job => [job.status, job.attempts]), [["PENDING", 0], ["PENDING", 0]]);
+});
+
+test("timing out during asynchronous preparation cannot start a late job", async () => {
+  const { db, jobs } = jobStore([{ id: "slow-prepare" }]);
+  let started = false;
+  const registry: JobRegistry = new Map([["habit_fit", {
+    available: true,
+    matches: () => true,
+    prepare: async () => {
+      await new Promise(resolve => setTimeout(resolve, 40));
+      return {
+        run: async () => { started = true; },
+        completion: () => ({ data: {} })
+      };
+    }
+  }]]);
+  const summary = await runModelFitBatch(db, registry, { now, batchSize: 1, fitTimeoutMs: 5 });
+  assert.equal(started, false);
+  assert.equal(summary.failed, 1);
+  assert.equal(jobs[0]!.status, "PENDING");
+  assert.equal(jobs[0]!.lastError, "FIT_TIMEOUT");
 });
 
 test("owner cancellation aborts the in-flight attempt and persists CANCELLED", async () => {
