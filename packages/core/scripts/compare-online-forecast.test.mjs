@@ -10,6 +10,9 @@ test("matching uses strictly earlier days and preserves the zero-error tie", () 
   assert.equal(original.eligible, 1);
   assert.equal(original.targets, 6);
   assert.equal(original.stableWin, false);
+  const boundary = diary.map((r, i) => ({ ...r, score: i === 14 ? 0 : 100 }));
+  assert.equal(scoreDiary(boundary).weighted12[0], 100);
+  assert.equal(compareDiaries([boundary]).targets, 6);
   const altered = scoreDiary(diary.map((r, i) => i < 14 ? r : { ...r, score: 100 }));
   for (const series of Object.values(altered)) {
     assert.equal(series.length, 6);

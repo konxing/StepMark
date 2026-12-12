@@ -20,7 +20,10 @@ export function scoreDiary(history) {
   const errors = Object.fromEntries(candidates.map(name => [name, []]));
   for (let i = split; i < history.length; i++) {
     const prior = history.slice(0, i);
-    const forecasts = { ...nextObservedForecast(prior.map(row => row.score)), weighted12: currentWeightedSelfRatings(prior) };
+    // Floating point summation can take a weighted mean of all 100s a few
+    // ulps outside its input range. Preserve the strict paired error audit.
+    const forecasts = { ...nextObservedForecast(prior.map(row => row.score)),
+      weighted12: Math.min(100, currentWeightedSelfRatings(prior)) };
     for (const name of candidates) errors[name].push(forecasts[name] - history[i].score);
   }
   return errors;
