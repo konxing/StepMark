@@ -69,7 +69,9 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
   const habitModel = { code: HABIT_SHADOW_MODEL.code, version: HABIT_SHADOW_MODEL.version };
   const [abilities, forecastErrors, validations, snapshots, practiceRows, currentHabitGrowth, legacyHabits] = await Promise.all([
     abilityCodes.length ? readAbilityGrowthSummaries(db, ownerId, now) : [],
-    Promise.all(relatedHabits.map(({ id }) => readHabitPredictionDiagnostics(db, { userId: ownerId, habitId: id, limit: 14, closedAsOf: now }))),
+    Promise.all(relatedHabits.map(({ id }) => readHabitPredictionDiagnostics(db, {
+      userId: ownerId, habitId: id, limit: 14, closedAsOf: now, incumbentOnly: true
+    }))),
     habitIds.length ? db.modelValidationRun.findMany({ where: { userId: ownerId, subjectType: "habit", subjectId: { in: habitIds },
       testThrough: { lt: now }, candidateModelVersion: habitModel,
       NOT: { reason: { startsWith: "shadow_chat_coded:" } } },

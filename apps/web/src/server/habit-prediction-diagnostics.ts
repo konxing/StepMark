@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import { HABIT_NEXT_DAY_TARGET } from "./prediction-record-service";
 
 type DiagnosticsClient = Pick<PrismaClient, "predictionRecord" | "habitReflection">;
 
@@ -41,15 +42,21 @@ function meanDailyLoss(days: DailyLosses): number | null {
  */
 export async function readHabitPredictionDiagnostics(
   db: DiagnosticsClient,
-  input: { userId: string; habitId: string; limit?: number; closedAsOf?: Date }
+  input: { userId: string; habitId: string; limit?: number; closedAsOf?: Date; incumbentOnly?: boolean }
 ): Promise<HabitPredictionDiagnostics> {
   const limit = Math.max(1, Math.min(500, input.limit ?? 200));
+  // An experimental candidate can be recorded alongside the incumbent even
+  // when rejected. Filter before the row budget so that it cannot displace or
+  // change feedback on the model actually in use when predictions were issued.
+  const scope = input.incumbentOnly
+    ? { targetDefinition: HABIT_NEXT_DAY_TARGET, predictionRole: "INCUMBENT" } : {};
   const rows = await db.predictionRecord.findMany({
     where: {
       userId: input.userId,
       subjectType: "habit",
       subjectId: input.habitId,
       status: "SCORED",
+      ...scope,
       ...(input.closedAsOf ? {
         outcomeEvidenceId: { not: null },
         outcomeEvidenceRevision: { not: null },
@@ -81,7 +88,8 @@ export async function readHabitPredictionDiagnostics(
       userId: input.userId,
       subjectType: "habit",
       subjectId: input.habitId,
-      status: "PENDING"
+      status: "PENDING",
+      ...scope
     }
   });
 

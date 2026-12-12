@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readHabitPredictionDiagnostics } from "../src/server/habit-prediction-diagnostics";
+import { readAssistantPersonalContext } from "../src/server/assistant-personal-context";
+import { dualHabitAssistantHandler } from "../src/server/research/dual-habit-assistant";
+import type { AssistantFeedbackInput } from "../src/server/research/shared-assistant";
 
 const userId = "00000000-0000-4000-8000-000000000001";
 const habitId = "00000000-0000-4000-8000-000000000002";
@@ -70,6 +73,56 @@ test("eight scored days make the history evaluable", async () => {
   const diagnostics = await readHabitPredictionDiagnostics(fakeDb(rows, 0), { userId, habitId });
   assert.equal(diagnostics.evaluable, true);
   assert.equal(diagnostics.meanLogLoss, 1);
+});
+
+function forecastFixture() {
+  const rows = Array.from({ length: 8 }, (_, i) => ["INCUMBENT", "CANDIDATE"].map(predictionRole => ({
+    modelCode: "habit-state-space-v1", predictionRole, parameterVersion: predictionRole,
+    targetDefinition: "habit_initiation_next_day_ordinal",
+    ordinalLogLoss: predictionRole === "INCUMBENT" ? 0.1 : 4, targetThrough: new Date((10 - i) * DAY)
+  }))).flat();
+  const db = fakeDb(rows, 0);
+  db.predictionRecord.fields = { targetFrom: "targetFrom" };
+  db.predictionRecord.findMany = async ({ where, take }: any) => {
+    assert.equal(where.userId, userId);
+    assert.equal(where.subjectId, habitId);
+    assert.equal(where.status, "SCORED");
+    return rows.filter(row => (!where.predictionRole || where.predictionRole === row.predictionRole) &&
+      (!where.targetDefinition || where.targetDefinition === row.targetDefinition)).slice(0, take);
+  };
+  db.habit = db.habitReflection = db.modelValidationRun = db.growthPractice = { findMany: async () => [] };
+  db.quantStateSnapshot = { findFirst: async () => null };
+  db.$queryRaw = async () => [];
+  return { db, rows };
+}
+
+test("AI habit context excludes candidate losses before limiting observations and preserves research rows", async () => {
+  const { db, rows } = forecastFixture();
+  rows.unshift({ ...rows[0]!, targetDefinition: "other", ordinalLogLoss: 5 });
+  const context = await readAssistantPersonalContext(db, userId, {
+    requestId: userId, localDate: "2026-12-12", consentToAI: true, personalGrowthContext: "summary-v1", message: "晚间阅读怎么开始？"
+  }, [], [{ id: habitId, title: "晚间阅读" }]);
+  const forecast = context?.habits[0]?.closedForecastError;
+  assert.equal(forecast?.samples, 8);
+  assert.ok(Math.abs(forecast!.meanLogLoss! - 0.1) < 1e-10);
+  const diagnostics = await readHabitPredictionDiagnostics(db, { userId, habitId });
+  assert.ok(diagnostics.models.some(model => model.parameterVersion === "CANDIDATE"));
+});
+
+test("assistant research feedback does not assign a pooled loss to one parameter version", async () => {
+  const { db, rows } = forecastFixture();
+  const input = { db, ownerId: userId, targetRef: habitId, asOfMs: 40 * DAY,
+    capability: { modelCode: "habit-dual-v1" } } as AssistantFeedbackInput;
+  const stable = await dualHabitAssistantHandler.projectFeedback(input);
+  assert.equal(stable?.modelVersion, "INCUMBENT");
+  assert.equal(stable?.scoredDays, 8);
+  rows.unshift({ ...rows[0]!, parameterVersion: "changed", ordinalLogLoss: 1.7 });
+  const mixed = await dualHabitAssistantHandler.projectFeedback(input);
+  assert.equal(mixed?.modelVersion, null);
+  assert.equal(mixed?.scoredDays, 8);
+  assert.ok(Math.abs(mixed!.meanLogLoss! - 0.2) < 1e-10);
+  rows.splice(0, rows.length, ...rows.filter(row => row.predictionRole === "CANDIDATE"));
+  assert.equal(await dualHabitAssistantHandler.projectFeedback(input), null);
 });
 
 test("multiple model records for one target day count as one diagnostic day", async () => {

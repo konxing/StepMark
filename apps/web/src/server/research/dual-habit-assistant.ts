@@ -18,10 +18,11 @@ async function projectFeedback(input: AssistantFeedbackInput) {
     userId: input.ownerId,
     habitId: input.targetRef,
     limit: 20,
+    incumbentOnly: true,
     closedAsOf: new Date(input.asOfMs)
   });
   if (closed.scoredCount === 0) return null;
-  const model = closed.models.find((row) => row.modelCode === input.capability.modelCode) ?? closed.models[0];
+  const model = closed.models.length === 1 ? closed.models[0] : undefined;
   return {
     scoredDays: closed.scoredCount,
     meanLogLoss: closed.meanLogLoss,
