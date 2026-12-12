@@ -5,6 +5,8 @@ import { isOpportunityCorrection } from "./assistant-opportunity-identity";
 import type { AssistantRequest } from "./assistant-request";
 import { declinesRecording } from "./recording-consent";
 
+const dateOnlyCorrection = /^(?:其实|实际|更正一下[，,]?)是(昨天|今天)[。！!]?$/u;
+
 /** Only the referenced preceding conversation's committed receipt can carry
  * an unnamed target forward. Neither a global recent event nor client metadata
  * can supply this identity. */
@@ -30,6 +32,8 @@ export async function readPreviousConversationHabit(db: PrismaClient, userId: st
     receipt.actionStatus === "needs_clarification" || (!validatedRetelling &&
       !["record_opportunity", "record_reflection", "check_progress"].includes(receipt.analysisIntent ?? ""))) return;
   const context = receipt.habitContext ?? receipt.change;
+  // A bare date cannot identify which of several writes to amend.
+  if (dateOnlyCorrection.test(body.message.trim()) && (receipt.goal || receipt.workEvidenceAdded)) return;
   const habit = habits.find(habit => habit.id === context?.habitId && habit.title === context.habitTitle);
   if (!habit || habits.some(other => body.message.includes(other.title) && other.id !== habit.id)) return;
   return { ...habit, ...(context?.eventId ? { eventId: context.eventId } : {}) };
@@ -68,7 +72,7 @@ export function validatedConversationRetelling(message: string,
 export function groundConversationDateCorrection(command: SafeAssistantCommand, candidate: ParsedAssistantCommand,
   message: string, previous: (OwnedHabit & { eventId?: string }) | undefined,
   events: readonly AssistantHabitEventContext[]): SafeAssistantCommand {
-  const day = /^(?:其实|实际|更正一下[，,]?)是(昨天|今天)[。！!]?$/u.exec(message.trim())?.[1];
+  const day = dateOnlyCorrection.exec(message.trim())?.[1];
   if (!day) return command;
   const matching = events.filter(item => item.habitId === previous?.id && item.id === previous?.eventId &&
     item.completed && item.eligible && /^(?:daily|session):\d{4}-\d{2}-\d{2}(?::|$)/u.test(item.opportunityKey));

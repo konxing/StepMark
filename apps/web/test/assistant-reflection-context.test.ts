@@ -127,6 +127,7 @@ test("a verified same-occurrence retelling is read-only and only its server-mark
   assert.deepEqual(await readPreviousConversationHabit(db, owner, body, [habit]), previous);
   receipt = { ...acknowledgement, workEvidenceAdded: 1, goal: { goalId: owner } };
   assert.deepEqual(await readPreviousConversationHabit(db, owner, body, [habit]), previous);
+  assert.equal(await readPreviousConversationHabit(db, owner, { ...body, message: "其实是昨天" }, [habit]), undefined);
   receipt = { analysisIntent: "chat", habitContext: acknowledgement.habitContext };
   assert.equal(await readPreviousConversationHabit(db, owner, body, [habit]), undefined);
   receipt = { ...acknowledgement, change: { habitId: habit.id, habitTitle: habit.title, eventId } };
