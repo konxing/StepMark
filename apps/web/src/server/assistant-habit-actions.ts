@@ -334,9 +334,8 @@ async function recordReflection(
   // An undated answer may follow an exact, already completed conversation event.
   // The proof comes from server context, never the model's bare eventId.
   const contextEvent = command.reflectionEvent;
-  const eventDay = command.when || command.occurredOn ? assistantObservedDay(localDate, command) : contextEvent?.day ?? null;
-  const day = eventDay ?? localDate;
-  let event = contextEvent && !command.when && !command.occurredOn
+  const eventDay = command.when || command.occurredOn ? assistantObservedDay(localDate, command) : null;
+  let event = contextEvent && !eventDay
     ? await tx.habitEvent.findFirst({ where: { id: contextEvent.id, habitId: habit.id,
         habit: { userId, archivedAt: null }, eligible: true, completed: true,
         OR: [{ opportunityKey: `daily:${contextEvent.day}` }, { opportunityKey: { startsWith: `session:${contextEvent.day}:` } }] },
@@ -380,11 +379,13 @@ async function recordReflection(
     if (released.count === 1) linkedEventId = event.id;
   }
 
+  const day = eventDay ?? (event && contextEvent ? contextEvent.day : null);
   const created = await tx.habitReflection.create({
     data: {
       habitId: habit.id,
       eventId: linkedEventId,
       observedAt: day ? (day === localDate ? new Date() : new Date(day + "T12:00:00Z")) : null,
+      observedLocalDate: linkedEventId ? null : day,
       timePrecision: day ? "day" : "unknown",
       contextQuote: command.cue && message.includes(command.cue) ? command.cue : null,
       ...assistantReflectionData(message, model, evidence)
@@ -405,7 +406,7 @@ async function recordReflection(
     });
   }
 
-  const linkage = eventDay
+  const linkage = day
     ? event?.completed
       ? "已核对对应日期的完成记录。"
       : "该日期没有对应的完成记录，感受没有强行关联事件。"

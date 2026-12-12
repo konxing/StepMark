@@ -32,7 +32,7 @@ function habitReplay() {
     confidence: .95, quote: null, reply: "", requestRefit: false };
   type Event = HabitDynamicsEvent & { id: string; habitId: string; opportunityKey: string; revision: number;
     context: { sourceQuote: string; timingAmendmentQuote?: string; opportunityAliases?: string[] } };
-  type Note = { eventId: string; observedAt: Date; note: string };
+  type Note = { eventId: string | null; observedAt: Date | null; observedLocalDate?: string | null; timePrecision?: string; note: string };
   const events: Event[] = [], notes: Note[] = [], corrections: unknown[] = [], audit: unknown[] = [];
   const empty = async () => [];
   // Exercise the production action with an in-memory transaction. No queue or database.
@@ -77,6 +77,23 @@ function habitReplay() {
   const args = { tx, userId, localDate: "2026-12-08", model: "synthetic" };
   return { args, tx, habit, id, plan, turn, events, notes, corrections, audit, empty };
 }
+
+test("a standalone feeling keeps an unknown day unless the user gives one", async () => {
+  const { args, habit, plan, notes } = habitReplay();
+  for (const day of ["", "昨天"]) {
+    const message = `我${day}感觉先列假设开始时很自然`;
+    const command = authorizeAssistantCommand({ ...plan, intent: "record_reflection", when: null,
+      status: null, quote: "开始时很自然" }, message, [habit]);
+    const result = await executeAssistantHabitAction({ ...args, command, message });
+    assert.equal(result?.change?.kind, "reflection_recorded");
+    assert.equal(notes.at(-1)?.eventId, null);
+  }
+  assert.equal(notes[0]!.observedAt, null);
+  assert.equal(notes[0]!.observedLocalDate, null);
+  assert.equal(notes[0]!.timePrecision, "unknown");
+  assert.equal(notes[1]!.observedLocalDate, "2026-12-07");
+  assert.equal(notes[1]!.timePrecision, "day");
+});
 
 test("a verified receipt disambiguates identical completion quotes on different days", async () => {
   const { args, habit, id, plan } = habitReplay();
@@ -140,6 +157,8 @@ test("completion, feeling, restatement and day amendment retain one event and on
     when: null, status: null, quote: "开始得很自然" }, feeling, [habit], turn), [{ ...events[0]!, followsCompletion: true }]);
   const second = await executeAssistantHabitAction({ ...args, command: note, message: feeling });
   assert.equal(second?.change?.eventId, id);
+  assert.equal(notes[0]!.timePrecision, "day");
+  assert.equal(notes[0]!.observedLocalDate, null, "the linked event owns the date, even after correction");
   const previous = { ...habit, eventId: second!.change!.eventId! };
   const third = validatedConversationRetelling("刚才说的是同一次", previous, events);
   assert.equal(third?.change, null);
@@ -160,7 +179,7 @@ test("completion, feeling, restatement and day amendment retain one event and on
   assert.equal(detail({ ...events[0]!, contextTag: "" }).stability.completed, 1);
   assert.equal(notes.length, 1);
   assert.equal(notes[0]!.note, feeling);
-  assert.equal(notes[0]!.observedAt.getTime(), events[0]!.occurredAt.getTime());
+  assert.equal(notes[0]!.observedAt?.getTime(), events[0]!.occurredAt.getTime());
   assert.equal(corrections.length, 1);
   assert.equal(audit.length, 1);
   const next = await executeAssistantHabitAction({ ...args, command, message });
