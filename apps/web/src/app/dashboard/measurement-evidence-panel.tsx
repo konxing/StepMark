@@ -3,6 +3,7 @@ import { abilityStatusLabel, formatAbilityScore } from "./ability-summary";
 import type { AbilityScoreSummary } from "@stepmark/contracts";
 import type { AbilityReadStatus, MeasurementEvidence } from "./use-ability-evidence";
 import { abilityDisplayNames } from "./ability-labels";
+import { ForecastReview } from "./forecast-check";
 
 const changeLabels: Record<NonNullable<AbilityScoreSummary["lastChangeReason"]>, string> = {
   new_performance: "补充了新的表现依据",
@@ -120,12 +121,14 @@ function AbilityDetails({ item, onViewHabit, comparisonKey, onCompare }: {
       {item.validation && (
         <details className="ability-card-detail">
           <summary>本人后续表现核验</summary>
+          {item.validation.matchedLabel && <small>{item.validation.matchedLabel}</small>}
           <p>{item.validation.targetCount} 个表现日 · {item.validation.practicePairs} 组可比较的练习和后续表现</p>
-          <p>{item.validation.decision === "insufficient" ? "材料仍在积累。"
+          {item.validation.online && <ForecastReview check={item.validation.online} />}
+          <p>练习对表现的影响 · {item.validation.decision === "insufficient" ? "配对材料仍在积累。"
             : item.validation.decision === "candidate" ? "候选通过了与简单方法的留后比较，仍需独立复核，尚未替换正式公式。"
             : "候选未稳定胜过简单方法与现有模型，保留现有公式。"}</p>
           {item.validation.lastComparableMae != null && item.validation.recentThreeMedianMae != null && item.validation.currentModelMae != null && (
-            <small>同批后续表现平均绝对误差（分） · 最近一次 {item.validation.lastComparableMae.toFixed(2)} · 近三次中位数 {item.validation.recentThreeMedianMae.toFixed(2)} · 现有模型 {item.validation.currentModelMae.toFixed(2)}{item.validation.selectedMae != null && ` · 候选 ${item.validation.selectedMae.toFixed(2)}`}。预测误差不作为能力进步的分数门槛。</small>
+            <small>同批后续表现平均绝对误差（分） · 现有模型 {item.validation.currentModelMae.toFixed(2)}{item.validation.selectedMae != null && ` · 候选练习权重 ${item.validation.selectedMae.toFixed(2)}`}。预测误差不作为能力进步的分数门槛。</small>
           )}
         </details>
       )}

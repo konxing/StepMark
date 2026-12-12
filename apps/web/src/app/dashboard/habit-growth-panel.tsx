@@ -3,6 +3,8 @@ import { withHabitCalendar } from "./habit-calendar-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import HabitModelFitPanel from "./habit-model-fit-panel";
 import HabitTrainingPanel from "./habit-training-panel";
+import type { ForecastCheck } from "@stepmark/contracts";
+import { ForecastReview } from "./forecast-check";
 import { formatHabitTimestamp, reflectionOccurrenceTime } from "./habit-record-time";
 const reflectionAiLabels: Record<string, string> = {
   PENDING: "AI 分析中", COMPLETED: "AI 分析已完成", FAILED: "AI 分析未完成", DISABLED: "未授权 AI"
@@ -50,6 +52,7 @@ type DualResearchProjection = {
   };
 };
 type Progress = {
+  initiationCheck?: ForecastCheck | null;
   execution?: { completed: number; eligible: number; lastOccurredAt: string | null; lastLocalDate: string | null;
     lastRecordedAt: string | null };
   naturalInitiation?: { directRatingDays: number; inferredDays: number; evidenceDays: number };
@@ -393,6 +396,10 @@ export default function HabitGrowthPanel({
                 {result.freshness.lastObservedAt && <small>依据发生时间，保存或补录不表示今天进步</small>}</p>
             </div>
           )}
+          {result.initiationCheck && readState === "ready" && <details className="ability-card-detail">
+            <summary>核对自然启动预测</summary>
+            <ForecastReview check={result.initiationCheck} habit />
+          </details>}
           {(result.inferredDays ?? 0) > 0 && (
             <>
               <p className="progress-caveat">
