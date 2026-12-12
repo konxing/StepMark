@@ -57,12 +57,20 @@ export function compareDiaries(histories) {
     stableWin: Object.values(comparisons).every(c => c.win), productionFormulaChanged: false };
 }
 
-async function load(source) {
+async function load(source, fromStdin) {
+  if (fromStdin && source !== "habitwalk") throw new Error("STDIN_ONLY_FOR_PINNED_HABITWALK_FILE");
   if (source === "habitwalk") {
     const protocol = JSON.parse(await readFile(new URL("../../../docs/validation/scoring-accuracy-round1/habitwalk-protocol.json", import.meta.url), "utf8"));
-    const response = await fetch(protocol.source.download, { signal: AbortSignal.timeout(45000) });
-    if (!response.ok) throw new Error("HABITWALK_HTTP_" + response.status);
-    const bytes = Buffer.from(await response.arrayBuffer());
+    const response = fromStdin ? null : await fetch(protocol.source.download, { signal: AbortSignal.timeout(45000) });
+    if (response && !response.ok) throw new Error("HABITWALK_HTTP_" + response.status);
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of response ? response.body : process.stdin) {
+      size += chunk.length;
+      if (size > protocol.source.bytes) throw new Error("HABITWALK_SOURCE_CHANGED");
+      chunks.push(chunk);
+    }
+    const bytes = Buffer.concat(chunks);
     if (bytes.length !== protocol.source.bytes || createHash("sha256").update(bytes).digest("hex") !== protocol.source.sha256)
       throw new Error("HABITWALK_SOURCE_CHANGED");
     return parseHabitWalk(bytes.toString("utf8")).histories;
@@ -87,6 +95,6 @@ async function load(source) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const source = process.argv[2] ?? "simulation";
-  const histories = await load(source);
+  const histories = await load(source, process.argv.includes("--stdin"));
   console.log(JSON.stringify({ source, policy: onlineForecastPolicy, ...compareDiaries(histories) }, null, 2));
 }
