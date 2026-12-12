@@ -27,7 +27,7 @@ function memoryAdmission() {
 test("offline review rejects unsupported performance and clipped independence claims but keeps actual zeroes", async t => {
   const previous = process.env;
   t.after(() => { process.env = previous; });
-  process.env = { AI_ASSISTANT_PROVIDER: "deepseek", AI_ASSISTANT_API_KEY: "offline-replay-only",
+  process.env = { NODE_ENV: "test", AI_ASSISTANT_PROVIDER: "deepseek", AI_ASSISTANT_API_KEY: "offline-replay-only",
     AI_ASSISTANT_MODEL: "deepseek-flash", STEPMARK_USE_SYSTEM_PROXY: "0" };
   const actual = "我独立比较了两次读数，并用均值替代极值来排除单点噪声";
   let contribution = actual, excerpt = actual, assistanceEvidence = actual, assistance = "independent";
@@ -118,7 +118,8 @@ test("offline production review replays all nine untouched batch-002 provider re
           const raw = JSON.parse(original.choices[0].message.content) as { assessments: { abilityCode: string; subdimension: string; level: number }[] };
           assert.equal(assessment.level, raw.assessments.find((item) => item.abilityCode === "thinking" && item.subdimension === "hypothesis_testing")?.level);
           for (const stage of ["hypothesis", "comparison", "conclusion"] as const) {
-            const citation = assessment.hypothesisAttribution?.[stage];
+            const citation: NonNullable<typeof assessment.hypothesisAttribution>[typeof stage] | undefined =
+              assessment.hypothesisAttribution?.[stage];
             assert.ok(citation?.sourceSpan);
             assert.equal(source.action.slice(citation.sourceSpan.start, citation.sourceSpan.end), citation.excerpt);
             assert.ok(citation.modelExcerpt && citation.excerpt?.includes(citation.modelExcerpt));

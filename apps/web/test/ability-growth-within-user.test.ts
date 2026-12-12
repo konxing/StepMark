@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { abilityGrowthRubricVersion, replayAbilityGrowth } from "@stepmark/core";
+import { abilityGrowthRubricVersion, forecastHabitNextDay, replayAbilityGrowth } from "@stepmark/core";
 import type { GrowthInputs } from "../src/server/ability-growth-input";
 import { assessWithinUserGrowth } from "../src/server/research/ability-growth-within-user";
 import { assessForecastAdmission } from "../src/server/research/forecast-admission";
@@ -25,7 +25,53 @@ function growthHistory(length: number, interval: number) {
     sourceRef: { evidenceId: `practice-source-${i}`, revision: 0 }, associationRevisions: [],
     action: "比较排查路径", feedback: "核对关键依据", habitTitle: "验证实际假设"
   }));
-  return { observations, practices, throughDate, clock: {}, inputRevisionHash: "fixture", performanceRevisionHash: "fixture" };
+  return { observations, practices, throughDate, assessmentProtocolId: null, clock: {}, inputRevisionHash: "fixture", performanceRevisionHash: "fixture" };
+}
+
+// Same calendar and four stress cases, evaluated on their own scales. Habit
+// ratings here are synthetic inputs, never derived from an ability score.
+const scenarios: Record<string, (dayIndex: number) => 0 | 1 | 2 | 3 | 4> = {
+  flat: () => 2,
+  step: (dayIndex: number) => dayIndex < 92 ? 2 : 4,
+  alternating: (dayIndex: number) => dayIndex % 2 ? 3 : 1,
+  isolated: (dayIndex: number) => dayIndex === 95 ? 0 : 2
+};
+
+for (const [name, levelAt] of Object.entries(scenarios)) {
+  test(`synthetic holdout: ${name} compares eight matching days without promoting a practice gain`, t => {
+    const input = growthHistory(100, 1);
+    const observations = input.observations.map((row, i) => ({ ...row, level: levelAt(i) }));
+    const history = { ...input, observations };
+    const result = assessWithinUserGrowth("thinking", history, replayAbilityGrowth({ abilityCode: "thinking", ...history }), null);
+    assert.equal(result.testFrom, day(92));
+    assert.equal(result.testThrough, day(99));
+    assert.ok(result.holdout);
+    assert.equal(result.supported, false);
+    assert.equal(result.admission?.productionFormulaChanged, false);
+    const { lastComparable, recentThreeMedian, currentModel, selected } = result.holdout;
+    if (name === "step") assert.equal(lastComparable.mae, 50 / 8);
+    if (name === "isolated") assert.equal(recentThreeMedian.mae, 50 / 8);
+    t.diagnostic(`Ability MAE (0–100): ${[lastComparable, recentThreeMedian, currentModel, selected].map(m => m.mae.toFixed(3)).join(", ")}`);
+
+    // Fixed parameters from the core forward-forecast fixture. No personal fit.
+    const parameters = { alpha: 0.1, beta: 0.08, rho: 0.12, hMax: 4, hMin: 0, q: 0.02,
+      discrimination: 1.2, thresholds: [-1.5, -0.5, 0.5, 1.5] as const };
+    const rows = Array.from({ length: 100 }, (_, i) => ({
+      atMs: start + i * DAY, level: levelAt(i), transition: "none" as const
+    }));
+    const errors = rows.slice(92).map((target, i) => {
+      const prior = rows.slice(0, 92 + i);
+      const forecast = forecastHabitNextDay(prior, parameters, target.atMs - 1);
+      assert.ok(forecast);
+      assert.equal(forecast.targetAtMs, target.atMs);
+      const last = prior.at(-1)!.level;
+      const median = prior.slice(-3).map(row => row.level).sort((a, b) => a - b)[1]!;
+      return [last, median, forecast.expectedLevel].map(value => Math.abs(value - target.level));
+    });
+    const mae = [0, 1, 2].map(j => errors.reduce((sum, row) => sum + row[j]!, 0) / errors.length);
+    assert.ok(mae.every(error => error >= 0 && error <= 4));
+    t.diagnostic(`Habit MAE (0–4): ${mae.map(error => error.toFixed(3)).join(", ")}`);
+  });
 }
 
 test("a backfilled training label cannot select practice parameters for an earlier holdout", () => {
@@ -65,9 +111,9 @@ test("49.8 cannot be called an accuracy upgrade when simple forecasts are exactl
     lastComparable: Array(8).fill(50 - 50), recentThreeMedian: Array(8).fill(50 - 50),
     currentModel: Array(8).fill(49 - 50)
   });
-  assert.equal(result.comparisons.currentModel.supported, true);
-  assert.equal(result.comparisons.lastComparable.supported, false);
-  assert.equal(result.comparisons.recentThreeMedian.supported, false);
+  assert.equal(result.comparisons.currentModel?.supported, true);
+  assert.equal(result.comparisons.lastComparable?.supported, false);
+  assert.equal(result.comparisons.recentThreeMedian?.supported, false);
   assert.equal(result.supported, false);
   assert.equal(result.productionFormulaChanged, false);
   assert.equal(result.predictionErrorIsGrowthThreshold, false);
@@ -90,6 +136,6 @@ test("an average win without a win in each future block is inconclusive", () => 
     lastComparable: [4, 4, 4, 4, 1, 1, 1, 1],
     recentThreeMedian: [4, 4, 4, 4, 1, 1, 1, 1], currentModel: [4, 4, 4, 4, 1, 1, 1, 1]
   });
-  assert.equal(result.comparisons.lastComparable.maeImprovement, 1.5);
+  assert.equal(result.comparisons.lastComparable?.maeImprovement, 1.5);
   assert.equal(result.supported, false);
 });
