@@ -1,6 +1,6 @@
 "use client";
 import { withHabitCalendar } from "./habit-calendar-query";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import HabitModelFitPanel from "./habit-model-fit-panel";
 import HabitTrainingPanel from "./habit-training-panel";
 import { formatHabitTimestamp, reflectionOccurrenceTime } from "./habit-record-time";
@@ -170,6 +170,33 @@ const evidenceLabels: Record<string, string> = {
 };
 const levelLabels = ["非常抗拒", "需要逼自己", "有一点纠结", "比较自然", "几乎不用思考"];
 
+async function readGrowth(habitId: string) {
+  const [progressResponse, historyResponse, fitResponse] = await Promise.all([
+    fetch(withHabitCalendar("/api/v1/habits/" + habitId + "/progress"), { cache: "no-store" }),
+    fetch("/api/v1/habits/" + habitId + "/reflections", { cache: "no-store" }),
+    fetch(`/api/v1/quant/habits/${encodeURIComponent(habitId)}/fit`, { cache: "no-store" })
+      .catch(() => null)
+  ]);
+  if (!progressResponse.ok || !historyResponse.ok) throw new Error("NO_PROGRESS");
+  const [progressData, historyData] = await Promise.all([
+    progressResponse.json() as Promise<Progress>,
+    historyResponse.json() as Promise<{ reflections: Reflection[] }>
+  ]);
+  const fitData = fitResponse?.ok
+    ? await fitResponse.json().catch(() => null) as {
+        job: { result: unknown } | null;
+        researchJobs?: { dual?: { status: string; result: unknown } | null };
+      } | null
+    : null;
+  const dual = dualResearchFromJobResult(
+    fitData?.researchJobs?.dual?.status === "DONE" ? fitData?.researchJobs?.dual?.result : null
+  );
+  return {
+    progress: dual ? { ...progressData, research: { ...progressData.research, dual } } : progressData,
+    history: historyData.reflections.slice(0, 6)
+  };
+}
+
 export default function HabitGrowthPanel({
   habitId,
   habitTitle,
@@ -193,60 +220,60 @@ export default function HabitGrowthPanel({
   const [consent, setConsent] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const readVersion = useRef(0);
+  const [readState, setReadState] = useState<"loading" | "ready" | "failed">("loading");
+  const load = useCallback(async () => {
+    const version = ++readVersion.current;
+    setReadState("loading");
+    try {
+      const next = await readGrowth(habitId);
+      if (version !== readVersion.current) return;
+      setResult(next.progress);
+      setHistory(next.history);
+      setReadState("ready");
+    } catch {
+      if (version === readVersion.current) setReadState("failed");
+    }
+  }, [habitId]);
+  useEffect(() => {
+    setLinkedEventId(eventId ?? null);
+    void load();
+    return () => { readVersion.current++; };
+  }, [load, eventId, revision]);
+
+  // A failed read must never turn an acknowledged write into a retryable write.
+  function saved(notice: string) {
+    setMessage(notice);
+    onEvidenceChanged();
+    void load();
+  }
   async function toggleReview() {
     if (!result || busy) return;
     setBusy(true);
+    setMessage("");
+    const enabled = !result.reviewEnabled;
     try {
       const response = await fetch("/api/v1/habits/" + habitId + "/reviews", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled: !result.reviewEnabled })
+        body: JSON.stringify({ enabled })
       });
       if (!response.ok) throw new Error();
-      await load();
-      setMessage(result.reviewEnabled ? "应用内复查提示已关闭。" : "应用内复查提示已开启。");
+      setResult(current => current && { ...current, reviewEnabled: enabled,
+        ...(!enabled ? { reviewDue: false, nextReviewAt: null } : {}) });
+      saved(enabled ? "应用内复查提示已开启。" : "应用内复查提示已关闭。");
     } catch {
       setMessage("复查设置修改失败。");
     } finally {
       setBusy(false);
     }
   }
-  const load = useCallback(async () => {
-    const [progressResponse, historyResponse, fitResponse] = await Promise.all([
-      fetch(withHabitCalendar("/api/v1/habits/" + habitId + "/progress"), { cache: "no-store" }),
-      fetch("/api/v1/habits/" + habitId + "/reflections", { cache: "no-store" }),
-      fetch(`/api/v1/quant/habits/${encodeURIComponent(habitId)}/fit`, { cache: "no-store" })
-        .catch(() => null)
-    ]);
-    if (!progressResponse.ok || !historyResponse.ok) throw new Error("NO_PROGRESS");
-    const [progressData, historyData] = await Promise.all([
-      progressResponse.json() as Promise<Progress>,
-      historyResponse.json() as Promise<{ reflections: Reflection[] }>
-    ]);
-    const fitData = fitResponse?.ok
-      ? await fitResponse.json().catch(() => null) as {
-          job: { result: unknown } | null;
-          researchJobs?: { dual?: { status: string; result: unknown } | null };
-        } | null
-      : null;
-    const dual = dualResearchFromJobResult(
-      fitData?.researchJobs?.dual?.status === "DONE" ? fitData?.researchJobs?.dual?.result : null
-    );
-    setResult(dual
-      ? { ...progressData, research: { ...progressData.research, dual } }
-      : progressData);
-    setHistory(historyData.reflections.slice(0, 6));
-  }, [habitId]);
-  useEffect(() => {
-    setLinkedEventId(eventId ?? null);
-    void load().catch(() => setMessage("进度暂时无法读取。"));
-  }, [load, eventId, revision]);
   async function save() {
     if (busy || (!note.trim() && !level && !executionLevel)) return;
     setBusy(true);
     setMessage("");
     try {
-      const payload: Record<string, unknown> = { aiConsent: consent };
+      const payload: Record<string, unknown> = { aiConsent: consent && Boolean(note.trim()) };
       if (note.trim()) payload.note = note.trim();
       if (level) payload.initiationLevel = Number(level);
       if (executionLevel) payload.executionLevel = Number(executionLevel);
@@ -263,23 +290,24 @@ export default function HabitGrowthPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
       });
-      if (!res.ok) throw new Error(res.status === 409 ? "这次感受已经保存。" : "感受保存失败。");
-      const response = (await res.json()) as { reflection: { aiStatus: string } };
+      if (!res.ok) {
+        setMessage(res.status === 409 ? "这次行动已有感受记录，未重复保存。"
+          : res.status === 429 ? "本次未保存，已达到记录频率上限。"
+          : "无法确认是否保存，请先核对最近的感受记录。");
+        return;
+      }
+      const response = await res.json().catch(() => null) as { reflection?: { aiStatus: string } } | null;
       setLevel("");
       setNote("");
       setExecutionLevel("");
       setObservedNow(false);
       setConsent(false);
       setLinkedEventId(null);
-      onEvidenceChanged();
-      await load();
-      setMessage(
-        response.reflection.aiStatus === "PENDING"
-          ? "已保存感受。AI 将由服务端任务异步分析；自评立即参与进度计算。"
-          : "感受已保存；未向外部 AI 发送文字。"
-      );
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "保存失败");
+      saved(response?.reflection?.aiStatus === "PENDING" ? "感受已保存，AI 分析已排队。"
+        : response?.reflection?.aiStatus === "DISABLED" ? "感受已保存，未向外部 AI 发送文字。"
+        : "感受已保存。");
+    } catch {
+      setMessage("无法确认是否保存，请先核对最近的感受记录。");
     } finally {
       setBusy(false);
     }
@@ -305,16 +333,12 @@ export default function HabitGrowthPanel({
         );
         return;
       }
-      const data = (await response.json()) as { mayHaveBeenSentToProvider: boolean };
-      onEvidenceChanged();
-      await load();
-      setMessage(
-        data.mayHaveBeenSentToProvider
-          ? "已更新 StepMark 内的数据和后续授权，但以前发送给服务商的文字不能被撤回。"
-          : action === "delete"
-            ? "已删除这条感受及相关的本地分析。"
-            : "已撤回 AI 授权，保留你的原始自评。"
-      );
+      const data = await response.json().catch(() => null) as { mayHaveBeenSentToProvider: boolean } | null;
+      setHistory(rows => action === "delete" ? rows.filter(row => row.id !== reflection.id)
+        : rows.map(row => row.id === reflection.id
+          ? { ...row, aiConsent: false, aiStatus: "DISABLED", aiLevel: null, aiQuote: null } : row));
+      const notice = action === "delete" ? "已删除这条感受及相关的本地分析。" : "已撤回 AI 授权，保留原始记录。";
+      saved(notice + (data?.mayHaveBeenSentToProvider === false ? "" : "如已发送给服务商，先前的文字无法撤回。"));
     } catch {
       setMessage("网络错误，未能完成操作。");
     } finally {
@@ -332,17 +356,15 @@ export default function HabitGrowthPanel({
         body: JSON.stringify({ initiationLevel })
       });
       if (response.status === 409) {
-        await load();
-        setMessage("这条记录已有自评，或关联的行动已更改。记录已刷新。");
+        setMessage("这条记录已有自评，或关联的行动已更改。");
+        void load();
         return;
       }
       if (!response.ok) throw new Error();
       setHistory((rows) =>
         rows.map((row) => (row.id === reflectionId ? { ...row, initiationLevel } : row))
       );
-      onEvidenceChanged();
-      setMessage("本人启动感受已保存。");
-      await load().catch(() => setMessage("本人启动感受已保存，进度暂时无法刷新。"));
+      saved("本人启动感受已保存。");
     } catch {
       setMessage("无法确认是否保存，稍后可重试同一选项。");
     } finally {
@@ -352,6 +374,10 @@ export default function HabitGrowthPanel({
   return (
     <section id="habit-progress" className="dashboard-panel" aria-label="习惯养成进度">
       <h2>{habitTitle} · 成长记录</h2>
+      {readState === "failed" && <p role="status" className="review-prompt">
+        {result ? "进度和历史暂时无法刷新，以下数据可能已过期。" : "进度和历史暂时无法读取。"}
+        <button type="button" className="text-button" disabled={busy} onClick={load}>重新读取进度</button>
+      </p>}
       {result ? (
         <>
           <div className="progress-head">
@@ -514,7 +540,7 @@ export default function HabitGrowthPanel({
           </button>
         </>
       ) : (
-        <p role="status">{message || "正在计算进度…"}</p>
+        readState === "loading" && <p role="status">正在计算进度…</p>
       )}
       {result && <HabitModelFitPanel habitId={habitId} onApplied={load} />}
       <HabitTrainingPanel habitId={habitId} revision={revision} onChanged={onEvidenceChanged} />
@@ -590,7 +616,7 @@ export default function HabitGrowthPanel({
         <h3>最近的感受记录</h3>
         <p>记录时间按当前设备时区显示；发生时间保留已明确的精度。</p>
         {history.length === 0 ? (
-          <p>暂无记录；不填写也可以继续打卡。</p>
+          <p>{readState === "failed" ? "感受记录暂时无法核对。" : readState === "loading" ? "正在读取感受记录…" : "暂无记录，不填写也可以继续打卡。"}</p>
         ) : (
           history.map((entry) => (
             <div key={entry.id} className="growth-history-row">
