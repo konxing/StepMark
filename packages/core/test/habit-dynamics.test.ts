@@ -91,6 +91,35 @@ test("the minimum support span uses local dates even when elapsed time falls sho
   assert.equal(calculateHabitDynamics(input).lifecycle, "maintaining");
 });
 
+test("a stable run of difficult starts does not count as maintaining natural initiation", () => {
+  const history = stableHistory(Array.from({ length: 12 }, (_, i) => 2 * i));
+  for (const level of [0, 1, 2, 3, 4] as const) {
+    const result = calculateHabitDynamics({ ...history, ratings: history.ratings.map((row, i) =>
+      i < 3 ? { ...row, initiation: level } : row) });
+    assert.equal(result.initiation.median, 4, "historical median stays descriptive");
+    assert.equal(result.initiation.trend, "stable");
+    assert.equal(result.lifecycle === "maintaining", level >= 3, `recent level ${level}`);
+  }
+});
+
+test("disconnected or stale observations cannot supply a current decline or recovery", () => {
+  const run = (ages: number[], levels: (0 | 1 | 2 | 3 | 4)[]) => {
+    const input = stableHistory(ages);
+    return calculateHabitDynamics({ ...input, ratings: input.ratings.map((row, i) =>
+      ({ ...row, initiation: levels[i]! })) });
+  };
+  const single = run([80, 79, 78, 0], [4, 4, 3, 1]);
+  assert.equal(single.initiation.trend, "unknown");
+  assert.equal(single.initiation.evidenceDays, 4);
+  assert.equal(single.initiation.median, 3.5);
+  assert.equal(run([80, 2, 1, 0], [4, 4, 3, 1]).lifecycle, "suspected_decline");
+  assert.equal(run([3, 2, 1, 0], [4, 4, 3, 1]).lifecycle, "declining");
+  assert.equal(run([80, 79, 78, 2, 1, 0], [4, 3, 1, 1, 2, 3]).initiation.trend, "growing");
+  const stale = run([80, 79, 78], [4, 3, 1]);
+  assert.equal(stale.initiation.trend, "unknown");
+  assert.equal(stale.lifecycle, "unknown");
+});
+
 test("decline and recovery require repeated comparable observations", () => {
   const decline = calculateHabitDynamics({
     nowMs: 10 * DAY,

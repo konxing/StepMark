@@ -38,6 +38,20 @@ test("AI parse is provisional even if it contains positive automaticity",()=>{
   assert.equal(out.directAutomaticityRatings,0);
   assert.equal(out.observedAdherence,null);
 });
+test("simultaneous distinct opportunities retain both outcomes without inventing a latest rating", () => {
+  const at = 1762992000000;
+  const rated = (key: string, initiationAutomaticity: 0 | 4, occurredAtMs = at) =>
+    row(key, { eligibleOpportunity: true, performed: true, initiationAutomaticity, occurredAtMs });
+  const tied = [rated("first", 0), rated("second", 4), rated("third", 4)];
+  for (const input of [tied, [...tied].reverse()]) {
+    const result = auditHabitOpportunities(input);
+    assert.equal(result.latestDirectInitiationLevel, null);
+    assert.equal(result.directAutomaticityRatings, 3);
+    assert.equal(result.performedEligible, 3);
+    assert.equal(auditHabitOpportunities([...input, rated("later", 0, at + 1)]).latestDirectInitiationLevel, 0);
+  }
+  assert.equal(auditHabitOpportunities([rated("a", 0), rated("b", 0)]).latestDirectInitiationLevel, 0);
+});
 test("ten plans with one absent cue and one miss give eight of nine observed opportunities", () => {
   const rows = [
     ...Array.from({ length: 8 }, (_, index) => row(String(index), {

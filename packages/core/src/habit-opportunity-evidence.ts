@@ -45,7 +45,7 @@ export interface HabitOpportunityEvidenceAudit {
   cueUnknown:number;
   /** User's direct ratings only, not automatically inferred AI scores. */
   directAutomaticityRatings:number;
-  /** Newest explicitly rated initiation level; null means unobserved. */
+  /** Newest explicitly rated initiation level, absent or tied conflicts return null. */
   latestDirectInitiationLevel:HabitOpportunityInitiationLevel|null;
   /** Descriptive only: null if no known eligible behavior outcomes. */
   observedAdherence:number|null;
@@ -67,7 +67,7 @@ export function auditHabitOpportunities(
   let eligibleButPerformanceUnknown=0,eligibilityUnknown=0,explicitlyNoOpportunity=0;
   let cueEncountered=0,cueNotEncountered=0,cueUnknown=0;
   let directAutomaticityRatings=0;
-  let lastRating:-1|HabitOpportunityInitiationLevel=-1,lastRatingTime=-Infinity;
+  let lastRating:HabitOpportunityInitiationLevel|null=null,lastRatingTime=-Infinity;
   for(const r of events){
     if(typeof r.opportunityKey!=="string" || r.opportunityKey.length>128 ||
       !/^[A-Za-z0-9_.:-]{1,128}$/.test(r.opportunityKey) ||
@@ -108,9 +108,11 @@ export function auditHabitOpportunities(
     }
     if(r.initiationAutomaticity!==null){
       directAutomaticityRatings++;
-      if(r.occurredAtMs>=lastRatingTime){
+      if(r.occurredAtMs>lastRatingTime){
         lastRating=r.initiationAutomaticity;
         lastRatingTime=r.occurredAtMs;
+      }else if(r.occurredAtMs===lastRatingTime && r.initiationAutomaticity!==lastRating){
+        lastRating=null;
       }
     }
   }
@@ -123,7 +125,7 @@ export function auditHabitOpportunities(
     confirmedEligibleOpportunities,performedEligible,missedEligible,
     eligibleButPerformanceUnknown,eligibilityUnknown,explicitlyNoOpportunity,
     cueEncountered,cueNotEncountered,cueUnknown,
-    directAutomaticityRatings,latestDirectInitiationLevel:lastRating===-1?null:lastRating,
+    directAutomaticityRatings,latestDirectInitiationLevel:lastRating,
     observedAdherence:known?Number((performedEligible/known).toFixed(6)):null,
     adherenceSensitivity:sensitivity,
     note:"Descriptive, eligible-and-observed events only. AI interpretations and absent reports do not count as missed performance or zero automaticity. No validated habit-formation probability is computed."

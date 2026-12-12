@@ -128,7 +128,8 @@ function trend(
 function summarizeDimension(
   rows: readonly DirectRating[],
   key: "initiation" | "execution",
-  nowMs: number
+  nowMs: number,
+  continuousDays: number
 ) {
   const values = rows.flatMap((row) => (row[key] === null ? [] : [row[key]]));
   const latest = rows.at(-1);
@@ -141,7 +142,9 @@ function summarizeDimension(
     median: midpoint,
     medianRange: range,
     ewma: ewma(values),
-    trend: trend(values) as ReturnType<typeof trend>,
+    // Retain historical level estimates, but only compare a continuous run
+    // for current direction. Direct ratings have one unit of support per day.
+    trend: trend(stale || !continuousDays ? [] : values.slice(-continuousDays)),
     evidenceDays,
     stale
   };
@@ -213,9 +216,12 @@ export function calculateHabitDynamics(input: HabitDynamicsInput): HabitDynamics
   validateInput(input);
   const initiationHistory = directRatings(input, "initiation");
   const ratings = initiationHistory.slice(-HABIT_RATING_SAMPLE_DAYS);
-  const initiation = summarizeDimension(ratings, "initiation", input.nowMs);
+  const support = habitStabilitySupport(initiationHistory);
+  const initiation = summarizeDimension(ratings, "initiation", input.nowMs, support.stabilityDays);
+  const executionHistory = directRatings(input, "execution");
   const execution = summarizeDimension(
-    directRatings(input, "execution").slice(-HABIT_RATING_SAMPLE_DAYS), "execution", input.nowMs
+    executionHistory.slice(-HABIT_RATING_SAMPLE_DAYS), "execution", input.nowMs,
+    habitStabilitySupport(executionHistory).stabilityDays
   );
 
   const resolved = input.opportunities.filter(
@@ -237,7 +243,6 @@ export function calculateHabitDynamics(input: HabitDynamicsInput): HabitDynamics
         : ratings.length < 8
           ? "moderate"
           : "strong";
-  const support = habitStabilitySupport(initiationHistory);
   const uncertainty = Math.min(
     1,
     Math.max(0.05, (1 - ratings.length / HABIT_RATING_SAMPLE_DAYS) * 0.7 + (initiation.stale ? 0.3 : 0))
@@ -248,12 +253,14 @@ export function calculateHabitDynamics(input: HabitDynamicsInput): HabitDynamics
     if (initiation.stale) lifecycle = "unknown";
     else if (initiation.trend === "recovering") lifecycle = "recovering";
     else if (initiation.trend === "declining")
-      lifecycle = ratings.length >= 4 ? "declining" : "suspected_decline";
+      lifecycle = support.stabilityDays >= 4 ? "declining" : "suspected_decline";
     else if (initiation.level <= 1) lifecycle = "insufficient_evidence";
     else if (
       initiation.medianRange !== null &&
       initiation.medianRange[0] >= 3 &&
       initiation.trend === "stable" &&
+      // Equal recent ratings also describe a plateau at 0, 1 or 2.
+      (ratings.at(-1)?.initiation ?? -1) >= 3 &&
       support.stabilityDays >= 4 &&
       support.span >= MINIMUM_STABILITY_SPAN_DAYS &&
       recentEligible >= 6 &&
