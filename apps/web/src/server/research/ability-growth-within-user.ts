@@ -101,7 +101,8 @@ export function assessWithinUserGrowth(abilityCode: AbilityCode, input: GrowthIn
     selection: errorMetrics(train, ({ estimates }) => estimates[index]!) })).sort((a, b) =>
       a.selection.mae - b.selection.mae || a.gain - b.gain) : [];
   const selected = candidates[0];
-  const online = performanceReady && reserved.at(-1)?.day === daily.at(-1)?.localDate
+  const online = performanceReady && reserved.at(-1)?.day === daily.at(-1)?.localDate &&
+    matched.every(row => Number.isFinite(byObservation.get(row.id)?.availableAtMs))
     ? compareOnlineForecast(reserved, nextObservedForecast(daily.map(day => day.value)),
       selected ? { practice: reserved.map(row => row.estimates[selected.index]! - row.value) } : {}) : null;
   const holdout = selected ? {

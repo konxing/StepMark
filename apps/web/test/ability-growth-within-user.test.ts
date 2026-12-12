@@ -109,6 +109,9 @@ test("without practice only the performance comparison runs, not practice parame
   assert.equal(result.supported, false);
   assert.equal(result.holdout, null);
   assert.equal(assessWithinUserGrowth("thinking", input, state, day(99)).online, null);
+  const undated = input.observations.map((row, i) => i === 10 ? { ...row, availableAtMs: null } : row);
+  assert.equal(assessWithinUserGrowth("thinking", { ...input, observations: undated }, state, null).online, null,
+    "an undated observation cannot enter the next prediction even if the holdout itself is complete");
 });
 
 test("filtering a context cannot resurrect superseded work or turn other scored tasks into practice", () => {
