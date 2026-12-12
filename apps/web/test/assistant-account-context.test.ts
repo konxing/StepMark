@@ -73,6 +73,38 @@ test("an authorized overview uses a bounded batch for all requested habits, keep
   assert.deepEqual(reads, []);
 });
 
+test("an explicit growth profile joins current account facts without importing unrelated notes or assigning traits", async () => {
+  const { habits, reads, db } = habitFixture();
+  const goals = await sampleGoal();
+  const source = Object.assign(db, { goal: goals.goal, goalStage: goals.goalStage,
+    growthPractice: { findMany: async () => assert.fail("unrelated feedback is private") },
+    $transaction: async (read: (tx: unknown) => unknown) => read({
+      modelVersion: { findUnique: async () => null }, modelFitJob: { findMany: async () => [] }, $queryRaw: async () => []
+    })
+  }) as unknown as PrismaClient;
+  const body = { ...request("看看我的成长画像"), responseMode: "conversation" as const };
+  const selected = await readAccountGoals(source, owner, body, []);
+  assert.equal(selected.scope, "overview");
+  assert.equal(selected.goals[0]?.nextAction, "阅读第二章");
+  assert.doesNotMatch(JSON.stringify(selected), /其他账户/);
+  const profile = await readAssistantPersonalContext(source, owner, body, selected.goals, habits);
+  assert.equal(profile?.habitOverview?.items[0]?.execution.completed, 8);
+  assert.equal(profile?.habitOverview?.items[0]?.execution.eligible, 9);
+  assert.equal(profile?.habitOverview?.items[0]?.naturalInitiation.directRatingDays, 0);
+  assert.equal(profile?.habitOverview?.items[0]?.trigger, "晚饭后");
+  assert.equal(profile?.abilityOverview?.length, 0);
+  assert.ok(Buffer.byteLength(JSON.stringify(profile)) <= 4096);
+  const many = Array.from({length: 24}, (_, i) => ({ id: randomUUID(), title: "练习".repeat(40) + i }));
+  habits.push(...many);
+  const crowded = await readAssistantPersonalContext(source, owner, body, selected.goals, habits);
+  assert.equal(crowded?.truncated, true);
+  assert.ok(Buffer.byteLength(JSON.stringify(crowded)) <= 4096);
+  reads.length = 0;
+  assert.equal(await readAssistantPersonalContext(source, owner, { ...body, personalGrowthContext: undefined }, [], habits), undefined);
+  assert.equal(await readAssistantPersonalContext(source, owner, { ...body, consentUserId: randomUUID() }, [], habits), undefined);
+  assert.deepEqual(reads, []);
+});
+
 test("the server query answer distinguishes today's opportunities from totals and unknowns", async () => {
   const { habits, db } = habitFixture();
   const answer = async (habit: typeof habits[number]) => {

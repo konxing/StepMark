@@ -62,8 +62,16 @@ test("a coverage gap reaches the authorized chat without becoming a transfer cla
   assert.equal(overview?.abilityOverview?.find(row => row.abilityCode === "expression")?.subdimension?.score, 75);
   assert.equal(overview?.abilityOverview?.find(row => row.abilityCode === "expression")?.overallScore, null);
   assert.ok(Buffer.byteLength(JSON.stringify(overview)) <= 4096);
+  const profile = () => readAssistantPersonalContext(db, owner, {
+    ...body, message: "你对我了解多少？", personalGrowthContext: "summary-v1", responseMode: "conversation"
+  }, [], []);
+  const measured = (await profile())?.abilityOverview;
+  assert.equal(measured?.length, 1);
+  assert.equal(measured?.[0]?.subdimension?.score, 75);
+  assert.equal(measured?.[0]?.overallScore, null);
   for (status of ["CLAIMED", "FAILED"]) {
     assert.equal((await read())!.abilities[0]!.taskCoverageNote, undefined);
+    assert.deepEqual((await profile())?.abilityOverview, [], status);
   }
 });
 

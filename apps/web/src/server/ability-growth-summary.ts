@@ -81,6 +81,7 @@ function scopeDetails(code: AbilityScoreSummary["abilityCode"], scope: AbilityGr
 
 export async function readAbilityGrowthSummaries(db: PrismaClient, userId: string, asOf: Date, options: {
   details?: boolean;
+  currentOnly?: boolean;
   comparisonKey?: string | null;
 } = {}): Promise<AbilityScoreSummary[]> {
   const activeProtocols = new Map(abilityCodes.map((code) => [code, currentAbilityAssessmentProtocol(code)?.id ?? null]));
@@ -153,7 +154,7 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
     ]);
     const evidenceById = new Map(evidence.map((item) => [item.id, item]));
     const validationByCode = new Map(runs.map(({ subjectId, metrics }) => [subjectId, abilityGrowthValidationMetrics.safeParse(metrics)]));
-    return abilityCodes.map((abilityCode): AbilityScoreSummary => {
+    return abilityCodes.flatMap<AbilityScoreSummary>((abilityCode) => {
       const activeProtocolId = activeProtocols.get(abilityCode) ?? null;
       const { subdimensions } = abilityCatalog[abilityCode];
       const snapshot = byCode.get(abilityCode);
@@ -188,6 +189,7 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
       });
       const comparison = validationByCode.get(abilityCode)?.data;
       const current = !updating && !summary.stale && !needsRebuild.has(abilityCode) && (!job || job.status === "DONE");
+      if (options.currentOnly && !current) return [];
       const metrics = comparison?.inputRevisionHash === snapshot?.inputRevisionHash &&
         comparison?.comparisonKey === summary.displayedTrack?.comparisonKey ? comparison : undefined;
       const validation = { mode: "within_user", targetCount: metrics?.targetCount ?? 0, practicePairs: metrics?.practicePairs ?? 0,

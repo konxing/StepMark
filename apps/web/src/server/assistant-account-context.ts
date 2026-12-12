@@ -6,6 +6,7 @@ import { authorizeConversationalGoalAction, clarifyGoalAction, declinesLinkedGoa
 import { selectAssistantGoals, type AssistantGoalSelection } from "./goal-service";
 import { continuedGoalAmount, mentionsGoalCorrection, mentionsPreviousEntry, reportedGoalUnit } from "./goals/grounding";
 import { readAssistantPersonalContext } from "./assistant-personal-context";
+import { isProfileInquiry, wantsGrowthProfile } from "./assistant-coaching";
 
 export type AccountGoals = Omit<AssistantGoalSelection, "scope"> & {
   scope: AssistantGoalSelection["scope"] | "stale" | "pending";
@@ -64,7 +65,7 @@ export async function readAccountGoals(db: Parameters<typeof selectAssistantGoal
     // A question asked by the assistant cannot identify a saved progress row.
     // Keep explicit names and selections usable when the receipt is absent.
     const needsReference = body.responseMode === "conversation" && correcting && !selected && !previous?.goalId;
-    const selection = await selectAssistantGoals(db, userId, { message: body.message,
+    const selection = await selectAssistantGoals(db, userId, { message: body.message, overview: wantsGrowthProfile(body),
       previousTurn: needsReference ? undefined : history.at(-1)?.text, goalId: selected ?? previous?.goalId,
       continuation: previous?.goalId ? continuation : undefined });
     if (needsReference && selection.scope !== "named") return { scope: "titles", goals: [], truncated: false };
@@ -89,7 +90,7 @@ export async function readAccountGoals(db: Parameters<typeof selectAssistantGoal
         return { scope: "stale", goals: [], truncated: false };
       return { ...selection, correctionEvidenceId: previous.evidenceId };
     }
-    return query ? { ...selection, readOnly: true } : selection;
+    return query || isProfileInquiry(body.message) ? { ...selection, readOnly: true } : selection;
   } catch {
     // A failed optional read must not disable chat or authorize a blind write.
     return { scope: "unavailable", goals: [], truncated: false };

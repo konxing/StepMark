@@ -63,7 +63,7 @@ export async function getGoalDetail(
 }
 
 type AssistantGoalDb = Pick<GoalTx, "goal" | "goalProgressEvidence" | "goalStage">;
-type Topic = { message: string; previousTurn?: string | undefined; goalId?: string | undefined;
+type Topic = { message: string; previousTurn?: string | undefined; goalId?: string | undefined; overview?: boolean;
   continuation?: { verb: string; unit: string } | undefined };
 export type AssistantGoalSelection = {
   goals: OwnedGoal[];
@@ -106,7 +106,7 @@ export async function selectAssistantGoals(db: AssistantGoalDb, userId: string, 
     pool.push(...extra.filter(g => !pool.some(item => item.id === g.id)));
   }
   const named = topic ? pool.filter(g => titleGrounded(g.title, topic.message)) : pool;
-  const broad = topic && overview.test(topic.message);
+  const broad = topic && (topic.overview || overview.test(topic.message));
   let matches = named.length || broad ? named : pool.filter(g => titleGrounded(g.title, topic?.previousTurn ?? ""));
   if (goalId) {
     const selected = pool.find(g => g.id === goalId) ??

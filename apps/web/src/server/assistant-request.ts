@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { assistantHistorySchema } from "@stepmark/contracts";
+import { coachingStyles } from "@/lib/assistant-coaching";
 import { assistantMessageDigest } from "./assistant-command";
 
 const timeZone = z.string().min(1).max(80).refine((value) => {
@@ -29,6 +30,7 @@ export const assistantRequestSchema = z.strictObject({
   growthEvidenceScope: z.literal("history-v1").optional(),
   growthEvidenceTarget: z.strictObject({ id: z.uuid(), revision: z.int().min(0).max(2_147_483_647) }).optional(),
   personalGrowthContext: z.literal("summary-v1").optional(),
+  coachingStyle: z.enum(coachingStyles).optional(),
   practiceScope: z.literal("conversation-v1").optional(),
   selectedPractice: z.strictObject({ id: z.uuid(), revision: z.int().min(0).max(2_147_483_647) }).optional(),
   history: assistantHistorySchema.optional(),
@@ -37,6 +39,7 @@ export const assistantRequestSchema = z.strictObject({
   .refine((input) => !input.growthEvidenceTarget ||
     (input.consentUserId && input.recordGrowthEvidence && input.growthEvidenceScope === "history-v1"))
   .refine((input) => !(input.personalGrowthContext || input.practiceScope) || Boolean(input.consentUserId))
+  .refine((input) => !input.coachingStyle || (input.personalGrowthContext && input.responseMode === "conversation"))
   .refine((input) => !input.selectedPractice || input.practiceScope === "conversation-v1");
 export type AssistantRequest = z.infer<typeof assistantRequestSchema>;
 
@@ -60,6 +63,7 @@ export function assistantRequestFingerprint(ownerId: string, body: AssistantRequ
   // Delivery (streamed/buffered) may change on a retry. The execution mode may
   // not: a conversation receipt must never replay as an executed command.
   if (body.responseMode) normalized.push(["responseMode", body.responseMode]);
+  if (body.coachingStyle) normalized.push(["coachingStyle", body.coachingStyle]);
   if (body.historyRefs) normalized.push(["historyRefs", body.historyRefs]);
   const digest = assistantMessageDigest(JSON.stringify(["assistant-request-v2", normalized]));
   return "v2." + Buffer.from(digest, "hex").toString("base64url");
