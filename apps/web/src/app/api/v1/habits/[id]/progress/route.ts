@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/server/db";
 import {
-  recentHabitSelfRatings
+  habitSelfRatingEvidence, recentHabitSelfRatings
 } from "@/server/habit-service";
+import { compareHabitInitiation } from "@/server/research/habit-initiation-comparison";
 import { readChatAutomaticity } from "@/server/chat-automaticity";
 import { habitEstimateStageLabel } from "@/server/habit-estimate-evidence";
 import { readHabitProgressResults } from "@/server/habit-progress-result";
@@ -37,6 +38,8 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
       // the bounded evaluation window.
       db.habitReflection.findMany({
         ...recentHabitSelfRatings,
+        select: { ...recentHabitSelfRatings.select,
+          event: { select: { ...recentHabitSelfRatings.select.event.select, revision: true, createdAt: true } } },
         where: { habitId: id, ...recentHabitSelfRatings.where }
       }),
       // This historical count includes eligible and ineligible interpretations;
@@ -60,6 +63,13 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
       legacyHabitSourceIds(db, p.userId, [id])
     ]);
     const progress = results.get(id)!;
+    // This read has no trustworthy historical timestamp for revisions.
+    // Leave amended histories out of the replay, not out of formal scoring.
+    const initiationCheck = reflections.some(row => row.initiationLevel != null &&
+      (row.revision > 0 || (row.event?.revision ?? 0) > 0)) ? null :
+      compareHabitInitiation(habitSelfRatingEvidence(reflections.map(row => ({
+        ...row, createdAt: row.event && row.event.createdAt > row.createdAt ? row.event.createdAt : row.createdAt
+      }))), nowMs);
     const { completed, eligible } = progress.execution;
     const dynamics = buildHabitDynamics({
       nowMs,
@@ -100,6 +110,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
         habitId: id,
         reviewEnabled: habit.reviewEnabled,
         ...progress,
+        initiationCheck,
         stageLabel: habitEstimateStageLabel(progress),
         legacyProgress: progress,
         dynamics,

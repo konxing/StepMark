@@ -77,6 +77,23 @@ const DAY = 24 * 60 * 60 * 1000;
 const STABLE_SCORE = 80;
 const levelStrength: Record<InitiationLevel, number> = { 0: 0, 1: 15, 2: 35, 3: 70, 4: 100 };
 
+/** Personal forecast replay uses the same initiation scale and recency
+ * weights as the indicator, but only directly dated, known self-reports. */
+export function initiationForecastHistory(rows: readonly InitiationEvidence[], knownBefore: number) {
+  const known = rows.filter(row => row.source === "self_report" && row.atMs < knownBefore &&
+    row.recordedAtMs !== undefined && row.recordedAtMs < knownBefore &&
+    Number.isInteger(row.level) && row.level >= 0 && row.level <= 4);
+  const days = selectHabitRatingDays(known, row => row.level);
+  const sample = days.slice(0, HABIT_RATING_SAMPLE_DAYS).map(({ rating }) => rating);
+  const current = sample.length ? scoreAutomaticity(sample, sample[0]!.atMs) : null;
+  return {
+    current,
+    series: days.map(({ dateKey, rating }) => ({
+      day: dateKey, atMs: rating.atMs, value: levelStrength[rating.level]
+    })).sort((a, b) => a.day.localeCompare(b.day))
+  };
+}
+
 export function calculateHabitProgress(input: HabitProgressInput): HabitProgress {
   validateProgressInput(input);
   const { completedRepetitions, eligibleOpportunities, completedOpportunities, nowMs } = input;
