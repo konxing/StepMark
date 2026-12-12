@@ -1,24 +1,24 @@
-import { abilityGrowthScopeKey, groupAbilityGrowthObservations, replayAbilityGrowth,
-  type AbilityCode, type AbilityGrowthState } from "@stepmark/core";
+import { abilityGrowthComparisonKey, abilityGrowthScopeKey, groupAbilityGrowthObservations, nextObservedForecast, replayAbilityGrowth,
+  type AbilityCode, type AbilityGrowthObservation, type AbilityGrowthState } from "@stepmark/core";
 import type { Prisma } from "@/generated/prisma/client";
 import type { GrowthInputs } from "../ability-growth-input";
 import { QUANT_MODELS } from "../quant-models";
 import { ensureModelVersion } from "../quant-snapshots";
 import { abilityPracticeParameterReason } from "../ability-assessment-protocol";
 import { assessForecastAdmission, forecastErrorMetrics } from "./forecast-admission";
+import { compareOnlineForecast, type OnlineTarget } from "./online-comparison";
 
 const practiceGains = [0, 0.05, 0.10, 0.20] as const;
 const minimumSpanDays = 56;
 // One daily target at each end is needed to span the required number of days.
 const comparisonTargetLimit = minimumSpanDays + 1;
-const median = (values: number[]) => {
-  const ordered = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(values.length / 2);
-  return ordered.length % 2 ? ordered[middle]! : (ordered[middle - 1]! + ordered[middle]!) / 2;
-};
+function condition(row: AbilityGrowthObservation) {
+  if (!row.taskContext || /^(legacy|unknown)$/u.test(row.taskContext) ||
+      (row.referenceScope === "written_communication" && !row.weeklyTaskForm)) return null;
+  return JSON.stringify([row.weeklyTaskForm ?? null, row.taskContext, row.evidenceTier]);
+}
 
-type Target = { day: string; availableAtMs: number; value: number; last: number; median: number;
-  currentModel: number; estimates: number[] };
+type Target = OnlineTarget & { day: string; availableAtMs: number; estimates: number[] };
 // Without an exact observation instant, cut off at the earliest start of the local day.
 const dayCutoff = (day: string) => Date.parse(day) - 14 * 3_600_000;
 
@@ -30,25 +30,34 @@ function errorMetrics(targets: Target[], predict: (target: Target) => number) {
 /** Forward-only comparison within one owner's fixed rubric and assistance range. */
 export function assessWithinUserGrowth(abilityCode: AbilityCode, input: GrowthInputs, state: AbilityGrowthState,
   previousHoldoutThrough: string | null) {
-  const daily = groupAbilityGrowthObservations(abilityCode, input.observations, input.throughDate);
   const track = state.tracks.find((candidate) => candidate.performanceBase !== null && state.displayScope &&
     candidate.subdimension === state.displaySubdimension &&
     abilityGrowthScopeKey(candidate) === abilityGrowthScopeKey(state.displayScope));
   const targets: Target[] = [];
+  // The default comparison follows the latest observed condition, never the
+  // one with the lowest loss. A mixed final day has no unique next task.
+  const all = groupAbilityGrowthObservations(abilityCode, input.observations, input.throughDate)
+    .filter(day => day.key === track?.key);
+  const lastRows = all.at(-1)?.rows ?? [];
+  const series = lastRows.length ? condition(lastRows[0]!) : null;
+  const matched = series && lastRows.every(row => condition(row) === series)
+    ? input.observations.filter(row => abilityGrowthComparisonKey(row) === track?.key && condition(row) === series) : [];
+  const daily = groupAbilityGrowthObservations(abilityCode, matched, input.throughDate);
   const byObservation = new Map(input.observations.map((row) => [row.id, row]));
   if (track) for (const target of daily.filter((day) => day.key === track.key &&
     (previousHoldoutThrough === null || day.localDate > previousHoldoutThrough)).slice(-comparisonTargetLimit)) {
     const dates = target.rows.map((row) => byObservation.get(row.id)?.availableAtMs);
-    if (!dates.every((date): date is number => typeof date === "number")) continue;
+    if (!dates.every((date): date is number => typeof date === "number" && Number.isFinite(date))) continue;
     const cutoff = dayCutoff(target.localDate);
     const availableDate = new Date(Date.parse(target.localDate) - 86_400_000).toISOString().slice(0, 10);
     const episodes = new Set(target.rows.map(({ episodeKey }) => episodeKey));
     const tasks = new Set(target.rows.map(({ taskId }) => taskId));
-    const observations = input.observations.filter((row) => row.localDate < target.localDate &&
+    const observations = matched.filter((row) => row.localDate < target.localDate &&
       row.availableAtMs !== null && row.availableAtMs < cutoff && !episodes.has(row.episodeKey) && !tasks.has(row.taskId));
     const practices = input.practices.filter((row) => row.localDate < target.localDate && row.availableAtMs < cutoff && !episodes.has(row.episodeKey));
-    const recent = groupAbilityGrowthObservations(abilityCode, observations, availableDate).filter(({ key }) => key === track.key).slice(-3);
-    if (recent.length === 0) continue;
+    const forecast = nextObservedForecast(groupAbilityGrowthObservations(abilityCode, observations, availableDate)
+      .map(day => day.value));
+    if (!forecast) continue;
     const predict = (practiceGain: number) => {
       const replay = replayAbilityGrowth({ abilityCode, observations, practices, throughDate: availableDate,
         assessmentProtocolId: track.assessmentProtocolId ?? "legacy:unattributed",
@@ -61,7 +70,7 @@ export function assessWithinUserGrowth(abilityCode: AbilityCode, input: GrowthIn
     const currentModel = currentIndex >= 0 ? estimates[currentIndex] ?? null : predict(state.parameters.practiceGain);
     if (currentModel !== null && estimates.every((estimate): estimate is number => estimate !== null)) {
       targets.push({ day: target.localDate, availableAtMs: Math.max(...dates), value: target.value,
-        last: recent.at(-1)!.value, median: median(recent.map(({ value }) => value)), currentModel, estimates });
+        forecast, currentModel, estimates });
     }
   }
   const reserved = targets.slice(-8);
@@ -72,26 +81,32 @@ export function assessWithinUserGrowth(abilityCode: AbilityCode, input: GrowthIn
   const last = targets.at(-1)?.day ?? null;
   const span = first && last ? (Date.parse(last) - Date.parse(first)) / 86_400_000 : 0;
   const practicePairs = eligible.filter(({ estimates }) => estimates[0] !== estimates[3]).length;
-  const ready = eligible.length >= 24 && span >= minimumSpanDays && practicePairs >= 8;
+  const performanceReady = eligible.length >= 24 && span >= minimumSpanDays;
+  const trainingPairs = availableSelection.filter(({ estimates }) => estimates[0] !== estimates[3]).length;
+  const ready = performanceReady && trainingPairs >= 8;
   const train = ready ? availableSelection : [];
   const test = ready ? reserved : [];
   const candidates = ready ? practiceGains.map((gain, index) => ({ gain, index,
     selection: errorMetrics(train, ({ estimates }) => estimates[index]!) })).sort((a, b) =>
       a.selection.mae - b.selection.mae || a.gain - b.gain) : [];
   const selected = candidates[0];
+  const online = performanceReady && reserved.at(-1)?.day === daily.at(-1)?.localDate
+    ? compareOnlineForecast(reserved, nextObservedForecast(daily.map(day => day.value)),
+      selected ? { practice: reserved.map(row => row.estimates[selected.index]! - row.value) } : {}) : null;
   const holdout = selected ? {
-    lastComparable: errorMetrics(test, (target) => target.last),
-    recentThreeMedian: errorMetrics(test, (target) => target.median),
+    lastComparable: errorMetrics(test, (target) => target.forecast.last),
+    recentThreeMedian: errorMetrics(test, (target) => target.forecast.median),
     currentModel: errorMetrics(test, (target) => target.currentModel),
     // Retained for existing historical projections; identical to recentThreeMedian.
-    legacyMedian: errorMetrics(test, (target) => target.median),
+    legacyMedian: errorMetrics(test, (target) => target.forecast.median),
     noPractice: errorMetrics(test, ({ estimates }) => estimates[0]!),
     engineeringPrior: errorMetrics(test, ({ estimates }) => estimates[3]!),
     selected: errorMetrics(test, ({ estimates }) => estimates[selected.index]!)
   } : null;
   const admission = selected ? assessForecastAdmission(test.map((target) => target.estimates[selected.index]! - target.value), {
-    lastComparable: test.map((target) => target.last - target.value),
-    recentThreeMedian: test.map((target) => target.median - target.value),
+    lastComparable: test.map((target) => target.forecast.last - target.value),
+    recentThreeMedian: test.map((target) => target.forecast.median - target.value),
+    fixedSmoothing: test.map((target) => target.forecast.standard - target.value),
     currentModel: test.map((target) => target.currentModel - target.value),
     alternatePracticeModel: test.map((target) => target.estimates[selected.gain === 0 ? 3 : 0]! - target.value)
   }) : null;
@@ -99,7 +114,8 @@ export function assessWithinUserGrowth(abilityCode: AbilityCode, input: GrowthIn
   return { mode: "within_user", targetScale: "0_100", comparisonKey: track?.key ?? null,
     evaluationStatus: "retrospective_forward_replay", productionFormulaChanged: false,
     assessmentProtocolId: track?.assessmentProtocolId ?? "legacy:unattributed",
-    first, last, span, targetCount: eligible.length, practicePairs, candidates, holdout, admission,
+    first, last, span, targetCount: eligible.length, practicePairs, trainingPairs, candidates, holdout, admission, online,
+    matchedForm: lastRows[0]?.weeklyTaskForm ?? null, comparisonPolicy: "matched-context-v2",
     selectionRule: { version: "practice-gain-training-mae-v1", practiceGains: [...practiceGains],
       tieBreak: "smaller_gain", holdoutRecords: 8, currentModelVersion: state.modelVersion,
       parameterSource: "current_growth_snapshot_not_historical_deployment_log", currentParameters: { ...state.parameters },

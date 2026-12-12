@@ -49,6 +49,8 @@ for (const [name, levelAt] of Object.entries(scenarios)) {
     assert.equal(result.supported, false);
     assert.equal(result.admission?.productionFormulaChanged, false);
     const { lastComparable, recentThreeMedian, currentModel, selected } = result.holdout;
+    assert.ok(result.online);
+    t.diagnostic(`Fixed share MAE: ${result.online.combinedMae.toFixed(3)}, accepted: ${result.online.supported}`);
     if (name === "step") assert.equal(lastComparable.mae, 50 / 8);
     if (name === "isolated") assert.equal(recentThreeMedian.mae, 50 / 8);
     t.diagnostic(`Ability MAE (0–100): ${[lastComparable, recentThreeMedian, currentModel, selected].map(m => m.mae.toFixed(3)).join(", ")}`);
@@ -73,6 +75,61 @@ for (const [name, levelAt] of Object.entries(scenarios)) {
     t.diagnostic(`Habit MAE (0–4): ${mae.map(error => error.toFixed(3)).join(", ")}`);
   });
 }
+
+test("same-form predictions never compare a short answer to a multi-source analysis", () => {
+  const history = growthHistory(130, 1);
+  const observations = history.observations.map((row, i) => ({ ...row,
+    referenceScope: "written_communication", subdimension: "accuracy",
+    weeklyTaskForm: i % 2 ? "short_answer" as const : "multi_source_analysis" as const,
+    level: i % 2 ? 4 as const : 0 as const }));
+  const input = { ...history, observations, practices: [], throughDate: day(130) };
+  const run = (rows: GrowthInputs["observations"]) => {
+    const data = { ...input, observations: rows };
+    return assessWithinUserGrowth("expression", data, replayAbilityGrowth({ abilityCode: "expression", ...data }), null);
+  };
+  const result = run(observations);
+  assert.equal(result.online?.lastMae, 0);
+  assert.equal(result.online?.medianMae, 0);
+  assert.equal(result.online?.supported, false);
+  assert.equal(result.selectedGain, null, "observed performance alone cannot fit a practice effect");
+  assert.equal(result.online?.next, null);
+  assert.deepEqual(run([...observations].reverse()).online, result.online);
+  assert.equal(run(observations.map(({ weeklyTaskForm: _, ...row }) => row)).online, null);
+});
+
+test("without practice only the performance comparison runs, not practice parameter selection", () => {
+  const input = { ...growthHistory(100, 1), practices: [] };
+  const state = replayAbilityGrowth({ abilityCode: "thinking", ...input });
+  const result = assessWithinUserGrowth("thinking", input, state, null);
+  assert.equal(result.online?.count, 8);
+  assert.equal(result.online?.combinedMae, 0);
+  assert.equal(result.online?.next, null);
+  assert.equal(result.supported, false);
+  assert.equal(result.holdout, null);
+  assert.equal(assessWithinUserGrowth("thinking", input, state, day(99)).online, null);
+});
+
+test("practice first appearing during evaluation cannot make training eligible", () => {
+  const history = growthHistory(100, 1);
+  const input = { ...history, practices: history.practices.slice(90) };
+  const result = assessWithinUserGrowth("thinking", input, replayAbilityGrowth({ abilityCode: "thinking", ...input }), null);
+  assert.ok(result.online);
+  assert.equal(result.trainingPairs, 0);
+  assert.equal(result.selectedGain, null);
+});
+
+test("a late task in a different evidence tier cannot inherit another tier's history", () => {
+  const history = growthHistory(100, 1);
+  const observations = history.observations.map((row, i) => i === 99 ? { ...row, evidenceTier: "traceable_process" as const } : row);
+  const input = { ...history, observations };
+  const result = assessWithinUserGrowth("thinking", input, replayAbilityGrowth({ abilityCode: "thinking", ...input }), null);
+  assert.equal(result.targetCount, 0);
+  assert.equal(result.online, null);
+});
+
+test("a non-finite comparison is rejected rather than turning into an apparent improvement", () => {
+  assert.throws(() => assessForecastAdmission([0], { current: [Infinity] }), /FINITE_FORECAST_ERRORS_REQUIRED/);
+});
 
 test("a backfilled training label cannot select practice parameters for an earlier holdout", () => {
   const input = growthHistory(34, 3);

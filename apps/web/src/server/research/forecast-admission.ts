@@ -19,6 +19,9 @@ export function assessForecastAdmission(candidate: readonly number[], baselines:
   if (!candidate.length || !entries.length || entries.some(([, errors]) => errors.length !== candidate.length)) {
     throw new Error("MATCHED_FORECAST_TARGETS_REQUIRED");
   }
+  if (![candidate, ...entries.map(([, errors]) => errors)].every(errors => errors.every(Number.isFinite))) {
+    throw new Error("FINITE_FORECAST_ERRORS_REQUIRED");
+  }
   const eligible = candidate.length >= forecastAdmissionRule.minimumHoldoutRecords;
   const midpoint = Math.floor(candidate.length / forecastAdmissionRule.chronologicalBlocks);
   const selected = forecastErrorMetrics(candidate);
