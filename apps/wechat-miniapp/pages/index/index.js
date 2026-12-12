@@ -1,5 +1,6 @@
 const { sessionHandlers } = require("./session");
 const { assistantHandlers } = require("./assistant");
+const { coachingStyles } = require("./assistant-send-state");
 const { practiceHandlers } = require("./practice");
 const { habitHandlers } = require("./habits");
 const { reflectionHandlers } = require("./reflections");
@@ -42,6 +43,7 @@ Page({
     consentOpen: false,
     researchDetailsOpen: false,
     recordGrowthEvidence: false,
+    coachingStyles, coachingStyle: "", encouragementEnabled: true,
     personalGrowth: false, selectedPractice: null, practiceProposal: null, assistantPracticeBusy: false,
     goalPlanProposal: null, goalPlanBusy: false,
     workEvidenceOpen: false,

@@ -314,6 +314,7 @@
   padding-right: 8px;
 }
 .chat-bubble > text { display: block; max-width: 100%; }
+.chat-sticker { display: block; width: 80px; height: 80px; max-width: 100%; margin-top: 6px; }
 .chat-receipt {
   display: block;
   margin-top: 8px;
@@ -452,6 +453,8 @@
 .chat-consent + .chat-consent {
   border-top: 1px solid var(--separator);
 }
+.coaching-settings { padding: 0 0 12px; border-bottom: 1px solid var(--separator); }
+.coaching-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 .consent-label {
   display: grid;
   gap: 4px;

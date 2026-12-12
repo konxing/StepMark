@@ -11,6 +11,19 @@ const execute = read("../src/server/assistant-execute.ts");
 const miniapp = read("../../wechat-miniapp/pages/index/assistant.js");
 const miniRequest = read("../../wechat-miniapp/pages/index/assistant-send-state.js");
 
+test("all chat clients use the read-only profile question and ship the same local stickers", () => {
+  const desktop = read("../../desktop/ui/app.js");
+  const question = read("../src/lib/assistant-coaching.ts").match(/profileQuestion = "(.+)"/)?.[1];
+  assert.ok(question && desktop.includes(question) && miniapp.includes(question));
+  for (const key of ["highFive", "strength", "starEyes", "trophy"]) {
+    const file = `stickers/${key}.webp`;
+    const web = readFileSync(new URL(`../public/${file}`, import.meta.url));
+    for (const client of ["desktop/ui", "wechat-miniapp"]) {
+      assert.deepEqual(readFileSync(new URL(`../../${client}/${file}`, import.meta.url)), web);
+    }
+  }
+});
+
 test("the assistant API keeps the request and response shape the mini-program consumes", () => {
   assert.match(route, /boundedJson\(request, z\.union\(\[assistantRequestSchema, confirmPracticeRequest\]\), 384 \* 1024\)/);
   for (const key of [
@@ -22,7 +35,7 @@ test("the assistant API keeps the request and response shape the mini-program co
     "selectedGoalId",
     "consentUserId",
     "recordGrowthEvidence",
-    "history", "historyRefs", "growthEvidenceScope", "researchGrantAt", "personalGrowthContext", "practiceScope", "selectedPractice"
+    "history", "historyRefs", "growthEvidenceScope", "researchGrantAt", "personalGrowthContext", "coachingStyle", "practiceScope", "selectedPractice"
   ]) {
     assert.match(request, new RegExp(`\\b${key}\\b`), `route must accept ${key}`);
     assert.match(miniRequest, new RegExp(`\\b${key}\\b`), `mini-program sends ${key}`);

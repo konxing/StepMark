@@ -139,6 +139,8 @@
             <text class="chat-receipt">当前记录</text>
             <block wx:for="{{item.queryBlocks}}" wx:for-item="query" wx:key="id"><rich-text nodes="{{query.nodes}}" user-select="true" /></block>
           </view>
+          <image wx:if="{{encouragementEnabled && item.role == 'assistant' && item.sticker}}" class="chat-sticker"
+            src="{{item.sticker.src}}" webp="{{true}}" mode="aspectFit" aria-label="{{item.sticker.label}}" />
           <text wx:if="{{item.streaming}}" class="chat-receipt">正在回复…</text>
           <button wx:if="{{item.role == 'assistant' && !item.isReceipt}}" class="text-button chat-copy" data-id="{{item.id}}" bindtap="copyChatReply">复制回复</button>
         </view>
@@ -211,6 +213,8 @@
           <text class="meta">AI 已授权 · 证据{{recordGrowthEvidence ? '开' : '关'}} · 摘要{{personalGrowth ? '开' : '关'}} · 研究{{researchConsent ? '开' : '关'}}</text>
           <button class="text-button" bindtap="toggleConsent" aria-expanded="{{consentOpen}}">{{consentOpen ? '收起授权' : '管理授权'}}</button>
         </view>
+        <button wx:if="{{personalGrowth}}" class="text-button" bindtap="prepareGrowthProfile"
+          disabled="{{chatBusy || chatPending || voiceActive || !!chatInput || !!selectedGoalId || !!selectedPractice}}">看看我的成长画像</button>
         <view wx:if="{{consentOpen}}" class="consent-settings">
           <view class="chat-consent">
             <view class="consent-label">
@@ -235,6 +239,23 @@
             </view>
             <switch checked="{{personalGrowth}}" disabled="{{chatBusy || !chatConsentUser}}" color="{{darkTheme ? '#79C8AB' : '#106855'}}"
               aria-label="使用长期成长摘要" bindchange="onPersonalGrowthConsent"/>
+          </view>
+          <view wx:if="{{personalGrowth}}" class="coaching-settings">
+            <text class="field-title">希望 AI 怎样指导我</text>
+            <text class="meta">仅在使用成长摘要时随对话发送。选“不指定”可清除偏好。</text>
+            <view class="coaching-options">
+              <button wx:for="{{coachingStyles}}" wx:key="value" class="{{coachingStyle == item.value ? 'secondary' : ''}}"
+                disabled="{{chatBusy}}" data-style="{{item.value}}" aria-pressed="{{coachingStyle == item.value}}"
+                bindtap="chooseCoachingStyle">{{item.label}}</button>
+            </view>
+          </view>
+          <view class="chat-consent">
+            <view class="consent-label">
+              <text class="field-title">鼓励贴纸</text>
+              <text class="meta">完成记录核对后显示贴纸。关闭后也会隐藏历史贴纸，不影响记录和评分。</text>
+            </view>
+            <switch checked="{{encouragementEnabled}}" disabled="{{!chatConsentUser}}" color="{{darkTheme ? '#79C8AB' : '#106855'}}"
+              aria-label="鼓励贴纸" bindchange="onEncouragementChange"/>
           </view>
           <view class="chat-consent">
             <view class="consent-label">

@@ -28,6 +28,67 @@ test("frozen history identifies the committed conversation, excluding receipts a
   assert.equal(body.history.length, 3);
 });
 
+test("coaching style follows summary permission and can never silently change on retry", () => {
+  const { freezeChatRequest, permitsOriginalRequest } = require("../pages/index/assistant-send-state.js");
+  const input = { userId: "owner", history: [], coachingStyle: "steps" };
+  assert.equal(freezeChatRequest(input).coachingStyle, undefined);
+  assert.equal(freezeChatRequest({ ...input, personalGrowth: true, coachingStyle: "unknown" }).coachingStyle, undefined);
+  const pending = { body: freezeChatRequest({ ...input, personalGrowth: true, encouragementEnabled: true }) };
+  assert.equal(pending.body.coachingStyle, "steps");
+  assert.equal(pending.body.encouragementEnabled, undefined);
+  const enabled = { chatConsentUser: "owner", chatConsent: true, personalGrowth: true, coachingStyle: "steps" };
+  assert.ok(permitsOriginalRequest(pending, enabled));
+  assert.equal(permitsOriginalRequest(pending, { ...enabled, coachingStyle: "" }), false);
+  assert.equal(permitsOriginalRequest(pending, { ...enabled, coachingStyle: "questions" }), false);
+  assert.equal(permitsOriginalRequest(pending, { ...enabled, personalGrowth: false }), false);
+});
+
+test("a committed sticker decorates one assistant bubble across streaming, polling and history", async t => {
+  const { restoreChatHistoryMessages } = require("../pages/index/assistant.js");
+  const { boundedChatHistory } = require("../pages/index/assistant-send-state.js");
+  const previous = globalThis.wx;
+  globalThis.wx = { getStorageSync: () => "session" };
+  t.after(() => { globalThis.wx = previous; });
+  const owner = "owner";
+  const pending = { requestId: "analysis", sourceId: "turn" };
+  const receipt = { conversationRequestId: "turn", analysisNotice: "记录已核对", encouragement: "highFive" };
+  const view = {
+    ...assistantHandlers, pendingAnalysis: [pending],
+    data: { authenticated: true, chatConsentUser: owner, chatConsent: true, chatAvailability: "ready",
+      chatInput: "今天做了", chatMessages: [], personalGrowth: true, coachingStyle: "concise" },
+    newRequestId: () => "turn",
+    setData(update) { Object.assign(this.data, update); },
+    async api(path, method, data, auth, task, event) {
+      if (method === "GET") return { userId: owner, receipt };
+      assert.equal(data.coachingStyle, "concise");
+      event({ kind: "delta", text: "收" });
+      assert.equal(this.data.chatMessages.at(-1).sticker, undefined);
+      return { reply: "收到。", encouragement: "highFive" };
+    }
+  };
+  await view.sendChat();
+  assert.equal(view.data.chatMessages.at(-1).sticker?.src, "/stickers/highFive.webp");
+  delete view.data.chatMessages.at(-1).sticker;
+  const run = view.pollGrowthAnalysis(pending);
+  view.growthAnalysisRuns.get(pending.requestId).finishWait();
+  await run;
+  assert.equal(view.data.chatMessages.length, 2);
+  assert.equal(view.data.chatMessages.at(-1).text, "收到。");
+  const saved = restoreChatHistoryMessages([
+    { id: "turn:user", turnId: "turn", role: "user", text: "今天做了" },
+    { id: "turn:assistant", turnId: "turn", role: "assistant", text: "收到。", receipt },
+    { id: "analysis:receipt", turnId: "turn", role: "assistant", text: receipt.analysisNotice }
+  ]);
+  assert.equal(saved.length, 2);
+  assert.equal(saved[1].sticker.src, "/stickers/highFive.webp");
+  assert.deepEqual(saved[1].sticker, view.data.chatMessages.at(-1).sticker);
+  assert.deepEqual(boundedChatHistory(saved), [{ role: "user", text: "今天做了" }, { role: "assistant", text: "收到。" }]);
+  const [unsafe] = restoreChatHistoryMessages([{ id: "turn:assistant", role: "assistant", text: "收到。",
+    sticker: { src: "https://example.test/untrusted" },
+    receipt: { encouragement: "https://example.test/not-a-sticker" } }]);
+  assert.equal(unsafe.sticker, undefined);
+});
+
 test("mobile Markdown renders a Chinese plan with lists, code and a scrollable table as safe nodes", () => {
   const blocks = markdownBlocks('# 今天的计划 🌱\n先做 **最小行动**，再检查 `result`。\n1. 写下目标\n2. 记录反馈\n```python\nprint("你好")\n```\n| 行动 | 反馈 |\n| --- | --- |\n| 阅读十分钟 | 写一句感受 |\n<script>alert(1)</script>');
   const nodes = [];

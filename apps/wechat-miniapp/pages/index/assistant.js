@@ -1,5 +1,5 @@
 const { getAccessToken } = require("./session");
-const { freezeChatRequest, permitsOriginalRequest, withoutGoalPrefill } = require("./assistant-send-state");
+const { freezeChatRequest, permitsOriginalRequest, withoutGoalPrefill, coachingStyleFor } = require("./assistant-send-state");
 const { markdownBlocks } = require("../../lib/chat-markdown");
 const assistantEndpoint = "/api/v1/assistant";
 const activeResearchStatuses = new Set(["PENDING", "CLAIMED"]);
@@ -88,6 +88,13 @@ function workspaceKey(userId) {
   return `stepmark:assistant-workspace:v1:${getApp().globalData.apiBase}:${userId}`;
 }
 
+const stickerLabels = new Map([["highFive", "击掌"], ["starEyes", "星星眼"], ["strength", "加油"], ["trophy", "奖杯"]]);
+
+function stickerFor(key) {
+  const label = stickerLabels.get(key);
+  return label ? { sticker: { src: `/stickers/${key}.webp`, label } } : {};
+}
+
 function restoreChatHistoryMessages(items) {
   const parentMetadata = new Set(items.filter(item => item.role === "assistant" && item.receipt &&
     typeof item.receipt === "object" && !Array.isArray(item.receipt)).map(item => item.turnId || item.id.split(":")[0]));
@@ -95,12 +102,14 @@ function restoreChatHistoryMessages(items) {
     !(item.id.endsWith(":receipt") && parentMetadata.has(item.turnId))).map(item => {
       const metadata = item.receipt && typeof item.receipt === "object" && !Array.isArray(item.receipt) ? item.receipt : null;
       const isReceipt = item.id.endsWith(":receipt");
-      return { ...item, requestId: item.turnId || item.id.split(":")[0], isReceipt,
+      // Images are local assets selected only by an allowed receipt key.
+      const { sticker: _sticker, ...message } = item;
+      return { ...message, requestId: item.turnId || item.id.split(":")[0], isReceipt,
         excludeFromContext: isReceipt, id: "chat-" + item.id.replace(/:/g, "-"),
         receipt: typeof item.receipt === "string" ? item.receipt : typeof metadata?.analysisNotice === "string" ? metadata.analysisNotice : "",
         ...(metadata ? { analysisReceipt: metadata } : {}),
         ...(typeof metadata?.analysisReply === "string" ? { queryAnswer: metadata.analysisReply, queryBlocks: markdownBlocks(metadata.analysisReply) } : {}),
-        ...(item.role === "assistant" && !isReceipt ? { blocks: markdownBlocks(item.text) } : {}) };
+        ...(item.role === "assistant" && !isReceipt ? { blocks: markdownBlocks(item.text), ...stickerFor(metadata?.encouragement) } : {}) };
     });
 }
 
@@ -111,10 +120,13 @@ function readPreferences(userId) {
       chatConsent: stored?.chatConsent === true && stored.scope === "goals-v1",
       recordGrowthEvidence: stored?.recordGrowthEvidence === true && stored.growthEvidenceScope === "history-v1",
       researchConsent: stored?.researchConsent === true && stored.scope === "goals-v1",
-      personalGrowth: stored?.personalGrowth === true
+      personalGrowth: stored?.personalGrowth === true,
+      coachingStyle: coachingStyleFor(stored?.coachingStyle),
+      encouragementEnabled: stored?.encouragementEnabled !== false
     };
   } catch {
-    return { chatConsent: false, recordGrowthEvidence: false, researchConsent: false, personalGrowth: false };
+    return { chatConsent: false, recordGrowthEvidence: false, researchConsent: false, personalGrowth: false,
+      coachingStyle: "", encouragementEnabled: true };
   }
 }
 
@@ -127,9 +139,12 @@ function updatePreferences(page, preferences) {
     recordGrowthEvidence: page.data.recordGrowthEvidence,
     researchConsent: page.data.researchConsent,
     personalGrowth: page.data.personalGrowth,
+    coachingStyle: page.data.coachingStyle,
+    encouragementEnabled: page.data.encouragementEnabled,
     ...preferences
   };
-  page.setData({ ...next, chatStatus: "" });
+  const keepStatus = preferences.encouragementEnabled !== undefined || preferences.coachingStyle !== undefined;
+  page.setData(keepStatus ? next : { ...next, chatStatus: "" });
   if (!next.chatConsent || preferences.researchConsent === false) {
     page.stopResearchPolling();
     page.researchReceiptRequestId = null;
@@ -182,6 +197,7 @@ const assistantHandlers = {
       chatStopping: false,
       chatConsent: false, chatConsentUser: "", recordGrowthEvidence: false,
       researchConsent: false, researchBusy: false, researchDecision: null,
+      coachingStyle: "", encouragementEnabled: true,
       personalGrowth: false, selectedPractice: null, practiceProposal: null, assistantPracticeBusy: false,
       goalPlanProposal: null, goalPlanBusy: false,
       workEvidenceItems: [], workEvidenceSummary: [], workEvidenceNext: null, workEvidenceBusy: false,
@@ -312,8 +328,9 @@ const assistantHandlers = {
     const researchGrantAt = this.researchGrantAt;
     const current = () => generation === (this.growthAnalysisGeneration || 0) &&
       token === getAccessToken() && userId === this.data.chatConsentUser && this.homeAbilityPageVisible !== false;
-    const receiptLine = (text) => this.setData({ chatMessages: this.data.chatMessages.map(item =>
-      item.role === "assistant" && item.requestId === pending.sourceId ? { ...item, receipt: text } : item) });
+    const receiptLine = (text, encouragement) => this.setData({ chatMessages: this.data.chatMessages.map(item =>
+      item.role === "assistant" && !item.isReceipt && item.requestId === pending.sourceId
+        ? { ...item, receipt: text, ...stickerFor(encouragement) } : item) });
     receiptLine("正在整理成长记录…");
     try {
       for (let attempt = 0; attempt < 60 && current(); attempt += 1) {
@@ -350,9 +367,10 @@ const assistantHandlers = {
           if (result.analysisReply && pending.sourceId) this.setData({ chatMessages: this.data.chatMessages.map(item =>
             item.role === "assistant" && item.requestId === pending.sourceId
               ? { ...item, queryAnswer: result.analysisReply, queryBlocks: markdownBlocks(result.analysisReply) } : item) });
-          if (pending.sourceId) receiptLine(notice);
+          if (pending.sourceId) receiptLine(notice, result.encouragement);
           else if (notice && !this.data.chatMessages.some(item => item.isReceipt && item.requestId === pending.requestId)) {
-            this.appendChat("assistant", notice, { isReceipt: true, excludeFromContext: true, requestId: pending.requestId });
+            this.appendChat("assistant", notice, { isReceipt: true, excludeFromContext: true,
+              requestId: pending.requestId, ...stickerFor(result.encouragement) });
           }
           if (result.change || result.progress || result.workEvidenceAdded > 0 || result.growthEvidence?.reviewPending) this.noteAbilityEvidenceChange();
           if (result.change || result.progress) await this.loadHabits();
@@ -379,6 +397,20 @@ const assistantHandlers = {
   },
   onPersonalGrowthConsent(e) {
     updatePreferences(this, { personalGrowth: e.detail.value === true });
+  },
+  onEncouragementChange(e) {
+    updatePreferences(this, { encouragementEnabled: e.detail.value === true });
+  },
+  chooseCoachingStyle(event) {
+    if (!this.data.chatConsent || !this.data.personalGrowth || this.data.chatBusy) return;
+    updatePreferences(this, { coachingStyle: coachingStyleFor(event.currentTarget.dataset.style) });
+  },
+  prepareGrowthProfile() {
+    const data = this.data;
+    if (!data.chatConsentUser || !data.chatConsent || !data.personalGrowth || data.chatInput || data.chatBusy ||
+      data.chatPending || data.voiceActive || data.selectedGoalId || data.selectedPractice) return;
+    this.setData({ chatInput: "看看我的成长画像，结合当前目标、习惯和能力表现，建议今天最值得做的一小步。", chatFocus: true });
+    this.saveAssistantDraft();
   },
   clearPracticeSelection() {
     this.setData({ selectedPractice: null });
@@ -410,7 +442,7 @@ const assistantHandlers = {
       result ??= await this.api(assistantEndpoint, "POST", attempted);
       if (!current()) return;
       if (!result.practice?.id) throw new Error("暂时无法确认实践已保存。");
-      this.appendChat("assistant", result.reply, { excludeFromContext: true });
+      this.appendChat("assistant", result.reply, { excludeFromContext: true, ...stickerFor(result.encouragement) });
       this.practiceAttempt = null;
       this.setData({ assistantPracticeBusy: false, practiceProposal: null, chatStatus: "",
         selectedPractice: { id: result.practice.id, revision: result.practice.revision } });
@@ -590,7 +622,7 @@ const assistantHandlers = {
         message, requestId: this.newRequestId(), userId, history, selectedGoalId: this.data.selectedGoalId,
         researchConsent: this.data.researchConsent, researchGrantAt: this.researchGrantAt,
         recordGrowthEvidence: this.data.recordGrowthEvidence, personalGrowth: this.data.personalGrowth,
-        selectedPractice: this.data.selectedPractice
+        selectedPractice: this.data.selectedPractice, coachingStyle: this.data.coachingStyle
       }) };
     }
     const pending = this.pendingChat;
@@ -672,8 +704,9 @@ const assistantHandlers = {
       const reply = lines.join("\n");
       const answer = followUp && !reply.includes(followUp) ? `${reply}\n${followUp}` : reply;
       if (streamedId) this.setData({ chatMessages: this.data.chatMessages.map(item => item.id === streamedId
-        ? { ...item, text: answer, modelText: result.reply, blocks: markdownBlocks(answer), streaming: false } : item) });
-      else this.appendChat("assistant", answer, { requestId, modelText: result.reply });
+        ? { ...item, text: answer, modelText: result.reply, blocks: markdownBlocks(answer), streaming: false,
+          ...stickerFor(result.encouragement) } : item) });
+      else this.appendChat("assistant", answer, { requestId, modelText: result.reply, ...stickerFor(result.encouragement) });
       this.pendingChat = null;
       this.setData({
         chatStatus: "",

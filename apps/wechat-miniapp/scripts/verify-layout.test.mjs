@@ -109,6 +109,10 @@ test("mobile WXML has balanced containers and a safe chat data contract", () => 
   }
   assert.match(wxml, /bindtap="sendChat"/);
   assert.match(wxml, /bindchange="onChatConsent"/);
+  assert.match(wxml, /encouragementEnabled && item.role == 'assistant' && item.sticker/);
+  assert.match(wxml, /src="{{item.sticker.src}}" webp="{{true}}"/);
+  assert.match(wxml, /bindtap="prepareGrowthProfile"/);
+  assert.match(wxml, /bindtap="chooseCoachingStyle"/);
   assert.match(wxml, /wx:if="{{showAdvanced}}"/);
   assert.match(logic, /\/api\/v1\/assistant/);
 });
@@ -523,10 +527,18 @@ test("configured chat requires explicit consent and remembers preferences only f
 
     first.onChatConsent({ detail: { value: true } });
     first.onGrowthEvidenceConsent({ detail: { value: false } });
+    assert.equal(first.data.encouragementEnabled, true);
+    first.onEncouragementChange({ detail: { value: false } });
+    first.onPersonalGrowthConsent({ detail: { value: true } });
+    first.chooseCoachingStyle({ currentTarget: { dataset: { style: "questions" } } });
+    first.prepareGrowthProfile();
+    assert.equal(first.data.chatInput, "今天读完五页");
     assert.equal(requests.length, 1, "changing authorization must not send a draft");
     await first.sendChat();
     assert.equal(requests.at(-1).method, "POST");
     assert.equal(requests.at(-1).data.consentToAI, true);
+    assert.equal(requests.at(-1).data.coachingStyle, "questions");
+    assert.equal(requests.at(-1).data.encouragementEnabled, undefined);
     assert.deepEqual(requests.at(-1).data.history, []);
     assert.equal(requests.at(-1).data.includeGoalContext, true);
     first.data.chatInput = "现在做什么？";
@@ -545,18 +557,35 @@ test("configured chat requires explicit consent and remembers preferences only f
     await reopened.loadChatAvailability();
     assert.equal(reopened.data.chatConsent, true);
     assert.equal(reopened.data.recordGrowthEvidence, false);
-
+    assert.equal(reopened.data.encouragementEnabled, false);
+    assert.equal(reopened.data.coachingStyle, "questions");
     const differentAccount = openChat("account-b");
     await differentAccount.loadChatAvailability();
     assert.equal(differentAccount.data.chatConsent, false);
     assert.equal(differentAccount.data.recordGrowthEvidence, false);
+    assert.equal(differentAccount.data.coachingStyle, "");
+    assert.equal(differentAccount.data.encouragementEnabled, true);
     await differentAccount.sendChat();
     assert.equal(requests.at(-1).method, "GET");
+
+    reopened.data.chatInput = "";
+    reopened.prepareGrowthProfile();
+    assert.equal(reopened.data.chatInput, "看看我的成长画像，结合当前目标、习惯和能力表现，建议今天最值得做的一小步。");
+    assert.equal(reopened.data.chatFocus, true);
+    reopened.pendingChat = { body: requests.filter(item => item.method === "POST").at(-1).data };
+    reopened.data.chatStatus = "稍后查询回执";
+    reopened.onEncouragementChange({ detail: { value: true } });
+    assert.equal(reopened.data.chatStatus, "稍后查询回执");
+    assert.ok(!reopened.pendingChat.receiptOnly, "a local presentation preference cannot withdraw a request");
+    reopened.chooseCoachingStyle({ currentTarget: { dataset: { style: "" } } });
+    assert.equal(reopened.data.coachingStyle, "");
+    assert.equal(reopened.pendingChat.receiptOnly, true);
 
     const unconfigured = openChat("account-a", false);
     await unconfigured.loadChatAvailability();
     assert.equal(unconfigured.data.chatAvailability, "unconfigured");
     assert.equal(unconfigured.data.chatConsent, true);
+    assert.equal(unconfigured.data.coachingStyle, "");
     await unconfigured.sendChat();
     assert.equal(requests.at(-1).method, "GET");
     unconfigured.onChatConsent({ detail: { value: false } });

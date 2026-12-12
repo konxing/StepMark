@@ -114,6 +114,7 @@ const sessionHandlers = {
       chatAvailability: "checking",
       chatPending: false,
       recordGrowthEvidence: false,
+      coachingStyle: "", encouragementEnabled: true,
       personalGrowth: false, selectedPractice: null, practiceProposal: null, assistantPracticeBusy: false,
       workEvidenceOpen: false,
       workEvidenceBusy: false,
