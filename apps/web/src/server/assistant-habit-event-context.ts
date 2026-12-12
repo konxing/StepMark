@@ -113,19 +113,22 @@ export async function readAssistantHabitEventContext(
     habit: { userId, archivedAt: null }, habitId: target[0]!.id,
     ...(isOpportunityCorrection(message) ? {} : {
       OR: [{ opportunityKey: `daily:${day}` }, { opportunityKey: { startsWith: `session:${day}:` } },
-        ...(followsUndatedReply ? [{ context: { path: ["sourceQuote"], equals: previousUser! } }] : []),
+        ...(followsUndatedReply && !previousEventId ? [{ context: { path: ["sourceQuote"], equals: previousUser! } }] : []),
         ...(previousEventId && (followsUndatedReply || /同一次|那一次/u.test(message)) ? [{ id: previousEventId }] : [])]
     })
   }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 12,
   select: { id:true, habitId:true, opportunityKey:true, revision:true, eligible:true, completed:true, context:true } });
-  const priorCompletions = rows.filter(row => row.completed && row.eligible && row.context &&
-    typeof row.context === "object" && !Array.isArray(row.context) &&
-    (row.context.sourceQuote === previousUser || row.id === previousEventId));
+  // Identical words can describe real completions on different days. A verified
+  // receipt supersedes text matching, even when its event is no longer available.
+  const priorCompletions = rows.filter(row => row.completed && row.eligible && (previousEventId
+    ? row.id === previousEventId
+    : rows.length < 12 && row.context && typeof row.context === "object" && !Array.isArray(row.context) &&
+      row.context.sourceQuote === previousUser));
   return rows.map(({ context, ...row }) => {
     const source = context && typeof context === "object" && !Array.isArray(context) && typeof context.sourceQuote === "string"
       ? context.sourceQuote : undefined;
     return { ...row, ...(source ? { sourceQuote: source.slice(0, 240) } : {}),
-      ...(followsUndatedReply && rows.length < 12 && priorCompletions.length === 1 && priorCompletions[0]!.id === row.id
+      ...(followsUndatedReply && priorCompletions.length === 1 && priorCompletions[0]!.id === row.id
         ? { followsCompletion: true } : {}) };
   });
 }
@@ -135,8 +138,8 @@ export function completedConversationHabit(events: readonly AssistantHabitEventC
   return matching.length === 1 ? matching[0]!.habitId : undefined;
 }
 
-/** A feeling never proves execution. This proof requires the actual owned,
- * completed event whose full source quote is the preceding user turn. */
+/** A feeling never proves execution. Require a completed, owned event from
+ * the prior receipt or, absent that reference, its unique full source quote. */
 export function groundConversationReflectionEvent(command: SafeAssistantCommand, events: readonly AssistantHabitEventContext[]) {
   if (command.intent !== "record_reflection" || !command.target || command.when || command.occurredOn) return command;
   const matching = events.filter(event => event.habitId === command.target!.id && event.eligible && event.completed && event.followsCompletion);

@@ -158,21 +158,26 @@ async function recordOpportunity(
     existing = source;
     refined = proof.key !== key;
   }
-  if (!existing || statesAdditionalOpportunity(message) ||
+  if (!existing || (proof && refined) || statesAdditionalOpportunity(message) ||
       (command.eventId && command.eventId !== existing.id && refersToExistingOpportunity(message))) {
     const candidates = await tx.habitEvent.findMany({ where: { habitId: habit.id,
       OR: [{ opportunityKey: `daily:${day}` }, { opportunityKey: { startsWith: `session:${day}:` } },
-        ...(command.eventId && command.opportunityRelation === "correct" && isOpportunityCorrection(message)
+        ...(!proof && command.eventId && command.opportunityRelation === "correct" && isOpportunityCorrection(message)
           ? [{ id:command.eventId }] : [])] },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 51,
       include: { reflection: { select: { id: true } } } });
+    const identities = candidates.map(event => {
+      const context = event.context && typeof event.context === "object" && !Array.isArray(event.context) ? event.context : {};
+      return { id: event.id, opportunityKey: event.opportunityKey,
+        aliases: Array.isArray(context.opportunityAliases) ? context.opportunityAliases.filter((value): value is string => typeof value === "string") : [] };
+    });
+    // A date amendment proves the source, not that the destination is free.
+    // Check the target day independently, including aliases and coarser slots.
     const identity = candidates.length > 50 ? { kind: "clarify" as const }
-      : resolveOpportunityIdentity(opportunityKey, message, candidates.map(event => {
-        const context = event.context && typeof event.context === "object" && !Array.isArray(event.context) ? event.context : {};
-        return { id: event.id, opportunityKey: event.opportunityKey,
-          aliases: Array.isArray(context.opportunityAliases) ? context.opportunityAliases.filter((value): value is string => typeof value === "string") : [] };
-      }), { eventId: command.eventId ?? null, relation: command.opportunityRelation ?? null });
-    if (identity.kind === "clarify") return {
+      : proof ? resolveOpportunityIdentity(opportunityKey, "", identities)
+      : resolveOpportunityIdentity(opportunityKey, message, identities,
+        { eventId: command.eventId ?? null, relation: command.opportunityRelation ?? null });
+    if (identity.kind === "clarify" || (proof && identity.kind !== "new")) return {
       reply: `这次是补充或更正「${habit.title}」已有的哪次记录，还是另一件真实机会？请说明时段或次序，我不会增加未核对的次数。`,
       change: null, progress: null, actionStatus:"needs_clarification"
     };

@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { Prisma } from "../src/generated/prisma/client";
+import type { Prisma, PrismaClient } from "../src/generated/prisma/client";
 import { authorizeAssistantCommand, type ParsedAssistantCommand } from "../src/server/assistant-command";
 import { executeAssistantHabitAction } from "../src/server/assistant-habit-actions";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import HabitOpportunityHistory from "../src/app/dashboard/habit-opportunity-history";
 import { groundConversationDateCorrection, groundConversationReflectionEvent,
-  validatedConversationRetelling } from "../src/server/assistant-habit-event-context";
+  readAssistantHabitEventContext, validatedConversationRetelling } from "../src/server/assistant-habit-event-context";
 
 test("an opportunity with unknown outcome stays unknown and can be corrected to a confirmed miss", async () => {
   const event = { id: "unreported", eligible: true, completed: false, outcomeState: "UNKNOWN",
@@ -21,7 +21,7 @@ test("an opportunity with unknown outcome stays unknown and can be corrected to 
   assert.doesNotMatch(html, /disabled=""[^>]*>改为未执行/u);
 });
 
-test("completion, feeling, restatement and day amendment retain one event and one linked note", async () => {
+function habitReplay() {
   const userId = "00000000-0000-4000-8000-000000000001";
   const habit = { id: "00000000-0000-4000-8000-000000000002", title: "先列假设" };
   const id = "00000000-0000-4000-8000-000000000003";
@@ -30,7 +30,7 @@ test("completion, feeling, restatement and day amendment retain one event and on
     title: null, action: null, cue: null, status: "done", when: "today", initiationLevel: null,
     confidence: .95, quote: null, reply: "", requestRefit: false };
   type Event = { id: string; habitId: string; opportunityKey: string; revision: number; completed: boolean;
-    eligible: boolean; occurredAt: Date; context: { sourceQuote: string; timingAmendmentQuote?: string } };
+    eligible: boolean; occurredAt: Date; context: { sourceQuote: string; timingAmendmentQuote?: string; opportunityAliases?: string[] } };
   type Note = { eventId: string; observedAt: Date; note: string };
   const events: Event[] = [], notes: Note[] = [], corrections: unknown[] = [], audit: unknown[] = [];
   const empty = async () => [];
@@ -45,7 +45,10 @@ test("completion, feeling, restatement and day amendment retain one event and on
         events.find(item => item.opportunityKey === where.habitId_opportunityKey.opportunityKey) ?? null,
       findFirst: async ({ where }: { where: { id: string; habitId: string } }) =>
         events.find(item => item.id === where.id && item.habitId === where.habitId),
-      findMany: empty,
+      findMany: async ({ where }: { where: { habitId: string; OR: { opportunityKey?: string | { startsWith: string } }[] } }) =>
+        events.filter(item => item.habitId === where.habitId && where.OR.some(({ opportunityKey }) =>
+          typeof opportunityKey === "string" ? item.opportunityKey === opportunityKey
+            : opportunityKey && item.opportunityKey.startsWith(opportunityKey.startsWith))),
       create: async ({ data }: { data: Event }) => {
         const eventId = events.length ? "00000000-0000-4000-8000-000000000004" : id;
         events.push({ ...data, id: eventId, revision: 0 });
@@ -71,6 +74,59 @@ test("completion, feeling, restatement and day amendment retain one event and on
     modelVersion: { upsert: async () => ({ id: "model" }) }
   } as unknown as Prisma.TransactionClient;
   const args = { tx, userId, localDate: "2026-12-08", model: "synthetic" };
+  return { args, tx, habit, id, plan, turn, events, notes, corrections, audit, empty };
+}
+
+test("a verified receipt disambiguates identical completion quotes on different days", async () => {
+  const { args, habit, id, plan } = habitReplay();
+  const message = "补一句感受，这次开始得很自然。";
+  const history = [{ role: "user" as const, text: "今天做了" },
+    { role: "assistant" as const, text: "上一轮已核对的习惯记录：「先列假设」。" }];
+  const rows = [8, 7].map(day => ({ id: day === 8 ? id : "previous", habitId: habit.id,
+    opportunityKey: `daily:2026-12-0${day}`, context: { sourceQuote: "今天做了" }, eligible: true, completed: true, revision: 0 }));
+  const command = authorizeAssistantCommand({ ...plan, intent: "record_reflection", when: null,
+    status: null, quote: "开始得很自然" }, message, [habit], history);
+  async function linked(previousId?: string) {
+    const db = { habitEvent: { findMany: async () => rows } } as unknown as PrismaClient;
+    return groundConversationReflectionEvent(command, await readAssistantHabitEventContext(
+      db, args.userId, args.localDate, message, [habit], history, previousId)).reflectionEvent;
+  }
+  assert.deepEqual(await linked(id), { id, day: "2026-12-08" });
+  assert.equal(await linked(), undefined);
+  rows.shift();
+  assert.equal(await linked(id), undefined, "a stale receipt must not select another day by matching text");
+});
+
+test("date-only changes reject overlapping occurrences but preserve distinct sessions", async () => {
+  for (const [today, yesterday, aliases, distinct] of [
+    ["daily:2026-12-08", "session:2026-12-07:morning", ["daily:2026-12-07"], false],
+    ["daily:2026-12-08", "session:2026-12-07:morning", [], false],
+    ["session:2026-12-08:morning", "daily:2026-12-07", [], false],
+    ["session:2026-12-08:morning", "session:2026-12-07:evening", ["session:2026-12-07:morning"], false],
+    ["session:2026-12-08:morning", "session:2026-12-07:evening", ["daily:2026-12-07"], true],
+    ["session:2026-12-08:morning:2", "session:2026-12-07:morning:1", [], true]
+  ] as const) {
+    const { args, habit, id, plan, turn, events, notes, corrections, audit } = habitReplay();
+    const source = { id, habitId: habit.id, opportunityKey: today, revision: 0, eligible: true, completed: true,
+      occurredAt: new Date("2026-12-08T02:00:00Z"), context: { sourceQuote: "今天做了" } };
+    events.push(source, { ...source, id: "yesterday", opportunityKey: yesterday,
+      context: { sourceQuote: "昨天做了", opportunityAliases: [...aliases] } });
+    notes.push({ eventId: id, observedAt: source.occurredAt, note: "开始很自然" });
+    const message = "其实是昨天";
+    const command = groundConversationDateCorrection(authorizeAssistantCommand(plan, message, [habit], turn),
+      plan, message, { ...habit, eventId: id }, events);
+    const result = await executeAssistantHabitAction({ ...args, command, message });
+    assert.equal(result?.actionStatus, distinct ? undefined : "needs_clarification", today + " / " + yesterday);
+    assert.equal(result?.change?.eventId, distinct ? id : undefined);
+    assert.equal(events[0]!.opportunityKey, distinct ? today.replace("08", "07") : today);
+    assert.equal(events[1]!.opportunityKey, yesterday);
+    assert.equal(corrections.length, distinct ? 1 : 0);
+    assert.equal(audit.length, distinct ? 1 : 0);
+  }
+});
+
+test("completion, feeling, restatement and day amendment retain one event and one linked note", async () => {
+  const { args, tx, habit, id, plan, turn, events, notes, corrections, audit, empty } = habitReplay();
   const message = "今天做了";
   const command = authorizeAssistantCommand(plan, message, [habit], turn);
   const first = await executeAssistantHabitAction({ ...args, command, message });
