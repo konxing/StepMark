@@ -173,16 +173,18 @@ static double sm_sigmoid(double value) {
   return exponential / (1.0 + exponential);
 }
 
-static double sm_grm_probability(
+double sm_grm_probability(
     int level, double theta, const SmHabitParameters *parameters) {
-  double cumulative[4];
-  for (size_t index = 0; index < 4; index++) {
-    cumulative[index] =
-        sm_sigmoid(parameters->discrimination * (theta - parameters->thresholds[index]));
-  }
-  if (level == 0) return 1.0 - cumulative[0];
-  if (level == 4) return cumulative[3];
-  return cumulative[level - 1] - cumulative[level];
+  const double a = parameters->discrimination;
+  const double above = level == 0 ? 1.0 : sm_sigmoid(a * (theta - parameters->thresholds[level - 1]));
+  if (level == 4) return above;
+  const double high = parameters->thresholds[level];
+  const double difference = above - sm_sigmoid(a * (theta - high));
+  if (difference >= sqrt(DBL_EPSILON) * above) return difference;
+  /* Factor the logistic difference to avoid cancellation near saturation. */
+  const double below = sm_sigmoid(a * (high - theta));
+  if (level == 0) return below;
+  return above * below * -expm1(a * (parameters->thresholds[level - 1] - high));
 }
 
 static double sm_log_sum_exp(const double *values, size_t count) {

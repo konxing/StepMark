@@ -164,28 +164,6 @@ static void sm_batch_training_summary(
   summary->rate_count = fit->fitted_key_count;
 }
 
-static double sm_batch_sigmoid(double value) {
-  if (!isfinite(value)) return NAN;
-  if (value >= 0.0) {
-    const double exponential = exp(-value);
-    return 1.0 / (1.0 + exponential);
-  }
-  const double exponential = exp(value);
-  return exponential / (1.0 + exponential);
-}
-
-static double sm_batch_grm_probability(
-    int level, double theta, const SmHabitParameters *parameters) {
-  double cumulative[4];
-  for (size_t index = 0; index < 4; index++) {
-    cumulative[index] =
-        sm_batch_sigmoid(parameters->discrimination * (theta - parameters->thresholds[index]));
-  }
-  if (level == 0) return 1.0 - cumulative[0];
-  if (level == 4) return cumulative[3];
-  return cumulative[level - 1] - cumulative[level];
-}
-
 static SmStatus sm_batch_prepare_shape(
     SmBatchShape *shape, const SmHabitParameters *parameters, SmError *error) {
   for (size_t index = 0; index < SM_STATE_GRID; index++) {
@@ -196,7 +174,7 @@ static SmStatus sm_batch_prepare_shape(
   const double center = (parameters->h_min + parameters->h_max) / 2.0;
   for (int level = 0; level < (int)SM_ORDINAL_LEVELS; level++) {
     for (size_t index = 0; index < SM_STATE_GRID; index++) {
-      const double probability = sm_batch_grm_probability(
+      const double probability = sm_grm_probability(
           level, shape->state_grid[index] - center, parameters);
       if (!isfinite(probability)) {
         return sm_batch_fail(error, SM_INVALID_ARGUMENT, "invalid sigmoid input");
@@ -429,7 +407,7 @@ static SmStatus sm_batch_evaluate_rollout(
     const int actual = row->level;
     double probabilities[SM_ORDINAL_LEVELS];
     for (int level = 0; level < (int)SM_ORDINAL_LEVELS; level++) {
-      probabilities[level] = sm_batch_grm_probability(
+      probabilities[level] = sm_grm_probability(
           level, history[history_count - 1] - center, prior);
     }
     SmForecastRow *last =
@@ -438,7 +416,7 @@ static SmStatus sm_batch_evaluate_rollout(
 
     const double median = sm_batch_median(history, history_count);
     for (int level = 0; level < (int)SM_ORDINAL_LEVELS; level++) {
-      probabilities[level] = sm_batch_grm_probability(level, median - center, prior);
+      probabilities[level] = sm_grm_probability(level, median - center, prior);
     }
     sm_batch_set_prediction(
         &evaluation->baseline_predictions[SM_BASELINE_MEDIAN][index],
@@ -446,12 +424,12 @@ static SmStatus sm_batch_evaluate_rollout(
 
     const double mean = sm_batch_mean(history, history_count);
     for (int level = 0; level < (int)SM_ORDINAL_LEVELS; level++) {
-      probabilities[level] = sm_batch_grm_probability(level, mean - center, prior);
+      probabilities[level] = sm_grm_probability(level, mean - center, prior);
     }
     sm_batch_set_prediction(
         &evaluation->baseline_predictions[SM_BASELINE_MEAN][index], row->at_ms, actual, probabilities);
     for (int level = 0; level < (int)SM_ORDINAL_LEVELS; level++) {
-      probabilities[level] = sm_batch_grm_probability(level, smoothed - center, prior);
+      probabilities[level] = sm_grm_probability(level, smoothed - center, prior);
     }
     sm_batch_set_prediction(
         &evaluation->baseline_predictions[SM_BASELINE_EWMA][index],

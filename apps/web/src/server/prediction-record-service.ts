@@ -1,4 +1,4 @@
-import { logLossForProbability } from "@stepmark/core";
+import { isOrdinalDistribution, orderedLogLoss } from "@stepmark/core";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { canonicalJsonText, sha256Text } from "./evidence-trace";
 import { readHabitSelfRatings } from "./quant-snapshots";
@@ -33,15 +33,6 @@ export type HabitPredictionIssueInput = {
   predictions: readonly HabitPredictionDraft[];
 };
 
-function validDistribution(value: unknown): value is number[] {
-  if (!Array.isArray(value) || value.length !== 5) return false;
-  if (value.some((entry) => typeof entry !== "number" || !Number.isFinite(entry) || entry < 0)) {
-    return false;
-  }
-  const total = value.reduce((sum, entry) => sum + entry, 0);
-  return Number.isFinite(total) && total > 0;
-}
-
 export async function issueHabitPredictions(
   db: PredictionWriter,
   input: HabitPredictionIssueInput
@@ -65,7 +56,7 @@ export async function issueHabitPredictions(
   }
 
   const rows = input.predictions.map((prediction) => {
-    if (!validDistribution(prediction.distribution)) throw new RangeError("INVALID_DISTRIBUTION");
+    if (!isOrdinalDistribution(prediction.distribution, 5)) throw new RangeError("INVALID_DISTRIBUTION");
     if (!SHA256.test(prediction.configHash)) throw new RangeError("INVALID_CONFIG_HASH");
     const issuanceKey = sha256Text(canonicalJsonText({
       userId: input.userId,
@@ -200,7 +191,7 @@ export async function resolveHabitPredictions(
   let waiting = 0;
   for (const row of rows) {
     const distribution = row.distribution;
-    if (!validDistribution(distribution)) {
+    if (!isOrdinalDistribution(distribution, 5)) {
       const terminal = await db.predictionRecord.updateMany({
         where: { id: row.id, userId: row.userId, status: "PENDING" },
         data: { status: "INVALID", statusReason: "invalid_distribution", resolvedAt: now }
@@ -252,7 +243,6 @@ export async function resolveHabitPredictions(
     }
     // A valid distribution assigning zero mass to the outcome is a real miss.
     // Use the same finite floor as chronological validation and competition.
-    const probability = distribution[level]! / distribution.reduce((sum, value) => sum + value, 0);
     const settled = await db.predictionRecord.updateMany({
       where: { id: row.id, userId: row.userId, status: "PENDING" },
       data: {
@@ -260,7 +250,7 @@ export async function resolveHabitPredictions(
         statusReason: null,
         resolvedAt: now,
         realizedLevel: level,
-        ordinalLogLoss: logLossForProbability(probability),
+        ordinalLogLoss: orderedLogLoss(level, distribution),
         outcomeEvidenceId: reflection.id,
         outcomeEvidenceRevision: reflection.revision
       } satisfies Prisma.PredictionRecordUpdateManyMutationInput

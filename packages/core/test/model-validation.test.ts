@@ -50,6 +50,8 @@ test("time split keeps dates together and counts dates instead of rows", () => {
 });
 
 test("ordinal forecast metrics are computed from observed categories", () => {
+  assert.throws(() => evaluateOrdinalForecast([{ actual: 0, probabilities: [1, 0] },
+    { actual: 0, probabilities: [1, 0, 0, 0, 0] }]), RangeError);
   const result = evaluateOrdinalForecast([
     { actual: 0, probabilities: [0.8, 0.1, 0.05, 0.03, 0.02] },
     { actual: 4, probabilities: [0.01, 0.02, 0.03, 0.14, 0.8] }

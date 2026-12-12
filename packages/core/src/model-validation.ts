@@ -64,19 +64,13 @@ export function evaluateOrdinalForecast(
   const coverage: boolean[] = [];
   const widths: number[] = [];
   for (const row of rows) {
-    if (
-      !Number.isInteger(row.actual) ||
-      row.actual < 0 ||
-      row.actual >= row.probabilities.length ||
-      row.probabilities.some((value) => !Number.isFinite(value) || value < 0 || value > 1) ||
-      Math.abs(row.probabilities.reduce((sum, value) => sum + value, 0) - 1) > 1e-6
-    ) {
+    if (row.probabilities.length !== rows[0]!.probabilities.length) {
       throw new RangeError("invalid ordinal forecast row");
     }
+    logLoss += orderedLogLoss(row.actual, row.probabilities);
     const prediction = row.probabilities.indexOf(Math.max(...row.probabilities));
     actual.push(row.actual);
     predicted.push(prediction);
-    logLoss += orderedLogLoss(row.actual, row.probabilities);
     absoluteError += Math.abs(row.actual - prediction);
     squaredError += (row.actual - prediction) ** 2;
     if (row.intervalLow !== undefined && row.intervalHigh !== undefined) {

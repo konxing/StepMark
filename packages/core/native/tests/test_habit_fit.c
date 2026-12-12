@@ -418,6 +418,19 @@ static void test_personal_fit_batch(void) {
   sm_workspace_destroy(repeat_workspace);
 }
 
+static void test_grm_tail_symmetry(void) {
+  SmHabitParameters p = sm_habit_default_parameters();
+  p.discrimination = 1.0;
+  for (int level = 0; level < 5; level++) {
+    const double left = sm_grm_probability(level, 40.0, &p);
+    const double right = sm_grm_probability(4 - level, -40.0, &p);
+    assert(left > 0 && fabs(left / right - 1.0) < 1e-12);
+  }
+  p.thresholds[0] = 0.0;
+  p.thresholds[1] = 1e-18;
+  assert_close(sm_grm_probability(1, 0.0, &p) / 2.5e-19, 1.0);
+}
+
 static void test_exact_training_boundary(void) {
   fill_observations(90);
   SmPersonalFitRequest request = {0};
@@ -473,6 +486,7 @@ int main(int argc, char **argv) {
   test_validation_metrics_and_bootstrap();
   test_personal_fit_batch();
   test_exact_training_boundary();
+  test_grm_tail_symmetry();
   test_personal_fit_protocol();
   puts("C17 habit-fit tests passed");
   return 0;

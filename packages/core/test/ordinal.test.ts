@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   gradedResponseProbability,
+  logLossForProbability,
   orderedLogLoss,
   sigmoid,
   weightedKappa
@@ -40,4 +41,23 @@ test("weighted kappa distinguishes perfect and poor agreement", () => {
 
 test("invalid GRM thresholds are rejected", () => {
   assert.throws(() => gradedResponseProbability(1, 0, 1, [-1, 0, 2, 1]), RangeError);
+  assert.throws(() => gradedResponseProbability(0, 0, 1, []), RangeError);
+});
+
+test("impossible probability masses are not forecasts, while valid zero outcomes are misses", () => {
+  for (const row of [[0, 0, 0, 0.01, 0], [1, 1], new Array<number>(5), [1]]) {
+    assert.throws(() => orderedLogLoss(0, row), RangeError);
+  }
+  for (const p of [-1, 1.01, Infinity, NaN]) assert.throws(() => logLossForProbability(p), RangeError);
+  assert.equal(orderedLogLoss(0, [0, 1]), -Math.log(Number.EPSILON));
+});
+
+test("GRM mirror tails and narrow middle categories retain positive mass", () => {
+  const thresholds = [-1.5, -0.5, 0.5, 1.5];
+  for (let i = 0; i <= 4; i++) {
+    const p = gradedResponseProbability(i, 40, 1, thresholds);
+    const mirrored = gradedResponseProbability(4 - i, -40, 1, thresholds);
+    assert.ok(p > 0 && Math.abs(p / mirrored - 1) < 1e-12);
+  }
+  assert.ok(Math.abs(gradedResponseProbability(1, 0, 1, [0, 1e-18]) / 2.5e-19 - 1) < 1e-12);
 });

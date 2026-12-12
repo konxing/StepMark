@@ -28,20 +28,25 @@ pub fn graded_response_probability(
             return Err("GRM thresholds must be finite and strictly increasing".to_string());
         }
     }
-    let cumulative = [
-        sigmoid(discrimination * (theta - thresholds[0])),
-        sigmoid(discrimination * (theta - thresholds[1])),
-        sigmoid(discrimination * (theta - thresholds[2])),
-        sigmoid(discrimination * (theta - thresholds[3])),
-    ];
-    let probability = match level {
-        0 => 1.0 - cumulative[0],
-        1 => cumulative[0] - cumulative[1],
-        2 => cumulative[1] - cumulative[2],
-        3 => cumulative[2] - cumulative[3],
-        _ => cumulative[3],
+    let above = if level == 0 {
+        1.0
+    } else {
+        sigmoid(discrimination * (theta - thresholds[level - 1]))
     };
-    Ok(probability)
+    if level == thresholds.len() {
+        return Ok(above);
+    }
+    let high = thresholds[level];
+    let difference = above - sigmoid(discrimination * (theta - high));
+    if difference >= EPSILON.sqrt() * above {
+        return Ok(difference);
+    }
+    // Use the factored difference only near cancellation, as in ordinal.ts.
+    let below = sigmoid(discrimination * (high - theta));
+    if level == 0 {
+        return Ok(below);
+    }
+    Ok(above * below * -(discrimination * (thresholds[level - 1] - high)).exp_m1())
 }
 
 pub fn probabilities_from_mean(
@@ -68,25 +73,30 @@ pub fn normalize(values: &[f64; LEVELS]) -> Result<[f64; LEVELS], String> {
     Ok(out)
 }
 
-pub fn ordered_log_loss(actual: usize, probabilities: &[f64]) -> Result<f64, String> {
+fn validate_ordinal_forecast(actual: usize, probabilities: &[f64]) -> Result<(), String> {
     if actual >= probabilities.len() {
         return Err("invalid observed ordinal level".to_string());
     }
-    if probabilities
-        .iter()
-        .any(|value| !value.is_finite() || *value < 0.0 || *value > 1.0)
+    if probabilities.len() < 2
+        || (probabilities.iter().sum::<f64>() - 1.0).abs() > 1e-6
+        || probabilities
+            .iter()
+            .any(|value| !value.is_finite() || *value < 0.0 || *value > 1.0)
     {
         return Err("invalid ordinal probabilities".to_string());
     }
+    Ok(())
+}
+
+pub fn ordered_log_loss(actual: usize, probabilities: &[f64]) -> Result<f64, String> {
+    validate_ordinal_forecast(actual, probabilities)?;
     let probability = probabilities[actual];
     Ok(-probability.max(EPSILON).ln())
 }
 
 /// Ranked probability score for ordered categories (un-normalized sum form).
 pub fn ranked_probability_score(actual: usize, probabilities: &[f64]) -> Result<f64, String> {
-    if actual >= probabilities.len() {
-        return Err("invalid observed ordinal level".to_string());
-    }
+    validate_ordinal_forecast(actual, probabilities)?;
     let mut cumulative_prediction = 0.0;
     let mut total = 0.0;
     for (level, probability) in probabilities.iter().take(probabilities.len() - 1).enumerate() {
@@ -349,6 +359,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn grm_tail_symmetry_and_narrow_categories() {
+        let thresholds = [-1.5, -0.5, 0.5, 1.5];
+        for level in 0..LEVELS {
+            let left = graded_response_probability(level, 40.0, 1.0, &thresholds).unwrap();
+            let right = graded_response_probability(4 - level, -40.0, 1.0, &thresholds).unwrap();
+            assert!(left > 0.0 && (left / right - 1.0).abs() < 1e-12);
+        }
+        let p = graded_response_probability(1, 0.0, 1.0, &[0.0, 1e-18, 0.5, 1.5]).unwrap();
+        assert!((p / 2.5e-19 - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
     fn grm_probabilities_sum_to_one_and_are_monotone_in_theta() {
         let thresholds = [-1.5, -0.5, 0.5, 1.5];
         for theta in [-3.0, -1.0, 0.0, 1.0, 3.0] {
@@ -411,6 +433,9 @@ mod tests {
 
     #[test]
     fn ranked_probability_score_rewards_confident_correct_predictions() {
+        let partial = [0.0, 0.0, 0.01, 0.0, 0.0];
+        assert!(ranked_probability_score(2, &partial).is_err());
+        assert!(ordered_log_loss(2, &partial).is_err());
         let confident = ranked_probability_score(4, &[0.0, 0.0, 0.0, 0.0, 1.0]).unwrap();
         let wrong = ranked_probability_score(4, &[1.0, 0.0, 0.0, 0.0, 0.0]).unwrap();
         assert!(confident < wrong);

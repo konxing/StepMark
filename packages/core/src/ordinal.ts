@@ -14,7 +14,7 @@ function validateGrm(
   discrimination: number,
   thresholds: readonly number[]
 ): void {
-  if (!Number.isInteger(level) || level < 0 || level > thresholds.length) {
+  if (!thresholds.length || !Number.isInteger(level) || level < 0 || level > thresholds.length) {
     throw new RangeError("invalid ordinal level");
   }
   if (![theta, discrimination].every(Number.isFinite) || discrimination <= 0) {
@@ -38,23 +38,43 @@ export function gradedResponseProbability(
   thresholds: readonly number[]
 ): number {
   validateGrm(level, theta, discrimination, thresholds);
-  const cumulative = thresholds.map((threshold) => sigmoid(discrimination * (theta - threshold)));
-  if (level === 0) return 1 - cumulative[0]!;
-  if (level === thresholds.length) return cumulative.at(-1)!;
-  return cumulative[level - 1]! - cumulative[level]!;
+  const above = level === 0 ? 1 : sigmoid(discrimination * (theta - thresholds[level - 1]!));
+  if (level === thresholds.length) return above;
+  const high = thresholds[level]!;
+  const difference = above - sigmoid(discrimination * (theta - high));
+  // Keep normal-range results bit-compatible. Switch when cancellation
+  // would cost over half of double precision's significant bits.
+  if (difference >= Math.sqrt(Number.EPSILON) * above) return difference;
+  const below = sigmoid(discrimination * (high - theta));
+  if (level === 0) return below;
+  // σ(x) - σ(y) = σ(x) σ(-y) (1 - exp(y - x)). Form y-x directly
+  // from the gap to retain narrow bands and tails near saturation.
+  return above * below * -Math.expm1(discrimination * (thresholds[level - 1]! - high));
+}
+
+/** Only rounding error is allowed. Do not infer the missing probability mass. */
+export function isOrdinalDistribution(values: unknown, levels?: number): values is number[] {
+  if (!Array.isArray(values) || values.length < 2 || (levels !== undefined && levels !== values.length)) return false;
+  let total = 0;
+  for (const p of values) {
+    if (!Number.isFinite(p) || p < 0 || p > 1) return false;
+    total += p;
+  }
+  return Math.abs(total - 1) <= 1e-6;
 }
 
 export function orderedLogLoss(actual: number, probabilities: readonly number[]): number {
   if (!Number.isInteger(actual) || actual < 0 || actual >= probabilities.length) {
     throw new RangeError("invalid observed ordinal level");
   }
-  if (probabilities.some((value) => !Number.isFinite(value) || value < 0 || value > 1)) {
+  if (!isOrdinalDistribution(probabilities)) {
     throw new RangeError("invalid ordinal probabilities");
   }
   return logLossForProbability(probabilities[actual]!);
 }
 
 export function logLossForProbability(probability: number): number {
+  if (!Number.isFinite(probability) || probability < 0 || probability > 1) throw new RangeError("invalid probability");
   return -Math.log(Math.max(probability, Number.EPSILON));
 }
 

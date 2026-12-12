@@ -1,5 +1,5 @@
 import { dailyMeans, VALIDATION_DAY_MS } from "./model-validation";
-import { logLossForProbability } from "./ordinal";
+import { isOrdinalDistribution, logLossForProbability } from "./ordinal";
 
 export type CompetitionPrediction = {
   atMs: number;
@@ -45,17 +45,13 @@ const DEFAULT_MIN_DAYS = 8;
 function realizedProbability(row: CompetitionPrediction): number | null {
   if (
     !Number.isFinite(row.atMs) ||
-    row.probabilities.length !== LEVELS ||
+    !isOrdinalDistribution(row.probabilities, LEVELS) ||
     !Number.isInteger(row.actual) ||
     row.actual < 0 ||
-    row.actual >= LEVELS ||
-    Array.from(row.probabilities).some((value) => !Number.isFinite(value) || value < 0 || value > 1)
+    row.actual >= LEVELS
   )
     return null;
-  const total = row.probabilities.reduce((sum, value) => sum + value, 0);
-  // Match the ordinal validator. Normalizing arbitrary positive mass could
-  // otherwise turn a malformed forecast such as [0,0,0,0.01,0] into certainty.
-  return Math.abs(total - 1) <= 1e-6 ? row.probabilities[row.actual]! / total : null;
+  return row.probabilities[row.actual]!;
 }
 
 function sameWindow(left: CompetitionCandidate, right: CompetitionCandidate): boolean {

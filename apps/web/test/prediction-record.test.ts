@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { PrismaClient } from "../src/generated/prisma/client";
-import { resolveHabitPredictions } from "../src/server/prediction-record-service";
+import { issueHabitPredictions, resolveHabitPredictions } from "../src/server/prediction-record-service";
+import { createHash } from "node:crypto";
 import { orderedLogLoss } from "@stepmark/core";
 
 const DAY = 86_400_000;
@@ -145,6 +146,19 @@ test("the latest unambiguous label still supersedes earlier reports, with duplic
   const { db, updates } = fakeDb([prediction()], [rating("first", 0), rating("second", 4), rating("a", 3, 2), rating("b", 3, 2)]);
   assert.equal((await resolveHabitPredictions(db, { now })).scored, 1);
   assert.equal(updates[0].data.realizedLevel, 3);
+});
+
+test("an incomplete distribution cannot turn a one-percent forecast into certainty", async () => {
+  const { db, updates } = fakeDb([prediction({ distribution: [0, 0, 0.01, 0, 0] })], [rating("actual", 2)]);
+  const result = await resolveHabitPredictions(db, { now });
+  assert.equal(result.invalid, 1);
+  assert.equal(updates[0].data.ordinalLogLoss, undefined);
+  const inputHash = createHash("sha256").update("fixture").digest("hex");
+  await assert.rejects(issueHabitPredictions(db, {
+    userId, habitId, predictedAt: now, targetAtMs: 41 * DAY, inputRevision: 1, inputHash, inputRevisionText: "fixture",
+    predictions: [{ predictionRole: "INCUMBENT", modelCode: "habit", modelVersion: "v1", parameterVersion: "test",
+      configHash: inputHash, engineVersion: "v1", distribution: [0, 0, 0.01, 0, 0] }]
+  }), /INVALID_DISTRIBUTION/);
 });
 
 test("numeric strings are not silently coerced into a valid distribution", async () => {

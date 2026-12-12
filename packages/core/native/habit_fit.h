@@ -8,6 +8,8 @@
 #define SM_RATE_COUNT 3u
 #define SM_MAX_CANDIDATES (SM_RATE_GRID * SM_RATE_GRID * SM_RATE_GRID)
 
+double sm_grm_probability(int level, double theta, const SmHabitParameters *parameters);
+
 typedef struct {
   double at_ms;
   int level;
