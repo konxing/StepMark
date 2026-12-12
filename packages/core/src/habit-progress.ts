@@ -6,7 +6,7 @@
 import { wilsonInterval } from "./measurement";
 import {
   HABIT_RATING_SAMPLE_DAYS, MAINTENANCE_REVIEW_INTERVAL_DAYS, MAXIMUM_REVIEW_JITTER_DAYS,
-  MINIMUM_STABILITY_SPAN_DAYS, habitStabilitySupport
+  MINIMUM_STABILITY_SPAN_DAYS, habitStabilitySupport, selectHabitRatingDays
 } from "./habit-rating-support";
 
 export const HABIT_PROGRESS_POLICY_VERSION = "habit-progress-v6";
@@ -213,11 +213,9 @@ function validateProgressInput(input: HabitProgressInput): void {
 }
 
 function prepareRatingEvidence(evidence: readonly InitiationEvidence[], nowMs: number) {
-  const observations = [...evidence].sort((a, b) => b.atMs - a.atMs);
-  const dates = new Map<string, InitiationEvidence>();
   let aiAnnotationCount = 0;
 
-  for (const observation of observations) {
+  for (const observation of evidence) {
     if (
       !Number.isFinite(observation.atMs) ||
       observation.atMs > nowMs + 5 * 60 * 1000 ||
@@ -234,32 +232,11 @@ function prepareRatingEvidence(evidence: readonly InitiationEvidence[], nowMs: n
     }
     // Arbitrary AI labels are still excluded. Only the caller's grounded,
     // dated, completed-event chat_coded projection is eligible.
-    if (observation.source === "ai_interpretation") {
-      aiAnnotationCount++;
-      continue;
-    }
-
-    // Dated opportunities use the person's calendar day. Older records use the UTC day.
-    if (observation.localDate !== undefined) {
-      const date = new Date(observation.localDate + "T00:00:00.000Z");
-      if (
-        !/^\d{4}-\d{2}-\d{2}$/u.test(observation.localDate) ||
-        !Number.isFinite(date.getTime()) ||
-        date.toISOString().slice(0, 10) !== observation.localDate
-      ) {
-        throw new RangeError("invalid local evidence date");
-      }
-    }
-    const dateKey = observation.localDate ?? new Date(observation.atMs).toISOString().slice(0, 10);
-    const previous = dates.get(dateKey);
-    // The person's rating wins over an inference on the same day. Multiple
-    // retellings or two sources never become two independent evidence days.
-    if (!previous || (previous.source === "chat_coded" && observation.source === "self_report"))
-      dates.set(dateKey, observation);
+    if (observation.source === "ai_interpretation") aiAnnotationCount++;
   }
-  const daily = [...dates.values()].sort((a, b) => b.atMs - a.atMs);
-  const ratings = daily.slice(0, HABIT_RATING_SAMPLE_DAYS);
-  const { stabilityDays, span } = habitStabilitySupport([...dates.entries()].map(([dateKey, rating]) => ({
+  const daily = selectHabitRatingDays(evidence, row => row.level);
+  const ratings = daily.slice(0, HABIT_RATING_SAMPLE_DAYS).map(({ rating }) => rating);
+  const { stabilityDays, span } = habitStabilitySupport(daily.map(({ dateKey, rating }) => ({
     dateKey,
     atMs: rating.atMs,
     weight: rating.source === "chat_coded" ? HABIT_CHAT_EVIDENCE_WEIGHT : 1

@@ -57,6 +57,17 @@ test("an empty history cannot produce a forward forecast", () => {
   assert.equal(forecastHabitNextDay([], parameters, DAY), null);
 });
 
+test("duplicate or conflicting equal-time reports follow the same rule as fitting", () => {
+  const history = observations(3);
+  const rating = { atMs: 4 * DAY, level: 4 as const, transition: "none" as const };
+  const conflict = { ...rating, level: 0 as const };
+  const forecast = (rows: typeof history) => forecastHabitNextDay(rows, parameters, 5 * DAY);
+  assert.deepEqual(forecast([...history, rating, rating]), forecast([...history, rating]));
+  assert.deepEqual(forecast([...history, rating, conflict]), forecast(history));
+  assert.deepEqual(forecast([...history, conflict, rating]), forecast(history));
+  assert.equal(forecast([rating, conflict]), null);
+});
+
 test("invalid parameters or non-finite timestamps are rejected", () => {
   assert.throws(
     () => forecastHabitNextDay(observations(3), { ...parameters, q: -1 }, 4 * DAY),

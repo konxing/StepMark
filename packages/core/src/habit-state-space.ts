@@ -434,9 +434,9 @@ export function forecastHabitNextDay(
   issuedAtMs: number
 ): HabitForwardForecast | null {
   if (!Number.isFinite(issuedAtMs)) throw new RangeError("invalid forecast time");
-  const usable = [...observations]
-    .filter((row) => Number.isFinite(row.atMs) && row.level !== undefined && row.atMs <= issuedAtMs)
-    .sort((a, b) => a.atMs - b.atMs);
+  const usable = chronologicalHabitRatings(observations.filter(
+    (row) => Number.isFinite(row.atMs) && row.level !== undefined && row.atMs <= issuedAtMs
+  ));
   if (!usable.length) return null;
   let state: HabitLatentState = {
     mean: parameters.hMin + (parameters.hMax - parameters.hMin) * 0.25,

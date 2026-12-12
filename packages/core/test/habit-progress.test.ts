@@ -136,6 +136,17 @@ test("same-day repeated notes do not inflate subjective evidence count",()=>{
   assert.equal(x.evidenceCount,2);
   assert.ok(x.progress<=80);
 });
+test("same-time conflicts cannot choose a score by input order or fall back to AI", () => {
+  const low = evidence(1, 0), high = evidence(1, 4), earlier = evidence(2, 3);
+  const inferred = { ...high, source: "chat_coded" as const, atMs: high.atMs + 1 };
+  const later = { ...high, atMs: high.atMs + 2 };
+  for (const readings of [[low, high], [high, low, high]]) {
+    assert.deepEqual(base(90, readings), base(90));
+    assert.deepEqual(base(90, [earlier, inferred, ...readings]), base(90, [earlier]));
+    assert.deepEqual(base(90, [...readings, inferred, later]), base(90, [later]));
+    assert.deepEqual(base(90, [later, ...readings]), base(90, [later]));
+  }
+});
 test("linked ratings are grouped by the recorded local date across UTC midnight",()=>{
   const reading=(time:string,localDate:string,level:0|4):InitiationEvidence=>({
     atMs:Date.parse(time),localDate,level,source:"self_report",confidence:1

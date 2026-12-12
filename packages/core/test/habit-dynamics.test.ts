@@ -37,6 +37,21 @@ test("few natural starts are recognized but evidence remains limited", () => {
   assert.equal(result.evidenceLevel, "limited");
 });
 
+test("equal-time conflicts are omitted independently for initiation and execution", () => {
+  const high = ratings([4])[0]!;
+  for (const dimension of ["initiation", "execution"] as const) {
+    const low = { ...high, [dimension]: 0 };
+    const other = dimension === "initiation" ? "execution" : "initiation";
+    for (const entries of [[high, low], [low, high, low]]) {
+      const result = calculateHabitDynamics({ nowMs: DAY, ratings: entries, opportunities: [] });
+      assert.equal(result[dimension].evidenceDays, 0);
+      assert.equal(result[dimension].level, null);
+      assert.equal(result[other].evidenceDays, 1);
+      assert.equal(result[other].level, 4);
+    }
+  }
+});
+
 const stableHistory = (daysAgo: number[]) => {
   const nowMs = 100 * DAY;
   const direct = daysAgo.map(age => ({

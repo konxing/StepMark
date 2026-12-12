@@ -1,5 +1,6 @@
 import { wilsonInterval } from "./measurement";
-import { HABIT_RATING_SAMPLE_DAYS, MINIMUM_STABILITY_SPAN_DAYS, habitStabilitySupport } from "./habit-rating-support";
+import { HABIT_RATING_SAMPLE_DAYS, MINIMUM_STABILITY_SPAN_DAYS, habitRatingDateKey,
+  habitStabilitySupport, selectHabitRatingDays } from "./habit-rating-support";
 
 export type HabitDynamicsInput = {
   nowMs: number;
@@ -78,39 +79,14 @@ function validLevel(value: number | null): value is 0 | 1 | 2 | 3 | 4 | null {
   return value === null || (Number.isInteger(value) && value >= 0 && value <= 4);
 }
 
-function ratingDateKey(row: { atMs: number; localDate?: string | undefined }): string {
-  if (row.localDate !== undefined) {
-    if (!/^\d{4}-\d{2}-\d{2}$/u.test(row.localDate))
-      throw new RangeError("invalid local evidence date");
-    const parsed = new Date(row.localDate + "T00:00:00.000Z");
-    if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== row.localDate) {
-      throw new RangeError("invalid local evidence date");
-    }
-    return row.localDate;
-  }
-  return new Date(row.atMs).toISOString().slice(0, 10);
-}
-
 function directRatings(
   input: HabitDynamicsInput,
   dimension: "initiation" | "execution"
 ): DirectRating[] {
-  const seen = new Set<string>();
-  const rows: DirectRating[] = [];
-  const sorted = [...input.ratings].sort((a, b) => b.atMs - a.atMs);
-  for (const row of sorted) {
-    if (row.source !== "self_report" || row[dimension] === null) continue;
-    const dateKey = ratingDateKey(row);
-    if (seen.has(dateKey)) continue;
-    seen.add(dateKey);
-    rows.push({
-      atMs: row.atMs,
-      dateKey,
-      initiation: row.initiation,
-      execution: row.execution
-    });
-  }
-  return rows.reverse();
+  return selectHabitRatingDays(input.ratings, row => row[dimension]).reverse()
+    .map(({ dateKey, rating }) => ({
+      dateKey, atMs: rating.atMs, initiation: rating.initiation, execution: rating.execution
+    }));
 }
 
 function medianRange(values: readonly number[]): [number, number] | null {
@@ -217,7 +193,7 @@ function validateInput(input: HabitDynamicsInput): void {
     ) {
       throw new RangeError("invalid habit rating");
     }
-    ratingDateKey(row);
+    habitRatingDateKey(row);
   }
   for (const row of input.opportunities) {
     if (
