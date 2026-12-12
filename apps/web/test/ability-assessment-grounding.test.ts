@@ -24,6 +24,43 @@ function memoryAdmission() {
   return { $transaction: async (run: (transaction: typeof tx) => unknown) => run(tx) } as unknown as PrismaClient;
 }
 
+test("offline review rejects unsupported performance and clipped independence claims but keeps actual zeroes", async t => {
+  const previous = process.env;
+  t.after(() => { process.env = previous; });
+  process.env = { AI_ASSISTANT_PROVIDER: "deepseek", AI_ASSISTANT_API_KEY: "offline-replay-only",
+    AI_ASSISTANT_MODEL: "deepseek-flash", STEPMARK_USE_SYSTEM_PROXY: "0" };
+  const actual = "我独立比较了两次读数，并用均值替代极值来排除单点噪声";
+  let contribution = actual, excerpt = actual, assistanceEvidence = actual, assistance = "independent";
+  t.mock.method(globalThis, "fetch", async () => {
+    const content = JSON.stringify({ assessments: [{ sourceIndex: 0, abilityCode: "thinking", subdimension: "logical_reasoning",
+      referenceScope: "problem_solving", taskContext: "analysis", level: 0, difficulty: "moderate", assistance,
+      assistanceEvidence, contribution, evidenceTier: "traceable_process", support: [{ excerpt, criterion: "比较依据" }], limitations: [] }] });
+    return Response.json({ choices: [{ finish_reason: "stop", message: { content } }] });
+  });
+  async function assess(actionQuote: string) {
+    const result = await reviewNaturalAbilityAssessment(memoryAdmission(), {
+      userId: "owner", source: { id: "source", revision: 0, taskId: "test", observedOn: new Date("2026-12-01"),
+        reportDay: "2026-12-01", domain: "thinking", actionQuote, outcomeQuote: null },
+      occursOn: "2026-12-01", materials: [], statedAssistance: null, statedDifficulty: null, practice: null, clock: {}
+    }, { signal: AbortSignal.timeout(5000) });
+    assert.ok(result);
+    return result.assessments.map(item => item.level);
+  }
+  assert.deepEqual(await assess(actual), [0]);
+  assistanceEvidence = "独立完成";
+  contribution = excerpt = "我比较了两次读数，并用均值替代极值来排除单点噪声";
+  assert.deepEqual(await assess("这不是我独立完成的。" + contribution), []);
+  assistanceEvidence = contribution = actual;
+  excerpt = "我推导出设备误差的上界";
+  assert.deepEqual(await assess(actual + "。明天如果" + excerpt + "，就继续测量。"), []);
+  contribution = excerpt = assistanceEvidence = "我独立完成了这项任务。";
+  assert.deepEqual(await assess(contribution), []);
+  contribution = excerpt = actual;
+  assistance = "ai_assisted";
+  assistanceEvidence = "使用 AI 辅助";
+  assert.deepEqual(await assess("我没有使用 AI 辅助。" + actual), []);
+});
+
 test("offline production review replays all nine untouched batch-002 provider responses", async (t) => {
   assert.equal(batch.calls.length, 9);
   const keys = ["AI_ASSISTANT_PROVIDER", "AI_ASSISTANT_API_KEY", "AI_ASSISTANT_MODEL", "STEPMARK_USE_SYSTEM_PROXY", "HTTPS_PROXY", "https_proxy"] as const;

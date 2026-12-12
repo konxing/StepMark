@@ -10,7 +10,7 @@ import { sha256Text } from "./evidence-trace";
 import {
   practiceEventHistory, readHabitAbilityLinks, readHabitPracticeContext, readOwnerPracticeAbilityCodes, type HabitPracticeContext
 } from "./habit-training-evidence";
-import { canGroundWorkEvidence, groundedWorkSource, REPORTED_WORK_RUBRICS } from "./work-evidence";
+import { attributableExcerpt, canGroundWorkEvidence, groundedWorkSource, REPORTED_WORK_RUBRICS } from "./work-evidence";
 import { readGrowthAssessmentAttribution, readGrowthMetadata } from "./work-evidence-context";
 import { workEvidenceAssessmentRevision } from "./work-evidence-assessment-revision";
 import { naturalWorkEpisodeKey } from "./work-evidence-identity";
@@ -153,8 +153,9 @@ export function naturalAssessmentRetryDelay(error: unknown) {
   return error.message === "AI_PROVIDER_NOT_CONFIGURED" ? 300_000 : 60_000;
 }
 
-function groundedExcerpt(text: string, quote: string): boolean {
-  return text.includes(quote) && canGroundWorkEvidence(quote) && !summaryOnly.test(quote);
+function groundedExcerpt(text: string, quote: string, role: "contribution" | "support" = "support"): boolean {
+  const description = quote.replace(/^(我|本人)?(?:独立|独自|自行|亲自)/u, "$1").replace(/[。！？!?；;.]+$/u, "");
+  return !summaryOnly.test(description) && attributableExcerpt(text, quote, role);
 }
 
 // A model can quote only the estimate and omit "I wrote this after the result".
@@ -163,7 +164,7 @@ const retrospectiveForecast = /事后|复盘时才|(?:知道|看到|得知)结�
 
 export function canonicalContributionFromSupport(proposed: string, supportQuotes: readonly string[], fragments: readonly string[],
   verifiedHypothesisReview?: ReturnType<typeof resolveHypothesisAttribution>) {
-  if (fragments.some((fragment) => groundedExcerpt(fragment, proposed))) return { contribution: proposed };
+  if (fragments.some((fragment) => groundedExcerpt(fragment, proposed, "contribution"))) return { contribution: proposed };
   const comparison = verifiedHypothesisReview?.attribution.comparison;
   if (comparison?.actor === "user" && comparison.excerpt &&
       fragments.some((fragment) => groundedExcerpt(fragment, comparison.excerpt!))) {
@@ -171,7 +172,7 @@ export function canonicalContributionFromSupport(proposed: string, supportQuotes
   }
   const ownAction = /(?:我|本人|自己)(?:亲自|自己)?(?:先|已经)?(?:提出|判断|比较|核对|验证|推导|证明|检查|排除|选择|决定|复验|整理|负责.{0,12}(?:比对|比较|判断|验证|复验|推导|检查))/u;
   const literal = supportQuotes.find((quote) => ownAction.test(quote) && fragments.some((fragment) =>
-    groundedExcerpt(fragment, quote) && groundedWorkSource(fragment, quote, "action")));
+    groundedExcerpt(fragment, quote, "contribution") && groundedWorkSource(fragment, quote, "action")));
   if (literal) return { contribution: literal, modelContribution: proposed };
   // A supplied proof need not repeat "I" in every equation. An explicit
   // authorship statement can identify whose reasoning the literal support shows.
@@ -316,7 +317,9 @@ export async function reviewNaturalAbilityAssessment(
         }
       }
       const assistanceGrounded = hypothesisReview || (statedAssistance !== null
-        ? statedAssistance === item.assistance : assistanceMarkers[item.assistance].test(item.assistanceEvidence));
+        ? statedAssistance === item.assistance : assistanceMarkers[item.assistance].test(item.assistanceEvidence) &&
+          fragments.some(fragment => attributableExcerpt(fragment, item.assistanceEvidence,
+            item.assistance === "tool_assisted" ? "support" : item.assistance)));
       if (!saved(item.assistanceEvidence) || !assistanceGrounded) {
         noticeCode = "ungrounded_assistance"; return [];
       }
@@ -335,7 +338,7 @@ export async function reviewNaturalAbilityAssessment(
       const targets = [...new Set(item.targetIndexes)].map((index) => links[index]).filter((link) => link !== undefined);
       if (targets.length && item.sourceIndex === 0 && (!statedAssistance || statedAssistance === item.assistance) &&
           (!statedDifficulty || statedDifficulty === item.difficulty) &&
-          grounded(item.action) && item.action !== target.title) {
+          fragments.some(fragment => groundedExcerpt(fragment, item.action, "contribution")) && item.action !== target.title) {
         const keep = (quote: string | null) => quote && grounded(quote) ? quote : null;
         practice = { ...item, habitId: target.habitId, day: target.day, eventId: target.eventId, links: targets, feedback: keep(item.feedback),
           revisionExcerpt: keep(item.revisionExcerpt), taskFit: keep(item.taskFit) };

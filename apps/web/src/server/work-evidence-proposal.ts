@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { canGroundWorkEvidence, groundedWorkEvidence, groundedWorkSource, workDomains, type WorkDomain } from "./work-evidence";
+import { canGroundWorkEvidence, deniesAiAssistance, groundedWorkEvidence, groundedWorkSource, workDomains, type WorkDomain } from "./work-evidence";
 import { contextProposalSchema, retainStatedContextValues, type ContextProposal, type GrowthTiming } from "./work-evidence-context";
 
 const domain = z.enum(Object.keys(workDomains) as WorkDomain[]);
@@ -114,6 +114,7 @@ function statedNarrativeTiming(message: string, report: GrowthReport): GrowthTim
 export function statedAiAssistance(message: string): ProposedFields["statedAssistance"] {
   const statements = message.match(/[^。！？!?\r\n]+/gu) ?? [];
   const quote = statements.find((statement) => statement.length <= 180 && /我|本人/u.test(statement) &&
+    !deniesAiAssistance(statement) &&
     /(?:AI|大模型|智能助手|人工智能).{0,12}(?:协作|协助|辅助|帮助)|(?:借助|使用|用).{0,8}(?:AI|大模型).{0,8}(?:协作|协助|辅助)/iu.test(statement) &&
     canGroundWorkEvidence(statement) && groundedWorkSource(message, statement, "reference"));
   return quote ? { assistance: "ai_assisted", quote } : undefined;

@@ -326,6 +326,24 @@ test("a single leading stated narrative date survives omitted AI timing without 
   assert.equal(groundGrowthPlan(proposed, `${actionQuote}。`, report, [], false).changes[0]?.timing, undefined);
 });
 
+test("quoting the delegated or planned action verbatim cannot bypass personal attribution", () => {
+  for (const [source, quote] of [
+    ["我请 AI 提出修正方案", "我请 AI 提出修正方案"],
+    ["如果我提出T=45000，就可能成功", "我提出T=45000"],
+    ["同事说：“我独立推导出误差的上界。”", "我独立推导出误差的上界"],
+    ["我独立完成了这项任务。", "我独立完成了这项任务。"]
+  ] as const) assert.equal(canonicalContributionFromSupport(quote, [quote], [source]), null, source);
+  const self = "我独立推导出误差的上界，并用反例检验了取等条件";
+  assert.deepEqual(canonicalContributionFromSupport(self, [self], ["同事核对了输入。" + self]), { contribution: self });
+});
+
+test("explicitly declining AI assistance is not a declaration of AI collaboration", () => {
+  for (const text of ["我没有使用 AI 协作，结论由我独自推导", "我未借助人工智能辅助校对", "我没用AI帮忙，也没有使用AI协助判断"]) {
+    assert.equal(statedAiAssistance(text), undefined, text);
+  }
+  assert.equal(statedAiAssistance("我没有使用AI协作。第二稿我用AI协助查错。")?.quote, "第二稿我用AI协助查错");
+});
+
 test("an AI paraphrase can bind only a saved own-action support quote and explicit AI collaboration survives material limits", () => {
   const own = "修正时我提出T=45000，并保留15000ms给准入和连接";
   const summary = "提出修正并保留连接余量";
