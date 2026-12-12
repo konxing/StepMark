@@ -46,3 +46,18 @@ test("a split provider promise never appears as a saved receipt, even in a parti
   plain.write("可以先保存草稿。\n\n再核对假设。");
   assert.equal(plain.finish(), "可以先保存草稿。\n\n再核对假设。");
 });
+
+test("check-in and object-first write claims stay out of both deltas and the final reply", () => {
+  const chunks: string[] = [];
+  const advice = conversationAdvice(text => chunks.push(text));
+  advice.write("已**打");
+  advice.write("卡**！帮你把今天的完成记");
+  advice.write("录下来了。打卡成功！建议先写下触发条件。已为你打卡");
+  assert.deepEqual(chunks, ["建议先写下触发条件。"]);
+  assert.equal(advice.finish(), "建议先写下触发条件。");
+  assert.deepEqual(chunks, ["建议先写下触发条件。"]);
+  const plain = conversationAdvice(() => {});
+  const suggestion = "还没打卡。打卡成功后可以再补感受。可以先打卡，再把感受记录下来。";
+  plain.write(suggestion);
+  assert.equal(plain.finish(), suggestion);
+});
