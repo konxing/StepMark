@@ -7,6 +7,7 @@ import { ABILITY_GROWTH_DEFERRED, ABILITY_GROWTH_JOB, ABILITY_GROWTH_VERSION, en
 import { NATURAL_ABILITY_ASSESSMENT_DEFERRED, NATURAL_ABILITY_ASSESSMENT_JOB, NATURAL_ABILITY_ASSESSMENT_MODEL } from "./ability-assessment-enqueue";
 import { dateKey, growthLocalDate } from "./ability-growth-date";
 import { needsPracticeBudgetReplay, readGrowthSnapshot } from "./ability-growth-snapshot";
+import { abilityGrowthComparisonPolicy } from "./ability-growth-replay-policy";
 import { abilityLinksFromAssociations, readAbilityPracticeSources } from "./habit-training-evidence";
 import { currentAbilityAssessmentProtocol } from "./ability-assessment-protocol";
 
@@ -37,8 +38,9 @@ const onlineCheck = z.object({
 const reviewTargets = z.object({ abilityCodes: z.array(z.enum(abilityCodes)) });
 const reviewOutcome = z.object({ assessmentCount: z.number().int().nonnegative(),
   assessmentNotice: z.object({ code: z.string().max(80), message: z.string().max(240) }).nullable() });
-const validationMetrics = z.object({ mode: z.literal("within_user"), inputRevisionHash: z.string(), comparisonKey: z.string().nullable(), targetCount: z.number(),
-  comparisonPolicy: z.literal("matched-context-v3"),
+export const abilityGrowthValidationMetrics = z.object({
+  mode: z.literal("within_user"), inputRevisionHash: z.string(), comparisonKey: z.string().nullable(), targetCount: z.number(),
+  comparisonPolicy: z.literal(abilityGrowthComparisonPolicy),
   online: onlineCheck.nullable(), matchedForm: z.enum(["short_answer", "multi_source_analysis"]).nullable(),
   practicePairs: z.number(), supported: z.boolean(),
   holdout: z.object({ legacyMedian: mae, noPractice: mae, engineeringPrior: mae,
@@ -140,7 +142,7 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
       ` : []
     ]);
     const evidenceById = new Map(evidence.map((item) => [item.id, item]));
-    const validationByCode = new Map(runs.map(({ subjectId, metrics }) => [subjectId, validationMetrics.safeParse(metrics)]));
+    const validationByCode = new Map(runs.map(({ subjectId, metrics }) => [subjectId, abilityGrowthValidationMetrics.safeParse(metrics)]));
     return abilityCodes.map((abilityCode): AbilityScoreSummary => {
       const activeProtocolId = activeProtocols.get(abilityCode) ?? null;
       const { subdimensions } = abilityCatalog[abilityCode];

@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { abilityGrowthRubricVersion, forecastHabitNextDay, replayAbilityGrowth } from "@stepmark/core";
 import type { GrowthInputs } from "../src/server/ability-growth-input";
+import { abilityGrowthParameterVersion } from "../src/server/ability-growth-replay-policy";
+import { abilityGrowthValidationMetrics } from "../src/server/ability-growth-summary";
+import { sha256Text } from "../src/server/evidence-trace";
 import { assessWithinUserGrowth } from "../src/server/research/ability-growth-within-user";
 import { assessForecastAdmission } from "../src/server/research/forecast-admission";
 
@@ -113,6 +116,30 @@ test("without practice only the performance comparison runs, not practice parame
   const undated = input.observations.map((row, i) => i === 10 ? { ...row, availableAtMs: null } : row);
   assert.equal(assessWithinUserGrowth("thinking", { ...input, observations: undated }, state, null).online, null,
     "an undated observation cannot enter the next prediction even if the holdout itself is complete");
+});
+
+test("the consensus replay cannot reuse pre-consensus snapshots for unchanged evidence", () => {
+  for (const id of [undefined, "personal"]) {
+    const before = `protocol:${sha256Text(JSON.stringify(["fixed", id ?? "engineering-prior-1", 0.2]))}`;
+    const version = abilityGrowthParameterVersion("fixed", id, 0.2);
+    assert.notEqual(version, before);
+    assert.equal(version, abilityGrowthParameterVersion("fixed", id, 0.2));
+    assert.notEqual(version, abilityGrowthParameterVersion("other", id, 0.2));
+    assert.notEqual(version, abilityGrowthParameterVersion("fixed", id, 0));
+    assert.notEqual(version, abilityGrowthParameterVersion("fixed", "other", 0.2));
+  }
+});
+
+test("a prior comparison cannot be displayed or reuse its holdout dates after the policy change", () => {
+  const input = growthHistory(40, 3);
+  const state = replayAbilityGrowth({ abilityCode: "thinking", ...input });
+  const comparison = assessWithinUserGrowth("thinking", input, state, null);
+  const metrics = { ...comparison, inputRevisionHash: input.inputRevisionHash };
+  assert.ok(metrics.holdout && metrics.testThrough);
+  assert.ok(abilityGrowthValidationMetrics.safeParse(metrics).success);
+  assert.equal(abilityGrowthValidationMetrics.safeParse({ ...metrics, comparisonPolicy: "matched-context-v3" }).success, false);
+  assert.equal(metrics.comparisonPolicy, "matched-context-v4");
+  assert.equal(assessWithinUserGrowth("thinking", input, state, metrics.testThrough).targetCount, 0);
 });
 
 test("filtering a context cannot resurrect superseded work or turn other scored tasks into practice", () => {

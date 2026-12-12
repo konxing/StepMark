@@ -11,9 +11,7 @@ import type { JobHandler, JobLease, QueueAttempt } from "./model-fit/contracts";
 import { ABILITY_GROWTH_MODEL } from "./quant-models";
 import { ensureModelVersion } from "./quant-snapshots";
 import { abilityPracticeParameterReason } from "./ability-assessment-protocol";
-import { sha256Text } from "./evidence-trace";
-
-const parameterPriorVersion = "engineering-prior-1";
+import { abilityGrowthParameterVersion } from "./ability-growth-replay-policy";
 
 function prepareGrowth({ db, job, fence }: QueueAttempt) {
   const abilityCode = job.subjectId as AbilityCode;
@@ -31,6 +29,8 @@ function prepareGrowth({ db, job, fence }: QueueAttempt) {
           scopeType: "ability", scopeId: abilityCode, parameterKey: "practiceGain", status: "ACTIVE",
           reason: abilityPracticeParameterReason(protocolId),
           value: { in: [0, 0.05, 0.10, 0.20] } }, select: { id: true, value: true } }),
+        // A policy upgrade invalidates old metrics, but the holdout days have
+        // still been seen. Keep the latest boundary across policy versions.
         tx.modelValidationRun.findFirst({ where: { ...subject, candidateModelVersionId: model.id, testThrough: { not: null },
           metrics: { path: ["assessmentProtocolId"], equals: protocolId } },
           orderBy: [{ testThrough: "desc" }, { id: "desc" }], select: { testThrough: true } })
@@ -41,8 +41,7 @@ function prepareGrowth({ db, job, fence }: QueueAttempt) {
     fence.signal.throwIfAborted();
     const { inputs, previous, practiceGain, previousHoldoutThrough } = closed;
     const parameters = { ...abilityGrowthParameters, practiceGain: practiceGain?.value ?? abilityGrowthParameters.practiceGain };
-    const parameterVersion = `protocol:${sha256Text(JSON.stringify([inputs.assessmentProtocolId,
-      practiceGain?.id ?? parameterPriorVersion, parameters.practiceGain]))}`;
+    const parameterVersion = abilityGrowthParameterVersion(inputs.assessmentProtocolId, practiceGain?.id, parameters.practiceGain);
     const sameInputs = previous?.inputRevisionHash === inputs.inputRevisionHash && previous.parameterVersion === parameterVersion &&
       !needsPracticeBudgetReplay(previous);
     const observations = inputs.observations.map(({ availableAtMs: _availableAt, sourceRefs: _refs, excerpt: _excerpt, clock: _clock, ...row }) => row);

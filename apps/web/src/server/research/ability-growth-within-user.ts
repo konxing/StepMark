@@ -2,6 +2,7 @@ import { abilityGrowthScopeKey, groupAbilityGrowthObservations, knownAbilityTask
   type AbilityCode, type AbilityGrowthObservation, type AbilityGrowthState } from "@stepmark/core";
 import type { Prisma } from "@/generated/prisma/client";
 import type { GrowthInputs } from "../ability-growth-input";
+import { abilityGrowthComparisonPolicy } from "../ability-growth-replay-policy";
 import { QUANT_MODELS } from "../quant-models";
 import { ensureModelVersion } from "../quant-snapshots";
 import { abilityPracticeParameterReason } from "../ability-assessment-protocol";
@@ -127,7 +128,7 @@ export function assessWithinUserGrowth(abilityCode: AbilityCode, input: GrowthIn
     evaluationStatus: "retrospective_forward_replay", productionFormulaChanged: false,
     assessmentProtocolId: track?.assessmentProtocolId ?? "legacy:unattributed",
     first, last, span, targetCount: eligible.length, practicePairs, trainingPairs, candidates, holdout, admission, online,
-    matchedForm: lastRows[0]?.weeklyTaskForm ?? null, comparisonPolicy: "matched-context-v3",
+    matchedForm: lastRows[0]?.weeklyTaskForm ?? null, comparisonPolicy: abilityGrowthComparisonPolicy,
     selectionRule: { version: "practice-gain-training-mae-v1", practiceGains: [...practiceGains],
       tieBreak: "smaller_gain", holdoutRecords: 8, currentModelVersion: state.modelVersion,
       parameterSource: "current_growth_snapshot_not_historical_deployment_log", currentParameters: { ...state.parameters },
