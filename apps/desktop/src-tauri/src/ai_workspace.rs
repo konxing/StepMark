@@ -431,6 +431,15 @@ impl WorkRequest {
             || self.timezone_offset_minutes.is_some_and(|offset| !(-840..=840).contains(&offset)) {
             return Err(WorkspaceError::new("ASSISTANT_INVALID_CLIENT_STATE", "请求身份或时区参数无效。"));
         }
+        // Bind a follow-up to the saved conversation, never to its analysis receipt.
+        let mut refs = Vec::new();
+        for turn in &self.history {
+            let id = &turn.result.request_id;
+            if valid_request_id(id) && !turn.question.trim().is_empty() {
+                refs.push(format!("{id}:user"));
+                refs.push(format!("{id}:assistant"));
+            }
+        }
         let mut payload = json!({
             "message":question, "requestId":self.request_id, "localDate":local_date,
             "consentToAI":true, "consentUserId":self.consent_user_id,
@@ -438,6 +447,7 @@ impl WorkRequest {
             "consentToResearch":self.consent_to_research, "history":assistant_history(self.history)?,
             "practiceScope":"conversation-v1", "responseMode":"conversation"
         });
+        if !refs.is_empty() { payload["historyRefs"] = json!(refs); }
         if let Some(zone) = self.time_zone { payload["timeZone"] = json!(zone); }
         if let Some(offset) = self.timezone_offset_minutes { payload["timezoneOffsetMinutes"] = json!(offset); }
         if let Some(goal_id) = self.selected_goal_id { payload["selectedGoalId"] = json!(goal_id); }
@@ -680,6 +690,14 @@ mod tests {
         let first = payload(base.clone());
         assert_eq!(first, payload(base.clone()));
         assert_eq!(first["requestId"], base["requestId"]);
+        let mut second = base.clone();
+        let previous = "f3ac1fdf-f7c0-4652-9ec1-25ce6a78bfef";
+        second["history"] = json!([{"question":"今天做了", "result":{
+            "analysis":"感觉怎么样？", "deliverable":"", "nextStep":"", "requestId":previous
+        }}]);
+        assert_eq!(payload(second)["historyRefs"], json!([
+            format!("{previous}:user"), format!("{previous}:assistant")
+        ]));
         assert_eq!(first["localDate"], base["localDate"]);
         assert_eq!(first["recordGrowthEvidence"], true);
         assert_eq!(first["consentToResearch"], false);

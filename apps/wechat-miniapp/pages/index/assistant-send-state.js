@@ -3,6 +3,8 @@ function freezeChatRequest(input, now = new Date()) {
     now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")
   ].join("-");
   let timeZone;
+  const historyRefs = [];
+  const history = boundedChatHistory(input.history, historyRefs);
   try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { /* Offset remains available. */ }
   return {
     requestId: input.requestId, message: input.message, localDate, responseMode: "conversation", stream: true,
@@ -16,11 +18,11 @@ function freezeChatRequest(input, now = new Date()) {
     practiceScope: "conversation-v1",
     ...(input.personalGrowth ? { personalGrowthContext: "summary-v1" } : {}),
     ...(input.selectedPractice ? { selectedPractice: { ...input.selectedPractice } } : {}),
-    history: boundedChatHistory(input.history)
+    history, ...(historyRefs.length ? { historyRefs } : {})
   };
 }
 
-function boundedChatHistory(messages) {
+function boundedChatHistory(messages, refs) {
   let remaining = 96000;
   const history = [];
   for (const item of messages.slice(-128).reverse()) {
@@ -30,6 +32,10 @@ function boundedChatHistory(messages) {
     if (text.length > remaining) break;
     remaining -= text.length;
     history.unshift({ role: item.role, text });
+    if (refs && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(item.requestId) &&
+        (item.role === "user" || item.role === "assistant")) {
+      refs.unshift(item.requestId + ":" + item.role);
+    }
   }
   return history;
 }

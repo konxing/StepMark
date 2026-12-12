@@ -18,7 +18,8 @@ export function freezeAssistantRequest(question, conversation, preferences, now 
     if (userText.length + answer.length > remaining) break;
     remaining -= userText.length + answer.length;
     history.unshift(Object.freeze({ question: userText,
-      result: Object.freeze({ analysis: answer, deliverable: "", nextStep: "" }) }));
+      result: Object.freeze({ analysis: answer, deliverable: "", nextStep: "",
+        ...(result.requestId ? { requestId: result.requestId } : {}) }) }));
   }
   return Object.freeze({
     question, history: Object.freeze(history), localDate: date,

@@ -8,6 +8,20 @@ const { assistantHandlers } = require("../pages/index/assistant.js");
 const { markdownBlocks } = require("../lib/chat-markdown.js");
 const bytes = text => new TextEncoder().encode(text);
 
+test("frozen history identifies the committed conversation, excluding receipts and local notices", () => {
+  const { freezeChatRequest } = require("../pages/index/assistant-send-state.js");
+  const requestId = "00000000-0000-4000-8000-000000000003";
+  const history = [
+    { requestId, role: "user", text: "今天做了" },
+    { requestId, role: "assistant", text: "感觉怎么样？" },
+    { requestId, role: "assistant", text: "回执", excludeFromContext: true },
+    { requestId: "local", role: "assistant", text: "本地提示" }
+  ];
+  const body = freezeChatRequest({ history, message: "补一句感受" });
+  assert.deepEqual(body.historyRefs, [requestId + ":user", requestId + ":assistant"]);
+  assert.equal(body.history.length, 3);
+});
+
 test("mobile Markdown renders a Chinese plan with lists, code and a scrollable table as safe nodes", () => {
   const blocks = markdownBlocks('# 今天的计划 🌱\n先做 **最小行动**，再检查 `result`。\n1. 写下目标\n2. 记录反馈\n```python\nprint("你好")\n```\n| 行动 | 反馈 |\n| --- | --- |\n| 阅读十分钟 | 写一句感受 |\n<script>alert(1)</script>');
   const nodes = [];

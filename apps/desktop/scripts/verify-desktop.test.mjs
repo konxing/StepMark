@@ -421,7 +421,8 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   nodes.get("record-growth-evidence").checked = true;
   await submit();
   assert.deepEqual(calls.at(-1).request.history, [
-    { question: "Investigate why the result changed", result: { analysis: result.analysis, deliverable: "", nextStep: "" } }
+    { question: "Investigate why the result changed", result: { analysis: result.analysis, deliverable: "", nextStep: "",
+      requestId: calls[0].request.requestId } }
   ]);
   assert.equal(calls.at(-1).request.consentToResearch, true);
   assert.equal(calls.at(-1).request.researchGrantAt, grantedAt);
