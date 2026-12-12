@@ -102,11 +102,31 @@ test("without practice only the performance comparison runs, not practice parame
   const state = replayAbilityGrowth({ abilityCode: "thinking", ...input });
   const result = assessWithinUserGrowth("thinking", input, state, null);
   assert.equal(result.online?.count, 8);
+  assert.equal(result.testFrom, day(92));
+  assert.equal(result.testThrough, day(99));
   assert.equal(result.online?.combinedMae, 0);
   assert.equal(result.online?.next, null);
   assert.equal(result.supported, false);
   assert.equal(result.holdout, null);
   assert.equal(assessWithinUserGrowth("thinking", input, state, day(99)).online, null);
+});
+
+test("filtering a context cannot resurrect superseded work or turn other scored tasks into practice", () => {
+  const data = growthHistory(100, 1);
+  const replacements = data.observations.slice(0, -1).map(row => ({ ...row, id: "new-" + row.id,
+    reviewStatus: "human_reviewed" as const, revision: 1, taskContext: "different" }));
+  const mixed = { ...data, observations: [...data.observations, ...replacements] };
+  const review = (input: GrowthInputs) => assessWithinUserGrowth("thinking", input,
+    replayAbilityGrowth({ abilityCode: "thinking", ...input }), null);
+  assert.equal(review(mixed).online, null);
+  const alternating = { ...data, observations: data.observations.map((row, i) =>
+    ({ ...row, taskContext: i % 2 ? "one" : "two" })),
+    practices: data.practices.map((row, i) => ({ ...row, episodeKey: data.observations[i]!.episodeKey,
+      localDate: day(i), availableAtMs: start + i * DAY })) };
+  const result = review(alternating);
+  assert.equal(result.practicePairs, 0);
+  assert.equal(result.selectedGain, null);
+  assert.equal(result.online?.currentMae, 0);
 });
 
 test("practice first appearing during evaluation cannot make training eligible", () => {

@@ -1,4 +1,4 @@
-import { abilityGrowthComparisonKey, abilityGrowthScopeKey, groupAbilityGrowthObservations, nextObservedForecast, replayAbilityGrowth,
+import { abilityGrowthScopeKey, groupAbilityGrowthObservations, nextObservedForecast, replayAbilityGrowth,
   type AbilityCode, type AbilityGrowthObservation, type AbilityGrowthState } from "@stepmark/core";
 import type { Prisma } from "@/generated/prisma/client";
 import type { GrowthInputs } from "../ability-growth-input";
@@ -40,8 +40,10 @@ export function assessWithinUserGrowth(abilityCode: AbilityCode, input: GrowthIn
     .filter(day => day.key === track?.key);
   const lastRows = all.at(-1)?.rows ?? [];
   const series = lastRows.length ? condition(lastRows[0]!) : null;
+  // Resolve revisions and duplicate episodes before narrowing to a condition.
+  // Otherwise a defeated record with the old task form could come back.
   const matched = series && lastRows.every(row => condition(row) === series)
-    ? input.observations.filter(row => abilityGrowthComparisonKey(row) === track?.key && condition(row) === series) : [];
+    ? all.flatMap(day => day.rows.filter(row => condition(row) === series)) : [];
   const daily = groupAbilityGrowthObservations(abilityCode, matched, input.throughDate);
   const byObservation = new Map(input.observations.map((row) => [row.id, row]));
   if (track) for (const target of daily.filter((day) => day.key === track.key &&
@@ -52,10 +54,19 @@ export function assessWithinUserGrowth(abilityCode: AbilityCode, input: GrowthIn
     const availableDate = new Date(Date.parse(target.localDate) - 86_400_000).toISOString().slice(0, 10);
     const episodes = new Set(target.rows.map(({ episodeKey }) => episodeKey));
     const tasks = new Set(target.rows.map(({ taskId }) => taskId));
-    const observations = matched.filter((row) => row.localDate < target.localDate &&
+    const known = input.observations.filter((row) => row.localDate < target.localDate &&
       row.availableAtMs !== null && row.availableAtMs < cutoff && !episodes.has(row.episodeKey) && !tasks.has(row.taskId));
-    const practices = input.practices.filter((row) => row.localDate < target.localDate && row.availableAtMs < cutoff && !episodes.has(row.episodeKey));
+    // Use the winners as of this cutoff. A task from another form is still
+    // scored work, so removing it must not open a practice slot for it.
+    const asOf = groupAbilityGrowthObservations(abilityCode, known, availableDate);
+    const observations = asOf.flatMap(day => day.key !== track.key ? day.rows : day.rows.filter(row => {
+      episodes.add(row.episodeKey);
+      return condition(row) === series;
+    }));
+    const practices = input.practices.filter(row => row.localDate < target.localDate && row.availableAtMs < cutoff &&
+      !episodes.has(row.episodeKey));
     const forecast = nextObservedForecast(groupAbilityGrowthObservations(abilityCode, observations, availableDate)
+      .filter(day => day.key === track.key)
       .map(day => day.value));
     if (!forecast) continue;
     const predict = (practiceGain: number) => {
@@ -85,7 +96,7 @@ export function assessWithinUserGrowth(abilityCode: AbilityCode, input: GrowthIn
   const trainingPairs = availableSelection.filter(({ estimates }) => estimates[0] !== estimates[3]).length;
   const ready = performanceReady && trainingPairs >= 8;
   const train = ready ? availableSelection : [];
-  const test = ready ? reserved : [];
+  const test = performanceReady ? reserved : [];
   const candidates = ready ? practiceGains.map((gain, index) => ({ gain, index,
     selection: errorMetrics(train, ({ estimates }) => estimates[index]!) })).sort((a, b) =>
       a.selection.mae - b.selection.mae || a.gain - b.gain) : [];
@@ -121,7 +132,7 @@ export function assessWithinUserGrowth(abilityCode: AbilityCode, input: GrowthIn
       parameterSource: "current_growth_snapshot_not_historical_deployment_log", currentParameters: { ...state.parameters },
       minimumSpanDays, minimumTargetCount: 24, minimumPracticePairs: 8 },
     selectedGain: selected?.gain ?? null, supported, trainThrough: train.at(-1)?.day ?? null,
-    testFrom: test[0]?.day ?? null, testThrough: test.at(-1)?.day ?? null } as const;
+    testFrom: online || holdout ? test[0]!.day : null, testThrough: online || holdout ? test.at(-1)!.day : null } as const;
 }
 
 export async function saveWithinUserGrowthComparison(tx: Prisma.TransactionClient, input: {
@@ -141,7 +152,7 @@ export async function saveWithinUserGrowthComparison(tx: Prisma.TransactionClien
     testThrough: comparison.testThrough ? new Date(comparison.testThrough) : null,
     metrics: { ...comparison, inputRevisionHash } as Prisma.InputJsonValue,
     decision: comparison.holdout && !comparison.supported ? "REJECT" : "INCONCLUSIVE",
-    reason: !comparison.holdout ? "within_user_sample_insufficient" :
+    reason: !comparison.holdout ? (comparison.online ? "performance_only_no_practice_fit" : "within_user_sample_insufficient") :
       comparison.supported ? "forward_improvement_requires_parameter_review" : "no_clear_forward_improvement"
   } });
   if (comparison.supported && comparison.selectedGain !== null) {
