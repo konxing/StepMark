@@ -40,7 +40,8 @@ export function buildHabitDynamics(input: {
     opportunities: input.events.map((row) => ({
       atMs: row.occurredAt.getTime(),
       state: outcomeState(row),
-      contextTag: row.contextTag ?? undefined
+      // Older date-only amendments stored an empty session tag.
+      contextTag: row.contextTag?.trim() || undefined
     })),
     ratings: input.reflections.flatMap((row) => {
       if (row.initiationLevel === null && row.executionLevel === null) return [];

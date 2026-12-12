@@ -201,7 +201,7 @@ async function recordOpportunity(
       const occurredAt = movedDay ? (day === localDate ? new Date() : new Date(day + "T12:00:00.000Z")) : existing.occurredAt;
       const updated = await tx.habitEvent.updateMany({ where: { id: existing.id, revision: existing.revision,
         habit: { userId, archivedAt: null } }, data: { eligible, completed, outcomeState,
-        ...(refined ? { opportunityKey: key, contextTag: key.split(":").slice(2).join(":"), context: {
+        ...(refined ? { opportunityKey: key, contextTag: key.startsWith("session:") ? key.split(":").slice(2).join(":") : null, context: {
           ...context, opportunityAliases: movedDay ? [] : [...new Set([...aliases, existing.opportunityKey])],
           timingAmendmentQuote: message.slice(0, 16000) }, occurredAt } : {}), revision: { increment: 1 } } });
       if (updated.count !== 1) throw new ApiError(409, "STALE_OPPORTUNITY_REVISION");

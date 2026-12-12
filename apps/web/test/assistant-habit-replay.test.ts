@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { Prisma, PrismaClient } from "../src/generated/prisma/client";
 import { authorizeAssistantCommand, type ParsedAssistantCommand } from "../src/server/assistant-command";
 import { executeAssistantHabitAction } from "../src/server/assistant-habit-actions";
+import { buildHabitDynamics, type HabitDynamicsEvent } from "../src/server/habit-dynamics";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import HabitOpportunityHistory from "../src/app/dashboard/habit-opportunity-history";
@@ -29,8 +30,8 @@ function habitReplay() {
   const plan: ParsedAssistantCommand = { intent: "record_opportunity", habitId: habit.id,
     title: null, action: null, cue: null, status: "done", when: "today", initiationLevel: null,
     confidence: .95, quote: null, reply: "", requestRefit: false };
-  type Event = { id: string; habitId: string; opportunityKey: string; revision: number; completed: boolean;
-    eligible: boolean; occurredAt: Date; context: { sourceQuote: string; timingAmendmentQuote?: string; opportunityAliases?: string[] } };
+  type Event = HabitDynamicsEvent & { id: string; habitId: string; opportunityKey: string; revision: number;
+    context: { sourceQuote: string; timingAmendmentQuote?: string; opportunityAliases?: string[] } };
   type Note = { eventId: string; observedAt: Date; note: string };
   const events: Event[] = [], notes: Note[] = [], corrections: unknown[] = [], audit: unknown[] = [];
   const empty = async () => [];
@@ -108,6 +109,7 @@ test("date-only changes reject overlapping occurrences but preserve distinct ses
   ] as const) {
     const { args, habit, id, plan, turn, events, notes, corrections, audit } = habitReplay();
     const source = { id, habitId: habit.id, opportunityKey: today, revision: 0, eligible: true, completed: true,
+      contextTag: null, outcomeState: "DONE" as const,
       occurredAt: new Date("2026-12-08T02:00:00Z"), context: { sourceQuote: "今天做了" } };
     events.push(source, { ...source, id: "yesterday", opportunityKey: yesterday,
       context: { sourceQuote: "昨天做了", opportunityAliases: [...aliases] } });
@@ -150,6 +152,12 @@ test("completion, feeling, restatement and day amendment retain one event and on
   assert.equal(events[0]!.opportunityKey, "daily:2026-12-07");
   assert.equal(events[0]!.context.sourceQuote, message);
   assert.equal(events[0]!.context.timingAmendmentQuote, date);
+  const detail = (event: HabitDynamicsEvent) => buildHabitDynamics({
+    nowMs: Date.UTC(2026, 11, 8), total: { completed: 1, eligible: 1 }, events: [event], reflections: []
+  });
+  assert.equal(detail(events[0]!).stability.completed, 1);
+  assert.equal(events[0]!.contextTag, null);
+  assert.equal(detail({ ...events[0]!, contextTag: "" }).stability.completed, 1);
   assert.equal(notes.length, 1);
   assert.equal(notes[0]!.note, feeling);
   assert.equal(notes[0]!.observedAt.getTime(), events[0]!.occurredAt.getTime());
