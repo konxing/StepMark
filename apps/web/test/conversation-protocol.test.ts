@@ -7,6 +7,9 @@ import { readConversationHistory, readConversationHistoryPage, readConversationA
 import { boundConversationContext, readConversationContext, readConversationOutcomes } from "../src/server/assistant-conversation-history";
 import { readHabitGrowthSummaries } from "../src/server/habit-growth-summary";
 import { presentAnalysisResult } from "../src/server/assistant-conversation-jobs";
+import { authorizeAssistantCommand } from "../src/server/assistant-command";
+import { authorizeConversationalGoalAction } from "../src/server/assistant-goal-command";
+import { executeAssistantCommand } from "../src/server/assistant-execute";
 import { analyzeAssistantRequest } from "../src/server/assistant-analysis";
 import { readPreviousConversationHabit } from "../src/server/assistant-habit-event-context";
 
@@ -120,6 +123,9 @@ test("internal outcomes are owner-scoped and bounded while dialogue and refs ret
   outcomes=await read();
   assert.match(outcomes.facts[0]!,/没有已确认的新习惯写入/u);assert.match(outcomes.facts[0]!,/习惯反馈仍需澄清/u);
   assert.match(outcomes.facts[0]!,/「排查练习」已建立/u);assert.match(outcomes.facts[0]!,/保存了1条成长材料/u);
+  const restricted = await readConversationOutcomes(db, owner, refs,
+    { asOf, excludeRequestId: request.requestId, includeGoalContext: false });
+  assert.doesNotMatch(restricted.facts.join(""), /排查练习/u);
   assert.doesNotMatch(outcomes.facts.join(""),/PRIVATE_|habitId|eventId|\{|\}/u);
   row.result.analysisReceipt={analysisIntent:"record_reflection",change:null,habitContext:{habitId,habitTitle:"时序对照卡",eventId}};
   outcomes=await read();
@@ -173,6 +179,63 @@ test("a duplicate growth receipt explains a zero write without claiming a new sa
     growthEvidence: { status: "duplicate", entries: [] } }, request.requestId, "还是那一次。");
   assert.match(duplicate.analysisNotice ?? "", /没有重复记录/u);
   assert.doesNotMatch(duplicate.analysisNotice!, /已保存|已记录/u);
+});
+
+test("a rejected goal keeps its server reason in the chat receipt and restored history exactly once", async () => {
+  const message = "我想读完心理学导论，帮我记下来。";
+  const goalAction = authorizeConversationalGoalAction(null, message, [
+    { id: randomUUID(), title: "读完心理学导论", status: "ACTIVE" }
+  ]);
+  assert.equal(goalAction?.op, "none");
+  assert.ok(goalAction?.followUp);
+  const command = authorizeAssistantCommand({ intent: "chat", habitId: null, title: null, action: null,
+    cue: null, status: null, when: null, initiationLevel: null, confidence: 1, quote: null,
+    reply: "模型的回答。已经创建目标。" }, message, []);
+  const analysisId = randomUUID();
+  const result = await executeAssistantCommand({ command, goalAction, requestId: analysisId, userId: owner,
+    localDate: new Date().toISOString().slice(0, 10), message, model: "fixture" });
+  const receipt = presentAnalysisResult({ ...result, analysisIntent: "chat" }, request.requestId, message);
+  assert.match(receipt.analysisNotice ?? "", /已有同名或相近的目标/u);
+  assert.doesNotMatch(receipt.analysisNotice!, /模型的回答|已经创建目标|目标已更新/u);
+  const replay = presentAnalysisResult(receipt, request.requestId, message);
+  assert.equal(replay.analysisNotice, receipt.analysisNotice);
+  const row = { requestId: request.requestId, result: { userMessage: message, reply: "我来核对。",
+    analysisRequestId: analysisId, analysisReceipt: replay } };
+  const db = { assistantAction: { findMany: async ({ where }: { where: { intent?: string } }) => where.intent ? [row] : [] },
+    modelFitJob: { findMany: async () => [] } } as unknown as PrismaClient;
+  const restored = await readConversationHistory(db, owner);
+  assert.deepEqual(restored.filter(item => item.kind === "status").map(item => item.text), [receipt.analysisNotice]);
+});
+
+test("a goal clarification survives unrelated writes and does not displace a progress answer", () => {
+  const reason = "请说一下这条反馈属于哪个目标。";
+  const base = { goalClarification: reason, reply: "模型自述。", analysisIntent: "chat" as const, progress: null, change: null };
+  const mixed = presentAnalysisResult({ ...base, change: { kind: "opportunity_recorded", habitTitle: "阅读",
+    habitId: randomUUID() }, workEvidenceAdded: 1 }, request.requestId, "阅读完成，也帮我记到目标。");
+  assert.match(mixed.analysisNotice!, /已保存阅读的记录/u);
+  assert.match(mixed.analysisNotice!, /已记录 1 条成长证据/u);
+  assert.ok(mixed.analysisNotice!.includes(reason));
+  assert.doesNotMatch(mixed.analysisNotice!, /模型自述|目标已更新/u);
+  const query = presentAnalysisResult({ ...base, reply: "实际执行 3 次。", analysisIntent: "check_progress",
+    progress: { habitId: randomUUID(), percent: 25, repetitions: 3, evidenceStale: false } }, request.requestId, "看看阅读进展，再记到目标。");
+  assert.ok(query.analysisReply!.includes("实际执行 3 次。"));
+  assert.ok(query.analysisReply!.includes(reason));
+  assert.equal((query.analysisNotice ?? "").includes(reason), false);
+  const ordinary = presentAnalysisResult({ reply: "模型自述。", followUp: reason,
+    change: null, progress: null, analysisIntent: "chat" }, request.requestId, "讨论下计划。");
+  assert.equal(ordinary.analysisNotice, undefined);
+  const unresolved = presentAnalysisResult({ ...base, actionStatus: "needs_clarification" },
+    request.requestId, "再把刚才那条反馈也记上。");
+  assert.match(unresolved.analysisNotice!, /习惯记录仍需确认/u);
+  assert.ok(unresolved.analysisNotice!.includes(reason));
+  assert.doesNotMatch(unresolved.analysisNotice!, /模型自述/u);
+});
+
+test("a replayed goal entry never appears as a new progress update", () => {
+  const result = presentAnalysisResult({ reply: "模型自述。", change: null, progress: null,
+    goal: { op: "record_progress", goalId: randomUUID(), replayed: true } }, request.requestId, "刚才那次");
+  assert.match(result.analysisNotice!, /没有重复累计/u);
+  assert.doesNotMatch(result.analysisNotice!, /目标已更新|进展已记录|模型自述/u);
 });
 
 test("a saved work source does not hide an unresolved habit clarification in the same turn",()=>{

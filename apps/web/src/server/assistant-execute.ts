@@ -7,7 +7,7 @@ import {
   type SafeAssistantCommand
 } from "./assistant-command";
 import type { SafeGoalAction } from "./assistant-goal-command";
-import { executeAssistantHabitAction, type AssistantHabitResult } from "./assistant-habit-actions";
+import { executeAssistantHabitAction, linkedGoalReceipt, type AssistantHabitResult } from "./assistant-habit-actions";
 import { getDb } from "./db";
 import { ApiError } from "./security";
 import type { groundedWorkEvidence } from "./work-evidence";
@@ -27,9 +27,53 @@ export type AssistantResult = AssistantHabitResult & {
   workEvidenceAdded?: number;
   growthEvidence?: GrowthEvidenceReceipt;
   goal?: unknown;
+  /** Reason from the server's goal authorizer only. Never the provider's proposed follow-up. */
+  goalClarification?: string;
   decision?: DecisionReceipt;
   followUp?: string | null;
 };
+
+function goalActionReceipt(goal: unknown, linked?: AssistantHabitResult["linkedGoal"]) {
+  if (!goal || typeof goal !== "object") return "";
+  const action = goal as Record<string, unknown>;
+  if (linked && action.goalId === linked.goalId && action.op === linked.op) return "";
+  switch (action.op) {
+    case "create_goal": return typeof action.title === "string" ? `已建立目标「${action.title}」。` : "目标已保存。";
+    case "record_progress":
+      if (action.replayed) return "已经处理过这条进展，没有重复累计。";
+      return action.corrected ? "进展已更正并重新计算。" : "进展已记录。";
+    case "change_status": return "目标状态已更新。";
+    case "link": return "目标关联已保存。";
+    default: return "目标已更新。";
+  }
+}
+
+/** Same projection for the first committed mutation and a recovered analysis.
+ * Clients and history prefer the query answer to a status line when both exist. */
+export function analysisReceiptFields(analyzed: AssistantResult, message: string) {
+  const wrote = Boolean(analyzed.change || analyzed.goal || analyzed.progress || analyzed.workEvidenceAdded);
+  const needsClarification = analyzed.analysisIntent === "clarify" || analyzed.actionStatus === "needs_clarification";
+  const assent = /^(?:好|好的|可以|行|嗯|同意|就这样|就按这个)[。！!\s]*$/u.test(message);
+  const goal = analyzed.goalClarification ? `这项目标操作未执行。${analyzed.goalClarification}` : "";
+  const notices = [analyzed.change ? `已保存${analyzed.change.habitTitle}的记录。` : "",
+    linkedGoalReceipt(analyzed.linkedGoal), goalActionReceipt(analyzed.goal, analyzed.linkedGoal),
+    analyzed.workEvidenceAdded ? `已记录 ${analyzed.workEvidenceAdded} 条成长证据。` : "",
+    !analyzed.workEvidenceAdded && analyzed.growthEvidence?.status === "duplicate" &&
+      analyzed.conversationHabitContextSource !== "validated_retelling" ? "成长证据已有记录，本次没有重复记录。" : ""];
+  if (goal && !analyzed.progress) notices.push(goal);
+  if (goal || analyzed.goal) {
+    if (analyzed.actionStatus === "needs_clarification") notices.push("习惯记录仍需确认。");
+  } else if (needsClarification && !analyzed.change) {
+    notices.push(`${wrote ? "仍有未保存的部分。" : "本次没有保存新的习惯或目标。"}${analyzed.reply}`);
+  } else if (!wrote && assent) {
+    notices.push("本次没有保存新的习惯或目标。");
+  }
+  const notice = notices.filter(Boolean).join("\n");
+  return {
+    ...(analyzed.progress ? { analysisReply: [analyzed.reply, goal].filter(Boolean).join("\n") } : {}),
+    ...(notice ? { analysisNotice: notice } : {})
+  };
+}
 
 type AssistantExecution = {
   userId: string;
@@ -92,8 +136,9 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
   filter.write(command.reply);
   const advice = filter.finish("");
   const noWriteReply = advice || (command.reply ? "本次没有保存新的记录。" : "");
-  const replyWithGoalClarification = (reply: string) => goalAction?.followUp && !reply.includes(goalAction.followUp)
-    ? [reply, goalAction.followUp].filter(Boolean).join("\n")
+  const goalClarification = goalAction?.op === "none" ? goalAction.followUp : null;
+  const replyWithGoalClarification = (reply: string) => goalClarification && !reply.includes(goalClarification)
+    ? [reply, goalClarification].filter(Boolean).join("\n")
     : reply;
   const appendReceipt = (reply: string, receipt: string) =>
     [reply.slice(0, Math.max(0, 23999 - receipt.length)).replace(/[\uD800-\uDBFF]$/u, "").trimEnd(),
@@ -110,6 +155,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
   ) {
     return {
       reply: replyWithGoalClarification(noWriteReply).slice(0, 24000) || "我没有改动任何记录。",
+      ...(goalClarification ? { goalClarification } : {}),
       change: null,
       progress: null,
       ...(args.growthEvidence ? {
@@ -149,6 +195,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
         localDate,
         clock: args.clock,
         command,
+        goalAction,
         message,
         model
       })) ?? {
@@ -166,33 +213,31 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
           userId, requestId, reportDay: localDate, model, command, message, plan: args.growthEvidence, ...(args.signal ? { signal: args.signal } : {})
         });
         result.workEvidenceAdded = result.growthEvidence.entries.length;
-        if (!result.workEvidenceAdded && !result.change && !result.progress) result.reply = noWriteReply || fallback;
+        if (!result.workEvidenceAdded && !result.change && !result.progress && !result.actionStatus)
+          result.reply = noWriteReply || fallback;
       } else if (hasWorkEvidence) {
         result.workEvidenceAdded = await saveAssistantWorkEvidence(tx, userId, localDate, model, workEvidence);
       }
-      if (hasGoalAction && goalAction && goalAction.op !== "update_plan") {
-        result.goal = await executeGoalAction(tx, {
+      // A verified habit plan already created or reused its own goal. Running
+      // another create for that title would roll back both writes with a 409.
+      if (result.linkedGoal) result.goal = result.linkedGoal;
+      const alreadyLinked = result.linkedGoal && goalAction?.op === "create_goal" &&
+        goalAction.title === result.linkedGoal.title;
+      if (hasGoalAction && goalAction && goalAction.op !== "update_plan" && !alreadyLinked) {
+        const saved = await executeGoalAction(tx, {
           userId,
           requestId,
           messageDigest,
           action: goalAction,
           model
         });
-        const receipt = {
-          create_goal: "目标已保存。",
-          record_progress: (result.goal as { replayed?: boolean })?.replayed
-            ? "已经处理过这条进展，没有重复累计。"
-            : goalAction.kind === "correction"
-              ? "进展已更正并重新计算。"
-              : "进展已记录。",
-          change_status: "目标状态已更新。",
-          link: "目标关联已保存。",
-          none: ""
-        }[goalAction.op];
-        const explanation = result.change || result.progress ? result.reply : advice;
+        result.goal = saved.op === "record_progress" && goalAction.kind === "correction" ? { ...saved, corrected: true } : saved;
+        const receipt = goalActionReceipt(result.goal);
+        const explanation = result.change || result.progress || result.actionStatus ? result.reply : advice;
         result.reply = appendReceipt(explanation, receipt);
-      } else if (goalAction?.followUp && !result.change && !result.progress) {
-        result.reply = replyWithGoalClarification(result.reply).slice(0, 24000);
+      } else if (goalClarification) {
+        result.goalClarification = goalClarification;
+        if (!result.progress) result.reply = replyWithGoalClarification(result.reply).slice(0, 24000);
       }
       if (args.comB?.length && result.change?.habitId) {
         await writeComBHypotheses(tx, {
@@ -213,7 +258,11 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
       if (args.decide) {
         Object.assign(result, await args.decide(tx, result));
       }
-      if (args.analysisIntent !== undefined) result.analysisIntent = args.analysisIntent;
+      if (args.analysisIntent !== undefined) {
+        result.analysisIntent = args.analysisIntent;
+        // A poll can see the transaction before the conversation worker finishes.
+        if (result.goalClarification || result.goal) Object.assign(result, analysisReceiptFields(result, message));
+      }
       if (args.validatedRetellingContext && command.intent === "chat" && args.analysisIntent === "chat" &&
           !result.change && !result.progress) {
         result.conversationHabitContextSource = "validated_retelling";

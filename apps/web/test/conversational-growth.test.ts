@@ -3,6 +3,9 @@ import test from "node:test";
 import { assistantObservedDay, authorizeAssistantCommand, conversationalOpportunityKey, readDisplayedHabitProposal, requestsHabitCreation, verifiedInitiationEvidence } from "../src/server/assistant-command";
 import { resolveOpportunityIdentity } from "../src/server/assistant-opportunity-identity";
 import { executeAssistantHabitAction } from "../src/server/assistant-habit-actions";
+import { executeAssistantCommand } from "../src/server/assistant-execute";
+import { authorizeConversationalGoalAction } from "../src/server/assistant-goal-command";
+import { presentAnalysisResult } from "../src/server/assistant-conversation-jobs";
 import type { Prisma } from "../src/generated/prisma/client";
 import { habitSelfRatingEvidence } from "../src/server/habit-service";
 import { projectLanguageCodedReflection } from "../src/server/chat-automaticity";
@@ -11,7 +14,7 @@ import { canonicalContributionFromSupport } from "../src/server/ability-assessme
 import { makeMockTx } from "./fixtures/goal-transaction";
 
 const habit = { id: "00000000-0000-4000-8000-000000000040", title: "多假设思考" };
-const command = { intent: "create_habit", habitId: null, title: "多假设思考",
+const command = { intent: "create_habit" as const, habitId: null, title: "多假设思考",
   action: "先提出至少两种解释，再寻找区分它们的证据", cue: "遇到复杂问题时",
   status: null, when: null, initiationLevel: null, confidence: 0.95, quote: null, reply: "好的。", requestRefit: false };
 
@@ -102,6 +105,23 @@ test("accepted habit goal stages stay literal, complete and ordered through goal
   }
   assert.equal(authorizeAssistantCommand({ ...command, habitPlan: plan }, "先别保存。", [], history).intent, "clarify");
 
+  const { tx, goals } = habitGoalFixture();
+  const args = { tx, userId: "owner", command: accepted, message: "好，就按这个来。", localDate: "2026-12-09", model: "fixture" };
+  assert.equal((await executeAssistantHabitAction(args))?.change?.kind, "habit_created");
+  assert.equal(goals.state.goals[0]?.progressMode, "staged");
+  assert.deepEqual(goals.state.stages.map(stage => stage.title), stages.map(stage => stage.title));
+  assert.deepEqual(goals.state.stages.map(stage => stage.completionCriterion), stages.map(stage => stage.completionCriterion));
+  assert.equal(goals.state.links[0]?.targetId, habit.id);
+  assert.equal(goals.state.revisions.length, 1);
+  goals.state.stages[0]!.status = "COMPLETED";
+  await executeAssistantHabitAction(args);
+  assert.equal(goals.state.goals.length, 1);
+  assert.equal(goals.state.stages.length, 3);
+  assert.equal(goals.state.stages[0]?.status, "COMPLETED");
+  assert.equal(goals.state.revisions.length, 1);
+});
+
+function habitGoalFixture() {
   const goals = makeMockTx();
   let ownedHabit: { id: string; userId: string; title: string; action: string; archivedAt: null } | null = null;
   const associations: Record<string, unknown>[] = [];
@@ -123,19 +143,84 @@ test("accepted habit goal stages stay literal, complete and ordered through goal
     },
     modelFitJob: { count: async () => 0, updateMany: async () => ({ count: 0 }), upsert: async () => ({}) }
   } as unknown as Prisma.TransactionClient;
-  const args = { tx, userId: "owner", command: accepted, message: "好，就按这个来。", localDate: "2026-12-09", model: "fixture" };
-  assert.equal((await executeAssistantHabitAction(args))?.change?.kind, "habit_created");
-  assert.equal(goals.state.goals[0]?.progressMode, "staged");
-  assert.deepEqual(goals.state.stages.map(stage => stage.title), stages.map(stage => stage.title));
-  assert.deepEqual(goals.state.stages.map(stage => stage.completionCriterion), stages.map(stage => stage.completionCriterion));
-  assert.equal(goals.state.links[0]?.targetId, habit.id);
-  assert.equal(goals.state.revisions.length, 1);
-  goals.state.stages[0]!.status = "COMPLETED";
-  await executeAssistantHabitAction(args);
-  assert.equal(goals.state.goals.length, 1);
-  assert.equal(goals.state.stages.length, 3);
-  assert.equal(goals.state.stages[0]?.status, "COMPLETED");
-  assert.equal(goals.state.revisions.length, 1);
+  return { tx, goals, associations };
+}
+
+const habitPlan = { abilityCode: "thinking", subdimension: "logical_reasoning", referenceScope: "problem_solving",
+  minimumAction: "分两栏写事实和猜测", mechanism: "推迟下结论", frequency: "每天练一次",
+  feedback: "每周回看两栏内容", adjustment: "只保留最关键三条", goalTitle: "提升判断质量" };
+
+test("a habit can retain its training plan without permission to create or link a goal", async () => {
+  const { tx, goals, associations } = habitGoalFixture();
+  const message = "帮我建立分栏思考习惯，不要关联目标。";
+  const accepted = authorizeAssistantCommand({ ...command, title: "分栏思考", action: habitPlan.minimumAction, habitPlan }, message, []);
+  const result = await executeAssistantHabitAction({ tx, userId: "owner", command: { ...accepted, allowLinkedGoal: false },
+    message, localDate: "2026-12-09", model: "fixture" });
+  assert.equal(result?.change?.kind, "habit_created");
+  assert.equal(goals.state.goals.length, 0);
+  assert.equal(goals.state.links.length, 0);
+  assert.equal(result?.linkedGoal, undefined);
+  assert.doesNotMatch(result!.reply, /已关联|新建成长目标/u);
+  assert.equal(associations[0]?.constructCode, "ability.thinking");
+  assert.equal((associations[0]!.context as { plan: { minimumAction: string } }).plan.minimumAction, habitPlan.minimumAction);
+});
+
+test("a habit plan and a separately authorized goal share only their exact same creation", async t => {
+  const state = globalThis as { stepmarkPrisma?: unknown };
+  assert.equal(state.stepmarkPrisma, undefined);
+  t.after(() => { delete state.stepmarkPrisma; });
+  process.env.AI_ASSISTANT_DIGEST_SECRET = "habit-and-goal-test-fixture-secret";
+  for (const title of [habitPlan.goalTitle, "读完心理学导论"]) {
+    const { tx, goals } = habitGoalFixture();
+    const receipts = new Map<string, unknown>();
+    const assistantAction = {
+      findUnique: async ({ where }: { where: { userId_requestId: { requestId: string } } }) =>
+        receipts.get(where.userId_requestId.requestId) ?? null,
+      create: async ({ data }: { data: { requestId: string } }) => receipts.set(data.requestId, data)
+    };
+    state.stepmarkPrisma = { assistantAction, $transaction: (run: (input: unknown) => unknown) => run({ ...tx, assistantAction }) };
+    const message = `帮我建立分栏思考习惯，关联成长目标提升判断质量。帮我添加目标「${title}」，截止到2027-04-30，累计30次。`;
+    const accepted = authorizeAssistantCommand({ ...command, title: "分栏思考", action: habitPlan.minimumAction, habitPlan }, message, []);
+    assert.equal(accepted.intent, "create_habit");
+    const { followUp: _, ...proposed } = authorizeConversationalGoalAction(null, "帮我添加目标：" + title, [])!;
+    const goalAction = authorizeConversationalGoalAction({ ...proposed, dueDate: "2027-04-30",
+      progressMode: "quantity", quantityTotal: 30, quantityUnit: "次" }, message, []);
+    assert.equal(goalAction?.op, "create_goal");
+    const args = { userId: "owner", requestId: "first", command: accepted, goalAction, message,
+      localDate: new Date().toISOString().slice(0, 10), model: "fixture", analysisIntent: accepted.intent };
+    const result = await executeAssistantCommand(args);
+    const receipt = presentAnalysisResult(result, "turn", message);
+    const same = title === habitPlan.goalTitle;
+    assert.equal(goals.state.goals.length, same ? 1 : 2);
+    assert.equal(goals.state.links.length, 1);
+    assert.equal(goals.state.links[0]!.goalId, goals.state.goals[0]!.id);
+    assert.equal((receipt.goal as { goalId: string }).goalId, goals.state.goals.at(-1)!.id);
+    assert.ok(receipt.analysisNotice?.includes(habitPlan.goalTitle));
+    assert.ok(receipt.analysisNotice?.includes(title));
+    assert.equal(receipt.analysisNotice!.split(habitPlan.goalTitle).length, 2);
+    const replay = await executeAssistantCommand(args);
+    assert.deepEqual(replay, result);
+    assert.equal(presentAnalysisResult(replay, "turn", message).analysisNotice, receipt.analysisNotice);
+    assert.equal(goals.state.goals.at(-1)!.dueDate?.toISOString().slice(0, 10), "2027-04-30");
+    assert.equal(goals.state.goals.at(-1)!.quantityTotal, 30);
+    assert.equal(goals.state.goals.at(-1)!.quantityUnit, "次");
+    assert.equal(goals.state.goals.at(-1)!.progressMode, "quantity");
+    if (!same) assert.equal(goals.state.goals[0]!.quantityTotal, null);
+    assert.equal(receipts.size, 1);
+    assert.equal(goals.state.revisions.length, same ? 1 : 2);
+    if (same) {
+      const existing = goals.state.goals[0]!;
+      existing.nextAction = "用户已经定好的下一步";
+      const next = await executeAssistantCommand({ ...args, requestId: "second" });
+      const repeat = presentAnalysisResult(next, "another-turn", message);
+      assert.equal(existing.nextAction, "用户已经定好的下一步");
+      assert.equal(repeat.linkedGoal?.op, "link");
+      assert.match(repeat.analysisNotice!, /已关联已有成长目标/u);
+      assert.doesNotMatch(repeat.analysisNotice!, /新建|已建立目标/u);
+      assert.equal(goals.state.goals.length, 1);
+      assert.equal(goals.state.links.length, 1);
+    }
+  }
 });
 
 test("morning and afternoon are independent opportunities and a repeat report keeps the same key", () => {
@@ -190,7 +275,7 @@ test("language-derived initiation stays provisional even when its literal statem
 });
 
 test("legacy automatic language records cannot impersonate manual ratings after unrelated edits",()=>{
-  const row={note:"我现在不用提醒就会开始了。",initiationLevel:4,executionLevel:3,
+  const row={note:"我现在不用提醒就会开始了。",initiationLevel:4,executionLevel:3,aiLevel:null as number|null,
     aiConsent:true,aiPromptVersion:"literal-self-report-v1",revision:7,reviewStatus:"user_confirmed",
     createdAt:new Date("2026-12-08T12:00:00Z"),observedAt:new Date("2026-12-08T12:00:00Z"),
     timePrecision:"day",event:null};

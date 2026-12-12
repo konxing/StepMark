@@ -8,22 +8,11 @@ import { requireMatchingAssistantRequest } from "./assistant-receipt";
 import type { JobHandler } from "./model-fit/contracts";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { PendingHabitCreation } from "./assistant-conversation-dependency";
-import type { AssistantResult } from "./assistant-execute";
+import { analysisReceiptFields, type AssistantResult } from "./assistant-execute";
 import { AssistantHabitPlanCatalogError, assistantHabitPlanCatalogFeedbackSchema } from "./assistant-provider";
 
 export function presentAnalysisResult<T extends AssistantResult>(analyzed: T, conversationRequestId: string, message: string) {
-  const wrote = Boolean(analyzed.change || analyzed.goal || analyzed.progress || analyzed.workEvidenceAdded);
-  const needsClarification = analyzed.analysisIntent === "clarify" || analyzed.actionStatus === "needs_clarification";
-  const assent = /^(?:好|好的|可以|行|嗯|同意|就这样|就按这个)[。！!\s]*$/u.test(message);
-  const notice = [analyzed.change ? `已保存${analyzed.change.habitTitle}的记录。` : "",
-    analyzed.goal ? "目标已更新。" : "", analyzed.workEvidenceAdded ? `已记录 ${analyzed.workEvidenceAdded} 条成长证据。` : "",
-    !analyzed.workEvidenceAdded && analyzed.growthEvidence?.status === "duplicate" &&
-      analyzed.conversationHabitContextSource !== "validated_retelling" ? "成长证据已有记录，本次没有重复记录。" : "",
-    needsClarification && !analyzed.change
-      ? `${wrote ? "仍有未保存的部分。" : "本次没有保存新的习惯或目标。"}${analyzed.reply}`
-      : !wrote && assent ? `本次没有保存新的习惯或目标。${analyzed.reply}` : ""].filter(Boolean).join("\n");
-  return { ...analyzed, conversationRequestId,
-    ...(analyzed.progress ? { analysisReply: analyzed.reply } : {}), ...(notice ? { analysisNotice: notice } : {}) };
+  return { ...analyzed, conversationRequestId, ...analysisReceiptFields(analyzed, message) };
 }
 
 async function retainAnalysisWithConversation(db: PrismaClient, userId: string, requestId: string, result: unknown) {

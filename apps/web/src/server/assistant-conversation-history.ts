@@ -101,7 +101,7 @@ function rowMessages(row: HistoryRow): AssistantHistory {
     ? [{ role: "user", text: data.userMessage }, { role: "assistant", text: modelHistoryText(data.reply) }] : [];
 }
 
-function contextAnalysisFact(value: unknown) {
+function contextAnalysisFact(value: unknown, includeGoalContext: boolean) {
   const outcome = contextAnalysisOutcome(value);
   if (outcome.verification === "unconfirmed") return "该轮保存结果尚未确认，不能据此断定已保存或失败。";
   if (outcome.verification === "not_checked") return "该轮结果未在本轮核对，不能据此确认保存情况。";
@@ -114,7 +114,7 @@ function contextAnalysisFact(value: unknown) {
   } else if (outcome.habitContext) facts.push(`已核对「${outcome.habitContext.habitTitle}」关联的已有记录，没有新增习惯写入`);
   else facts.push("该轮没有已确认的新习惯写入");
   if (outcome.habitNeedsClarification) facts.push("习惯反馈仍需澄清，未明确的部分不能视为已保存");
-  if (outcome.goalChange) {
+  if (includeGoalContext && outcome.goalChange) {
     const title = typeof outcome.goalChange.title === "string" ? `「${outcome.goalChange.title}」` : "目标";
     facts.push(outcome.goalChange.op === "create_goal" ? `${title}已建立`
       : outcome.goalChange.op === "record_progress" ? `${title}进展${outcome.goalChange.replayed ? "已核对，未重复累计" : "写入已提交"}`
@@ -126,7 +126,7 @@ function contextAnalysisFact(value: unknown) {
 
 /** Internal state reference, kept separate from original dialogue and queued snapshots. */
 export async function readConversationOutcomes(db: PrismaClient, userId: string, refs: readonly string[] = [],
-  options: { asOf?: Date; excludeRequestId?: string } = {}) {
+  options: { asOf?: Date; excludeRequestId?: string; includeGoalContext?: boolean } = {}) {
   const selectedIds = [...new Set(refs.flatMap(ref => {
     const match = historyRef.exec(ref);
     return match ? [match[1]!] : [];
@@ -140,7 +140,7 @@ export async function readConversationOutcomes(db: PrismaClient, userId: string,
   });
   return { scope: selectedIds.length ? "selected_history_refs" : "recent_state_reference",
     facts: rows.reverse().map((row, index) => `历史第${index + 1}轮：` +
-      contextAnalysisFact((row.result as { analysisReceipt?: unknown } | null)?.analysisReceipt)) };
+      contextAnalysisFact((row.result as { analysisReceipt?: unknown } | null)?.analysisReceipt, options.includeGoalContext !== false)) };
 }
 
 /** Resolve owner-scoped stable references to the complete saved original, never a client prefix. */

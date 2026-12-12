@@ -6,12 +6,13 @@ import {
   type SafeAssistantCommand
 } from "./assistant-command";
 import { readChatAutomaticity } from "./chat-automaticity";
+import type { SafeGoalAction } from "./assistant-goal-command";
 import { enqueueHabitEvidenceResearch, enqueueHabitFitCheck } from "./model-fit/enqueue";
 import {
   MAX_ACTIVE_HABITS
 } from "./habit-service";
 import { habitEstimateStageLabel } from "./habit-estimate-evidence";
-import type { HabitExecutionClock } from "./habit-execution-calendar";
+import { habitExecutionCalendar, type HabitExecutionClock } from "./habit-execution-calendar";
 import { readHabitProgressResults } from "./habit-progress-result";
 import { ApiError } from "./security";
 import { refreshHabitAbilityPractice, replaceHabitAbilityLinks } from "./habit-training-evidence";
@@ -23,6 +24,8 @@ import { groundedHabitInitiationQuote } from "./habit-annotation-grounding";
 
 export type AssistantHabitResult = {
   reply: string;
+  /** A goal already persisted and linked by this habit plan in the same transaction. */
+  linkedGoal?: { op: "create_goal" | "link"; goalId: string; title: string; status: string };
   actionStatus?: "needs_clarification";
   habitContext?: { habitId: string; habitTitle: string; eventId?: string };
   change: null | {
@@ -40,12 +43,18 @@ export type AssistantHabitResult = {
   };
 };
 
+export function linkedGoalReceipt(linked: AssistantHabitResult["linkedGoal"]) {
+  if (!linked) return "";
+  return linked.op === "link" ? `已关联已有成长目标「${linked.title}」。` : `已新建并关联成长目标「${linked.title}」。`;
+}
+
 type HabitAction = {
   tx: Prisma.TransactionClient;
   userId: string;
   localDate: string;
   clock?: HabitExecutionClock | undefined;
   command: SafeAssistantCommand;
+  goalAction?: SafeGoalAction | null;
   message: string;
   model: string;
 };
@@ -69,7 +78,7 @@ export async function executeAssistantHabitAction(
   }
 }
 
-async function createHabit({ tx, userId, command }: HabitAction): Promise<AssistantHabitResult> {
+async function createHabit({ tx, userId, command, goalAction }: HabitAction): Promise<AssistantHabitResult> {
   const existing = await tx.habit.findFirst({
     where: {
       userId,
@@ -91,6 +100,7 @@ async function createHabit({ tx, userId, command }: HabitAction): Promise<Assist
       select: { id: true, title: true }
     }));
   const plan = command.habitPlan;
+  let linkedGoal: AssistantHabitResult["linkedGoal"];
   if (plan) {
     await replaceHabitAbilityLinks(tx, userId, created.id, [{ abilityCode: plan.abilityCode, subdimension: plan.subdimension,
       referenceScope: plan.referenceScope, reason: plan.mechanism.slice(0, 200) }]);
@@ -102,20 +112,37 @@ async function createHabit({ tx, userId, command }: HabitAction): Promise<Assist
     await tx.habitAssociation.update({ where: { habitId_constructCode: { habitId: created.id, constructCode } },
       data: { context: { ...context, plan: { minimumAction: plan.minimumAction, frequency: plan.frequency,
         feedback: plan.feedback, adjustment: plan.adjustment } } } });
-    const previousGoal = await tx.goal.findFirst({ where: { userId, title: plan.goalTitle, archivedAt: null,
-      status: { notIn: ["COMPLETED", "CANCELLED", "ARCHIVED"] } }, select: { id: true, title: true } });
-    const goal = previousGoal ?? await createGoal(tx, userId, { title: plan.goalTitle, goalType: "learning",
-      progressMode: plan.stages?.length ? "staged" : "open", stages: plan.stages ?? [],
-      status: "ACTIVE", description: plan.mechanism, completionCriterion: plan.feedback }, "assistant");
-    if (!await tx.goalLink.findFirst({ where: { goalId: goal.id, targetType: "habit", targetId: created.id } })) {
-      await tx.goalLink.create({ data: { goalId: goal.id, targetType: "habit", targetId: created.id, role: "supports" } });
+    const title = plan.goalTitle.trim();
+    if (command.allowLinkedGoal !== false && title.length >= 2) {
+      const previousGoal = await tx.goal.findFirst({ where: { userId, title, archivedAt: null,
+        status: { notIn: ["COMPLETED", "CANCELLED", "ARCHIVED"] } },
+        select: { id: true, title: true, status: true, nextAction: true } });
+      // Only the separately authorized creation can contribute an explicit
+      // deadline or quantity. The accepted plan owns its stages.
+      const same = goalAction?.op === "create_goal" && goalAction.title === title ? goalAction : null;
+      const quantity = same?.progressMode === "quantity" && same.quantityTotal && same.quantityUnit;
+      const goal = previousGoal ?? await createGoal(tx, userId, { title, goalType: "learning",
+        progressMode: plan.stages?.length ? "staged" : quantity ? "quantity" : "open", stages: plan.stages ?? [],
+        quantityTotal: same?.quantityTotal ?? null, quantityUnit: same?.quantityUnit ?? null, dueDate: same?.dueDate ?? null,
+        status: "ACTIVE", description: plan.mechanism, completionCriterion: plan.feedback }, "assistant");
+      if (!await tx.goalLink.findFirst({ where: { goalId: goal.id, targetType: "habit", targetId: created.id } })) {
+        await tx.goalLink.create({ data: { goalId: goal.id, targetType: "habit", targetId: created.id, role: "supports" } });
+      }
+      if (!previousGoal) {
+        await tx.goal.update({ where: { id: goal.id }, data: { nextAction: plan.minimumAction } });
+      } else if (previousGoal.nextAction === null) {
+        // A concurrent edit after the title lookup must also win.
+        await tx.goal.updateMany({ where: { id: goal.id, userId, nextAction: null }, data: { nextAction: plan.minimumAction } });
+      }
+      linkedGoal = { op: previousGoal ? "link" : "create_goal", goalId: goal.id, title: goal.title, status: goal.status };
     }
-    await tx.goal.update({ where: { id: goal.id }, data: { nextAction: plan.minimumAction } });
   }
+  const linked = linkedGoalReceipt(linkedGoal);
   return {
     reply: existing
-      ? "相同的习惯近期已经建立，没有重复创建。"
-      : `已建立「${created.title}」${plan ? `，并关联成长目标「${plan.goalTitle}」` : ""}。以后直接告诉我实际执行和感受即可。`,
+      ? "相同的习惯近期已经建立，没有重复创建。" + linked
+      : `已建立「${created.title}」。${linked}以后直接告诉我实际执行和感受即可。`,
+    ...(linkedGoal ? { linkedGoal } : {}),
     change: { kind: "habit_created", habitId: created.id, habitTitle: created.title },
     progress: null
   };
@@ -424,7 +451,7 @@ function assistantReflectionData(
 }
 
 async function checkProgress(
-  { tx, userId, clock }: HabitAction,
+  { tx, userId, clock, message, localDate }: HabitAction,
   habitId: string
 ): Promise<AssistantHabitResult> {
   const habit = await tx.habit.findFirst({
@@ -439,11 +466,16 @@ async function checkProgress(
     readChatAutomaticity(tx, habit.id, nowMs)
   ]);
   const status = results.get(habit.id)!;
-  const { completed } = status.execution;
-  const execution =
+  const { completed, today } = status.execution;
+  const asksToday = /今天|今日|今早|今晚/u.test(message);
+  const sameDay = asksToday && habitExecutionCalendar(nowMs, clock).today === localDate;
+  const daily = !asksToday ? "" : !today || !sameDay ? "暂时无法核对提问当天的记录。"
+    : today.eligible === 0 ? "今天暂无已确认的执行机会，不能判断是否漏做。"
+    : `今天已记录 ${today.eligible} 次执行机会，完成 ${today.completed} 次。`;
+  const execution = daily + (
     status.observedCompletionRate === null
       ? "暂无已记录的执行机会。"
-      : `已记录 ${status.eligibleOpportunities} 次执行机会，完成 ${completed} 次（${Math.round(status.observedCompletionRate * 100)}%）。`;
+      : `累计已记录 ${status.eligibleOpportunities} 次执行机会，完成 ${completed} 次（${Math.round(status.observedCompletionRate * 100)}%）。`);
   const feedback =
     status.evidenceCount === 0
       ? "自然启动程度暂无足够的感受证据。"
@@ -464,7 +496,7 @@ async function checkProgress(
   const phase = habitEstimateStageLabel(status);
 
   return {
-    reply: `「${habit.title}」当前阶段：${phase}。${execution}${occurrence}${feedback}${freshness}${chatSignal}${consistency}这是根据实际记录与感受证据形成的探索性进展，不是养成概率。对话估计采用较低权重，AI 感受解释仍待校验；能力变化还需要可比任务的证据。`,
+    reply: `「${habit.title}」${execution}当前处于「${phase}」阶段。${occurrence}${feedback}${freshness}${chatSignal}${consistency}阶段反映目前的记录和感受。对话估计权重较低，仍待验证。判断能力变化还需要可比任务的表现。`,
     change: null,
     progress: {
       habitId: habit.id,
