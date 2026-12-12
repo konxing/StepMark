@@ -306,7 +306,7 @@ function reviewTiming(
     previous !== undefined &&
     latest.level <= 2 &&
     (previous.level - latest.level >= 2 ||
-      ratings.slice(0, 3).every((rating) => rating.level <= 2));
+      (ratings.length >= 3 && ratings.slice(0, 3).every((rating) => rating.level <= 2)));
 
   let reviewReason: HabitProgress["reviewReason"] = "routine_check";
   let baseInterval = 14;

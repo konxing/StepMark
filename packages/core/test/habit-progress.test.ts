@@ -194,6 +194,21 @@ test("a sudden initiation difficulty schedules earlier review without erasing ex
   assert.ok(change.progress>0 && change.completedRepetitions===96);
 });
 
+test("a slow start requires three low rating days unless the last drop is at least two levels", () => {
+  for (const level of [0, 1, 2] as const) {
+    const sameDay = evidence(0, level);
+    const two = base(90, [sameDay, sameDay, evidence(1, level)]);
+    assert.equal(two.evidenceCount, 2);
+    assert.equal(two.reviewReason, "routine_check");
+    assert.equal(Date.parse(two.nextReviewAt!), now + 14 * DAY);
+    const three = base(90, [sameDay, evidence(1, level), evidence(2, level)]);
+    assert.equal(three.reviewReason, "recent_difficulty");
+    assert.equal(Date.parse(three.nextReviewAt!), now + 6 * DAY);
+  }
+  assert.equal(base(90, [evidence(0, 0), evidence(1, 2)]).reviewReason, "recent_difficulty");
+  assert.equal(base(90, [evidence(0, 2), evidence(1, 1)]).reviewReason, "routine_check");
+});
+
 test("missing feedback alone never reduces last-evidenced visual progress",()=>{
   const shared=[evidence(1,4),evidence(13,4),evidence(25,4)];
   const start=base(90,shared);
