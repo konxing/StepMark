@@ -235,8 +235,12 @@ export function groupAbilityGrowthPractices(
         if (availableAtMs === existing.availableAtMs) existing.ambiguous = true;
         continue;
       }
+      // Equal doses may come from different quality/weight combinations.
+      // Keep the larger denominator so a duplicate cannot inflate the dose
+      // allocated to every other target of the same physical exercise.
       if (!existing || effective > existing.effective ||
-        (effective === existing.effective && compareGrowthText(row.habitId, existing.habitId) < 0)) {
+        (effective === existing.effective && (weight > existing.weight ||
+          (weight === existing.weight && compareGrowthText(row.habitId, existing.habitId) < 0)))) {
         episode.targets.set(targetId, { key, protocolId, availableAtMs: existing?.availableAtMs ?? availableAtMs,
           ambiguous: existing?.ambiguous ?? false,
           abilityCode: target.abilityCode, habitId: row.habitId, weight, effective });

@@ -184,6 +184,18 @@ test("the catalog defines behavioral anchors and all ten abilities cold-start wi
   }
 });
 
+test("equal practice doses with different source weights cannot change other targets when reordered", () => {
+  const full = practice("episode", 3);
+  const half = { ...full, targets: full.targets.map(target => ({ ...target, weight: 0.5 })) };
+  const feedback = { ...full, quality: "feedback" as const };
+  const other = practice("episode", 3, "logical_reasoning");
+  const entries = [half, feedback, other];
+  const original = groupAbilityGrowthPractices("thinking", [feedback, other], date(3));
+  assert.deepEqual(groupAbilityGrowthPractices("thinking", entries, date(3)), original);
+  assert.deepEqual(groupAbilityGrowthPractices("thinking", [...entries].reverse(), date(3)), original);
+  assert.equal(replay(baseline, entries, 3).pendingPractice, replay(baseline, [...entries].reverse(), 3).pendingPractice);
+});
+
 test("cold start requires independent tasks, more than one day and directly inspectable material", () => {
   const duplicate = observation("additional-message", 2, { taskId: "b", episodeKey: "b" });
   const traceOnly = baseline.map((row) => ({ ...row, evidenceTier: "traceable_process" as const }));
