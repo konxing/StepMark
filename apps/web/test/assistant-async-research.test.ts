@@ -10,7 +10,7 @@ import { upsertChatMessage, type ChatMessage } from "../src/app/dashboard/assist
 const source = ts.createSourceFile("chat.tsx",readFileSync(new URL("../src/app/dashboard/assistant-chat-panel.tsx",import.meta.url),"utf8"),
   ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
 const names = new Set(["watchAnalysis","watchResearchDecision","stopResearchPolling","validResearchDecision","hasActiveResearch",
-  "attachReceipt","attachResearch"]);
+  "attachReceipt","attachResearch","loadAvailability"]);
 const functions:string[]=[];
 function visit(node:ts.Node) {
   if (ts.isFunctionDeclaration(node) && node.name && names.has(node.name.text)) functions.push(node.getText(source));
@@ -18,9 +18,35 @@ function visit(node:ts.Node) {
 }
 visit(source);
 assert.equal(functions.length,names.size);
-const script=ts.transpileModule(`${functions.join("\n")}\n;({watchAnalysis,watchResearchDecision})`,{
+const script=ts.transpileModule(`${functions.join("\n")}\n;({watchAnalysis,watchResearchDecision,loadAvailability})`,{
   compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}
 }).outputText;
+
+test("a dashboard may only restore the account that rendered the page", async () => {
+  for (const account of ["account-1", "account-2"]) {
+    const preferenceReads: string[] = [], requests: string[] = [];
+    const owner = { current: null };
+    let availability = "", restored: string | null = null;
+    const { loadAvailability } = vm.runInNewContext(script, {
+      pageUserId: "account-1", owner, controller: new AbortController(), assistantEndpoint: "/api/v1/assistant",
+      researchGrantAt: { current: undefined }, defaultPreferences: {}, setPreferences() {},
+      readPreferences(id: string) { preferenceReads.push(id); return {}; },
+      setConsentUser(id: string | null) { restored = id; },
+      setAvailability(state: string) { availability = state; },
+      fetch: async (url: string) => {
+        requests.push(url);
+        return { ok: true, json: async () => ({ userId: account, configured: true }) };
+      }
+    });
+    await loadAvailability();
+    const matches = account === "account-1";
+    assert.deepEqual(preferenceReads, matches ? ["account-1"] : []);
+    assert.equal(requests.length, matches ? 2 : 1);
+    assert.equal(availability, matches ? "ready" : "accountChanged");
+    assert.equal(owner.current, matches ? account : null);
+    assert.equal(restored, matches ? account : null);
+  }
+});
 
 const decision = (status:string) => ({decisionId:"decision-1",outcomes:[{
   status:"queued",jobStatus:status,kind:"request_research",capabilityRef:"learning",targetRef:"habit-1"

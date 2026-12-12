@@ -3,6 +3,9 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
+import { NextRequest } from "next/server";
+import { principalFromRequest } from "../src/server/security";
+import { pageAccountHeaders } from "../src/lib/page-account";
 
 // Run the actual dashboard handlers with controlled fetch completion order.
 const source = ts.createSourceFile("dashboard.tsx", readFileSync(new URL("../src/app/dashboard/dashboard-client.tsx", import.meta.url), "utf8"),
@@ -23,7 +26,7 @@ function page(fetch: (url: string, init?: RequestInit) => Promise<Response>) {
   const state: Record<string, unknown> = {};
   const setters = Object.fromEntries([...script.matchAll(/\bset([A-Z]\w*)\(/g)].map(([, name]) =>
     ["set" + name, (value: unknown) => { state[name!] = typeof value === "function" ? value(state[name!]) : value; }]));
-  const api = vm.runInNewContext(script, { ...setters, fetch, withHabitCalendar: (url: string) => url,
+  const api = vm.runInNewContext(script, { ...setters, fetch, userId: "page-owner", pageAccountHeaders, withHabitCalendar: (url: string) => url,
     useCallback: (fn: unknown) => fn, loadRequest: { current: 0 }, detailRequest: { current: 0 },
     location: { hash: "", assign(url: string) { state.redirect = url; }, replace(url: string) { state.redirect = url; } },
     habitFiltersActive: false, clearHabitFilters() {}, title: "读书", action: "读两页", cue: "",
@@ -34,6 +37,26 @@ function page(fetch: (url: string, init?: RequestInit) => Promise<Response>) {
   return { ...api, state };
 }
 const reply = (id: string) => Response.json({ habits: [{ id }], items: [{ id }], due: [], totalDue: 0, events: [{ id }] });
+
+test("a tab opened before an account switch cannot load another account's habit list or ability scores", async () => {
+  const urls: string[] = [];
+  const view = page(async (url, init) => {
+    urls.push(url);
+    assert.equal(new Headers(init?.headers).get("X-StepMark-Page-User"), "page-owner");
+    return reply("a");
+  });
+  assert.equal(await view.load(), true);
+  assert.ok(urls.some(url => url.startsWith("/api/v1/habits")));
+  for (const path of ["/habits", "/measurement-evidence?view=summary", "/measurement-evidence"]) {
+    const read = (account: string, pageOwner?: string) => principalFromRequest(
+      new NextRequest("https://stepmark.test/api/v1" + path, {
+        headers: pageOwner ? { "X-StepMark-Page-User": pageOwner } : {}
+      }), async () => ({ userId: account, kind: "WEB", email: null }));
+    assert.equal((await read("a", "a")).userId, "a");
+    assert.equal((await read("b")).userId, "b");
+    await assert.rejects(read("b", "a"), /PAGE_ACCOUNT_CHANGED/);
+  }
+});
 
 test("logout only leaves the dashboard after a confirmed receipt, including retries", async () => {
   let attempt = 0;

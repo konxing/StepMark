@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { pageAccountHeaders } from "@/lib/page-account";
 
 import type { AbilityScoreSummary } from "@stepmark/contracts";
 
@@ -100,9 +101,9 @@ export function useAbilityEvidence(userId: string, mode: Mode | null, comparison
       ? "/api/v1/measurement-evidence?view=summary"
       : `/api/v1/measurement-evidence${comparison ? `?comparisonKey=${encodeURIComponent(comparison)}` : ""}`;
 
-    void fetch(endpoint, { cache: "no-store", signal: controller.signal })
+    void fetch(endpoint, { cache: "no-store", headers: pageAccountHeaders(userId), signal: controller.signal })
       .then(async (response) => {
-        if (response.status === 401 && !controller.signal.aborted) {
+        if ((response.status === 401 || response.status === 403) && !controller.signal.aborted) {
           setHome(null);
           setComplete(null);
         }

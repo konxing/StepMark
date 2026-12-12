@@ -21,6 +21,7 @@ import { chatRequestHistory, mergeChatHistory, upsertChatMessage, type ChatMessa
 const assistantEndpoint = "/api/v1/assistant";
 const availabilityLabels = {
   checking: "正在检查 AI 配置",
+  accountChanged: "登录账户已切换。请刷新工作台后再继续对话。",
   ready: "AI 服务已配置",
   unconfigured: "AI 服务未配置",
   unavailable: "暂时无法读取 AI 配置"
@@ -230,11 +231,13 @@ function messageContent(text: string) {
 const researchRequestKey = (owner: string) => `stepmark-assistant-research-request:${owner}`;
 
 export default function AssistantChatPanel({
+  pageUserId,
   visible,
   evidenceHost,
   onReturnToChat,
   onChanged
 }: {
+  pageUserId: string;
   visible: boolean;
   evidenceHost: HTMLElement | null;
   onReturnToChat: () => void;
@@ -472,6 +475,16 @@ export default function AssistantChatPanel({
         ) {
           throw new Error("Assistant status response was invalid");
         }
+        if (controller.signal.aborted) return;
+        // Another tab may have changed the session after the dashboard loaded.
+        // Never combine the page's habits with another account's chat.
+        if (data.userId !== pageUserId) {
+          owner.current = null;
+          setConsentUser(null);
+          setPreferences(defaultPreferences);
+          setAvailability("accountChanged");
+          return;
+        }
         const preferences = readPreferences(data.userId);
         const researchResponse = await fetch("/api/v1/quant/model-ai-consent", {
           cache: "no-store",
@@ -481,9 +494,6 @@ export default function AssistantChatPanel({
           ? await researchResponse.json().catch(() => null) as { granted?: unknown; grantedAt?: unknown } | null
           : null;
         if (controller.signal.aborted) return;
-        if (owner.current && owner.current !== data.userId) {
-          setSelectedPractice(undefined); setGrowthEvidenceTarget(undefined); clearCards();
-        }
         owner.current = data.userId;
         researchGrantAt.current = research?.granted === true && typeof research.grantedAt === "string" ? research.grantedAt : undefined;
         setConsentUser(data.userId);
@@ -498,7 +508,7 @@ export default function AssistantChatPanel({
     }
     void loadAvailability();
     return () => controller.abort();
-  }, [statusCheck]);
+  }, [statusCheck, pageUserId]);
 
   useEffect(() => {
     const userId = consentUser;
@@ -642,6 +652,8 @@ export default function AssistantChatPanel({
     setRetry(null);
     if (!consentUser) setDraft("");
     setHabitFeedback(null);
+    setSelectedPractice(undefined);
+    setGrowthEvidenceTarget(undefined);
     setSelectedGoal(undefined);
     setRequestedGoal(undefined);
     setBusy(false);
@@ -666,7 +678,8 @@ export default function AssistantChatPanel({
       cache: "no-store", signal: controller.signal
     }).then(async (response) => {
       if (!response.ok) return;
-      const body = await response.json() as { decision?: unknown };
+      const body = await response.json() as { userId?: string; decision?: unknown };
+      if (body.userId !== consentUser) return;
       if (!controller.signal.aborted && researchAllowed.current && !activeRequest.current && !researchPoll.current) {
         void watchResearchDecision(requestId, body.decision, consentUser);
       }
@@ -716,7 +729,7 @@ export default function AssistantChatPanel({
     event.preventDefault();
     const rawDraft = draft.trim();
     const message = retry?.body.message ?? feedbackPrefix + rawDraft;
-    if (busy || dictating || activeRequest.current || !consentUser || owner.current !== consentUser ||
+    if (busy || dictating || activeRequest.current || !consentUser || owner.current !== consentUser || draftOwner !== consentUser ||
         (!retry && (!rawDraft || message.length > 16000 || availability !== "ready" || !consent))) return;
 
     const permissions = { userId: consentUser, ...preferences, researchGrantAt: researchGrantAt.current };
@@ -895,7 +908,7 @@ export default function AssistantChatPanel({
   const feedbackPrefix = habitFeedback ? "关于习惯「" + habitFeedback + "」的近况：\n" : "";
   const feedbackTooLong = Boolean(habitFeedback && feedbackPrefix.length + draft.trim().length > 16000);
   const canSend =
-    Boolean(consentUser) &&
+    Boolean(consentUser) && draftOwner === consentUser &&
     !busy &&
     !dictating &&
     (retry !== null || (availability === "ready" && consent && !feedbackTooLong && draft.trim().length >= 1));
@@ -972,6 +985,9 @@ export default function AssistantChatPanel({
           {availability !== "ready" && (
             <div className="assistant-connection" data-state={availability}>
               <p role="status">{availabilityLabels[availability]}</p>
+              {availability === "accountChanged" && (
+                <button type="button" className="text-button" onClick={() => window.location.reload()}>刷新工作台</button>
+              )}
               {(availability === "unconfigured" || availability === "unavailable") && (
                 <div className="assistant-inline-actions">
                   <button type="button" className="text-button" onClick={checkAvailability}>

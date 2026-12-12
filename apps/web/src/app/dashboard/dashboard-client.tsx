@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { withHabitCalendar } from "./habit-calendar-query";
+import { pageAccountHeaders } from "@/lib/page-account";
 import AbilitySummary, { defaultHomeAbilities } from "./ability-summary";
 import AssistantChatPanel from "./assistant-chat-panel";
 import CapabilityCoachPanel from "./capability-coach-panel";
@@ -202,7 +203,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
     const request = ++loadRequest.current;
     const current = () => request === loadRequest.current;
     async function read<T>(url: string): Promise<T> {
-      const response = await fetch(url, { cache: "no-store" });
+      const response = await fetch(url, { cache: "no-store", headers: pageAccountHeaders(userId) });
       if (response.status === 401 && current()) location.assign("/login");
       if (!response.ok) throw new Error("LOAD_FAILED");
       return response.json();
@@ -241,7 +242,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
       setHabitError(true);
       return false;
     }
-  }, [clearHabitFilters]);
+  }, [clearHabitFilters, userId]);
 
   useEffect(() => {
     void load();
@@ -291,6 +292,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
   }, [focusComposer]);
 
   function writeFailure(action: string, status?: number) {
+    if (status === 403) return `${action}未保存，请刷新工作台并确认登录账户。`;
     return status && status >= 400 && status < 500 && status !== 408
       ? `${action}未保存，请核对输入和登录状态。`
       : `${action}结果未确认，请先刷新核对，避免重复提交。`;
@@ -304,7 +306,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
     try {
       const res = await fetch("/api/v1/habits", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...pageAccountHeaders(userId), "Content-Type": "application/json" },
         body: JSON.stringify({ title, action, cue: cue || undefined })
       });
       if (!res.ok) {
@@ -334,7 +336,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
     try {
       const res = await fetch("/api/v1/observations", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...pageAccountHeaders(userId), "Content-Type": "application/json" },
         body: JSON.stringify({
           habitId,
           opportunityKey: `daily:${today}`,
@@ -374,7 +376,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
     try {
       const response = await fetch(
         "/api/v1/observations/" + encodeURIComponent(eventId) + "?offset=" + offset,
-        { cache: "no-store" }
+        { cache: "no-store", headers: pageAccountHeaders(userId) }
       );
       if (!response.ok) throw new Error("HISTORY_FAILED");
       const body = (await response.json()) as {
@@ -403,7 +405,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
     try {
       const res = await fetch("/api/v1/observations/" + encodeURIComponent(event.id), {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...pageAccountHeaders(userId), "Content-Type": "application/json" },
         body: JSON.stringify({ expectedRevision: event.revision, eligible, completed })
       });
       if (!res.ok) {
@@ -443,8 +445,8 @@ export default function DashboardClient({ email, userId }: { email: string; user
     const request = ++detailRequest.current;
     try {
       const [insightResponse, eventResponse] = await Promise.all([
-        fetch(`/api/v1/habits/${encodeURIComponent(id)}/insights`, { cache: "no-store" }),
-        fetch("/api/v1/observations?habitId=" + encodeURIComponent(id), { cache: "no-store" })
+        fetch(`/api/v1/habits/${encodeURIComponent(id)}/insights`, { cache: "no-store", headers: pageAccountHeaders(userId) }),
+        fetch("/api/v1/observations?habitId=" + encodeURIComponent(id), { cache: "no-store", headers: pageAccountHeaders(userId) })
       ]);
       if (!insightResponse.ok || !eventResponse.ok) throw new Error();
       const [report, history] = await Promise.all([
@@ -613,6 +615,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
               />
             )}
             <AssistantChatPanel
+              pageUserId={userId}
               visible={view === "assistant"}
               evidenceHost={evidenceHost}
               onReturnToChat={showComposer}

@@ -3,6 +3,7 @@ import { isIP } from "node:net";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import type { z } from "zod";
+import { pageAccountHeader } from "../lib/page-account";
 import { getDb } from "./db";
 import { usesWindowsLocalOrigin } from "./local-origin";
 import { DESKTOP_TOKEN_PREFIX, desktopAccessAllowed, desktopTokenScope } from "./desktop-access";
@@ -229,6 +230,8 @@ export async function principalFromRequest(
   }
   const p = await authenticate(request.cookies.get(SESSION_COOKIE)?.value, "WEB");
   if (!p) throw new ApiError(401, "UNAUTHENTICATED");
+  const pageOwner = request.headers.get(pageAccountHeader);
+  if (pageOwner !== null && pageOwner !== p.userId) throw new ApiError(403, "PAGE_ACCOUNT_CHANGED");
   return p;
 }
 export async function issueSession(userId: string, kind: "WEB"|"WECHAT"): Promise<{token:string; expiresAt:Date}> {
