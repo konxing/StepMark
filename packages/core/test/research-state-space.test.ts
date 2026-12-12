@@ -12,6 +12,49 @@ import {
 
 const DAY = 86_400_000;
 const params = { q: 0.05, discrimination: 1.2, thresholds: [-1.5, -0.5, 0.5, 1.5] as const };
+const reading = (day: number, level: 0 | 1 | 2 | 3 | 4 | null, personId = "a") => ({
+  personId, atMs: day * DAY, level
+});
+
+test("holdout forbids same-person time overlap without imposing another person's calendar", () => {
+  for (const cutoff of [3, 4]) {
+    assert.throws(() => filterOrdinalStateSpaceHoldout(
+      [reading(cutoff, 4)], [reading(5, 2), reading(3, 1)], params
+    ), RangeError);
+  }
+  const testRows = [reading(3, 2)];
+  assert.deepEqual(
+    filterOrdinalStateSpaceHoldout([reading(5, 4, "b")], testRows, params),
+    filterOrdinalStateSpace(testRows, params)
+  );
+});
+
+test("reordering training data cannot change any prediction, including the simple baselines", () => {
+  const train = [reading(1, 0), reading(2, 4), reading(3, null)];
+  const future = [reading(4, 1), reading(5, 2)];
+  assert.deepEqual(
+    filterOrdinalStateSpaceHoldout([...train].reverse(), future, params),
+    filterOrdinalStateSpace([...train, ...future], params).slice(-2)
+  );
+});
+
+test("concurrent tasks each have a target and share a prior, regardless of arrival order", () => {
+  const rows = [reading(1, 2), reading(2, 4), reading(2, 0), reading(2, 4), reading(3, 3)];
+  const filtered = filterOrdinalStateSpace(rows, params);
+  assert.equal(filtered.length, rows.length);
+  assert.deepEqual(filtered.map(row => row.actualLevel), rows.map(row => row.level));
+  for (const row of filtered.slice(2, 4)) {
+    assert.deepEqual(row.probabilities, filtered[1]!.probabilities);
+    assert.deepEqual(row.baselineProbabilities, filtered[1]!.baselineProbabilities);
+  }
+  const shuffled = [rows[2]!, rows[1]!, rows[0]!, rows[3]!];
+  assert.deepEqual(
+    filterOrdinalStateSpaceHoldout(shuffled, rows.slice(4), params),
+    filtered.slice(4)
+  );
+  assert.notDeepEqual(filterOrdinalStateSpace([...rows.slice(0, 3), rows[4]!], params).at(-1)!.probabilities,
+    filtered.at(-1)!.probabilities);
+});
 
 test("ordinal state-space simulation is deterministic", () => {
   const first = simulateOrdinalStateSpace({ persons: 5, days: 20, seed: 42, ...params });
@@ -69,4 +112,12 @@ test("dynamic IRT uses item-specific observation parameters", () => {
   const filtered = filterDynamicIrt(rows, { q: 0.05, items });
   assert.equal(filtered.length, rows.length);
   assert.ok(filtered.every((row) => row.probabilities.length === 5));
+
+  const easy = { ...reading(1, 4), itemIndex: 0 };
+  const hard = { ...reading(1, 4), itemIndex: 1 };
+  const next = { ...reading(2, 1), itemIndex: 1 };
+  const paired = filterDynamicIrt([easy, hard, next], { q: 0.05, items });
+  const reversed = filterDynamicIrt([hard, easy, next], { q: 0.05, items });
+  assert.notDeepEqual(paired[0]!.probabilities, paired[1]!.probabilities);
+  assert.deepEqual([paired[1], paired[0], paired[2]], reversed);
 });

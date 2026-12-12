@@ -131,6 +131,8 @@ function ewma(values: readonly number[]): number {
   return value;
 }
 
+type FilterState = { mean: number; variance: number; previousAt: number; history: number[] };
+
 function filterRows(
   rows: readonly OrdinalStateSpaceRow[],
   q: number,
@@ -138,10 +140,7 @@ function filterRows(
     discrimination: number;
     thresholds: readonly number[];
   },
-  initialStates?: ReadonlyMap<
-    string,
-    { mean: number; variance: number; previousAt: number; history: number[] }
-  >
+  states?: Map<string, FilterState>
 ): FilteredStateSpaceRow[] {
   if (!Number.isFinite(q) || q < 0 || rows.length > 100000)
     throw new RangeError("invalid filter input");
@@ -162,46 +161,59 @@ function filterRows(
   const output: FilteredStateSpaceRow[] = [];
   for (const [personId, group] of groups) {
     group.sort((a, b) => a.atMs - b.atMs);
-    const initial = initialStates?.get(personId);
+    const initial = states?.get(personId);
+    if (initial && group[0]!.atMs <= initial.previousAt)
+      throw new RangeError("holdout must follow training for the same participant");
     let mean = initial?.mean ?? 0;
     let variance = initial?.variance ?? 1;
     let previousAt: number | null = initial?.previousAt ?? null;
     const history: number[] = [...(initial?.history ?? [])];
-    for (const row of group) {
+    for (let start = 0; start < group.length;) {
+      const atMs = group[start]!.atMs;
+      let end = start + 1;
+      while (end < group.length && group[end]!.atMs === atMs) end++;
+      const batch = group.slice(start, end).map(row => ({
+        row, item: observation(row),
+        itemIndex: "itemIndex" in row && typeof row.itemIndex === "number" ? row.itemIndex : 0
+      }));
       if (previousAt !== null) {
-        variance += q * Math.max(0, (row.atMs - previousAt) / DAY);
+        variance += q * ((atMs - previousAt) / DAY);
       }
-      const item = observation(row);
-      const predicted = probabilities(mean, item.discrimination, item.thresholds);
+      // Concurrent items are separate targets. Forecast all from the same prior,
+      // then update the posterior once with their joint likelihood.
+      const priorMean = mean;
       const lastTheta = history.length ? history.at(-1)! - 2 : 0;
       const medianTheta = history.length ? median(history) - 2 : 0;
       const ewmaTheta = history.length ? ewma(history) - 2 : 0;
-      if (row.level !== null) {
+      const observed = batch.filter(({ row }) => row.level !== null);
+      if (observed.length) {
+        // Deterministic summation without changing the item order in the output.
+        observed.sort((a, b) => a.row.level! - b.row.level! || a.itemIndex - b.itemIndex);
         const sd = Math.sqrt(Math.max(variance, 0.0025));
-        const logPrior = GRID.map((value) => -0.5 * ((value - mean) / sd) ** 2);
-        const logLike = GRID.map((value) =>
-          Math.log(
-            Math.max(
-              gradedResponseProbability(row.level!, value, item.discrimination, item.thresholds),
-              1e-300
-            )
-          )
-        );
-        const maximum = Math.max(...logPrior.map((value, index) => value + logLike[index]!));
-        const weights = logPrior.map((value, index) => Math.exp(value + logLike[index]! - maximum));
+        const logWeights = GRID.map(value => {
+          let logWeight = -0.5 * ((value - priorMean) / sd) ** 2;
+          for (const { row, item } of observed) {
+            const probability = gradedResponseProbability(row.level!, value, item.discrimination, item.thresholds);
+            logWeight += Math.log(Math.max(probability, 1e-300));
+          }
+          return logWeight;
+        });
+        const maximum = Math.max(...logWeights);
+        const weights = logWeights.map(value => Math.exp(value - maximum));
         const total = weights.reduce((sum, value) => sum + value, 0);
         mean = GRID.reduce((sum, value, index) => sum + (value * weights[index]!) / total, 0);
         variance = GRID.reduce(
           (sum, value, index) => sum + (weights[index]! / total) * (value - mean) ** 2,
           0
         );
-        history.push(row.level);
+        // One observation time gives the simple forecasters one update.
+        history.push(observed.reduce((sum, { row }) => sum + row.level!, 0) / observed.length);
       }
-      output.push({
+      for (const { row, item } of batch) output.push({
         personId,
         atMs: row.atMs,
         actualLevel: row.level,
-        probabilities: predicted,
+        probabilities: probabilities(priorMean, item.discrimination, item.thresholds),
         baselineProbabilities: {
           last: probabilities(lastTheta, item.discrimination, item.thresholds),
           median: probabilities(medianTheta, item.discrimination, item.thresholds),
@@ -210,8 +222,10 @@ function filterRows(
         mean,
         variance
       });
-      previousAt = row.atMs;
+      previousAt = atMs;
+      start = end;
     }
+    states?.set(personId, { mean, variance, previousAt: previousAt!, history });
   }
   return output;
 }
@@ -264,35 +278,9 @@ export function filterOrdinalStateSpaceHoldout(
   parameters: StateSpaceParameters
 ): FilteredStateSpaceRow[] {
   validateParameters(parameters);
-  const filteredTrain = filterOrdinalStateSpace(trainRows, parameters);
-  const historyByPerson = new Map<string, number[]>();
-  for (const row of trainRows) {
-    if (row.level === null) continue;
-    const history = historyByPerson.get(row.personId) ?? [];
-    history.push(row.level);
-    historyByPerson.set(row.personId, history);
-  }
-  const initialStates = new Map<
-    string,
-    { mean: number; variance: number; previousAt: number; history: number[] }
-  >();
-  for (const row of filteredTrain) {
-    initialStates.set(row.personId, {
-      mean: row.mean,
-      variance: row.variance,
-      previousAt: row.atMs,
-      history: historyByPerson.get(row.personId) ?? []
-    });
-  }
-  return filterRows(
-    testRows,
-    parameters.q,
-    () => ({
-      discrimination: parameters.discrimination,
-      thresholds: parameters.thresholds
-    }),
-    initialStates
-  );
+  const states = new Map<string, FilterState>();
+  filterRows(trainRows, parameters.q, () => parameters, states);
+  return filterRows(testRows, parameters.q, () => parameters, states);
 }
 
 export function simulateDynamicIrt(input: {
