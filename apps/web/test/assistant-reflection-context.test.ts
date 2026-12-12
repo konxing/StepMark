@@ -220,7 +220,10 @@ test("a date-only amendment cannot select a different occurrence or invent a com
   const correction = resolve([today]);
   for (const action of [correction, authorizeAssistantCommand(proposal, message, [habit], history)]) {
     assert.equal(requireHabitRecordingConsent(action, false, text).intent, "clarify");
-    assert.equal(requireHabitRecordingConsent(action, true, "不要记录").intent, "clarify");
+    for (const refusal of ["不要记录", "今天做了，先别记了", "今天做了，不用记了", "今天做了，暂时不记录"]) {
+      assert.equal(requireHabitRecordingConsent(action, true, refusal).intent, "clarify", refusal);
+    }
+    assert.equal(requireHabitRecordingConsent(action, true, "今天做了，不用记住步骤也能开始"), action);
     assert.equal(requireHabitRecordingConsent(action, true, text), action);
   }
   for (const [source, destination] of [[null, null], [today, { ...event, id: owner }]]) {
