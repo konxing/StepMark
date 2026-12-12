@@ -184,12 +184,14 @@ function incorporateObservation(
 }
 
 function currentScope(input: AbilityGrowthReplayInput, tracks: readonly AbilityGrowthTrack[]): AbilityGrowthScope | null {
-  if (input.displayScope && (!input.assessmentProtocolId ||
-    input.displayScope.assessmentProtocolId === input.assessmentProtocolId)) return input.displayScope;
   if (input.assessmentProtocolId) tracks = tracks.filter((track) => track.assessmentProtocolId === input.assessmentProtocolId);
   const preferred = abilityCatalog[input.abilityCode].preferredReferenceScope;
   const scored = tracks.filter((track) => track.initializedAt !== null);
   const candidates = scored.length ? scored : [...tracks];
+  // Replay receives an earlier snapshot's default. Corrections can remove its
+  // last score. Explicit user selections are handled by summarizeAbilityGrowth.
+  const prior = input.displayScope;
+  if (prior && candidates.some(track => abilityGrowthScopeKey(track) === abilityGrowthScopeKey(prior))) return scopeOf(prior);
   const earliest = [...candidates].sort((a, b) =>
     compareGrowthText(a.initializedAt ?? a.lastPerformanceAt, b.initializedAt ?? b.lastPerformanceAt) ||
     Number(b.referenceScope === preferred && b.rubricVersion === abilityGrowthRubricVersion &&
@@ -308,12 +310,11 @@ export function replayAbilityGrowth(input: AbilityGrowthReplayInput): AbilityGro
     };
   }).sort((a, b) => compareGrowthText(a.key, b.key));
   const displayScope = currentScope(input, result);
-  const displaySubdimension = input.displaySubdimension ?? (
-    displayScope && result
-      .filter((track) => track.initializedAt !== null && abilityGrowthScopeKey(track) === abilityGrowthScopeKey(displayScope))
-      .sort((a, b) => compareGrowthText(a.initializedAt!, b.initializedAt!) || compareGrowthText(a.subdimension, b.subdimension))[0]
-      ?.subdimension
-  ) ?? null;
+  const visible = displayScope ? result.filter(track => track.initializedAt !== null &&
+    abilityGrowthScopeKey(track) === abilityGrowthScopeKey(displayScope)) : [];
+  const displaySubdimension = visible.find(track => track.subdimension === input.displaySubdimension)?.subdimension ??
+    visible.sort((a, b) => compareGrowthText(a.initializedAt!, b.initializedAt!) ||
+      compareGrowthText(a.subdimension, b.subdimension))[0]?.subdimension ?? null;
   return {
     formatVersion: 1, abilityCode: input.abilityCode, modelVersion: abilityGrowthModelVersion,
     catalogVersion: abilityGrowthCatalogVersion, parameters, evidenceThrough, tracks: result,

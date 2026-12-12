@@ -52,6 +52,45 @@ test("assessor changes keep separate tracks and cannot borrow old cold-start evi
   assert.equal(summarizeAbilityGrowth(starting, date(2)).delta.comparable, false);
 });
 
+test("replay forgets a retired assessor's unavailable dimension, including during cold start", () => {
+  const old = baseline.map(row => ({ ...row, assessmentProtocolId: "old" }));
+  const prior = replayAbilityGrowth({ abilityCode: "thinking", observations: old, practices: [],
+    throughDate: date(2), assessmentProtocolId: "old" });
+  const current = baseline.map(row => ({ ...row, assessmentProtocolId: "new", subdimension: "logical_reasoning" }));
+  const switchTo = (rows: AbilityGrowthObservation[]) => replayAbilityGrowth({
+    abilityCode: "thinking", observations: [...old, ...rows], practices: [], throughDate: date(2),
+    assessmentProtocolId: "new", displayScope: prior.displayScope, displaySubdimension: prior.displaySubdimension
+  });
+  const starting = switchTo(current.slice(0, 1));
+  assert.equal(starting.displaySubdimension, null);
+  assert.equal(pointsAt(starting), null);
+  const scored = switchTo(current);
+  assert.equal(scored.displayScope?.assessmentProtocolId, "new");
+  assert.equal(scored.displaySubdimension, "logical_reasoning");
+  assert.equal(summarizeAbilityGrowth(scored, date(2)).displayedTrack?.subdimension, scored.displaySubdimension);
+});
+
+test("a saved default follows a valid score while an explicit sparse selection stays unscored", () => {
+  const later = baseline.map((_, i) => observation("logical-" + i, i + 3, { subdimension: "logical_reasoning" }));
+  const remembered = { displayScope: scope, displaySubdimension: "logical_reasoning" };
+  const resume = (rows: AbilityGrowthObservation[]) => replayAbilityGrowth({
+    abilityCode: "thinking", observations: [...baseline, ...rows], practices: [], throughDate: date(5), ...remembered
+  });
+  assert.equal(resume(later).displaySubdimension, "logical_reasoning", "retain a valid preference over an earlier score");
+  const corrected = resume(later.slice(0, 1));
+  assert.equal(corrected.displaySubdimension, "hypothesis_testing");
+  assert.equal(summarizeAbilityGrowth(corrected, date(5), later[0]!).displayedTrack, null);
+});
+
+test("a removed default scope cannot hide another scored scope or override explicit viewing conditions", () => {
+  const removed = { ...scope, assistance: "ai_assisted" as const };
+  const state = replayAbilityGrowth({ abilityCode: "thinking", observations: baseline, practices: [],
+    throughDate: date(2), displayScope: removed, displaySubdimension: "hypothesis_testing" });
+  assert.equal(state.displayScope?.assistance, "independent");
+  assert.equal(pointsAt(state), 75);
+  assert.equal(summarizeAbilityGrowth(state, date(2), removed).displayedTrack, null);
+});
+
 test("archived practice predictions do not consume the current assessor's bounded budget", () => {
   const oldRows = baseline.map((row) => ({ ...row, assessmentProtocolId: "old", level: 2 as const }));
   const newRows = baseline.map((row, i) => ({ ...row, id: `new-${row.id}`, taskId: `new-${row.id}`, episodeKey: `new-${row.id}`,
