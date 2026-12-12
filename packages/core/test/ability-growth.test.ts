@@ -263,6 +263,16 @@ test("weekly performance change excludes the separate unverified practice contri
   assert.deepEqual(summarizeAbilityGrowth(replay(observations, [], 11), date(11)).delta, summary.delta);
 });
 
+test("missing context does not count as a second independent context for established evidence", () => {
+  for (const absent of ["unknown", "legacy", " "]) {
+    const rows = Array.from({ length: 12 }, (_, i) =>
+      observation("work-" + i, i * 3, { taskContext: i % 2 === 0 ? "analysis" : absent }));
+    const track = replay(rows, [], 33).tracks[0]!;
+    assert.equal(track.performanceBase, 75);
+    assert.equal(track.evidenceStatus, "forming");
+  }
+});
+
 test("repeated comparable performances usually stabilize a track while new results can revise it", () => {
   const consistent = Array.from({ length: 12 }, (_, index) =>
     observation(`consistent-${index}`, 3 * index, { taskContext: index % 2 === 0 ? "analysis" : "debugging" }));

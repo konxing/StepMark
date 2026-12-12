@@ -73,6 +73,11 @@ export function compareGrowthText(left: string, right: string): number {
   return left === right ? 0 : left < right ? -1 : 1;
 }
 
+/** Missing context is neither a separate context nor proof of a match. */
+export function knownAbilityTaskContext(context: string): boolean {
+  return Boolean(context?.trim()) && !/^(legacy|unknown)$/iu.test(context.trim());
+}
+
 export function abilityGrowthScopeKey(scope: AbilityGrowthScope): string {
   return JSON.stringify([scope.rubricVersion, scope.difficulty, scope.assistance, scope.referenceScope,
     scope.assessmentProtocolId ?? "legacy:unattributed"]);

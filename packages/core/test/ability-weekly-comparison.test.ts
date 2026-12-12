@@ -88,3 +88,15 @@ test("an older saved snapshot keeps its score and must not resurrect the old tre
   assert.deepEqual(summary.displayedTrack, score);
   assert.equal(summary.weeklyComparison, null);
 });
+
+test("an unknown task context cannot establish a matched week even in a saved snapshot", () => {
+  const all = [...rows("SSSS", [7, 13], "prior", [2, 0]), ...rows("SSSS", [0, 6], "recent", [3, 0])];
+  for (const taskContext of ["unknown", "legacy", " "]) {
+    const unclear = compare(all.map(row => ({ ...row, taskContext })));
+    assert.equal(unclear.weeklyComparison, null);
+    assert.equal(unclear.displayedTrack?.score, compare(all).displayedTrack?.score);
+    const saved = replay(all);
+    for (const day of saved.tracks[0]!.weeklyEvidence!) day.taskContext = taskContext;
+    assert.equal(summarizeAbilityGrowth(saved, today).delta.value, null);
+  }
+});

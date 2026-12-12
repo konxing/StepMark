@@ -4,7 +4,7 @@ import {
 } from "./ability-catalog.ts";
 import {
   abilityGrowthDateIndex, abilityGrowthScopeKey, compareGrowthText,
-  groupAbilityGrowthObservations, groupAbilityGrowthPractices, growthMedian,
+  groupAbilityGrowthObservations, groupAbilityGrowthPractices, growthMedian, knownAbilityTaskContext,
   type AbilityGrowthDailyObservation, type AbilityGrowthEvidenceTier, type AbilityGrowthObservation,
   type AbilityGrowthPractice, type AbilityGrowthScope, type AbilityGrowthSupport, type AbilityGrowthTrackKey
 } from "./ability-growth-input.ts";
@@ -330,7 +330,7 @@ function established(track: AbilityGrowthTrack, asOfDate: string, parameters: Ab
   return recent.reduce((sum, day) => sum + day.count, 0) >= establishedCriteria.minimumTasks &&
     gap(recent[0]!.localDate, recent.at(-1)!.localDate) >= establishedCriteria.minimumSpanDays &&
     recent.some((day) => day.directEvidence) && track.inconsistentDays < 2 &&
-    new Set(recent.flatMap((day) => day.contexts)).size >= establishedCriteria.minimumContexts &&
+    new Set(recent.flatMap((day) => day.contexts).filter(knownAbilityTaskContext)).size >= establishedCriteria.minimumContexts &&
     Math.sqrt(abilityGrowthVarianceAt(track, asOfDate, parameters)!) <= establishedCriteria.maximumStandardDeviation;
 }
 

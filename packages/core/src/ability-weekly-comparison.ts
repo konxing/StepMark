@@ -1,4 +1,5 @@
-import { abilityGrowthDateIndex, growthMedian, type AbilityGrowthDailyObservation, type AbilityWeeklyTaskForm } from "./ability-growth-input.ts";
+import { abilityGrowthDateIndex, growthMedian, knownAbilityTaskContext,
+  type AbilityGrowthDailyObservation, type AbilityWeeklyTaskForm } from "./ability-growth-input.ts";
 
 export const weeklyTaskFormLabels = {
   short_answer: "短答题",
@@ -31,8 +32,8 @@ export function summarizeAbilityWeeklyDay(day: AbilityGrowthDailyObservation): A
   const groups = new Map<string, { taskForm: AbilityWeeklyTaskForm; taskContext: string;
     evidenceTier: AbilityWeeklyEvidenceDay["evidenceTier"]; scores: number[] }>();
   for (const row of day.rows) {
-    if (!row.weeklyTaskForm || !Object.hasOwn(weeklyTaskFormLabels, row.weeklyTaskForm) || !row.taskContext ||
-      row.taskContext === "legacy" || row.level === null) continue;
+    if (!row.weeklyTaskForm || !Object.hasOwn(weeklyTaskFormLabels, row.weeklyTaskForm) ||
+      !knownAbilityTaskContext(row.taskContext) || row.level === null) continue;
     const key = JSON.stringify([row.weeklyTaskForm, row.taskContext, row.evidenceTier]);
     const group = groups.get(key) ?? { taskForm: row.weeklyTaskForm, taskContext: row.taskContext,
       evidenceTier: row.evidenceTier, scores: [] };
@@ -54,7 +55,8 @@ export function compareAbilityWeeks(tracks: readonly { weeklyEvidence?: readonly
     const groups = new Map<string, { form: AbilityWeeklyTaskForm; recent: AbilityWeeklyEvidenceDay[]; prior: AbilityWeeklyEvidenceDay[] }>();
     for (const day of weeklyEvidence ?? []) {
       const age = today - abilityGrowthDateIndex(day.localDate);
-      if (!(age >= 0 && age < 14) || !Object.hasOwn(weeklyTaskFormLabels, day.taskForm)) continue;
+      if (!(age >= 0 && age < 14) || !Object.hasOwn(weeklyTaskFormLabels, day.taskForm) ||
+        !knownAbilityTaskContext(day.taskContext)) continue;
       const key = JSON.stringify([day.taskForm, day.taskContext, day.evidenceTier]);
       const group = groups.get(key) ?? { form: day.taskForm, recent: [], prior: [] };
       (age < 7 ? group.recent : group.prior).push(day);
