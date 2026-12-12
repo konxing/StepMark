@@ -58,11 +58,11 @@ export function assessWithinUserGrowth(abilityCode: AbilityCode, input: GrowthIn
       row.availableAtMs !== null && row.availableAtMs < cutoff && !episodes.has(row.episodeKey) && !tasks.has(row.taskId));
     // Use the winners as of this cutoff. A task from another form is still
     // scored work, so removing it must not open a practice slot for it.
-    const asOf = groupAbilityGrowthObservations(abilityCode, known, availableDate);
-    const observations = asOf.flatMap(day => day.key !== track.key ? day.rows : day.rows.filter(row => {
-      episodes.add(row.episodeKey);
-      return condition(row) === series;
-    }));
+    const assessed = new Map<string, Set<string>>();
+    const asOf = groupAbilityGrowthObservations(abilityCode, known, availableDate, assessed);
+    for (const episode of assessed.get(track.key) ?? []) episodes.add(episode);
+    const observations = asOf.flatMap(day => day.key !== track.key ? day.rows :
+      day.rows.filter(row => condition(row) === series));
     const practices = input.practices.filter(row => row.localDate < target.localDate && row.availableAtMs < cutoff &&
       !episodes.has(row.episodeKey));
     const forecast = nextObservedForecast(groupAbilityGrowthObservations(abilityCode, observations, availableDate)
@@ -127,7 +127,7 @@ export function assessWithinUserGrowth(abilityCode: AbilityCode, input: GrowthIn
     evaluationStatus: "retrospective_forward_replay", productionFormulaChanged: false,
     assessmentProtocolId: track?.assessmentProtocolId ?? "legacy:unattributed",
     first, last, span, targetCount: eligible.length, practicePairs, trainingPairs, candidates, holdout, admission, online,
-    matchedForm: lastRows[0]?.weeklyTaskForm ?? null, comparisonPolicy: "matched-context-v2",
+    matchedForm: lastRows[0]?.weeklyTaskForm ?? null, comparisonPolicy: "matched-context-v3",
     selectionRule: { version: "practice-gain-training-mae-v1", practiceGains: [...practiceGains],
       tieBreak: "smaller_gain", holdoutRecords: 8, currentModelVersion: state.modelVersion,
       parameterSource: "current_growth_snapshot_not_historical_deployment_log", currentParameters: { ...state.parameters },

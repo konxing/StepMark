@@ -38,7 +38,7 @@ const reviewTargets = z.object({ abilityCodes: z.array(z.enum(abilityCodes)) });
 const reviewOutcome = z.object({ assessmentCount: z.number().int().nonnegative(),
   assessmentNotice: z.object({ code: z.string().max(80), message: z.string().max(240) }).nullable() });
 const validationMetrics = z.object({ mode: z.literal("within_user"), inputRevisionHash: z.string(), comparisonKey: z.string().nullable(), targetCount: z.number(),
-  comparisonPolicy: z.literal("matched-context-v2"),
+  comparisonPolicy: z.literal("matched-context-v3"),
   online: onlineCheck.nullable(), matchedForm: z.enum(["short_answer", "multi_source_analysis"]).nullable(),
   practicePairs: z.number(), supported: z.boolean(),
   holdout: z.object({ legacyMedian: mae, noPractice: mae, engineeringPrior: mae,

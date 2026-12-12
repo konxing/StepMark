@@ -133,6 +133,21 @@ test("filtering a context cannot resurrect superseded work or turn other scored 
   assert.equal(result.online?.currentMae, 0);
 });
 
+test("disputed scores cannot reappear as successful practice pairs inside a replay", () => {
+  const data = growthHistory(40, 3);
+  const conflicts = data.practices.slice(0, -1).flatMap((practice, i) => ([0, 4] as const).map(level => ({
+    ...data.observations[i]!, level, id: practice.id + "-" + level, taskId: practice.id,
+    episodeKey: practice.episodeKey, availableAtMs: practice.availableAtMs, localDate: practice.localDate
+  })));
+  const input = { ...data, observations: [...data.observations, ...conflicts] };
+  const state = replayAbilityGrowth({ abilityCode: "thinking", ...input });
+  const result = assessWithinUserGrowth("thinking", input, state, null);
+  assert.ok(result.online);
+  assert.equal(result.practicePairs, 0);
+  assert.equal(result.selectedGain, null);
+  assert.equal(result.online.currentMae, 0);
+});
+
 test("practice first appearing during evaluation cannot make training eligible", () => {
   const history = growthHistory(100, 1);
   const input = { ...history, practices: history.practices.slice(90) };
