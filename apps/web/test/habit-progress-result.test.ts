@@ -17,6 +17,7 @@ test("a newly saved backfill retains occurrence freshness independently from com
   const nowMs = Date.parse("2026-12-09T13:00:00Z");
   const empty = habitProgressResult({ habitId: habit.id, reviewEnabled: false, counts, nowMs, observations: [] });
   assert.equal(empty.execution.completed, 1);
+  assert.equal(empty.execution.today, undefined);
   assert.equal(empty.execution.lastLocalDate, "2026-10-01");
   assert.equal(empty.execution.lastRecordedAt, "2026-12-09T12:00:00.000Z");
   assert.equal(empty.naturalInitiation.evidenceDays, 0);
@@ -29,6 +30,14 @@ test("a newly saved backfill retains occurrence freshness independently from com
   assert.equal(rated.freshness.lastRecordedAt, "2026-12-09T12:00:00.000Z");
   assert.equal(rated.lastRatingAt, "2026-10-01T12:00:00.000Z");
   assert.match(rated.interpretation, /not proof of improvement today/u);
+});
+
+test("today's known opportunities stay separate from a backfill recorded today and from an unavailable count", () => {
+  const nowMs = Date.parse("2026-12-09T13:00:00Z");
+  const result = habitProgressResult({ habitId: habit.id, reviewEnabled: false, nowMs, observations: [],
+    counts: { ...counts, today: { eligible: 0, completed: 0 } } });
+  assert.equal(result.execution.completed, 1);
+  assert.deepEqual(result.execution.today, { eligible: 0, completed: 0 });
 });
 
 test("morning no-opportunity, evening completion and its retelling produce one completion through actual actions and shared readers", async () => {

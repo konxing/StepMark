@@ -19,6 +19,7 @@ export function habitProgressResult(input: { habitId: string; reviewEnabled: boo
     .flatMap(row => row.recordedAtMs === undefined ? [] : [row.recordedAtMs]);
   return { ...progress,
     execution: { completed: counts.completed, eligible: counts.eligible,
+      ...(counts.today ? { today: counts.today } : {}),
       lastOccurredAt: iso(counts.lastCompletedAtMs), lastLocalDate: counts.lastCompletedLocalDate,
       lastRecordedAt: iso(counts.lastCompletedRecordedAtMs), recent: counts.recent, previous: counts.previous },
     naturalInitiation: { directRatingDays: progress.directRatingDays, inferredDays: progress.inferredDays,

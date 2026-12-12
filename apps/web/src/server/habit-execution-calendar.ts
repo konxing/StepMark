@@ -37,8 +37,8 @@ export function habitExecutionCalendar(nowMs: number, clock: HabitExecutionClock
     return new Date(high);
   }
 
-  return { today, recentStart, previousStart, recentInstant: firstInstant(recentStart),
-    previousInstant: firstInstant(previousStart) };
+  return { today, recentStart, previousStart, todayInstant: firstInstant(today),
+    recentInstant: firstInstant(recentStart), previousInstant: firstInstant(previousStart) };
 }
 
 export function habitExecutionClockFromQuery(query: URLSearchParams): HabitExecutionClock {

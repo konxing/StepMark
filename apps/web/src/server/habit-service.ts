@@ -86,6 +86,7 @@ export type OpportunityCounts = {
   lastCompletedAtMs: number | null;
   lastCompletedRecordedAtMs: number | null;
   lastCompletedLocalDate: string | null;
+  today?: { eligible: number; completed: number };
   recent: { eligible: number; completed: number };
   previous: { eligible: number; completed: number };
   recentOpportunities: { eligible: number; completed: number };
@@ -107,6 +108,7 @@ export async function readHabitOpportunityCounts(
         lastCompletedAtMs: null,
         lastCompletedRecordedAtMs: null,
         lastCompletedLocalDate: null,
+        today: { eligible: 0, completed: 0 },
         recent: { eligible: 0, completed: 0 },
         previous: { eligible: 0, completed: 0 },
         recentOpportunities: { eligible: 0, completed: 0 }
@@ -124,6 +126,8 @@ export async function readHabitOpportunityCounts(
       lastCompletedAt: Date | null;
       lastCompletedRecordedAt?: Date | null;
       lastCompletedOpportunityKey?: string | null;
+      todayEligible?: number;
+      todayCompleted?: number;
       recentWindowEligible?: number;
       recentWindowCompleted?: number;
       previousWindowEligible?: number;
@@ -136,7 +140,8 @@ export async function readHabitOpportunityCounts(
         ${calendar.previousStart}::text AS previous_day,
         ${calendar.recentInstant}::timestamptz AT TIME ZONE 'UTC' AS recent_instant,
         ${calendar.previousInstant}::timestamptz AT TIME ZONE 'UTC' AS previous_instant,
-        ${new Date(nowMs)}::timestamptz AT TIME ZONE 'UTC' AS as_of
+        ${new Date(nowMs)}::timestamptz AT TIME ZONE 'UTC' AS as_of,
+        ${calendar.todayInstant}::timestamptz AT TIME ZONE 'UTC' AS today_instant
     ), raw AS (
       SELECT "habitId", "occurredAt", "createdAt", "opportunityKey", "id", "source",
         substring("opportunityKey" from '^(?:daily|session):([0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01]))(?::|$)') AS day_key,
@@ -159,6 +164,8 @@ export async function readHabitOpportunityCounts(
       FROM raw
     ), normalized AS (
       SELECT dated.*,
+        known_as_of AND CASE WHEN local_day IS NOT NULL THEN local_day = bounds.today
+          ELSE "occurredAt" >= bounds.today_instant END AS is_today,
         CASE WHEN local_day IS NOT NULL THEN
           CASE
             -- An explicit historical assistant date can carry a synthetic UTC noon.
@@ -178,6 +185,8 @@ export async function readHabitOpportunityCounts(
         MAX("createdAt") FILTER (WHERE known_as_of AND state = 'DONE') AS "lastCompletedRecordedAt",
         (ARRAY_AGG("opportunityKey" ORDER BY "occurredAt" DESC, "id" DESC)
           FILTER (WHERE known_as_of AND state = 'DONE'))[1] AS "lastCompletedOpportunityKey",
+        (COUNT(*) FILTER (WHERE is_today))::int AS "todayEligible",
+        (COUNT(*) FILTER (WHERE is_today AND state = 'DONE'))::int AS "todayCompleted",
         (COUNT(*) FILTER (WHERE week_bucket = 'recent'))::int AS "recentWindowEligible",
         (COUNT(*) FILTER (WHERE week_bucket = 'recent' AND state = 'DONE'))::int AS "recentWindowCompleted",
         (COUNT(*) FILTER (WHERE week_bucket = 'previous'))::int AS "previousWindowEligible",
@@ -207,6 +216,8 @@ export async function readHabitOpportunityCounts(
       lastCompletedAtMs: group.lastCompletedAt?.getTime() ?? null,
       lastCompletedRecordedAtMs: group.lastCompletedRecordedAt?.getTime() ?? null,
       lastCompletedLocalDate: habitRatingLocalDate(group.lastCompletedOpportunityKey ?? undefined, null) ?? null,
+      ...(group.todayEligible !== undefined && group.todayCompleted !== undefined
+        ? { today: { eligible: group.todayEligible, completed: group.todayCompleted } } : {}),
       recent: { eligible: group.recentWindowEligible ?? 0, completed: group.recentWindowCompleted ?? 0 },
       previous: { eligible: group.previousWindowEligible ?? 0, completed: group.previousWindowCompleted ?? 0 },
       recentOpportunities: recentHabitOpportunities(group.recentGroups)

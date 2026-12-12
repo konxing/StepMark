@@ -50,6 +50,7 @@ test("the detail lifecycle uses the score window even if context events are trun
 test("today plus six earlier local dates form the recent execution window", () => {
   const window = habitExecutionCalendar(now, { timeZone: "Asia/Shanghai" });
   assert.equal(window.today, "2026-12-09");
+  assert.equal(window.todayInstant.toISOString(), "2026-12-08T16:00:00.000Z");
   assert.equal(window.recentStart, "2026-12-03");
   assert.equal(window.previousStart, "2026-11-26");
   assert.equal(window.recentInstant.toISOString(), "2026-12-02T16:00:00.000Z");
@@ -69,6 +70,7 @@ test("DST windows follow local midnights rather than assuming every week is 168 
     timeZone: "America/New_York", timezoneOffsetMinutes: 840
   });
   assert.equal(window.recentStart, "2026-10-31");
+  assert.equal(window.todayInstant.toISOString(), "2026-11-06T05:00:00.000Z");
   assert.equal(window.recentInstant.toISOString(), "2026-10-31T04:00:00.000Z");
   const afterTransition = habitExecutionCalendar(Date.parse("2026-11-08T12:00:00Z"), { timeZone: "America/New_York" });
   assert.equal(afterTransition.recentInstant.toISOString(), "2026-11-02T05:00:00.000Z");
@@ -78,6 +80,8 @@ test("DST windows follow local midnights rather than assuming every week is 168 
 
 test("invalid or missing clock inputs use a bounded offset or UTC", () => {
   const edge = Date.parse("2026-12-09T16:15:00Z");
+  assert.equal(habitExecutionCalendar(edge, { timezoneOffsetMinutes: 480 }).todayInstant.toISOString(),
+    "2026-12-09T16:00:00.000Z");
   assert.equal(habitExecutionCalendar(edge, habitExecutionClockFromQuery(new URLSearchParams(
     "timeZone=bad-time-zone&timezoneOffsetMinutes=480"))).today, "2026-12-10");
   assert.equal(habitExecutionCalendar(edge, habitExecutionClockFromQuery(new URLSearchParams(
@@ -106,9 +110,34 @@ test("the actual query takes the recorded day first and leaves the score sample 
   } } as unknown as Prisma.TransactionClient;
   const result = (await readHabitOpportunityCounts(db, [habitId], now, { timeZone: "Asia/Shanghai" })).get(habitId)!;
   assert.equal(reads, 1);
+  assert.equal(result.today, undefined); // No daily aggregate in this legacy row.
   assert.deepEqual(result.recent, { eligible: 1, completed: 0 });
   assert.deepEqual(result.previous, { eligible: 1, completed: 1 });
   assert.deepEqual(result.recentOpportunities, { eligible: 2, completed: 1 });
   assert.equal(result.lastCompletedRecordedAtMs, Date.parse("2026-12-05T11:00:00Z"));
   assert.equal(result.lastCompletedLocalDate, "2026-12-02");
+});
+
+test("today uses the reported date or local midnight, excludes future, unknown and no-cue records in one batch", async () => {
+  const unknown = "00000000-0000-4000-8000-000000000041";
+  let reads = 0;
+  const db = { $queryRaw: async (chunks: TemplateStringsArray, ...bindings: unknown[]) => {
+    reads++;
+    const sql = chunks.join("?").replace(/\s+/gu, " ");
+    assert.equal((bindings[5] as Date).getTime(), now);
+    assert.equal((bindings[6] as Date).toISOString(), "2026-12-08T16:00:00.000Z");
+    assert.match(sql, /"createdAt" <= bounds.as_of/u);
+    assert.match(sql, /"occurredAt" <= bounds.as_of AS known_as_of/u);
+    assert.match(sql, /known_as_of AND CASE WHEN local_day IS NOT NULL THEN local_day = bounds.today ELSE "occurredAt" >= bounds.today_instant END AS is_today/u);
+    assert.match(sql, /COUNT\(\*\) FILTER \(WHERE is_today\)\)::int AS "todayEligible"/u);
+    assert.match(sql, /COUNT\(\*\) FILTER \(WHERE is_today AND state = 'DONE'\)\)::int AS "todayCompleted"/u);
+    assert.match(sql, /FROM normalized WHERE state IN \('DONE', 'MISSED'\) GROUP BY "habitId"/u);
+    // A habit with only UNKNOWN or NO_CUE events has no qualifying aggregate row.
+    return [{ habitId, eligible: 9, completed: 8, lastCompletedAt: new Date(now), recentGroups: [],
+      recentWindowEligible: 5, recentWindowCompleted: 4, todayEligible: 2, todayCompleted: 1 }];
+  } } as unknown as Prisma.TransactionClient;
+  const result = await readHabitOpportunityCounts(db, [habitId, unknown], now, { timeZone: "Asia/Shanghai" });
+  assert.equal(reads, 1);
+  assert.deepEqual(result.get(habitId)?.today, { eligible: 2, completed: 1 });
+  assert.deepEqual(result.get(unknown)?.today, { eligible: 0, completed: 0 });
 });
