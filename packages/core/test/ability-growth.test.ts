@@ -313,6 +313,49 @@ test("missing context does not count as a second independent context for establi
   }
 });
 
+test("unclipped ability estimates agree with independent batch least squares at every prefix", t => {
+  // Independent numerical check of the implemented equations, not calibration.
+  // Fit the whole path with penalties (x0 - initial)^2 / 225,
+  // (xt - xt-1)^2 / (0.25 * days), and (xt - observed)^2 / noise.
+  const tiers = [["inspectable_artifact", 225], ["objective_outcome", 100], ["traceable_process", 400]] as const;
+  let seed = 20261212;
+  const draw = (size: number) => {
+    seed = seed * 16807 % 2147483647;
+    return Math.floor(seed * size / 2147483647);
+  };
+  const level = () => draw(5) as 0 | 1 | 2 | 3 | 4;
+  let worstScoreError = 0, worstVarianceError = 0;
+  for (let trial = 0; trial < 256; trial++) {
+    const initial = level();
+    const rows = baseline.map(row => ({ ...row, level: initial }));
+    let day = 2;
+    const diagonal = [1 / 225], rhs = [25 * initial / 225], offDiagonal = [0];
+    for (let j = 1; j <= 8; j++) {
+      const days = 1 + draw(21), observed = level(), [evidenceTier, noise] = tiers[draw(tiers.length)]!;
+      day += days;
+      rows.push({ ...observation("new-" + j, day, { evidenceTier, reviewStatus: "system_verified" }), level: observed });
+      const precision = 1 / (days * 0.25);
+      diagonal[j - 1] = diagonal[j - 1]! + precision;
+      diagonal.push(precision + 1 / noise);
+      offDiagonal.push(-precision);
+      rhs.push(25 * observed / noise);
+      // Eliminate all earlier states from the tridiagonal normal equations.
+      const a = diagonal.slice(), b = rhs.slice();
+      for (let i = 1; i <= j; i++) {
+        const factor = offDiagonal[i]! / a[i - 1]!;
+        a[i] = a[i]! - factor * offDiagonal[i]!;
+        b[i] = b[i]! - factor * b[i - 1]!;
+      }
+      const track = replay(rows, [], day).tracks[0]!;
+      assert.ok(track.variance !== null && track.variance > 9 && track.variance < 625 && track.performanceBase !== null);
+      worstScoreError = Math.max(worstScoreError, Math.abs(track.performanceBase - b[j]! / a[j]!));
+      worstVarianceError = Math.max(worstVarianceError, Math.abs(track.variance - 1 / a[j]!));
+    }
+  }
+  t.diagnostic(`2048 prefixes, max absolute error: score ${worstScoreError}, variance ${worstVarianceError}`);
+  assert.ok(worstScoreError < 1e-9 && worstVarianceError < 1e-9);
+});
+
 test("repeated comparable performances usually stabilize a track while new results can revise it", () => {
   const consistent = Array.from({ length: 12 }, (_, index) =>
     observation(`consistent-${index}`, 3 * index, { taskContext: index % 2 === 0 ? "analysis" : "debugging" }));
