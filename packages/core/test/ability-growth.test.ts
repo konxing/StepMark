@@ -21,6 +21,18 @@ const practice = (id: string, day: number, subdimension = "hypothesis_testing", 
 function replay(observations: readonly AbilityGrowthObservation[], practices: readonly AbilityGrowthPractice[], through: number) {
   return replayAbilityGrowth({ abilityCode: "thinking", observations, practices, throughDate: date(through) });
 }
+
+test("a partial score counts only the tasks and days supporting the visible dimension", () => {
+  const state = replay([...baseline, observation("other", 4, { subdimension: "logical_reasoning" })], [practice("p", 5)], 5);
+  const summary = summarizeAbilityGrowth(state, date(5));
+  assert.equal(summary.displayedTrack?.subdimension, "hypothesis_testing");
+  assert.equal(summary.independentTaskCount, 3);
+  assert.equal(summary.observedDayCount, 2);
+  assert.equal(summary.performanceBase, summary.displayedTrack?.performanceBase);
+  assert.ok(summary.pendingPractice > 0);
+  assert.equal(summary.performanceBase! + summary.pendingPractice, summary.displayedTrack?.score);
+});
+
 function pointsAt(state: ReturnType<typeof replay>) {
   return summarizeAbilityGrowth(state, state.evidenceThrough ?? date(0)).displayedTrack?.score ?? null;
 }

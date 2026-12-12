@@ -26,6 +26,7 @@ export type AbilityScoreSummary = {
   scale: "0_100";
   overallScore: number | null;
   displayedTrack: (AbilityTrack & { assistance: string }) | null;
+  scoreBasis?: { conditions: string; breakdown: string | null } | null;
   evidenceStatus: "insufficient" | "forming" | "established";
   stale: boolean;
   updating: boolean;

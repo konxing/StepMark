@@ -6,13 +6,27 @@ import { z } from "zod";
 import { ABILITY_GROWTH_DEFERRED, ABILITY_GROWTH_JOB, ABILITY_GROWTH_VERSION, enqueueAbilityGrowthUpdates } from "./ability-growth-enqueue";
 import { NATURAL_ABILITY_ASSESSMENT_DEFERRED, NATURAL_ABILITY_ASSESSMENT_JOB, NATURAL_ABILITY_ASSESSMENT_MODEL } from "./ability-assessment-enqueue";
 import { dateKey, growthLocalDate } from "./ability-growth-date";
-import { readGrowthSnapshot } from "./ability-growth-snapshot";
+import { needsPracticeBudgetReplay, readGrowthSnapshot } from "./ability-growth-snapshot";
 import { abilityLinksFromAssociations, readAbilityPracticeSources } from "./habit-training-evidence";
 import { currentAbilityAssessmentProtocol } from "./ability-assessment-protocol";
 
 const modelWhere = { code: abilityGrowthModelCode, version: ABILITY_GROWTH_VERSION };
 const assistanceLabels: Record<string, string> = { independent: "独立完成", tool_assisted: "工具辅助", ai_assisted: "AI 协作" };
 const difficultyLabels: Record<string, string> = { easy: "基础任务", moderate: "常规任务", hard: "高要求任务" };
+
+export function describeScoreBasis(summary: Pick<ReturnType<typeof summarizeAbilityGrowth>,
+  "displayScope" | "performanceBase" | "pendingPractice" | "independentTaskCount" | "observedDayCount">) {
+  const { displayScope, performanceBase, pendingPractice, independentTaskCount, observedDayCount } = summary;
+  if (!displayScope || performanceBase === null) return null;
+  const assistance = assistanceLabels[displayScope.assistance] ?? "辅助条件未知";
+  return {
+    conditions: `${assistance} · ${independentTaskCount} 个任务 · ${observedDayCount} 天`,
+    breakdown: pendingPractice > 0
+      ? `任务表现 ${performanceBase.toFixed(2)} · 练习预测 ${pendingPractice < 0.005 ? "不足 0.01" : "+" + pendingPractice.toFixed(2)}（待验证）`
+      : null
+  };
+}
+
 const mae = z.object({ mae: z.number() });
 const reviewTargets = z.object({ abilityCodes: z.array(z.enum(abilityCodes)) });
 const reviewOutcome = z.object({ assessmentCount: z.number().int().nonnegative(),
@@ -77,7 +91,8 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
     const needsRebuild = new Set(rows.filter(({ subjectId }) => {
       const snapshot = byCode.get(subjectId);
       const activeProtocolId = activeProtocols.get(subjectId as typeof abilityCodes[number]) ?? null;
-      return !snapshot || (activeProtocolId !== null && snapshot.assessmentProtocolId !== activeProtocolId);
+      return !snapshot || needsPracticeBudgetReplay(snapshot) ||
+        (activeProtocolId !== null && snapshot.assessmentProtocolId !== activeProtocolId);
     }).map(({ subjectId }) => subjectId));
     const requeue = [...needsRebuild].filter((code) => !jobsByCode.has(code) || jobsByCode.get(code)?.status === "DONE");
     if (requeue.length) await enqueueAbilityGrowthUpdates(tx, { userId, abilityCodes: requeue, source: "model_revision" });
@@ -163,7 +178,7 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
         currentModelMae: metrics?.holdout?.currentModel?.mae ?? null,
         selectedMae: metrics?.holdout?.selected?.mae ?? null,
         admissionRuleVersion: metrics?.admission?.rule.version ?? null } as const;
-      const { displayScope: _scope, lastChange, weeklyComparison, ...publicSummary } = summary;
+      const { displayScope: _scope, performanceBase: _base, lastChange, weeklyComparison, ...publicSummary } = summary;
       const performanceChange = projectAbilityPerformanceChange(summary.delta, weeklyComparison?.trend ?? [], {
         reason: snapshot?.reason ?? null,
         scopeChanged: Boolean(selected && state.displayScope && !sameScope(selected, state.displayScope))
@@ -177,7 +192,7 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
           : "最近 7 天和此前 7 天缺少足够的同类任务，暂不比较表现变化。"}` : versionNote;
       const assessmentNotice = (summary.overallScore === null || pendingAttributionCodes.has(abilityCode)) && !updating
         ? reviewNotices.get(abilityCode) : null;
-      return { ...publicSummary, scope, tracks: options.details ? tracks : [], updating, trend: performanceChange.trend,
+      return { ...publicSummary, scope, scoreBasis: describeScoreBasis(summary), tracks: options.details ? tracks : [], updating, trend: performanceChange.trend,
         model: { code: abilityGrowthModelCode, version: ABILITY_GROWTH_VERSION, validationLevel: "engineering_prior", calibrated: false },
         displayedTrack: summary.displayedTrack ? { ...summary.displayedTrack, assistance: scope?.assistance ?? "unknown" } : null,
         pendingPractice: summary.displayedTrack ? summary.pendingPractice : null,

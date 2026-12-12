@@ -362,7 +362,7 @@ export function summarizeAbilityGrowth(
     comparisonKey: focus.key, subdimension: focus.subdimension
   } : null;
   const contributing = overallScore !== null ? covered : focus ? [focus] : [];
-  const evidenceTracks = requestedScope?.subdimension && overallScore === null
+  const evidenceTracks = contributing.length ? contributing : requestedScope?.subdimension
     ? selected.filter(track => track.subdimension === requestedScope.subdimension)
     : selected;
   let weeklyTracks = requestedScope?.subdimension && focus ? [focus] : contributing;
@@ -382,6 +382,8 @@ export function summarizeAbilityGrowth(
   return {
     abilityCode: state.abilityCode, title: catalog.title, scale: "0_100" as const,
     overallScore, displayedTrack, evidenceStatus,
+    performanceBase: overallScore !== null ? average(covered.map(track => track.performanceBase!)) :
+      displayedTrack?.performanceBase ?? null,
     stale: contributing.some((track) => gap(track.lastPerformanceAt, asOfDate) >= state.parameters.freshnessDays),
     updating: false,
     coverage: {

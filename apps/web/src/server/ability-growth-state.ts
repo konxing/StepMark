@@ -4,7 +4,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { ABILITY_GROWTH_JOB, ABILITY_GROWTH_VERSION } from "./ability-growth-enqueue";
 import { dateKey } from "./ability-growth-date";
 import { readGrowthInputs } from "./ability-growth-input";
-import { readGrowthSnapshot, type GrowthSnapshot } from "./ability-growth-snapshot";
+import { needsPracticeBudgetReplay, readGrowthSnapshot, type GrowthSnapshot } from "./ability-growth-snapshot";
 import { assessWithinUserGrowth, saveWithinUserGrowthComparison } from "./research/ability-growth-within-user";
 import { finishClaim } from "./model-fit/job-store";
 import type { JobHandler, JobLease, QueueAttempt } from "./model-fit/contracts";
@@ -43,7 +43,8 @@ function prepareGrowth({ db, job, fence }: QueueAttempt) {
     const parameters = { ...abilityGrowthParameters, practiceGain: practiceGain?.value ?? abilityGrowthParameters.practiceGain };
     const parameterVersion = `protocol:${sha256Text(JSON.stringify([inputs.assessmentProtocolId,
       practiceGain?.id ?? parameterPriorVersion, parameters.practiceGain]))}`;
-    const sameInputs = previous?.inputRevisionHash === inputs.inputRevisionHash && previous.parameterVersion === parameterVersion;
+    const sameInputs = previous?.inputRevisionHash === inputs.inputRevisionHash && previous.parameterVersion === parameterVersion &&
+      !needsPracticeBudgetReplay(previous);
     const observations = inputs.observations.map(({ availableAtMs: _availableAt, sourceRefs: _refs, excerpt: _excerpt, clock: _clock, ...row }) => row);
     const priorScope = previous?.growth.displaySubdimension ? previous.growth.displayScope : null;
     const hasWeeklyEvidence = previous?.growth.tracks.every((track) => track.weeklyEvidence !== undefined);
@@ -64,7 +65,7 @@ function prepareGrowth({ db, job, fence }: QueueAttempt) {
       inputs.performanceRevisionHash !== previous?.performanceRevisionHash && evidenceThrough ? "new_performance" :
       inputs.practices.length ? "practice_prediction" : null;
     const snapshot: GrowthSnapshot = {
-      formatVersion: 1, modelVersion: ABILITY_GROWTH_VERSION, catalogVersion: abilityGrowthCatalogVersion,
+      formatVersion: 1, modelVersion: ABILITY_GROWTH_VERSION, catalogVersion: abilityGrowthCatalogVersion, practiceBudgetVersion: 2,
       parameterVersion, inputRevisionHash: inputs.inputRevisionHash, performanceRevisionHash: inputs.performanceRevisionHash,
       assessmentProtocolId: inputs.assessmentProtocolId,
       evidenceThrough, growth, clock: inputs.clock, jobRevision: job.requestedRevision, reason, recentEvidence: [...recentByTrack.values()].flat()

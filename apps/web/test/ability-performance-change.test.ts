@@ -1,7 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { abilityGrowthRubricVersion, replayAbilityGrowth, summarizeAbilityGrowth, type AbilityGrowthObservation } from "@stepmark/core";
-import { projectAbilityPerformanceChange } from "../src/server/ability-growth-summary";
+import { describeScoreBasis, projectAbilityPerformanceChange } from "../src/server/ability-growth-summary";
+import { needsPracticeBudgetReplay } from "../src/server/ability-growth-snapshot";
+
+test("a mixed-protocol snapshot is replayed once after fixing daily practice limits", () => {
+  const growth = { tracks: [{ assessmentProtocolId: "old" }, { assessmentProtocolId: "new" }] };
+  assert.equal(needsPracticeBudgetReplay({ growth }), true);
+  assert.equal(needsPracticeBudgetReplay({ growth, practiceBudgetVersion: 2 }), false);
+  assert.equal(needsPracticeBudgetReplay({ growth: { tracks: [growth.tracks[1]!] } }), false);
+});
+
+test("score basis distinguishes AI-assisted tasks, predictions, measured zero and no estimate", () => {
+  const input = { displayScope: { assistance: "ai_assisted", rubricVersion: abilityGrowthRubricVersion,
+    difficulty: "moderate", referenceScope: "problem_solving" }, performanceBase: 0, pendingPractice: 0,
+    independentTaskCount: 3, observedDayCount: 2 } as const;
+  assert.equal(describeScoreBasis({ ...input, performanceBase: null }), null);
+  assert.deepEqual(describeScoreBasis(input), { conditions: "AI 协作 · 3 个任务 · 2 天", breakdown: null });
+  assert.equal(describeScoreBasis({ ...input, performanceBase: 70, pendingPractice: 0.1 })?.breakdown,
+    "任务表现 70.00 · 练习预测 +0.10（待验证）");
+});
 
 test("reassessing an unchanged current-week source cannot turn a higher AI estimate into weekly improvement", () => {
   const row = (id: string, localDate: string, level: 2 | 4): AbilityGrowthObservation => ({
