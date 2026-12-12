@@ -6,9 +6,15 @@ import { CONVERSATION_ANALYSIS_JOB, CONVERSATION_DEFERRED } from "./assistant-co
 import { currentOwnHabitInitiationStatement, groundedHabitInitiationQuote } from "./habit-annotation-grounding";
 
 /** A dependent feedback turn waits without consuming a provider retry attempt. */
-export class PendingHabitCreation extends Error {
-  constructor(readonly retryAt: Date) {
-    super("ASSISTANT_HABIT_CREATION_PENDING");
+export class PendingConversationDependency extends Error {
+  constructor(readonly retryAt: Date, code: string) {
+    super(code);
+  }
+}
+
+export class PendingHabitCreation extends PendingConversationDependency {
+  constructor(retryAt: Date) {
+    super(retryAt, "ASSISTANT_HABIT_CREATION_PENDING");
   }
 }
 
@@ -17,6 +23,21 @@ export class PendingHabitFeedback extends PendingHabitCreation {
     super(retryAt);
     this.message = "ASSISTANT_HABIT_FEEDBACK_PENDING";
   }
+}
+
+/** Never wait on an unrelated job or a terminal failure. A committed receipt
+ * must still be looked up again and reauthorized when the worker resumes. */
+export async function waitForPreviousGoal(db: Pick<PrismaClient, "modelFitJob">, userId: string,
+  conversationId: string, analysisId: string, now = new Date()) {
+  const previous = await db.modelFitJob.findFirst({
+    where: { userId, subjectType: "conversation", subjectId: conversationId, jobType: CONVERSATION_ANALYSIS_JOB,
+      inputPayload: { path: ["body", "requestId"], equals: analysisId } },
+    select: { status: true, lastError: true, notBefore: true }
+  });
+  if (!previous || (previous.status !== "PENDING" && previous.status !== "CLAIMED" &&
+      !(previous.status === "SKIPPED" && previous.lastError === CONVERSATION_DEFERRED))) return;
+  throw new PendingConversationDependency(previous.notBefore && previous.notBefore > now
+    ? previous.notBefore : new Date(now.getTime() + 2_000), "ASSISTANT_GOAL_PROGRESS_PENDING");
 }
 
 export type PendingHabitPlanContext = { requestId: string; title: string; action: string; cue?: string;

@@ -142,6 +142,54 @@ test("a previous goal receipt can ground a scoped follow-up and progress is read
   assert.equal(authorizeAccountGoal(stale, body, history, proposal)?.op, "none");
 });
 
+test("short follow-ups bind only the referenced receipt and preserve the distinction between reading and correcting", async () => {
+  const tx = await sampleGoal();
+  const goal = tx.state.goals[0]!;
+  const evidence = await tx.goalProgressEvidence.create({ data: {
+    userId: owner, goalId: goal.id, requestId: randomUUID(), messageDigest: "a".repeat(64), kind: "completed_content",
+    progressKind: "absolute", progressValue: 20, quote: "今天读到第20页", source: "assistant"
+  } });
+  const id = randomUUID();
+  const saved = { conversationRequestId: id, goal: { op: "record_progress", goalId: goal.id, evidenceId: evidence.id } };
+  let receipt: unknown = saved;
+  const history = [{ role: "user" as const, text: evidence.quote }, { role: "assistant" as const, text: "收到。" }];
+  const db = Object.assign(tx, { assistantAction: { findUnique: async () => ({
+    intent: "conversation", result: { userMessage: evidence.quote, analysisReceipt: receipt }
+  }) } }) as unknown as PrismaClient;
+  const ask = (message: string) => ({ ...request(message), responseMode: "conversation" as const, historyRefs: [id + ":user"] });
+  const read = ask("现在进度怎么样？");
+  const selected = await readAccountGoals(db, owner, read, history);
+  assert.equal(selected.readOnly, true);
+  assert.deepEqual(foregroundGoalContext(selected).goals[0]?.lastReportedAmount,
+    { value: 20, kind: "absolute", unit: "页" });
+  const { followUp: _, ...empty } = clarifyGoalAction(null);
+  const action = { ...empty, op: "record_progress" as const, kind: "correction" as const, quote: "其实是12页",
+    progressKind: "absolute" as const, progressValue: 12, evidenceId: evidence.id, confidence: 1 };
+  assert.equal(authorizeAccountGoal(selected, read, history, action), null);
+  const edit = ask("更正上一条，其实是12页");
+  const selection = await readAccountGoals(db, owner, edit, history);
+  assert.equal(selection.correctionEvidenceId, evidence.id);
+  const other = await readAccountGoals(db, owner, { ...edit, selectedGoalId: randomUUID() }, history);
+  assert.equal(other.scope, "conflict");
+  for (const bad of [null, { ...action, evidenceId: randomUUID() }, { ...action, kind: "completed_content" as const }])
+    assert.equal(authorizeAccountGoal(selection, edit, history, bad)?.op, "none");
+  for (receipt of [{ ...saved, change: {} }, { ...saved, linkedGoal: {} }, { ...saved, workEvidenceAdded: 1 },
+    { ...saved, decision: {} }, { ...saved, conversationRequestId: randomUUID() }, { ...saved, actionStatus: "needs_clarification" }]) {
+    const rejected = await readAccountGoals(db, owner, edit, history);
+    assert.equal(rejected.correctionEvidenceId, undefined);
+    assert.notEqual(authorizeAccountGoal(rejected, edit, history, action)?.op, "record_progress");
+    const question = [history[0]!, { role: "assistant" as const, text: "读完认知科学读了多少？" }];
+    const unverified = await readAccountGoals(db, owner, edit, question);
+    assert.notEqual(authorizeAccountGoal(unverified, edit, question, { ...action, goalId: goal.id })?.op, "record_progress");
+    assert.ok(!unverified.goals.some(item => item.recentAmounts?.length));
+  }
+  receipt = saved;
+  const renamed = await readAccountGoals(db, owner, ask("我今天做了哪些习惯？"), history);
+  assert.equal(renamed.scope, "titles");
+  receipt = { ...saved, goal: { ...saved.goal, evidenceId: randomUUID() } };
+  assert.equal((await readAccountGoals(db, owner, edit, history)).scope, "stale");
+});
+
 test("topic matching precedes the provider cap, and conflicting or unrelated requests do not expose detail", async () => {
   const tx = await sampleGoal();
   for (let i = 0; i < 14; i++) await tx.goal.create({ data: {

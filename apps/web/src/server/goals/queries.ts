@@ -1,6 +1,7 @@
 import type { GoalStatus, Prisma } from "@/generated/prisma/client";
 import { personalPlanningStats, stageProgress } from "@stepmark/core";
 import { titleGrounded, type OwnedGoal } from "../assistant-goal-command";
+import { reportedGoalUnit } from "./grounding";
 import { requireOwnedGoal, toEvidenceInput, toStageInput } from "./shared";
 import type { GoalTx } from "./types";
 
@@ -110,8 +111,8 @@ export async function selectAssistantGoals(db: AssistantGoalDb, userId: string, 
     goals: relevant.map(({ id, title, status, revision }) => ({ id, title, status, revision })) };
   const goalIds = relevant.map((row) => row.id);
   const evidence = scope === "overview" ? [] : await db.goalProgressEvidence.findMany({
-    where: { goalId: { in: goalIds }, reviewStatus: "active" },
-    orderBy: { createdAt: "desc" },
+    where: { userId, goalId: { in: goalIds }, reviewStatus: "active" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 300
   });
   const stages = await db.goalStage.findMany({
@@ -159,8 +160,10 @@ export async function selectAssistantGoals(db: AssistantGoalDb, userId: string, 
       ...summary,
       stages: activeStages.map(({ stageKey, title, status }) => ({ stageKey, title, status })),
       recentAmounts: goalEvidence
-        .flatMap(({ id, revision, progressValue, progressKind }) => progressValue != null && progressKind
-          ? [{ id, revision, progressValue, progressKind }]
+        .flatMap(({ id, revision, progressValue, progressKind, quote }) => progressValue != null &&
+          (progressKind === "absolute" || progressKind === "delta")
+          ? [{ id, revision, progressValue, progressKind,
+              reportedUnit: row.quantityUnit ?? reportedGoalUnit(quote, progressValue) }]
           : [])
         .slice(0, 5),
       openIssues,

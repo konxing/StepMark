@@ -36,7 +36,8 @@ import { readConversationContext } from "./assistant-conversation-history";
 import { completedConversationHabit, groundConversationDateCorrection, groundConversationReflectionEvent,
   readAssistantHabitEventContext, readPreviousConversationHabit, requireHabitRecordingConsent,
   validatedConversationRetelling } from "./assistant-habit-event-context";
-import { PendingHabitCreation, readPendingHabitCreationContext, recoverHabitCreationHistory, waitForPendingHabitCreation, waitForPreviousHabitFeedback } from "./assistant-conversation-dependency";
+import { PendingConversationDependency, readPendingHabitCreationContext, recoverHabitCreationHistory,
+  waitForPendingHabitCreation, waitForPreviousGoal, waitForPreviousHabitFeedback } from "./assistant-conversation-dependency";
 
 import type { AssistantRequest } from "./assistant-request";
 import type { PrismaClient } from "@/generated/prisma/client";
@@ -65,10 +66,16 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
     const conversationHabit = previousHabit ?? (createdContext.length === 1 ? createdContext[0] : undefined);
     const history = previousHabit ? [...savedHistory, { role: "assistant" as const,
       text: `上一轮已核对的习惯记录：「${previousHabit.title}」。` }] : savedHistory;
-    const contextualBody = { ...body, history };
-    const selection = await readAccountGoals(db, ownerId, body, savedHistory, previousConversationRequestId);
+    let selection = await readAccountGoals(db, ownerId, body, savedHistory, previousConversationRequestId);
+    if (selection.pendingAnalysisId && previousConversationRequestId) {
+      await waitForPreviousGoal(db, ownerId, previousConversationRequestId, selection.pendingAnalysisId);
+      // The job may have committed since the first read.
+      selection = await readAccountGoals(db, ownerId, body, savedHistory, previousConversationRequestId);
+      if (selection.scope === "pending") selection = { scope: "unavailable", goals: [], truncated: false };
+    }
     const { goals } = selection;
     const selectedGoalId = selection.scope === "selected" ? goals[0]?.id : undefined;
+    const contextualBody = { ...body, history, selectedGoalId };
     let result;
     try {
       const decision = body.consentToResearch ? await prepareAssistantDecision(db, {
@@ -104,7 +111,8 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
         { signal: signal, ...(permit ? { admission: permit.admission } : {}), clock: {
           localDate: body.localDate, timeZone: body.timeZone, timezoneOffsetMinutes: body.timezoneOffsetMinutes
         }, ...(growth.prompt ? { growth: growth.prompt } : {}),
-          goalContext: { scope: selection.scope, truncated: selection.truncated, selectedGoalId },
+          goalContext: { scope: selection.scope, truncated: selection.truncated, selectedGoalId,
+            readOnly: selection.readOnly, correctionEvidenceId: selection.correctionEvidenceId },
           growthUnavailable,
           ...(practice ? { practice } : {}), ...(habitEvents.length ? { habitEvents } : {}),
           ...(pendingHabitPlans.length ? { pendingHabitPlans } : {}),
@@ -125,7 +133,13 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
       });
       const retelling = validatedConversationRetelling(body.message, previousHabit, habitEvents);
       await waitForPendingHabitCreation(db, ownerId, contextualBody, proposal.plan, habits);
-      const grounded = groundConversationReflectionEvent(authorizeAssistantCommand(proposal.plan, body.message, habits, history,
+      // "进度呢" after a verified goal receipt has already been answered
+      // from that goal. The provider's habit lookup would add a second,
+      // unrelated answer (often for the only habit on this account).
+      const plan = body.responseMode === "conversation" && selection.readOnly && selectedGoalId
+        ? { ...proposal.plan, intent: "chat" as const, habitId: null, requestRefit: false }
+        : proposal.plan;
+      const grounded = groundConversationReflectionEvent(authorizeAssistantCommand(plan, body.message, habits, history,
         completedConversationHabit(habitEvents)), habitEvents);
       const allowed = requireHabitRecordingConsent(groundConversationDateCorrection(
         grounded, proposal.plan, body.message, previousHabit, habitEvents), body.recordGrowthEvidence === true, body.message);
@@ -295,7 +309,7 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
         ...(practiceDraft ? { practiceProposal: practiceDraft } : {}), ...(goalPlanProposal ? { goalPlanProposal } : {})
       };
     } catch (error) {
-      if (error instanceof ApiError || error instanceof AiCapacityError || error instanceof PendingHabitCreation) throw error;
+      if (error instanceof ApiError || error instanceof AiCapacityError || error instanceof PendingConversationDependency) throw error;
       const code = safeAiErrorCode(error);
       throw new ApiError(code === "AI_TIMEOUT" ? 504 : 502, code ?? "ASSISTANT_UNAVAILABLE");
     }

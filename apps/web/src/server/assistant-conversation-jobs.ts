@@ -7,7 +7,7 @@ import { ApiError } from "./security";
 import { requireMatchingAssistantRequest } from "./assistant-receipt";
 import type { JobHandler } from "./model-fit/contracts";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
-import { PendingHabitCreation } from "./assistant-conversation-dependency";
+import { PendingConversationDependency } from "./assistant-conversation-dependency";
 import { analysisReceiptFields, type AssistantResult } from "./assistant-execute";
 import { AssistantHabitPlanCatalogError, assistantHabitPlanCatalogFeedbackSchema } from "./assistant-provider";
 
@@ -32,7 +32,7 @@ export const conversationAnalysisHandler: JobHandler = {
   matches: job => job.jobType === CONVERSATION_ANALYSIS_JOB && job.modelCode === CONVERSATION_ANALYSIS_MODEL && job.subjectType === "conversation",
   available: true,
   terminalStatus: error => error instanceof ApiError && error.code === "ASSISTANT_RESEARCH_AUTHORIZATION_CHANGED" ? "CANCELLED" : undefined,
-  deferUntil: (error, now) => error instanceof PendingHabitCreation ? error.retryAt
+  deferUntil: (error, now) => error instanceof PendingConversationDependency ? error.retryAt
     : error instanceof AiCapacityError ? new Date(now.getTime() + error.retryAfter * 1000) : undefined,
   prepare: ({ db, job, fence }) => ({
     run: async () => {

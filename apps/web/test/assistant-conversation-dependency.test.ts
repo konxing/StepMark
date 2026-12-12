@@ -4,12 +4,35 @@ import type { PrismaClient } from "../src/generated/prisma/client";
 import type { AssistantRequest } from "../src/server/assistant-request";
 import { authorizeAssistantCommand, type ParsedAssistantCommand } from "../src/server/assistant-command";
 import { PendingHabitCreation, PendingHabitFeedback, readPendingHabitCreationContext, recoverHabitCreationHistory,
-  waitForPendingHabitCreation, waitForPreviousHabitFeedback } from "../src/server/assistant-conversation-dependency";
+  waitForPendingHabitCreation, waitForPreviousHabitFeedback, PendingConversationDependency,
+  waitForPreviousGoal } from "../src/server/assistant-conversation-dependency";
+import { CONVERSATION_ANALYSIS_JOB, CONVERSATION_DEFERRED } from "../src/server/assistant-conversation";
 
 const owner = "00000000-0000-4000-8000-000000000001";
 const parentId = "00000000-0000-4000-8000-000000000002";
 const childId = "00000000-0000-4000-8000-000000000003";
 const now = new Date("2026-12-08T04:00:00Z");
+test("goal follow-ups wait only for the same owner's referenced nonterminal analysis", async () => {
+  const retryAt = new Date(now.getTime() + 30_000);
+  let row: { status: string; notBefore?: Date; lastError?: string } | null = null;
+  const db = { modelFitJob: { findFirst: async ({ where }: { where: unknown }) => {
+    assert.deepEqual(where, { userId: owner, subjectType: "conversation", subjectId: parentId,
+      jobType: CONVERSATION_ANALYSIS_JOB, inputPayload: { path: ["body", "requestId"], equals: childId } });
+    return row;
+  } } } as unknown as PrismaClient;
+  const wait = () => waitForPreviousGoal(db, owner, parentId, childId, now);
+  for (row of [null, { status: "DONE" }, { status: "FAILED" }, { status: "SKIPPED", lastError: "cancelled" }])
+    await wait();
+  for (row of [{ status: "PENDING", notBefore: retryAt }, { status: "CLAIMED", notBefore: now },
+    { status: "SKIPPED", lastError: CONVERSATION_DEFERRED }]) {
+    const expected = row.notBefore === retryAt ? retryAt : new Date(now.getTime() + 2_000);
+    await assert.rejects(wait, (error: unknown) => {
+      assert.ok(error instanceof PendingConversationDependency);
+      assert.deepEqual(error.retryAt, expected);
+      return true;
+    });
+  }
+});
 const history: NonNullable<AssistantRequest["history"]> = [
   { role: "user", text: "我想提升排查时验证假设的能力。" },
   { role: "assistant", text: "名称：先列假设\n具体行为：排查前写出两个可能原因\n触发情境：开始排查时\n可以按这个方案建立习惯。" }
@@ -160,7 +183,7 @@ test("restated routine acknowledgements keep the original parent and prefer its 
   const row = (input: AssistantRequest, status = "PENDING", result: unknown = null) =>
     ({ inputPayload: { body: input }, notBefore: retryAt, status, result });
   let rows = [row(completion), row(parent)]; // The existing query is newest first.
-  db.modelFitJob.findMany = (async () => rows) as typeof db.modelFitJob.findMany;
+  db.modelFitJob.findMany = (async () => rows) as unknown as typeof db.modelFitJob.findMany;
   assert.deepEqual((await readPendingHabitCreationContext(db, owner, feeling, [])).map(plan => plan.requestId), [parentId]);
   await assert.rejects(waitForPendingHabitCreation(db, owner, feeling,
     { ...proposal, intent: "record_reflection", when: null, quote: feeling.message }, [], now), PendingHabitCreation);
