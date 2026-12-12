@@ -4,6 +4,10 @@
  * Observed repetitions and automaticity are deliberately kept separate.
  */
 import { wilsonInterval } from "./measurement";
+import {
+  HABIT_RATING_SAMPLE_DAYS, MAINTENANCE_REVIEW_INTERVAL_DAYS, MAXIMUM_REVIEW_JITTER_DAYS,
+  MINIMUM_STABILITY_SPAN_DAYS, habitStabilitySupport
+} from "./habit-rating-support";
 
 export const HABIT_PROGRESS_POLICY_VERSION = "habit-progress-v6";
 export const HABIT_RECENT_OPPORTUNITY_LIMIT = 12;
@@ -71,12 +75,6 @@ export interface HabitProgress {
 }
 const DAY = 24 * 60 * 60 * 1000;
 const STABLE_SCORE = 80;
-const MINIMUM_STABILITY_SPAN_DAYS = 14;
-const MAINTENANCE_REVIEW_INTERVAL_DAYS = 28;
-const MAXIMUM_REVIEW_JITTER_DAYS = 2;
-// Following the longest suggested maintenance interval must not sever sustained
-// evidence. This follows the review schedule, not a fitted formation threshold.
-const MAXIMUM_STABILITY_GAP_DAYS = MAINTENANCE_REVIEW_INTERVAL_DAYS + MAXIMUM_REVIEW_JITTER_DAYS;
 const levelStrength: Record<InitiationLevel, number> = { 0: 0, 1: 15, 2: 35, 3: 70, 4: 100 };
 
 export function calculateHabitProgress(input: HabitProgressInput): HabitProgress {
@@ -260,32 +258,12 @@ function prepareRatingEvidence(evidence: readonly InitiationEvidence[], nowMs: n
       dates.set(dateKey, observation);
   }
   const daily = [...dates.values()].sort((a, b) => b.atMs - a.atMs);
-  const ratings = daily.slice(0, 12);
-  // Keep the 12-rating scoring window independent of the support span. Taking
-  // the span from only those ratings would prevent daily reporters from ever
-  // spanning two weeks. An old point separated by a long gap must not bridge
-  // the latest cluster, even if it is present in the input after a backfill.
-  const calendarDays = [...dates.entries()].map(([day, rating]) => ({
-    day: Date.parse(day + "T00:00:00.000Z") / DAY,
+  const ratings = daily.slice(0, HABIT_RATING_SAMPLE_DAYS);
+  const { stabilityDays, span } = habitStabilitySupport([...dates.entries()].map(([dateKey, rating]) => ({
+    dateKey,
     atMs: rating.atMs,
     weight: rating.source === "chat_coded" ? HABIT_CHAT_EVIDENCE_WEIGHT : 1
-  })).sort((a, b) => b.day - a.day);
-  const firstDay = calendarDays[0]?.day;
-  let prior = calendarDays[0];
-  let stabilityDays = 0;
-  for (const entry of calendarDays) {
-    const calendarGap = prior ? prior.day - entry.day : 0;
-    const elapsedGap = prior ? prior.atMs - entry.atMs : 0;
-    // The UI shows a review date, not a deadline time. Across a clock change a
-    // 30 * DAY review can land 31 local dates later; include that date's remaining
-    // hours only while the forward elapsed gap is strictly less than 31 * DAY.
-    const withinCalendarDayAllowance = calendarGap === MAXIMUM_STABILITY_GAP_DAYS + 1 &&
-      elapsedGap > 0 && elapsedGap < (MAXIMUM_STABILITY_GAP_DAYS + 1) * DAY;
-    if (calendarGap > MAXIMUM_STABILITY_GAP_DAYS && !withinCalendarDayAllowance) break;
-    prior = entry;
-    stabilityDays += entry.weight;
-  }
-  const span = firstDay === undefined || prior === undefined ? 0 : firstDay - prior.day;
+  })));
   return { ratings, aiAnnotationCount, stabilityDays, span };
 }
 

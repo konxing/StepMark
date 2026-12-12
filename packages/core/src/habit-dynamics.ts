@@ -1,4 +1,5 @@
 import { wilsonInterval } from "./measurement";
+import { HABIT_RATING_SAMPLE_DAYS, MINIMUM_STABILITY_SPAN_DAYS, habitStabilitySupport } from "./habit-rating-support";
 
 export type HabitDynamicsInput = {
   nowMs: number;
@@ -108,7 +109,6 @@ function directRatings(
       initiation: row.initiation,
       execution: row.execution
     });
-    if (rows.length === 12) break;
   }
   return rows.reverse();
 }
@@ -235,9 +235,12 @@ function validateInput(input: HabitDynamicsInput): void {
 
 export function calculateHabitDynamics(input: HabitDynamicsInput): HabitDynamics {
   validateInput(input);
-  const ratings = directRatings(input, "initiation");
+  const initiationHistory = directRatings(input, "initiation");
+  const ratings = initiationHistory.slice(-HABIT_RATING_SAMPLE_DAYS);
   const initiation = summarizeDimension(ratings, "initiation", input.nowMs);
-  const execution = summarizeDimension(directRatings(input, "execution"), "execution", input.nowMs);
+  const execution = summarizeDimension(
+    directRatings(input, "execution").slice(-HABIT_RATING_SAMPLE_DAYS), "execution", input.nowMs
+  );
 
   const resolved = input.opportunities.filter(
     (row) => row.state === "done" || row.state === "missed"
@@ -258,10 +261,10 @@ export function calculateHabitDynamics(input: HabitDynamicsInput): HabitDynamics
         : ratings.length < 8
           ? "moderate"
           : "strong";
-  const spanDays = ratings.length >= 2 ? (ratings.at(-1)!.atMs - ratings[0]!.atMs) / DAY : 0;
+  const support = habitStabilitySupport(initiationHistory);
   const uncertainty = Math.min(
     1,
-    Math.max(0.05, (1 - Math.min(ratings.length, 12) / 12) * 0.7 + (initiation.stale ? 0.3 : 0))
+    Math.max(0.05, (1 - ratings.length / HABIT_RATING_SAMPLE_DAYS) * 0.7 + (initiation.stale ? 0.3 : 0))
   );
 
   let lifecycle: HabitDynamics["lifecycle"] = "insufficient_evidence";
@@ -275,8 +278,8 @@ export function calculateHabitDynamics(input: HabitDynamicsInput): HabitDynamics
       initiation.medianRange !== null &&
       initiation.medianRange[0] >= 3 &&
       initiation.trend === "stable" &&
-      ratings.length >= 4 &&
-      spanDays >= 14 &&
+      support.stabilityDays >= 4 &&
+      support.span >= MINIMUM_STABILITY_SPAN_DAYS &&
       recentEligible >= 6 &&
       recentCompleted / recentEligible >= 0.7
     )

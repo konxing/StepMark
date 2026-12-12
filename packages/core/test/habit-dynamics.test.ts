@@ -37,6 +37,45 @@ test("few natural starts are recognized but evidence remains limited", () => {
   assert.equal(result.evidenceLevel, "limited");
 });
 
+const stableHistory = (daysAgo: number[]) => {
+  const nowMs = 100 * DAY;
+  const direct = daysAgo.map(age => ({
+    ...ratings([4])[0]!, atMs: nowMs - age * DAY,
+    localDate: new Date(nowMs - age * DAY).toISOString().slice(0, 10)
+  }));
+  const opportunities = Array.from({ length: 30 }, (_, i) => ({ atMs: nowMs - i * DAY, state: "done" as const }));
+  return { nowMs, ratings: direct, opportunities };
+};
+
+test("frequent direct ratings retain sustained support outside the twelve-day scoring sample", () => {
+  const daily = Array.from({ length: 30 }, (_, i) => i);
+  const input = stableHistory(daily);
+  const result = calculateHabitDynamics(input);
+  const short = calculateHabitDynamics(stableHistory(daily.slice(0, 12)));
+  assert.equal(short.lifecycle, "forming");
+  assert.equal(result.lifecycle, "maintaining");
+  assert.equal(result.initiation.evidenceDays, 12);
+  assert.deepEqual(result.initiation, short.initiation);
+  assert.deepEqual(result.execution, short.execution);
+});
+
+test("an isolated older cluster does not turn three recent direct ratings into sustained maintenance", () => {
+  const input = stableHistory([0, 7, 14, 60, 65]);
+  assert.equal(calculateHabitDynamics(input).lifecycle, "forming");
+  assert.equal(calculateHabitDynamics(stableHistory([0, 7, 14, 44])).lifecycle, "maintaining");
+  assert.equal(calculateHabitDynamics(stableHistory([0, 7, 14, 45])).lifecycle, "forming");
+  const extra = stableHistory([4]).ratings[0]!;
+  const executionOnly = { ...extra, initiation: null };
+  const ai = { ...extra, source: "ai_interpretation" as const };
+  assert.equal(calculateHabitDynamics({ ...input, ratings: [...input.ratings, executionOnly, ai] }).lifecycle, "forming");
+});
+
+test("the minimum support span uses local dates even when elapsed time falls short by an hour", () => {
+  const input = stableHistory([0, 4, 8, 14]);
+  input.ratings[3]!.atMs += DAY / 24;
+  assert.equal(calculateHabitDynamics(input).lifecycle, "maintaining");
+});
+
 test("decline and recovery require repeated comparable observations", () => {
   const decline = calculateHabitDynamics({
     nowMs: 10 * DAY,
