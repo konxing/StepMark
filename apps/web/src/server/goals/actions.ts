@@ -2,6 +2,7 @@ import type { SafeGoalAction } from "../assistant-goal-command";
 import { ApiError } from "../security";
 import { addGoalLink } from "./links";
 import { createGoal } from "./plan";
+import { reportedGoalUnit } from "./grounding";
 import { correctGoalEvidence, recordGoalProgress } from "./progress";
 import { requireOwnedGoal } from "./shared";
 import { changeGoalStatus } from "./status";
@@ -95,6 +96,16 @@ export async function executeGoalAction(
         request.stageId = await resolveStageId(tx, userId, action.goalId!, action.stageKey);
       }
 
+      // Return only the committed value and the current owned title. A model
+      // can supply neither the display label nor the outcome of the write.
+      const receipt = async (row: { id: string; quote: string; progressKind: string | null; progressValue: number | null },
+        replayed: boolean) => {
+        const goal = await requireOwnedGoal(tx, userId, request.goalId);
+        const unit = row.progressValue === null ? null : goal.quantityUnit ?? reportedGoalUnit(row.quote, row.progressValue);
+        return { op: "record_progress" as const, goalId: goal.id, title: goal.title, evidenceId: row.id, replayed,
+          ...(unit && row.progressValue !== null && (row.progressKind === "absolute" || row.progressKind === "delta")
+            ? { amount: { value: row.progressValue, kind: row.progressKind, unit } } : {}) };
+      };
       if (action.kind === "correction") {
         if (
           !action.evidenceId ||
@@ -115,15 +126,10 @@ export async function executeGoalAction(
           },
           { requestId, messageDigest, quote: action.quote, modelId: model }
         );
-        return { op: action.op, goalId: request.goalId, evidenceId: row.id, replayed: false };
+        return receipt(row, false);
       }
       const row = await recordGoalProgress(tx, userId, request);
-      return {
-        op: action.op,
-        goalId: action.goalId,
-        evidenceId: row.evidenceId,
-        replayed: row.replayed
-      };
+      return receipt(row, row.replayed);
     }
 
     case "change_status": {

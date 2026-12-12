@@ -39,9 +39,16 @@ function goalActionReceipt(goal: unknown, linked?: AssistantHabitResult["linkedG
   if (linked && action.goalId === linked.goalId && action.op === linked.op) return "";
   switch (action.op) {
     case "create_goal": return typeof action.title === "string" ? `已建立目标「${action.title}」。` : "目标已保存。";
-    case "record_progress":
+    case "record_progress": {
       if (action.replayed) return "已经处理过这条进展，没有重复累计。";
-      return action.corrected ? "进展已更正并重新计算。" : "进展已记录。";
+      const title = typeof action.title === "string" ? `「${action.title}」` : "";
+      const amount = action.amount as { kind?: string; value?: number; unit?: string } | undefined;
+      if (!amount?.unit || typeof amount.value !== "number" || !Number.isFinite(amount.value) ||
+          (amount.kind !== "absolute" && amount.kind !== "delta"))
+        return title + (action.corrected ? "进展已更正并重新计算。" : "进展已记录。");
+      const quantity = (amount.kind === "delta" ? "当次新增" : "累计到达") + ` ${amount.value} ${amount.unit}`;
+      return title + (action.corrected ? `进展已更正为${quantity}。` : `进展已记录，${quantity}。`);
+    }
     case "change_status": return "目标状态已更新。";
     case "link": return "目标关联已保存。";
     default: return "目标已更新。";
