@@ -30,6 +30,19 @@ test("backfills cannot supply unseen history and old evidence is not a current p
   assert.equal(compareHabitInitiation(diary.slice(-23), now), null);
 });
 
+test("a qualifying personal history yields a separate next observation and expires without new evidence", () => {
+  // Deliberately constructed for branch coverage, excluded from benchmark results.
+  const levels = [0, 1, 3, 1, 4, 1, 2, 1, 4, 0, 4, 3, 3, 2, 0, 0, 1, 1, 2, 2, 0, 1, 1, 2] as const;
+  const rows = levels.map((level, i) => ({ ...diary[i]!, level,
+    atMs: start + i * 3 * day, recordedAtMs: start + i * 3 * day + 1 }));
+  const review = compareHabitInitiation(rows, now);
+  assert.ok(review?.supported && review.next !== null);
+  assert.equal(review.next.toFixed(2), "25.47");
+  assert.ok(review.combinedMae < review.bestSmoothingMae && review.combinedMae < review.currentMae);
+  assert.deepEqual(compareHabitInitiation([...rows].reverse(), now), review);
+  assert.equal(compareHabitInitiation(rows, now + 60 * day), null);
+});
+
 test("only a consistent win over every baseline can return a numeric next forecast, including zero", () => {
   // Construct errors directly to exercise the admission rule, not a performance claim.
   const forecast = { last: 55, median: 45, standard: 51, slow: 52, fast: 53, combined: 50 };
