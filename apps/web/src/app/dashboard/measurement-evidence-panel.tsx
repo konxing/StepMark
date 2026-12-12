@@ -44,9 +44,9 @@ function AbilityDetails({ item, onViewHabit, comparisonKey, onCompare }: {
       {item.scoreBasis && <small>{item.scoreBasis.conditions}</small>}
       {item.scoreBasis?.breakdown && <small>{item.scoreBasis.breakdown}</small>}
       <p className="ability-state-reason">{item.note}</p>
-      <p className="ability-next-step"><span>下一步</span>{awaitingEvidence.length
+      <p className="ability-next-step"><span>下一步</span>{item.taskCoverageNote ?? (awaitingEvidence.length
         ? `补充${awaitingEvidence.slice(0, 2).join("、")}相关的真实任务和结果。`
-        : item.stale ? "补充近期同类任务的实际表现。" : "保留下一次行动、反馈与调整的具体材料。"}</p>
+        : item.stale ? "补充近期同类任务的实际表现。" : "保留下一次行动、反馈与调整的具体材料。")}</p>
       <details className="ability-card-detail"><summary>范围与证据数量</summary>
       <small>已覆盖 {item.coverage.observed}/{item.coverage.required} 项</small>
       {track && <small>综合分尚在形成</small>}

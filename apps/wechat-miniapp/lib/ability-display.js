@@ -60,6 +60,7 @@ function displayAbilityDetails(items) {
       uncovered: item.coverage.missingLabels.filter((label) => !unavailableForecast.includes(label)).join("、"),
       unavailableForecast: unavailableForecast.join("、"),
       comparison: item.scope?.label ?? "",
+      taskCoverageNote: item.taskCoverageNote ?? "",
       counts: `${item.independentTaskCount} 个不同任务 · ${item.observedDayCount} 个表现日`,
       lastPerformanceAt: item.lastPerformanceAt?.slice(0, 10) ?? "",
       lastChange: changeLabels[item.lastChangeReason] ?? "",

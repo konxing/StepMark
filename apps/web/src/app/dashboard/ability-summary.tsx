@@ -86,6 +86,12 @@ export default function AbilitySummary({
           );
         })}
       </dl>
+      {status !== "failed" && status !== "loading" && selected.map(item => item.taskCoverageNote &&
+        (item.overallScore ?? item.displayedTrack?.score) != null && (
+          <p className="home-abilities-status" key={item.abilityCode}>
+            {abilityDisplayNames[item.abilityCode]} · {item.taskCoverageNote}
+          </p>
+        ))}
       </div>
       {status === "loading" && <p className="home-abilities-status" role="status">正在读取能力概览…</p>}
       {status === "failed" && (

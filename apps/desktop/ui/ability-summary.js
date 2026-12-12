@@ -78,6 +78,10 @@ export function initializeAbilitySummary(invoke, { stopDictation, recheckSession
       card.append(textElement("dt", item.title), body);
       return card;
     }));
+    const coverage = el("ability-task-coverage");
+    const notes = failed || loading ? [] : rows.filter(item => item.taskCoverageNote && describeAbilityScore(item).score !== null);
+    coverage.replaceChildren(...notes.map(item => textElement("p", `${item.title} · ${item.taskCoverageNote}`, "subtle")));
+    coverage.hidden = !notes.length;
     el("home-ability-selection").hidden = !visible || !catalog.length;
     const focused = restoreFocus ?? document.activeElement?.dataset?.abilityCode;
     options.replaceChildren(...catalog.map((item) => {

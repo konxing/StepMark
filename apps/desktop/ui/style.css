@@ -517,6 +517,7 @@ svg {
 #ability-evidence[open] .ability-toggle::before { content: "收起依据"; }
 .ability-toggle::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 2px 3px 9px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 #ability-evidence[open] .ability-toggle::after { transform: rotate(225deg); margin-bottom: 0; }
+#ability-task-coverage { margin-block-start: 6px; text-wrap: pretty; }
 .ability-basis { margin-top: 6px; }
 .ability-basis small { margin-right: auto; }
 #composer-label { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
@@ -537,6 +538,11 @@ svg {
 .ability-summary-grid dd > .ability-score-source { width: 100%; line-height: 1.5; font-size: 12px; }
 @media (max-height: 620px) {
   .ability-summary-grid > div { padding: 6px 10px; }
+  #ability-evidence:has(#ability-task-coverage:not([hidden])) {
+    & .ability-summary-grid { row-gap: 4px; }
+    & .ability-summary-grid > div { padding-block: 3px; }
+    & .ability-basis { margin-top: 0; }
+  }
   .ability-summary-grid dt { font-weight: 600; }
   .ability-summary-grid dd { gap: 0 6px; }
   .ability-summary-grid strong { font-size: 1.1rem; }
