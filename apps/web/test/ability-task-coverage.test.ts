@@ -66,3 +66,47 @@ test("a coverage gap reaches the authorized chat without becoming a transfer cla
     assert.equal((await read())!.abilities[0]!.taskCoverageNote, undefined);
   }
 });
+
+test("material context is confined to comparable, current details and never returned as raw evidence", async () => {
+  const now = new Date();
+  const date = (age: number) => new Date(+now - age * 86400000).toISOString().slice(0, 10);
+  const assessmentProtocolId = currentAbilityAssessmentProtocol("expression")?.id ?? "fixed";
+  const observations: AbilityGrowthObservation[] = [13, 10, 7, 6, 3, 0].map((age, i) => ({
+    id: "review-" + i, taskId: "work-" + i, episodeKey: "episode-" + i, materialKey: "secret-" + (i % 3),
+    localDate: date(age), level: age < 7 ? 3 : 2, evidenceTier: "inspectable_artifact",
+    taskContext: "writing", weeklyTaskForm: "short_answer", rubricVersion: abilityGrowthRubricVersion,
+    assessmentProtocolId, subdimension: "accuracy", referenceScope: "written_communication", difficulty: "moderate",
+    assistance: "independent", independentContribution: true, reviewStatus: "ai_reviewed"
+  }));
+  const replay = () => replayAbilityGrowth({ abilityCode: "expression", throughDate: date(0), observations, practices: [] });
+  const growth = replay();
+  const state = { formatVersion: 1, growth, assessmentProtocolId, reason: "new_performance",
+    modelVersion: growth.modelVersion, catalogVersion: growth.catalogVersion, recentEvidence: [], clock: {} };
+  let status = "DONE";
+  const tx = {
+    modelVersion: { findUnique: async () => null },
+    modelFitJob: { findMany: async ({ select }: { select: { subjectId?: boolean } }) =>
+      select.subjectId ? [{ subjectId: "expression", status }] : [] },
+    habit: { findMany: async () => [] }, habitEvent: { findMany: async () => [] },
+    $queryRaw: async () => [{ subjectId: "expression", state }]
+  };
+  const db = { $transaction: async (read: (source: typeof tx) => unknown) => read(tx) } as unknown as PrismaClient;
+  const owner = randomUUID();
+  const read = async (details: boolean) =>
+    (await readAbilityGrowthSummaries(db, owner, now, { details })).find(item => item.abilityCode === "expression")!;
+  const repeated = await read(true);
+  assert.equal(repeated.delta.value, 25);
+  assert.match(repeated.weeklyMaterialNote!, /同材料复练 3 次/);
+  assert.doesNotMatch(JSON.stringify(repeated), /新材料独立表现|secret-|episode-|materialAttempts/);
+  assert.equal((await read(false)).weeklyMaterialNote, undefined);
+  observations.forEach((row, i) => { row.materialKey = "secret-" + i; });
+  state.growth = replay();
+  const fresh = await read(true);
+  assert.equal(fresh.delta.value, 25);
+  assert.match(fresh.weeklyMaterialNote!, /新材料独立表现 3 次/);
+  assert.doesNotMatch(JSON.stringify(fresh), /同材料复练|secret-|episode-|materialAttempts/);
+  for (status of ["CLAIMED", "FAILED"]) assert.equal((await read(true)).weeklyMaterialNote, undefined);
+  status = "DONE";
+  state.reason = "source_correction";
+  assert.equal((await read(true)).weeklyMaterialNote, undefined);
+});

@@ -191,9 +191,14 @@ function evidenceMetadata(
 ): GrowthMetadata {
   const metadata: GrowthMetadata = previous ? { ...previous } : { format: "assistant-growth-v1" };
   if (proposal.timing) metadata.timing = proposal.timing;
+  if (proposal.op === "create" && proposal.materialKey) metadata.materialKey = proposal.materialKey;
   if (proposal.materialQuotes?.length || proposal.op === "correct") {
     const replacesMaterials = proposal.op === "correct" &&
       (replacesAction || (proposal.outcomeQuote === undefined && Boolean(proposal.materialQuotes?.length)));
+    if (replacesMaterials) {
+      if (proposal.materialKey) metadata.materialKey = proposal.materialKey;
+      else delete metadata.materialKey;
+    }
     const removesOutcome = proposal.op === "correct" && proposal.outcomeQuote !== undefined && proposal.outcomeQuote !== oldOutcome;
     const prior = replacesMaterials ? [] : (metadata.materials ?? []).filter((quote) => !removesOutcome || !oldOutcome || !quote.includes(oldOutcome));
     const material = [...new Set([...prior, ...(proposal.materialQuotes ?? [])])].slice(0, 12);

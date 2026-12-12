@@ -31,6 +31,7 @@ const metadataSchema = z.strictObject({
   timing: savedTiming.optional(),
   context: savedContext.optional(),
   materials: z.array(excerpt).max(12).optional(),
+  materialKey: z.string().length(64).optional(),
   assessmentHabit: z.strictObject({ id: z.uuid(), day: z.iso.date(), opportunityKey: z.string().max(100).optional() }).optional(),
   assessmentClock: z.strictObject({ timeZone: z.string().max(80).optional(),
     timezoneOffsetMinutes: z.int().min(-840).max(840).optional() }).optional(),

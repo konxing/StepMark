@@ -26,6 +26,64 @@ const replay = (observations: AbilityGrowthObservation[]) => replayAbilityGrowth
 });
 const compare = (observations: AbilityGrowthObservation[]) => summarizeAbilityGrowth(replay(observations), today);
 
+const written = (recent: boolean, materials: string[]) =>
+  rows("S".repeat(materials.length), recent ? [6, 3, 0] : [13, 10, 7], recent ? "recent" : "prior", [recent ? 3 : 2, 0])
+    .map((row, i) => ({ ...row, materialKey: materials[i]! }));
+
+test("new prompts and fresh attempts on old prompts both keep the same +25", () => {
+  const prior = written(false, ["a", "b", "c"]);
+  const fresh = compare([...prior, ...written(true, ["d", "e", "f"])]);
+  const repeat = compare([...prior, ...written(true, ["b", "c", "a"])]);
+  assert.equal(fresh.delta.value, 25);
+  assert.equal(repeat.delta.value, 25);
+  assert.deepEqual(fresh.displayedTrack, repeat.displayedTrack);
+  assert.deepEqual(fresh.weeklyComparison?.materials, { newIndependent: 3, repeated: 0 });
+  assert.deepEqual(repeat.weeklyComparison?.materials, { newIndependent: 0, repeated: 3 });
+});
+
+test("only matched attempts count once, after corrections and across dimensions and older history", () => {
+  const prior = written(false, ["a", "b", "c"]);
+  const recent = written(true, ["d", "e", "e"]);
+  const older = { ...recent[0]!, id: "old", taskId: "old", episodeKey: "old",
+    localDate: dateAtAge(30), assistance: "ai_assisted" as const };
+  const corrected = { ...recent[0]!, revision: 1 };
+  const original = { ...recent[0]!, materialKey: "e", id: "superseded" };
+  const all = [...prior, original, corrected, ...recent.slice(1)];
+  const other = ["structure", "coherence", "concision", "audience_adaptation"].flatMap(subdimension =>
+    all.map(row => ({ ...row, id: row.id + subdimension, subdimension })));
+  const extra = rows("M", [2], "unmatched", [0, 4]).map(row => ({ ...row, materialKey: "g" }));
+  const result = compare([...all, ...other, ...extra, older].reverse());
+  assert.equal(result.weeklyComparison?.dimensions.length, 5);
+  assert.equal(result.delta.value, 25);
+  assert.deepEqual(result.weeklyComparison?.materials, { newIndependent: 1, repeated: 2 });
+});
+
+test("ambiguous, missing and assisted first exposures cannot certify independent work on new material", () => {
+  const prior = written(false, ["a", "b", "c"]);
+  const recent = written(true, ["d", "e", "f"]);
+  for (const all of [
+    [...rows("SSS", [7, 13], "prior", [2, 0]), ...recent],
+    [...prior, ...rows("SSS", [0, 6], "recent", [3, 0])],
+    [...prior, ...recent, ...recent.map(row => ({ ...row, id: row.id + "-2", materialKey: "conflict" }))],
+    [...prior, ...recent.map(row => ({ ...row, reportedRepeat: true as const }))],
+    [...prior, ...recent].map(row => ({ ...row, assistance: "ai_assisted" as const })),
+    [...prior, ...recent].map(row => ({ ...row, assessmentProtocolId: "legacy:unattributed" }))
+  ]) {
+    const summary = compare(all);
+    assert.equal(summary.delta.value, 25);
+    assert.equal(summary.weeklyComparison?.materials, undefined);
+  }
+});
+
+test("same-day attempts without an order cannot both claim a first exposure", () => {
+  const prior = written(false, ["a", "b", "c"]);
+  const recent = written(true, ["d", "d", "c"]);
+  recent[1]!.localDate = recent[0]!.localDate;
+  const summary = compare([...prior, ...recent]);
+  assert.equal(summary.delta.value, 25);
+  assert.deepEqual(summary.weeklyComparison?.materials, { newIndependent: 0, repeated: 1 });
+});
+
 test("a complete pooled graph cannot supply a missing cross-week match or certify transfer", () => {
   const before = rows("SSSMMM", [7, 13], "prior", [1, 2]);
   const after = rows("SSSMMM", [0, 6], "recent", [3, 4]);
@@ -50,6 +108,8 @@ test("a complete pooled graph cannot supply a missing cross-week match or certif
 
 test("task form must be explicit in the source action, not guessed from answer length, topic or conflicting terms", () => {
   assert.equal(identifyWrittenWeeklyTaskForm(action(true)), "short_answer");
+  assert.equal(identifyWrittenWeeklyTaskForm("我今天独立重做了一道简答题。"), "short_answer");
+  assert.equal(identifyWrittenWeeklyTaskForm("我又做了一道简答题。"), "short_answer");
   assert.equal(identifyWrittenWeeklyTaskForm(action(false)), "multi_source_analysis");
   for (const text of ["", "我写了一篇很短的报告。", "同事做了短答题，我还没开始。", "如果是短答题我会答。",
     "简答题和多源材料分析都练了一遍。", "我写了一份普通报告。", "我完成了分析，参考了多个来源。"]) {

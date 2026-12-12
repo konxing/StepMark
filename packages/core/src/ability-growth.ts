@@ -9,7 +9,7 @@ import {
   type AbilityGrowthPractice, type AbilityGrowthScope, type AbilityGrowthSupport, type AbilityGrowthTrackKey
 } from "./ability-growth-input.ts";
 
-import { compareAbilityWeeks, summarizeAbilityWeeklyDay, type AbilityWeeklyEvidenceDay } from "./ability-weekly-comparison.ts";
+import { compareAbilityWeeks, firstMaterialUses, summarizeAbilityWeeklyDay, type AbilityWeeklyEvidenceDay } from "./ability-weekly-comparison.ts";
 import { describeTaskCoverage } from "./ability-context-design.ts";
 
 export const abilityGrowthModelCode = "ability-growth-index-v1";
@@ -287,6 +287,7 @@ export function replayAbilityGrowth(input: AbilityGrowthReplayInput): AbilityGro
       if (state.performanceBase !== null) state.history.push({ localDate: date, score: scoreOf(state) });
     }
   }
+  const materials = firstMaterialUses(observations);
   const result = [...tracks.values()].map(({ state, days, episodes }): AbilityGrowthTrack => {
     const recent = state.recentEvidence.filter((day) => gap(day.localDate, input.throughDate) < parameters.freshnessDays);
     const recentHistory = state.history.findIndex(({ localDate }) => gap(localDate, input.throughDate) < 7);
@@ -301,7 +302,8 @@ export function replayAbilityGrowth(input: AbilityGrowthReplayInput): AbilityGro
       evidenceStatus: state.performanceBase === null ? "insufficient" :
         established(state, input.throughDate, parameters) ? "established" : "forming",
       history: state.history.slice(Math.max(0, boundary)),
-      weeklyEvidence: days.filter(({ localDate }) => gap(localDate, input.throughDate) < 14).flatMap(summarizeAbilityWeeklyDay),
+      weeklyEvidence: days.filter(({ localDate }) => gap(localDate, input.throughDate) < 14)
+        .flatMap(day => summarizeAbilityWeeklyDay(day, materials)),
       performanceHistory: performanceHistory.slice(Math.max(0, performanceBoundary))
     };
   }).sort((a, b) => compareGrowthText(a.key, b.key));

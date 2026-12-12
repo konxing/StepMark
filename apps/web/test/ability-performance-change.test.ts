@@ -61,10 +61,10 @@ test("weekly task forms come from the owned source, not an assessor's paraphrase
       promptVersion: "test", assessmentProtocolId: "fixed", evidenceTier: "inspectable_artifact",
       support: [{ sourceRef: sourceId, excerpt: quote, criterion: "依据" }], limitations: [], contribution: quote,
       assistanceEvidence: quote, referenceScope: "written_communication", taskContext: "writing", occurredLocalDate: "2026-12-08" } }];
-  async function read(actionQuote: string, revision = 0) {
+  async function read(actionQuote: string, revision = 0, context: object = {}) {
     const db = { workEvidence: { findMany: async ({ where }: { where: { id?: unknown; userId: string } }) => {
       assert.equal(where.userId, "owner");
-      return where.id ? [{ id: sourceId, revision, assessmentRevision: revision, taskId: "source-task", actionQuote }] : rows;
+      return where.id ? [{ id: sourceId, revision, assessmentRevision: revision, taskId: "source-task", actionQuote, context }] : rows;
     } }, habitEvent: { findMany: async () => [] } } as unknown as Parameters<typeof readGrowthInputs>[0];
     return await readGrowthInputs(db, "owner", "expression", new Date("2026-12-09T12:00:00Z"));
   }
@@ -77,4 +77,58 @@ test("weekly task forms come from the owned source, not an assessor's paraphrase
   assert.equal(short.inputRevisionHash, unlabelled.inputRevisionHash);
   assert.equal(short.performanceRevisionHash, unlabelled.performanceRevisionHash);
   assert.equal(mismatched.observations.length, 0);
+  assert.equal(short.observations[0]!.materialKey, undefined);
+  const action = "我今天独立做了一道简答题";
+  const { groundGrowthPlan } = await import("../src/server/work-evidence-proposal");
+  const ground = (message: string) => groundGrowthPlan([{ op: "create", domain: "expression", actionQuote: action }],
+    message, { reportDay: "2026-12-08" }, [], false).changes[0];
+  const original = ground(action + "。题干是“为什么先核对来源？”我的答案是避免误引。")!;
+  assert.ok(original.materialKey);
+  assert.equal(original.materialQuotes, undefined);
+  const saved = await read(action, 0, { format: "assistant-growth-v1", materialKey: original.materialKey });
+  assert.equal(saved.observations[0]!.materialKey, original.materialKey);
+  assert.equal(saved.performanceRevisionHash, short.performanceRevisionHash);
+  assert.equal(saved.inputRevisionHash, short.inputRevisionHash);
+  const retake = await read("我今天独立重做了一道简答题", 0,
+    { format: "assistant-growth-v1", materialKey: original.materialKey });
+  assert.equal(retake.observations[0]?.reportedRepeat, true);
+  assert.equal(retake.inputRevisionHash, short.inputRevisionHash);
+  const historical = await read(action, 0, { format: "assistant-growth-v1",
+    materials: ["原题：「为什么先核对来源？」", "我的答案改成了避免混用版本。"] });
+  assert.equal(historical.observations[0]!.materialKey, original.materialKey);
+  assert.notEqual(ground(action + "。题干是“怎样核对来源？”")!.materialKey, original.materialKey);
+  for (const tail of ["。我重做了上周那一题。", "。我的答案是“为什么先核对来源？”", "。题干是“同上”",
+    "。题干记不全了。明天的训练，题目是“另一个问题？”", "。题干是“...”",
+    "。题干是“如何订正？”；原题是“如何核对？”"]) {
+    assert.equal(ground(action + tail)!.materialKey, undefined);
+  }
+  const conflict = await read(action, 0, { format: "assistant-growth-v1", materialKey: original.materialKey,
+    materials: ["题干是“另一个问题？”"] });
+  assert.equal(conflict.observations[0]?.materialKey, undefined);
+});
+
+test("a corrected prompt on the same work does not leave the previous material key behind", async () => {
+  const { applyAssistantGrowthEvidence } = await import("../src/server/work-evidence-store");
+  const { WORK_EVIDENCE_RUBRIC } = await import("../src/server/work-evidence");
+  const row = { id: "original", revision: 0, domain: "expression", actionQuote: "我今天独立做了一道简答题",
+    timePrecision: "unknown", assistanceLevel: null, taskDifficulty: null, taskId: "work", independentContribution: null, assessmentRevision: null,
+    outcomeQuote: null, observedOn: null, reportDay: "2026-12-08", reviewStatus: "provisional", rubric: WORK_EVIDENCE_RUBRIC,
+    context: { format: "assistant-growth-v1", materialKey: "a".repeat(64) } };
+  const tx = {
+    $queryRaw: async () => [], auditLog: { create: async () => ({}) },
+    modelFitJob: { updateMany: async () => ({ count: 0 }) }, habitEvent: { findMany: async () => [] },
+    workEvidence: {
+      findMany: async ({ take }: { take?: number }) => take ? [row] : [],
+      findFirst: async () => ({ ...row }), findFirstOrThrow: async () => ({ ...row }),
+      updateMany: async ({ data }: { data: { context: typeof row.context } }) => {
+        row.context = data.context; row.revision++; return { count: 1 };
+      }
+    }
+  } as unknown as Parameters<typeof applyAssistantGrowthEvidence>[0];
+  const material = "题干是“怎样核对来源？”";
+  const receipt = await applyAssistantGrowthEvidence(tx, { userId: "owner", requestId: "correction", model: "fixture",
+    reportDay: row.reportDay, plan: { fence: JSON.stringify([[row.id, 0]]), duplicate: false, needsConfirmation: false,
+      changes: [{ op: "correct", evidenceId: row.id, expectedRevision: 0, materialQuotes: [material] }] } });
+  assert.equal(receipt.entries[0]?.revision, 1);
+  assert.deepEqual(row.context, { format: "assistant-growth-v1", materials: [material] });
 });

@@ -311,6 +311,8 @@ identify a supported candidate, clarify which date or record the user means befo
 Use {"op":"create","domain":"thinking|expression|observation|prediction|learning|creation|collaboration|direction",
 "actionQuote":"exact clause describing the user's completed action","outcomeQuote":null or an exact observed result}.
 Use "actionStart" only to identify a repeated literal action quote by its zero-based UTF-16 offset.
+A genuinely new attempt on a familiar question is a new event. Retelling or correcting one answer stays on that event.
+Keep the explicit task form in actionQuote. Keep a separately quoted question outside the answer and materialQuotes.
 Use {"op":"enrich","evidenceId":exact candidate ID,"expectedRevision":exact candidate revision,
 "anchorQuote":"exact excerpt from CURRENT message linking new evidence to this event","outcomeQuote":"observed result"}
 when the same event gains a result or other previously missing details. Omit absent fields.

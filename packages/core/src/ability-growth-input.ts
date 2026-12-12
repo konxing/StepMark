@@ -33,6 +33,9 @@ export type AbilityGrowthObservation = AbilityGrowthTrackKey & {
   independentContribution: boolean;
   taskContext: string;
   weeklyTaskForm?: AbilityWeeklyTaskForm;
+  /** An explicit source stimulus, independent of the answer and assessment IDs. */
+  materialKey?: string;
+  reportedRepeat?: true;
   revision?: number;
   supports?: readonly AbilityGrowthSupport[];
   forecastRecords?: readonly AbilityGrowthForecastRecord[];
@@ -188,6 +191,8 @@ function resolveWorkAssessments(rows: AbilityGrowthObservation[]) {
     // Keep the agreed performance, but only match on agreed conditions.
     if (winner.taskContext !== row.taskContext) consensus.taskContext = "unknown";
     if (winner.weeklyTaskForm !== row.weeklyTaskForm) delete consensus.weeklyTaskForm;
+    if (winner.materialKey !== row.materialKey) delete consensus.materialKey;
+    if (winner.reportedRepeat || row.reportedRepeat) consensus.reportedRepeat = true;
     winners.set(work, consensus);
   }
   return [...winners].flatMap(([work, row]) => disputed.has(work) ? [] : [row]);

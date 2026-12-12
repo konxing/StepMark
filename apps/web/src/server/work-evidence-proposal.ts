@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { canGroundWorkEvidence, deniesAiAssistance, groundedWorkEvidence, groundedWorkSource, workDomains, type WorkDomain } from "./work-evidence";
 import { contextProposalSchema, retainStatedContextValues, type ContextProposal, type GrowthTiming } from "./work-evidence-context";
+import { attachedMaterialKey } from "./work-material";
 
 const domain = z.enum(Object.keys(workDomains) as WorkDomain[]);
 const excerpt = z.string().trim().min(2).max(180);
@@ -57,6 +58,7 @@ type ProposedFields = {
   timing?: GrowthTiming;
   context?: ContextProposal;
   materialQuotes?: string[];
+  materialKey?: string;
   statedAssistance?: { assistance: "ai_assisted"; quote: string };
 };
 export type GroundedGrowthChange =
@@ -179,6 +181,12 @@ export function groundGrowthPlan(
     const fields: ProposedFields = {};
     if (statedAssistance) fields.statedAssistance = statedAssistance;
     if (actionQuote) fields.actionQuote = actionQuote;
+    // A question mark cannot belong to a grounded action. Keep an explicitly
+    // attached prompt separate from the user's work submitted for grading.
+    if (action && parsed.data.length === 1) {
+      const key = attachedMaterialKey(message.slice(action.end));
+      if (key) fields.materialKey = key;
+    }
     if (item.materialQuotes) {
       const material = [...new Set(item.materialQuotes)].filter((quote) =>
         quote !== actionQuote && quote !== item.outcomeQuote && message.includes(quote) && canGroundWorkEvidence(quote));

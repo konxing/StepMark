@@ -15,13 +15,23 @@ const modelWhere = { code: abilityGrowthModelCode, version: ABILITY_GROWTH_VERSI
 const assistanceLabels: Record<string, string> = { independent: "独立完成", tool_assisted: "工具辅助", ai_assisted: "AI 协作" };
 const difficultyLabels: Record<string, string> = { easy: "基础任务", moderate: "常规任务", hard: "高要求任务" };
 
+function describeWeeklyMaterials({ repeated, newIndependent }: { repeated: number; newIndependent: number }) {
+  const counts = [
+    repeated && `同材料复练 ${repeated} 次`,
+    newIndependent && `新材料独立表现 ${newIndependent} 次`
+  ].filter(Boolean).join("，");
+  return `近 7 天可核对的作答中，${counts}。` + (newIndependent
+    ? "新材料指在这项能力的可核对记录中首次出现的题目或原文。"
+    : "复练成绩计入周变化，换题后的表现还需单独验证。");
+}
+
 export function describeScoreBasis(summary: Pick<ReturnType<typeof summarizeAbilityGrowth>,
   "displayScope" | "performanceBase" | "pendingPractice" | "independentTaskCount" | "observedDayCount">) {
   const { displayScope, performanceBase, pendingPractice, independentTaskCount, observedDayCount } = summary;
   if (!displayScope || performanceBase === null) return null;
   const assistance = assistanceLabels[displayScope.assistance] ?? "辅助条件未知";
   return {
-    conditions: `${assistance} · ${independentTaskCount} 个任务 · ${observedDayCount} 天`,
+    conditions: `${assistance} · ${independentTaskCount} ${displayScope.referenceScope === "written_communication" ? "次作答" : "个任务"} · ${observedDayCount} 天`,
     breakdown: pendingPractice > 0
       ? `任务表现 ${performanceBase.toFixed(2)} · 练习预测 ${pendingPractice < 0.005 ? "不足 0.01" : "+" + pendingPractice.toFixed(2)}（待验证）`
       : null
@@ -177,11 +187,11 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
         return [{ id: habit.id, title: habit.title, reason: links.map((link) => link.reason).join("；"), lastPracticeOn: latest?.localDate ?? null }];
       });
       const comparison = validationByCode.get(abilityCode)?.data;
+      const current = !updating && !summary.stale && !needsRebuild.has(abilityCode) && (!job || job.status === "DONE");
       const metrics = comparison?.inputRevisionHash === snapshot?.inputRevisionHash &&
         comparison?.comparisonKey === summary.displayedTrack?.comparisonKey ? comparison : undefined;
       const validation = { mode: "within_user", targetCount: metrics?.targetCount ?? 0, practicePairs: metrics?.practicePairs ?? 0,
-        online: !updating && !summary.stale && !needsRebuild.has(abilityCode) && (!job || job.status === "DONE")
-          ? metrics?.online ?? null : null,
+        online: current ? metrics?.online ?? null : null,
         matchedLabel: [summary.displayedTrack?.label, metrics?.matchedForm && weeklyTaskFormLabels[metrics.matchedForm],
           scope?.label].filter(Boolean).join(" · "),
         decision: !metrics?.holdout || !metrics.admission ? "insufficient" : metrics.admission.supported ? "candidate" : "no_improvement",
@@ -211,8 +221,9 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
         displayedTrack: summary.displayedTrack ? { ...summary.displayedTrack, assistance: scope?.assistance ?? "unknown" } : null,
         pendingPractice: summary.displayedTrack ? summary.pendingPractice : null,
         delta: performanceChange.delta,
-        ...(taskCoverageNote && !updating && !summary.stale && !needsRebuild.has(abilityCode) && (!job || job.status === "DONE")
-          ? { taskCoverageNote } : {}),
+        ...(taskCoverageNote && current ? { taskCoverageNote } : {}),
+        ...(options.details && current && performanceChange.delta.comparable && weeklyComparison?.materials
+          ? { weeklyMaterialNote: describeWeeklyMaterials(weeklyComparison.materials) } : {}),
         ...(performanceChange.delta.comparable && weeklyComparison ? { weeklyTaskForms: weeklyComparison.taskForms, weeklyDimensions: weeklyComparison.dimensions } : {}),
         lastChangeReason: selected && state.displayScope && !sameScope(selected, state.displayScope) ? "scope_change" :
           snapshot?.reason === "source_correction" || snapshot?.reason === "model_revision" ? snapshot.reason : lastChange?.reason ?? null,
