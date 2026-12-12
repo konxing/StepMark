@@ -1,6 +1,6 @@
 # StepMark 模块索引
 
-更新时间 2026-12-03。模型实现、应用接入和科学效度各有独立证据。
+运行路径与模块入口见 [当前架构](ARCHITECTURE.md)。下表记录 2026-12-03 的实现和当时的验证范围，最新复核见 [2026-12-12 验证记录](../validation/architecture-2026-12-12/README.md)。模型实现、应用接入和科学效度各有独立证据。
 
 ## 依赖规则
 
@@ -18,7 +18,7 @@
 
 - `apps/web/src/server/native/native-compute-port.ts:14` 定义 `NativeExecutionTrace`，`:28` 定义 `NativeComputePort<Request, Result>`；`native-process.ts` 实现固定二进制、hash、无 shell、UTF-8 JSON Lines、8 MiB 帧、独立 timeout/cancel、持久 session 与资源监控。
 - `apps/web/src/server/model-engines.ts:56` 是统一模型 DTO 注册表；`research/research-job-definitions.ts:36` 描述持久化 job 到实际模型/mode 的映射。
-- `apps/web/src/server/model-fit-queue.ts:836` 是共享 Worker 主体；`research/research-runner.ts:22` 按注册能力分派，不含模型公式分支。
+- `apps/web/scripts/run-model-fit-jobs.ts` 启动 Worker。`apps/web/src/server/model-fit-queue.ts` 装配处理器，`model-fit/scheduler.ts` 调度领取与执行，`research/research-runner.ts` 按注册能力分派。
 - `apps/web/src/server/habit-model-fit-service.ts:264` 是线上路由、Worker 与写入型 CLI 共用的习惯拟合服务；`native/habit-fit-runtime.ts:12` 是同一个 C17/显式 TS runtime 工厂。
 
 详见 `NATIVE_COMPUTE.md`。
