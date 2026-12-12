@@ -1,10 +1,11 @@
+import { logLossForProbability } from "@stepmark/core";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { canonicalJsonText, sha256Text } from "./evidence-trace";
 import { readHabitSelfRatings } from "./quant-snapshots";
 
 const DAY = 86_400_000;
 export const PREDICTION_OUTCOME_GRACE_MS = 2 * DAY;
-const TARGET_DEFINITION = "habit_initiation_next_day_ordinal";
+export const HABIT_NEXT_DAY_TARGET = "habit_initiation_next_day_ordinal";
 const SHA256 = /^[0-9a-f]{64}$/;
 
 type PredictionClient = Pick<PrismaClient, "predictionRecord" | "habitReflection">;
@@ -37,7 +38,8 @@ function validDistribution(value: unknown): value is number[] {
   if (value.some((entry) => typeof entry !== "number" || !Number.isFinite(entry) || entry < 0)) {
     return false;
   }
-  return value.reduce((sum, entry) => sum + entry, 0) > 0;
+  const total = value.reduce((sum, entry) => sum + entry, 0);
+  return Number.isFinite(total) && total > 0;
 }
 
 export async function issueHabitPredictions(
@@ -69,7 +71,7 @@ export async function issueHabitPredictions(
       userId: input.userId,
       subjectType: "habit",
       subjectId: input.habitId,
-      targetDefinition: TARGET_DEFINITION,
+      targetDefinition: HABIT_NEXT_DAY_TARGET,
       targetFrom: targetFrom.toISOString(),
       targetThrough: targetThrough.toISOString(),
       predictionRole: prediction.predictionRole,
@@ -84,7 +86,7 @@ export async function issueHabitPredictions(
       userId: input.userId,
       subjectType: "habit",
       subjectId: input.habitId,
-      targetDefinition: TARGET_DEFINITION,
+      targetDefinition: HABIT_NEXT_DAY_TARGET,
       predictionRole: prediction.predictionRole,
       modelCode: prediction.modelCode,
       modelVersion: prediction.modelVersion,
@@ -197,10 +199,8 @@ export async function resolveHabitPredictions(
   let missing = 0;
   let waiting = 0;
   for (const row of rows) {
-    const raw = row.distribution;
-    const distribution = Array.isArray(raw) ? raw.map((value) => Number(value)) : [];
-    const total = distribution.reduce((sum, value) => sum + value, 0);
-    if (!validDistribution(raw) || !Number.isFinite(total) || total <= 0) {
+    const distribution = row.distribution;
+    if (!validDistribution(distribution)) {
       const terminal = await db.predictionRecord.updateMany({
         where: { id: row.id, userId: row.userId, status: "PENDING" },
         data: { status: "INVALID", statusReason: "invalid_distribution", resolvedAt: now }
@@ -208,12 +208,23 @@ export async function resolveHabitPredictions(
       invalid += terminal.count;
       continue;
     }
-    const ratings = await readHabitSelfRatings(db, row.userId, row.subjectId, 4, {
+    const perSourceLimit = 4;
+    const ratings = await readHabitSelfRatings(db, row.userId, row.subjectId, perSourceLimit, {
       from: row.targetFrom,
       through: row.targetThrough
     });
     const reflection = ratings[ratings.length - 1];
-    if (!reflection || reflection.level === null) {
+    const latest = ratings.filter(rating => rating.atMs === reflection?.atMs);
+    let conflict = latest.some(rating => rating.level !== reflection?.level);
+    // At the per-source read limit, a different level might be hidden behind
+    // several identical duplicates. Check that exact instant without an ID tie-break.
+    if (!conflict && reflection?.level != null && latest.length >= perSourceLimit) {
+      const at = new Date(reflection.atMs);
+      conflict = (await readHabitSelfRatings(db, row.userId, row.subjectId, 1, {
+        from: at, through: at, excludeLevel: reflection.level
+      })).length > 0;
+    }
+    if (!reflection || reflection.level === null || conflict) {
       if (now.getTime() <= row.targetThrough.getTime() + lateGraceMs) {
         waiting++;
         continue;
@@ -221,12 +232,13 @@ export async function resolveHabitPredictions(
       const terminal = await db.predictionRecord.updateMany({
         where: { id: row.id, userId: row.userId, status: "PENDING" },
         data: {
-          status: "MISSING",
-          statusReason: "outcome_missing_after_grace",
+          status: conflict ? "INVALID" : "MISSING",
+          statusReason: conflict ? "conflicting_outcome_levels" : "outcome_missing_after_grace",
           resolvedAt: now
         }
       });
-      missing += terminal.count;
+      if (conflict) invalid += terminal.count;
+      else missing += terminal.count;
       continue;
     }
     const level = reflection.level;
@@ -238,15 +250,9 @@ export async function resolveHabitPredictions(
       invalid += terminal.count;
       continue;
     }
-    const probability = distribution[level]! / total;
-    if (!Number.isFinite(probability) || probability <= 0) {
-      const terminal = await db.predictionRecord.updateMany({
-        where: { id: row.id, userId: row.userId, status: "PENDING" },
-        data: { status: "INVALID", statusReason: "zero_outcome_probability", resolvedAt: now }
-      });
-      invalid += terminal.count;
-      continue;
-    }
+    // A valid distribution assigning zero mass to the outcome is a real miss.
+    // Use the same finite floor as chronological validation and competition.
+    const probability = distribution[level]! / distribution.reduce((sum, value) => sum + value, 0);
     const settled = await db.predictionRecord.updateMany({
       where: { id: row.id, userId: row.userId, status: "PENDING" },
       data: {
@@ -254,7 +260,7 @@ export async function resolveHabitPredictions(
         statusReason: null,
         resolvedAt: now,
         realizedLevel: level,
-        ordinalLogLoss: -Math.log(probability),
+        ordinalLogLoss: logLossForProbability(probability),
         outcomeEvidenceId: reflection.id,
         outcomeEvidenceRevision: reflection.revision
       } satisfies Prisma.PredictionRecordUpdateManyMutationInput

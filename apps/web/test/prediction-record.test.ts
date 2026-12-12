@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { PrismaClient } from "../src/generated/prisma/client";
 import { resolveHabitPredictions } from "../src/server/prediction-record-service";
+import { orderedLogLoss } from "@stepmark/core";
 
 const DAY = 86_400_000;
 const userId = "00000000-0000-4000-8000-000000000001";
@@ -45,13 +46,14 @@ function fakeDb(
       }
     },
     habitReflection: {
-      findMany: async ({ where }: any) => {
+      findMany: async ({ where, take }: any) => {
         if (where.event) return [];
         const range = where.observedAt ?? {};
         return reflections.filter((row) =>
           (!range.gte || row.observedAt >= range.gte) &&
-          (!range.lte || row.observedAt <= range.lte)
-        );
+          (!range.lte || row.observedAt <= range.lte) &&
+          row.initiationLevel !== where.initiationLevel.not
+        ).sort((a,b) => b.observedAt.getTime() - a.observedAt.getTime() || b.id.localeCompare(a.id)).slice(0, take);
       }
     }
   };
@@ -105,6 +107,44 @@ test("future windows are not scored and predictions without an outcome stay pend
   const summary = await resolveHabitPredictions(db, { now, limit: 10 });
   assert.equal(summary.scored, 0);
   assert.equal(updates.length, 0);
+});
+
+function rating(id: string, initiationLevel: number, hour = 1) {
+  return { id, habitId, initiationLevel, observedAt: new Date(39 * DAY + hour * 3600_000), revision: 0, timePrecision: "exact" };
+}
+
+test("a valid zero probability is a prediction miss and remains in the loss denominator", async () => {
+  for (const probability of [0, 1e-40]) {
+    const distribution = [1, 0, probability, 0, 0];
+    const { db, updates } = fakeDb([prediction({ distribution })], [rating("actual", 2)]);
+    const summary = await resolveHabitPredictions(db, { now });
+    assert.deepEqual(summary, { scored: 1, invalid: 0, missing: 0, waiting: 0 });
+    assert.equal(updates[0].data.ordinalLogLoss, orderedLogLoss(2, distribution));
+    assert.equal(updates[0].data.outcomeEvidenceId, "actual");
+  }
+});
+
+test("conflicting labels at the final time cannot be resolved by an arbitrary record ID", async () => {
+  for (const rows of [
+    [rating("a", 0), rating("z", 4)],
+    [rating("a", 4), rating("z", 0)],
+    [rating("a", 4), ...["b","c","d","e"].map(id => rating(id, 0))]
+  ]) {
+    const { db, updates } = fakeDb([prediction()], rows);
+    const pending = await resolveHabitPredictions(db, { now });
+    assert.deepEqual(pending, { scored: 0, invalid: 0, missing: 0, waiting: 1 });
+    assert.equal(updates.length, 0);
+    const closed = await resolveHabitPredictions(db, { now: new Date(43 * DAY) });
+    assert.deepEqual(closed, { scored: 0, invalid: 1, missing: 0, waiting: 0 });
+    assert.equal(updates[0].data.statusReason, "conflicting_outcome_levels");
+    assert.equal(updates[0].data.ordinalLogLoss, undefined);
+  }
+});
+
+test("the latest unambiguous label still supersedes earlier reports, with duplicates counting once", async () => {
+  const { db, updates } = fakeDb([prediction()], [rating("first", 0), rating("second", 4), rating("a", 3, 2), rating("b", 3, 2)]);
+  assert.equal((await resolveHabitPredictions(db, { now })).scored, 1);
+  assert.equal(updates[0].data.realizedLevel, 3);
 });
 
 test("numeric strings are not silently coerced into a valid distribution", async () => {

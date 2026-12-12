@@ -77,10 +77,10 @@ export async function readHabitSelfRatings(
   userId: string,
   habitId: string,
   limit: number,
-  window: { from?: Date; through: Date; knownBy?: Date }
+  window: { from?: Date; through: Date; knownBy?: Date; excludeLevel?: number }
 ) {
   const knownBy = window.knownBy ? { createdAt: { lte: window.knownBy } } : {};
-  const where = { habitId, habit: { userId }, initiationLevel: { not: null }, ...habitSelfRatingSource, ...knownBy };
+  const where = { habitId, habit: { userId }, initiationLevel: { not: window.excludeLevel ?? null }, ...habitSelfRatingSource, ...knownBy };
   const occurredAt = { ...(window.from ? { gte: window.from } : {}), lte: window.through };
   const [linked, standalone] = await Promise.all([
     db.habitReflection.findMany({
