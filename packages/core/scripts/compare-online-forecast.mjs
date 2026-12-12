@@ -58,7 +58,7 @@ export function compareDiaries(histories) {
     stableWin: Object.values(comparisons).every(c => c.win), productionFormulaChanged: false };
 }
 
-async function load(source, fromStdin) {
+export async function loadForecastStudy(source, fromStdin) {
   if (fromStdin && source !== "habitwalk") throw new Error("STDIN_ONLY_FOR_PINNED_HABITWALK_FILE");
   if (source === "habitwalk") {
     const protocol = JSON.parse(await readFile(new URL("../../../docs/validation/scoring-accuracy-round1/habitwalk-protocol.json", import.meta.url), "utf8"));
@@ -96,6 +96,6 @@ async function load(source, fromStdin) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const source = process.argv[2] ?? "simulation";
-  const histories = await load(source, process.argv.includes("--stdin"));
+  const histories = await loadForecastStudy(source, process.argv.includes("--stdin"));
   console.log(JSON.stringify({ source, policy: onlineForecastPolicy, ...compareDiaries(histories) }, null, 2));
 }
