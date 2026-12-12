@@ -48,12 +48,18 @@ export const commandSchema = z
   .strict();
 export type ParsedAssistantCommand = z.infer<typeof commandSchema>;
 export type SafeAssistantCommand = ParsedAssistantCommand & { target: OwnedHabit | null;
+  /** Set by the server, never accepted from a provider response. */
+  allowLinkedGoal?: boolean;
   /** Server-verified completion from the immediately preceding conversation turn. */
   reflectionEvent?: { id: string; day: string };
   /** Internal proof. A date-only correction must preserve this event and time slot. */
   dateCorrection?: { id: string; key: string; revision: number } };
 const question = /[?？]|(?:是不是|能不能|怎么做|如何|为什么|要不要)/u;
 const createWords = /(创建|添加|建立|养成|培养|开始坚持|帮我制定|我想每天|我打算每天|我想每周)/u;
+function goalOnlyRequest(text: string) {
+  return text.includes("目标") && (/(?:别|不要|不用|先不|暂不|不想|不必).{0,10}(?:建|加|保存|设|养成).{0,8}习惯/u.test(text) ||
+    (!text.includes("习惯") && /(?:建|定|加|添加|建立|制定|规划|加入|加到)(?:一?个|我的|新|成长|学习){0,3}目标|把.{0,8}目标建起来/u.test(text)));
+}
 const deferHabitCreation = /(?:不要|别|不用|不必|先别|暂不)(?:现在|立即|马上)?(?:创建|建立|添加|保存)|(?:确认|同意)(?:之后|以后|后)?再(?:创建|建立|添加|保存)|(?:先|只)(?:给|列出?|展示|重述|说说|整理).{0,12}(?:提案|建议|方案)/u;
 const assentClause = /^(?:好(?:的|啊|呀)?|行|嗯|可以(?:的)?|同意|没问题|就这样|就按这个(?:来|做)?|按这个做|帮我(?:建起来|建立|创建|保存)(?:这个(?:习惯|方案))?)$/u;
 
@@ -186,7 +192,7 @@ export function readAcceptedHabitProposal(text: string, history: AssistantHistor
 /** A request for advice alone is not an instruction to save a habit. */
 export function requestsHabitCreation(text: string, plan: ParsedAssistantCommand, history: AssistantHistory) {
   return plan.proposalResponse?.decision !== "reject" && plan.proposalResponse?.decision !== "defer" &&
-    !deferHabitCreation.test(text) && !question.test(text) &&
+    !deferHabitCreation.test(text) && !goalOnlyRequest(text) && !question.test(text) &&
     (createWords.test(text) || priorHabitProposal(text, plan, history) !== null);
 }
 
@@ -371,6 +377,7 @@ export function authorizeAssistantCommand(
     v = { ...v, occurredOn: null };
   }
   if (v.intent === "create_habit") {
+    if (goalOnlyRequest(userText)) return clarification("本轮只处理目标，没有另建习惯。");
     if (v.proposalResponse?.decision === "reject" || v.proposalResponse?.decision === "defer" || deferHabitCreation.test(userText)) {
       return clarification("本轮先讨论提案，尚未建立习惯。你明确同意后再保存。");
     }

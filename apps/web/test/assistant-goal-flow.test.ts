@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseAssistantProposalPayload } from "../src/server/assistant-provider.ts";
 import { executeGoalAction } from "../src/server/goal-service.ts";
-import { authorizeGoalAction } from "../src/server/assistant-goal-command.ts";
+import { authorizeConversationalGoalAction, authorizeGoalAction } from "../src/server/assistant-goal-command.ts";
 import { derivedProgress, makeMockTx } from "./fixtures/goal-transaction.ts";
 
 const command = {
@@ -23,6 +23,35 @@ test("legacy payloads without goalAction stay valid and parse to null", () => {
   const proposal = parseAssistantProposalPayload({ ...command, followUp: null }, "deepseek-flash");
   assert.equal(proposal.goalAction, null);
   assert.equal(proposal.plan.intent, "chat");
+});
+
+test("a chat goal and a follow-up without a repeated title commit to one owned goal", async () => {
+  const tx = makeMockTx();
+  const owner = "user-1";
+  const history = [{ role: "assistant" as const, text: "目标：读完《心理学导论》" }];
+  const create = authorizeConversationalGoalAction(null, "把刚才的目标建起来。", [], history);
+  assert.equal(create?.op, "create_goal");
+  await executeGoalAction(tx, { action: create, userId: owner, model: "fixture",
+    requestId: "550e8400-e29b-41d4-a716-446655440550", messageDigest: "1".repeat(64) });
+  const goal = tx.state.goals[0]!;
+  assert.equal(goal.userId, owner);
+  assert.equal(goal.title, "读完《心理学导论》");
+  const text = "今天又读了20页。";
+  const parsed = parseAssistantProposalPayload({ ...command, goalAction: {
+    op: "record_progress", goalId: goal.id, kind: "learning_progress", quote: "又读了20页",
+    content: "又读了20页", progressValue: 20, progressKind: "delta", confidence: 0.95
+  } }, "fixture");
+  const owned = [{ id: goal.id, title: goal.title, status: goal.status, revision: goal.revision }];
+  const action = authorizeConversationalGoalAction(parsed.goalAction, text, owned, [], "2026-12-11", goal.id);
+  assert.equal(action?.op, "record_progress");
+  const request = { action, userId: owner, model: "fixture",
+    requestId: "550e8400-e29b-41d4-a716-446655440551", messageDigest: "2".repeat(64) };
+  await executeGoalAction(tx, request);
+  await executeGoalAction(tx, request);
+  assert.equal(tx.state.goals.length, 1);
+  assert.equal(tx.state.evidence.length, 1);
+  assert.equal(tx.state.evidence[0]?.goalId, goal.id);
+  assert.equal(tx.state.evidence[0]?.progressValue, 20);
 });
 
 test("valid goalAction payloads are parsed and invalid ones are rejected", () => {

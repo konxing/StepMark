@@ -15,6 +15,8 @@ export type OwnedGoal = {
   stages?: { stageKey: string; title: string; status: string }[];
   recentAmounts?: { id: string; revision: number; progressValue: number; progressKind: string }[];
   currentStage?: string | null;
+  nextAction?: string | null;
+  dueDate?: string | null;
   openIssues?: string[];
   planningStats?: {
     avgIntervalDays: number | null;
@@ -105,12 +107,44 @@ export type SafeGoalAction = ParsedGoalAction & { followUp: string | null };
 
 const question = /[?？]|(?:是不是|要不要|怎么样|如何|为什么)/u;
 const recordWords = /(帮我记|记下来|记录一下|记住|帮我建|帮我添加|帮我定一个目标)/u;
+const multipleGoals = /(?:两|二|多|几|[2-9])个目标|另一个目标|或者|还是|二选一/u;
+const acceptPriorGoal = /^(?:好(?:的)?[，,]\s*)?(?:请)?(?:帮我)?把(?:刚才|上面|之前)(?:说|提到|建议)?(?:的|的?那个)目标(?:建起来|创建|建立|添加|保存|记下来|加到(?:我的)?目标列表)[。！!]?$/u;
+const vagueGoal = /^(?:这|那|另一|第[一二三])个(?:目标)?$|^(?:刚才的|上述|以下|上面|几个)目标|(?:给|提).{0,6}建议|先讨论|不确定|[、]|或(?:整理|完成|做|读|看|学)/u;
+
+function explicitGoalTitle(text: string): string | undefined {
+  // Only a single imperative with a literal name can survive a missing model
+  // action. Leave requests for advice and free-form plans to the normal path.
+  const direct = /^(?:请|麻烦)?(?:帮我|给我)?(?:定|设定|建|新建|加|添加|创建|建立)(?:一?个)?(?:新)?目标(?:名称)?\s*(?:[：:，,]|是|为|叫做?|(?=[「“"]))\s*([^，,。！？!?；;\r\n]{2,180})[。！!]?$/u;
+  const ending = /^(?:(?:请)?(?:帮我)?把|我想要?|我要|我准备|我打算)\s*([^，,。！？!?；;\r\n]{2,180}?)\s*[，,]?\s*(?:请)?(?:帮我)?(?:添加到|加入|加到|放进|存到)(?:我的)?目标(?:列表)?[。！!]?$/u;
+  const title = (direct.exec(text.trim()) ?? ending.exec(text.trim()))?.[1];
+  return title?.trim().replace(/^[“「"]|[”」"]$/gu, "").trim();
+}
+
+function displayedGoalTitle(history: AssistantHistory): string | undefined {
+  const reply = history.at(-1);
+  if (reply?.role !== "assistant" || multipleGoals.test(reply.text) || /方案[一二12]|已建立|已保存/u.test(reply.text)) return;
+  const lines = reply.text.replace(/\*\*/gu, "").split(/\r?\n/u)
+    .map(line => line.trim().replace(/^[-*#]+\s*/u, ""))
+    .filter(line => /^(?:成长|学习)?目标(?:名称)?\s*[:：]/u.test(line));
+  if (lines.length !== 1) return;
+  const title = lines[0]!.replace(/^[^：:]+[:：]\s*/u, "").replace(/[。！!]$/u, "").replace(/^[“「"]|[”」"]$/gu, "").trim();
+  if (title.length < 2 || title.length > 180 || vagueGoal.test(title) || /[，,；;。！？!?]|或|另一个|目标[:：]/u.test(title)) return;
+  return title;
+}
+
 function requestsGoalCreation(text: string) {
+  if (text.includes("习惯") && !text.includes("目标")) return false;
+  if (declinesLinkedGoal(text)) return false;
+  if ((text.match(/(?:添加|创建|建立|新建|加|定)(?:一?个)?目标/gu)?.length ?? 0) > 1) return false;
+  if (multipleGoals.test(text) || /(?:吗|么|呢)[。！!\s]*$|(?:请)?帮(?:同事|朋友|他|她|别人)|只(?:给|提|讨论).{0,8}建议|(?:确认|同意)(?:之后|以后|后)?再(?:建|定|加|保存|记录)/u.test(text)) return false;
   const clauses = text.split(/[，,。！？!?；;\r\n]+/u);
   const creation = /(?:添加|加入|放进|放到|保存|创建|建立)[^。！？!?；;]{0,24}(?:目标|列表)|(?:目标|列表)[^。！？!?；;]{0,24}(?:添加|加入|放进|放到|保存|创建|建立)/u;
-  const refusal = /(?:不要|别|不用|不想|不需要|暂不|先不|不允许)(?:现在|立即|马上|再)?(?:把[^，,]{1,180})?(?:添加|加入|放进|放到|保存|创建|建立)|(?:添加|加入|保存|创建|建立)[^，,]{0,12}(?:以后再|先等等|暂缓)/u;
+  const refusal = /(?:不要|别|不用|不想|不需要|暂不|先不|不允许|不必)(?:现在|立即|马上|再)?(?:帮我|给我)?(?:把[^，,]{1,180})?(?:添加|加|放进|放到|保存|记录|创建|建|定|设定)|(?:添加|加入|保存|创建|建立)[^，,]{0,12}(?:以后再|先等等|暂缓)/u;
   if (clauses.some(clause => refusal.test(clause) && (creation.test(clause) || !clause.includes("习惯")))) return false;
-  return recordWords.test(text) || goalStatement.test(text) || clauses.some(clause => creation.test(clause));
+  return Boolean(explicitGoalTitle(text)) || recordWords.test(text) || goalStatement.test(text) || clauses.some(clause => creation.test(clause));
+}
+export function declinesLinkedGoal(text: string) {
+  return /(?:(?<!特)别|不要|不用|不必|不需要|先不|暂不|不想)[^，,。！？!?；;]{0,15}目标|目标[^，,。！？!?；;]{0,8}(?:不建|不加|暂缓|以后再)|只(?:建|添加|创建|保存).{0,6}习惯/u.test(text);
 }
 const goalStatement =
   /(我想(要)?(?:读|学|研究|提高|完成|做|开发|掌握|练习|看完)|我要(?:读|学|做|完成|开发|掌握)|我准备(?:读|学|做|开发|开始)|我打算(?:长期)?(?:系统)?(?:学|读|研究|开发))/u;
@@ -173,24 +207,36 @@ function none(followUp: string | null): SafeGoalAction {
   };
 }
 
+export { none as clarifyGoalAction };
+
 export function authorizeConversationalGoalAction(
   raw: ParsedGoalAction | null,
   text: string,
   goals: readonly OwnedGoal[],
   history: AssistantHistory = [],
-  localDate: string | null = null
+  localDate: string | null = null,
+  selectedGoalId?: string
 ): SafeGoalAction | null {
+  if (acceptPriorGoal.test(text.trim())) {
+    const prior = displayedGoalTitle(history);
+    if (!prior) return none("请说一下要建立的目标名称。");
+    if (goals.some(goal => titleGrounded(goal.title, prior))) return none("已有相近的目标，请确认是否继续原目标。");
+    // Current consent covers the one displayed title only. No inferred
+    // deadlines, quantities or stage changes can ride on a short acceptance.
+    return { ...none(null), op: "create_goal", title: prior, goalType: "open", progressMode: "open", status: "PENDING", confidence: 1 };
+  }
   const title = text
     .trim()
     .match(
       /^(?:我想要?|我要|我打算|我准备)\s*([^，,。！？!?；;]{2,180})[，,。；;]\s*(?:请)?(?:帮我记下来|帮我记录一下|记录一下)(?:[。！!]\s*(?:我的)?目标是[^？?\r\n]{2,300})?[。！!]?$/u
     )?.[1]
     ?.trim();
-  const namedGoal = title && /^(?:系统|长期)?(?:读|学|研究|提高|完成|做|开发|掌握|练习|看完)/u.test(title) ? title : null;
+  const namedGoal = explicitGoalTitle(text) ??
+    (title && /^(?:系统|长期)?(?:读|学|研究|提高|完成|做|开发|掌握|练习|看完)/u.test(title) ? title : null);
   if (namedGoal && goals.some((goal) => titleGrounded(goal.title, namedGoal)))
     return none("已有同名或相近的目标，可以继续反馈这项目标的进展。");
-  const proposal = raw?.op === "create_goal" && namedGoal ? { ...raw, title: namedGoal } : raw;
-  const proposed = proposal ? authorizeGoalAction(proposal, text, goals, history, localDate) : null;
+  const proposal = !namedGoal ? raw : raw?.op === "create_goal" ? { ...raw, title: namedGoal } : null;
+  const proposed = proposal ? authorizeGoalAction(proposal, text, goals, history, localDate, selectedGoalId) : null;
   if ((proposed && proposed.op !== "none") || !namedGoal) return proposed;
 
   // Record the literal goal when the model did not produce a usable plan.
@@ -220,7 +266,8 @@ export function authorizeGoalAction(
   userText: string,
   goals: readonly OwnedGoal[],
   history: AssistantHistory = [],
-  localDate: string | null = null
+  localDate: string | null = null,
+  selectedGoalId?: string
 ): SafeGoalAction {
   const parsed = goalActionSchema.safeParse(raw);
   if (!parsed.success) return none("我没有可靠理解这条与目标相关的请求，能换种说法吗？");
@@ -234,7 +281,7 @@ export function authorizeGoalAction(
     if (!requestsGoalCreation(userText))
       return none("如果只是随便聊聊，我不会把它记成目标。需要记录时可以说“帮我记下来”。");
     const title = action.title?.trim() ?? "";
-    if (title.length < 2 || !titleGrounded(title, userText))
+    if (title.length < 2 || !titleGrounded(title, userText) || vagueGoal.test(title))
       return none("请直接说出要记录的目标名称。");
     if (action.goalType === "simple" && action.stages?.length)
       return none("简单目标不需要拆分阶段。");
@@ -263,15 +310,24 @@ export function authorizeGoalAction(
     };
   }
 
-  const goal = action.goalId ? goals.find((item) => item.id === action.goalId) : undefined;
+  const selected = action.op === "record_progress" ? selectedGoalId : undefined;
+  if (selected && action.goalId && action.goalId !== selected) return none("当前所选目标和这条进展指向不同目标，请说一下目标名称。");
+  const goal = goals.find(item => item.id === (action.goalId ?? selected));
   if (!goal) return none("我找不到这条目标，请先确认它的名称。");
   const namedGoals = goals.filter((item) => titleGrounded(item.title, userText));
   const lastTurn = history.at(-1);
-  const previousQuestion =
-    lastTurn?.role === "assistant" && question.test(lastTurn.text) ? lastTurn.text : "";
+  const refersBack = action.op === "record_progress" && /(?:刚才|上面|之前)(?:提到|说)?的?(?:那个|这个)?目标/u.test(userText);
+  const previousQuestion = lastTurn?.role === "assistant" && (question.test(lastTurn.text) || refersBack) ? lastTurn.text : "";
   const references = namedGoals.length
     ? namedGoals
     : goals.filter((item) => titleGrounded(item.title, previousQuestion));
+  if (action.op === "record_progress" && !namedGoals.length && (selected || refersBack)) {
+    const quote = action.quote ?? "";
+    if (/(?:另|其他|其它|换|别的|第二|上一个).{0,6}目标|《[^》]+》|(?:你|他|她|同事|朋友|同学|老师|别人|助手|模型).{0,8}(?:说|读|看|完成|做|写|学|练)/u.test(userText) ||
+      !/(?:读|看|学|写|练|做|跑|背|画|整理|完成|提交|交付|发布|解决|掌握|理解)(?:了|完|到|过)|(?:已经|刚|今天|昨天)(?:完成|提交|交付|理解)|(?:更正|改为|实际是|其实是)/u.test(quote))
+      return none("请说明是哪项目标，以及你实际完成的进展。");
+    if (selected && references.length === 0) references.push(goal);
+  }
   if (references.length !== 1 || references[0]!.id !== goal.id)
     return none("请说一下这条反馈属于哪个目标。");
   if (
@@ -284,6 +340,10 @@ export function authorizeGoalAction(
     return none("我会保持这项目标的现有记录。");
 
   if (action.op === "record_progress") {
+    if (/(?:别|不要|不用|先不|暂不|不必)(?:再)?(?:帮我|给我)?(?:记|保存|写入|添加|更新)/u.test(userText))
+      return none("我会保持这项目标的现有记录。");
+    if (action.expectedRevision != null && action.expectedRevision !== goal.revision)
+      return none("目标已变化，请核对最新进度后再记录。");
     if (
       nonActualProgress.test(action.quote ?? userText) ||
       question.test(userText) ||
@@ -308,7 +368,8 @@ export function authorizeGoalAction(
         .at(-1) ?? "";
     if (
       nonActualProgress.test(prefix) ||
-      /(没有|没能|还没|并未|不会|尚未|还未)(?:能|够)?\s*$/u.test(prefix)
+      /(没有|没能|还没|并未|不会|尚未|还未|没)(?:能|够)?\s*$/u.test(prefix) ||
+      /(?:没有|没能|并未|不会|尚未|还未|没)(?:能|够)?(?:完成|[看读做写学练](?:完|到|了)|提交)/u.test(action.quote)
     )
       return none("请说一下已经发生的进展。");
 
@@ -368,6 +429,7 @@ export function authorizeGoalAction(
     const occurredAt = observationDate(prefix + action.quote, localDate);
     return {
       ...action,
+      goalId: goal.id,
       understandingLevel,
       occurredAt,
       issueText: action.issueText && userText.includes(action.issueText) ? action.issueText : null,

@@ -18,6 +18,7 @@ test("an explicit addition to the goal list is creation consent without a magic 
   for (const text of [
     "请把“整理一篇读书笔记”添加到我的目标列表。完成标准是整理出一篇能回看来源的笔记，先不创建习惯，不设完成日期。",
     "请添加目标：整理一篇读书笔记，先不创建习惯。",
+    "先不要创建习惯，请添加目标：整理一篇读书笔记。",
     "创建目标“整理一篇读书笔记”。"
   ]) assert.equal(authorizeGoalAction(proposal, text, []).op, "create_goal");
   for (const text of [
@@ -172,6 +173,137 @@ test("an explicit goal can be recorded even when the model proposes no action", 
     authorizeConversationalGoalAction(null, "假如我想学习 Linux 内核，帮我记下来。", []),
     null
   );
+});
+
+test("explicit named goals work with a normal proposal or a missing one", () => {
+  const title = "整理一篇读书笔记";
+  const proposal = goalActionSchema.parse(raw({ op: "create_goal", title }));
+  for (const text of [
+    "帮我定个目标：整理一篇读书笔记。",
+    "帮我创建一个目标叫整理一篇读书笔记。",
+    "帮我添加目标「整理一篇读书笔记」。",
+    "帮我加个目标，整理一篇读书笔记。",
+    "我想整理一篇读书笔记，请帮我加到目标。",
+    "把“整理一篇读书笔记”加到我的目标列表。",
+    "添加目标：整理一篇读书笔记。"
+  ]) {
+    assert.equal(authorizeGoalAction(proposal, text, goals).op, "create_goal", text);
+    for (const input of [proposal, null, goalActionSchema.parse(raw({}))]) {
+      const action = authorizeConversationalGoalAction(input, text, goals);
+      assert.equal(action?.op, "create_goal", text);
+      assert.equal(action.title, title);
+      assert.equal(action.status, "PENDING");
+      assert.equal(action.dueDate, null);
+    }
+  }
+  assert.equal(authorizeConversationalGoalAction(null, "帮我定个目标：学习 Linux 内核。", goals)?.op, "none");
+});
+
+test("a request to create a habit alone does not authorize an extra goal action", () => {
+  assert.equal(authorizeGoalAction(raw({ op: "create_goal", title: "睡前阅读" }), "请帮我添加睡前阅读的习惯", []).op, "none");
+  assert.equal(authorizeGoalAction(raw({ op: "create_goal", title: "提升阅读效率" }),
+    "请帮我添加睡前阅读的习惯，不要关联目标提升阅读效率", []).op, "none");
+});
+
+test("negations, alternatives and a request for suggestions never authorize a goal", () => {
+  const proposal = goalActionSchema.parse(raw({ op: "create_goal", title: "整理一篇读书笔记" }));
+  for (const text of [
+    "不要帮我添加目标：整理一篇读书笔记。",
+    "帮我定个目标：整理一篇读书笔记。先不要保存。",
+    "我想整理一篇读书笔记，请帮我加到目标，等我确认后再保存。",
+    "请先帮我添加目标：整理一篇读书笔记，暂时不要建。",
+    "帮我定个目标：整理一篇读书笔记或者整理一份讲稿。",
+    "帮我加两个目标：整理一篇读书笔记、做一次分享。",
+    "帮我添加目标：整理一篇读书笔记。再添加目标：做一次分享。",
+    "帮我定个目标：整理一篇读书笔记可以吗",
+    "帮我定个目标：整理一篇读书笔记还是做一次分享",
+    "如果帮我添加目标：整理一篇读书笔记。",
+    "只给我建议，不要把整理一篇读书笔记加到目标。",
+    "请帮同事添加目标：整理一篇读书笔记。"
+  ]) {
+    for (const input of [proposal, null]) {
+      assert.notEqual(authorizeConversationalGoalAction(input, text, goals)?.op, "create_goal", text);
+    }
+  }
+  for (const text of ["帮我定个目标，给我点建议。", "请添加目标：这个。", "把另一个加到我的目标列表。"]) {
+    assert.notEqual(authorizeConversationalGoalAction(null, text, goals)?.op, "create_goal", text);
+  }
+});
+
+test("an explicit follow-up can adopt just one displayed goal and only its visible title", () => {
+  const prior = { role: "assistant" as const, text: "可以先试一周。\n**目标：**整理一篇读书笔记\n用自己的话写下要点。" };
+  const text = "把刚才的目标建起来。";
+  const proposal = goalActionSchema.parse(raw({ op: "create_goal", title: "整理一篇读书笔记", description: "系统猜测",
+    quantityTotal: 99, quantityUnit: "本", dueDate: "2027-01-01" }));
+  for (const input of [proposal, null]) {
+    const result = authorizeConversationalGoalAction(input, text, goals, [prior]);
+    assert.equal(result?.op, "create_goal");
+    assert.equal(result.title, "整理一篇读书笔记");
+    assert.equal(result.description, null);
+    assert.equal(result.quantityTotal, null);
+    assert.equal(result.dueDate, null);
+    for (const reply of ["好", "先不建刚才的目标", "把刚才的目标建起来吗？", "如果把刚才的目标建起来"]) {
+      assert.notEqual(authorizeConversationalGoalAction(input, reply, goals, [prior])?.op, "create_goal");
+    }
+    for (const history of [
+      [], [prior, { role: "user" as const, text: "换一个话题" }],
+      [{ ...prior, text: prior.text + "\n目标：整理一份讲稿" }],
+      [{ ...prior, text: "目标：整理一篇读书笔记或整理一份讲稿" }],
+      [{ ...prior, text: "刚才讨论了整理一篇读书笔记。" }]
+    ]) {
+      const result = authorizeConversationalGoalAction(input, text, goals, history);
+      assert.equal(result?.op, "none");
+      assert.ok(result.followUp);
+    }
+  }
+});
+
+test("explicit progress references work after a named reply, without guessing from other turns", () => {
+  const action = raw({ op: "record_progress", goalId: OTHER_ID, kind: "learning_progress", quote: "又看了20页",
+    progressValue: 20, progressKind: "delta" });
+  const text = "刚才那个目标，我又看了20页。";
+  const reply = { role: "assistant" as const, text: "《心理学导论》可以先看第一章。" };
+  assert.equal(authorizeGoalAction(action, text, goals, [reply]).op, "record_progress");
+  assert.equal(authorizeGoalAction(action, "又看了20页。", goals, [reply]).op, "none");
+  assert.equal(authorizeGoalAction(action, text, goals, [{ ...reply, text: reply.text + "学习 Linux 内核也可以开始了。" }]).op, "none");
+  assert.equal(authorizeGoalAction(action, text, goals, [{ ...reply, role: "user" }]).op, "none");
+  assert.equal(authorizeGoalAction({ ...action, goalId: GOAL_ID }, text, goals, [reply]).op, "none");
+});
+
+test("selection resolves only my actual progress, not another goal, a stale proposal or a state change", () => {
+  const context = goals.map(goal => ({ ...goal, revision: 3 }));
+  const record = (text: string, quote: string, extra: Record<string, unknown> = {}) =>
+    authorizeConversationalGoalAction(goalActionSchema.parse(raw({ op: "record_progress", goalId: OTHER_ID,
+      kind: "learning_progress", quote, ...extra })), text, context, [], "2026-12-11", OTHER_ID);
+  const action = record("我今天又读了20页。", "又读了20页", { expectedRevision: 3, progressValue: 20, progressKind: "delta" });
+  assert.equal(action?.op, "record_progress");
+  assert.equal(action.goalId, OTHER_ID);
+  assert.equal(action.occurredAt, "2026-12-11T12:00:00.000Z");
+  assert.equal(record("今天读到第三章了。", "读到第三章了")?.op, "record_progress");
+  assert.equal(record("今天读到第三章了。", "读到第三章了", { goalId: null })?.goalId, OTHER_ID);
+  assert.equal(record("我刚完成了第一章", "完成了第一章")?.op, "record_progress");
+  for (const [text, quote] of [
+    ["另一个目标我今天又读了20页。", "又读了20页"],
+    ["《统计学》今天又读了20页。", "又读了20页"],
+    ["学习 Linux 内核我今天又读了20页。", "又读了20页"],
+    ["同事今天又读了20页。", "又读了20页"],
+    ["明天我计划再读20页。", "再读20页"],
+    ["我今天读了20页，先别帮我记。", "读了20页"],
+    ["我没读到第五章", "我没读到第五章"],
+    ["今天我还没能看完第三章", "第三章"],
+    ["我没读完第一章", "读完第一章"],
+    ["我没有完成第一章", "我没有完成第一章"],
+    ["你刚才说我读完了第一章。", "读完了第一章"],
+    ["帮我记一下。", "记一下"],
+    ["我今天又读了20页。", "读了30页"]
+  ] as const) assert.equal(record(text, quote)?.op, "none", text);
+  assert.equal(record("今天读到第三章了。", "读到第三章了", { expectedRevision: 2 })?.op, "none");
+  assert.equal(record("《心理学导论》今天读到第三章了。", "读到第三章了", { goalId: GOAL_ID })?.op, "none");
+  const change = goalActionSchema.parse(raw({ op: "change_status", status: "PAUSED", goalId: OTHER_ID }));
+  assert.equal(authorizeConversationalGoalAction(change, "帮我暂停一下。", context, [], null, OTHER_ID)?.op, "none");
+  const revise = goalActionSchema.parse(raw({ op: "update_plan", goalId: OTHER_ID, expectedRevision: 3, planReason: "调整阶段",
+    stages: [{ stageKey: "a", title: "阅读", completionCriterion: "整理笔记" }] }));
+  assert.equal(authorizeConversationalGoalAction(revise, "帮我调整计划。", context, [], null, OTHER_ID)?.op, "none");
 });
 
 test("interest without a record request stays a pending goal only when phrased as a goal statement", () => {
