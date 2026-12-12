@@ -166,7 +166,7 @@ const goalHandlers = {
         goalStatus: "", chatStatus: ""
       });
     }
-    wx.pageScrollTo?.({ selector: "#section-chat", duration: 220 });
+    wx.pageScrollTo?.({ selector: "#section-chat", duration: this.allowMotion ? 220 : 0 });
   },
   clearGoalSelection() {
     if (goalSelectionLocked(this)) return;

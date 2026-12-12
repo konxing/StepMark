@@ -216,6 +216,40 @@ test("training shortcut scrolls after the closed section renders", (t) => {
   assert.deepEqual(scrolls, ["#section-practice", "#section-practice"]);
 });
 
+test("section navigation and returning to chat honor the view's motion setting without delaying taps", (t) => {
+  const previousWx = globalThis.wx;
+  t.after(() => { globalThis.wx = previousWx; });
+  const scrolls = [];
+  const client = {
+    ...page, data: { ...structuredClone(page.data), chatConsentUser: "owner" },
+    setData(change) { Object.assign(this.data, change); }
+  };
+  const go = section => client.jumpToSection({ currentTarget: { dataset: { section } } });
+  globalThis.wx = { pageScrollTo: ({selector, duration}) => scrolls.push([selector, duration]) };
+  client.onReady();
+  go("goals");
+  go("other");
+  let width = 1;
+  wx.createSelectorQuery = () => ({
+    select(selector) { assert.equal(selector, "#motion-setting"); return this; },
+    boundingClientRect(callback) { this.callback = callback; return this; },
+    exec() { this.callback({ width }); }
+  });
+  client.onShow();
+  go("habits");
+  client.discussGoal({ currentTarget: { dataset: { id: "goal", title: "阅读" } } });
+  width = 0;
+  client.onShow();
+  go("goals");
+  client.discussGoal({ currentTarget: { dataset: { id: "goal", title: "阅读" } } });
+  assert.deepEqual(scrolls, [["#section-goals", 0], ["#section-habits", 180], ["#section-chat", 220],
+    ["#section-goals", 0], ["#section-chat", 0]]);
+  const appStyle = readFileSync(resolve(root, "app.wxss"), "utf8");
+  assert.match(wxml, /id="motion-setting" aria-hidden="true"/);
+  assert.match(wxss, /@media\s*\(prefers-reduced-motion:\s*no-preference\)\s*\{\s*\.motion-setting\s*\{\s*width:\s*1px/);
+  assert.match(appStyle, /@media\s*\(prefers-reduced-motion:\s*no-preference\)[^@]*\.button-hover\s*\{[^}]*transform:/);
+});
+
 test("home and detail share ability values while visibility and reads follow the verified account", async (t) => {
   const original = { wx: globalThis.wx, getApp: globalThis.getApp };
   t.after(() => Object.assign(globalThis, original));

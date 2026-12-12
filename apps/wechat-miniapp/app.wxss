@@ -1,17 +1,18 @@
 page {
-  --page: #F5F5F7;
+  --page: #F6F8F6;
   --surface: #FFFFFF;
   --surface-elevated: #FFFFFF;
-  --text-primary: #1D1D1F;
-  --text-secondary: #636366;
-  --separator: #D2D2D7;
-  --accent: #1F6F5C;
+  --text-primary: #132F2C;
+  --text-secondary: #516863;
+  --separator: #DAE5DF;
+  --accent: #106855;
   --on-accent: #FFFFFF;
-  --accent-soft: #E8F3EE;
-  --icon-surface: transparent;
+  --accent-soft: #DFF3EA;
+  --icon-surface: #DFF3EA;
+  --surface-shadow: 0 3px 12px rgba(19, 47, 44, .045);
   --danger: #B42318;
   --notice: #775108;
-  --input-border: #85858B;
+  --input-border: #78918B;
   background: var(--page);
   color: var(--text-primary);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
@@ -21,18 +22,37 @@ page {
 
 @media (prefers-color-scheme: dark) {
   page {
-    --page: #151517;
-    --surface: #202023;
-    --surface-elevated: #2A2A2E;
-    --text-primary: #F5F5F7;
-    --text-secondary: #B1B1B8;
-    --separator: #3A3A40;
+    --page: #101B1A;
+    --surface: #192725;
+    --surface-elevated: #233431;
+    --text-primary: #F1F7F4;
+    --text-secondary: #B3C6C2;
+    --separator: #334943;
     --accent: #79C8AB;
     --on-accent: #12261E;
     --accent-soft: #203B31;
-    --icon-surface: #E8F3EE;
+    --icon-surface: #C5E8D9;
+    --surface-shadow: none;
     --danger: #FF9B92;
     --notice: #F0CA7C;
-    --input-border: #74747B;
+    --input-border: #718C85;
+  }
+}
+
+/* Use WeChat's native press state. No touch handlers or animation timers. */
+page button.button-hover {
+  opacity: .8;
+}
+@media (prefers-reduced-motion: no-preference) {
+  page button {
+    transition: transform 140ms ease-out, opacity 100ms ease-out;
+  }
+  page button.button-hover {
+    transform: scale(.97);
+    transition-duration: 70ms;
+  }
+  page button[disabled] {
+    transition: none;
+    transform: none;
   }
 }

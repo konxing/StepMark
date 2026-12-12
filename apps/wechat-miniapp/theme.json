@@ -1,11 +1,11 @@
 {
   "light": {
-    "windowBackground": "#F5F5F7",
+    "windowBackground": "#F6F8F6",
     "windowText": "black",
     "loadingStyle": "dark"
   },
   "dark": {
-    "windowBackground": "#151517",
+    "windowBackground": "#101B1A",
     "windowText": "white",
     "loadingStyle": "light"
   }

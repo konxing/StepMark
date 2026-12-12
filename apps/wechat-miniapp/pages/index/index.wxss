@@ -2,7 +2,7 @@
   box-sizing: border-box;
   max-width: 100vw;
   width: 100%;
-  padding: 12px 12px calc(32px + env(safe-area-inset-bottom));
+  padding: 12px 12px calc(24px + env(safe-area-inset-bottom));
   overflow-x: hidden;
 }
 .page view,
@@ -19,7 +19,7 @@
   margin: 0;
   padding: 8px 12px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 12px;
   background: var(--page);
   color: var(--text-primary);
   font: inherit;
@@ -44,6 +44,7 @@
 .page .chat-send {
   background: var(--accent);
   color: var(--on-accent);
+  font-weight: 600;
 }
 .page .secondary {
   background: var(--accent-soft);
@@ -67,9 +68,10 @@
 }
 
 .page-title {
-  font-size: 26px;
+  font-size: 23px;
   line-height: 1.25;
   font-weight: 600;
+  letter-spacing: -.4px;
 }
 .section-title,
 .start-title {
@@ -109,7 +111,11 @@
 }
 
 .connection {
+  margin-top: 12px;
   padding: 24px 16px;
+  background: var(--surface);
+  border-radius: 18px;
+  box-shadow: var(--surface-shadow);
 }
 .connection .note {
   margin: 12px 0 16px;
@@ -117,6 +123,7 @@
 .mobile-shortcuts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
   margin-bottom: 12px;
 }
 .page .mobile-shortcuts button {
@@ -125,8 +132,9 @@
   align-items: center;
   gap: 4px;
   padding: 6px 3px;
-  background: transparent;
-  color: var(--text-secondary);
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: var(--surface-shadow);
   font-size: 13px;
 }
 .icon-wrap {
@@ -136,7 +144,7 @@
   width: 24px;
   height: 24px;
   flex: 0 0 24px;
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--icon-surface);
 }
 .icon-wrap image {
@@ -145,8 +153,9 @@
 }
 .chat-workspace {
   padding: 16px;
-  border-radius: 14px;
+  border-radius: 18px;
   background: var(--surface);
+  box-shadow: var(--surface-shadow);
 }
 .chat-toolbar {
   display: flex;
@@ -154,16 +163,40 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 4px 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--separator);
 }
 .chat-title {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
-.chat-available,
-.goal-status {
-  color: var(--text-secondary);
+.chat-title .icon-wrap {
+  width: 32px;
+  height: 32px;
+  flex-basis: 32px;
+  border-radius: 10px;
+}
+.chat-title image {
+  width: 22px;
+  height: 22px;
+}
+.chat-available {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 20px;
+  background: var(--accent-soft);
+  color: var(--accent);
   font-size: 13px;
+}
+.chat-available::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 .ability-toolbar,
 .ability-visibility,
@@ -203,14 +236,16 @@
 .ability-overview-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 12px;
+  gap: 8px;
 }
 .ability-overview-item {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: baseline;
   gap: 0 8px;
-  padding: 5px 0;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--page);
 }
 .ability-overview-title,
 .ability-overview-item .meta {
@@ -221,6 +256,7 @@
 }
 .ability-track-label { font-size: 13px; }
 .ability-overview-score {
+  color: var(--accent);
   font-size: 20px;
   font-weight: 600;
   line-height: 1.2;
@@ -234,7 +270,7 @@
   margin-top: 8px;
 }
 .chat-start {
-  padding: 20px 0 4px;
+  padding: 14px 0 4px;
 }
 .chat-start .meta {
   margin-top: 4px;
@@ -253,12 +289,16 @@
   margin-top: 12px;
 }
 .page .conversation-starters button {
+  padding: 6px 10px;
+  border-radius: 24px;
+  background: var(--accent-soft);
+  color: var(--accent);
   font-size: 13px;
 }
 .chat-feed {
   height: 36vh;
-  min-height: 112px;
-  max-height: 340px;
+  min-height: 220px;
+  max-height: 54vh;
   width: 100%;
   margin-top: 12px;
 }
@@ -274,7 +314,15 @@
   padding-right: 8px;
 }
 .chat-bubble > text { display: block; max-width: 100%; }
-.chat-receipt { display: block; margin-top: 8px; color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
+.chat-receipt {
+  display: block;
+  margin-top: 8px;
+  padding-left: 8px;
+  border-left: 2px solid var(--accent);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
 .page .chat-copy { display: inline-block; min-height: 28px; margin: 6px 0 0; padding: 2px 6px; font-size: 12px; color: var(--text-secondary); }
 .habit-plan-detail > text { display: block; margin-top: 8px; line-height: 1.7; }
 .chat-rich-text { display: block; white-space: normal; }
@@ -286,19 +334,23 @@
   max-width: 85%;
   margin-left: auto;
   padding: 8px 12px;
-  border-radius: 12px;
+  border-radius: 16px 16px 4px 16px;
   background: var(--accent-soft);
 }
 .chat-compose {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
   width: 100%;
   margin-top: 12px;
-  padding: 8px;
+  padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
   border: 1px solid var(--input-border);
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--surface);
 }
 .chat-compose:focus-within {
   border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .chat-goal {
   display: flex;
@@ -318,7 +370,8 @@
   min-width: 0;
   min-height: 64px;
   max-height: 128px;
-  padding: 4px 4px 8px;
+  padding: 4px 6px 8px;
+  background: transparent;
   color: var(--text-primary);
   font-size: 16px;
   line-height: 1.55;
@@ -331,6 +384,10 @@
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
+}
+.chat-compose-actions button {
+  min-width: 74px;
+  border-radius: 22px;
 }
 .chat-compose-actions .chat-dictation {
   display: inline-flex;
@@ -436,8 +493,9 @@
 .form {
   margin: 12px 0 0;
   padding: 0 16px;
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--surface);
+  box-shadow: var(--surface-shadow);
 }
 .goal-section,
 .progress-card,
@@ -479,6 +537,8 @@
 }
 .goal-status {
   flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
 }
 .goal-card progress {
   margin: 4px 0;
@@ -620,6 +680,16 @@
   .page .mobile-shortcuts button {
     flex-direction: column;
   }
+  .page .ability-toolbar button {
+    padding-inline: 5px;
+    font-size: 13px;
+  }
+  .chat-workspace {
+    padding-inline: 12px;
+  }
+  .chat-compose-actions button {
+    padding-inline: 9px;
+  }
 }
 
 @media (max-width: 300px) {
@@ -628,18 +698,33 @@
   }
 }
 
-/* Shared V4 surfaces keep mobile navigation and daily feedback within reach. */
-.page { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
-.chat-workspace { border-radius: 18px; }
-.chat-toolbar { padding-bottom: 12px; border-bottom: 1px solid var(--separator); }
-.page-title { letter-spacing: -.5px; }
-.chat-feed { min-height: 220px; max-height: 54vh; }
-.chat-ai { background: var(--surface); border: 1px solid var(--separator); }
-.chat-mine { border-radius: 16px 16px 4px 16px; }
-.chat-compose { position: sticky; bottom: 0; z-index: 5; background: var(--surface); padding: 12px 0 calc(8px + env(safe-area-inset-bottom)); }
-.chat-textarea { box-sizing: border-box; width: 100%; border-radius: 14px; background: var(--page); padding: 14px; }
-.ability-overview-grid { gap: 8px; }
-.ability-overview-item { border: 1px solid var(--separator); border-radius: 12px; padding: 12px; }
-.ability-overview-score { font-variant-numeric: tabular-nums; letter-spacing: -.8px; }
-.mobile-shortcuts { gap: 6px; }
-.mobile-shortcuts button { border-radius: 12px; font-size: 13px; }
+/* Unknown motion support defaults to static controls and instant navigation. */
+.motion-setting {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+  width: 0;
+  height: 1px;
+}
+@keyframes reveal-panel {
+  from { opacity: .72; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .motion-setting { width: 1px; }
+  .mobile-shortcuts .icon-wrap {
+    transition: transform 150ms ease-out;
+  }
+  .mobile-shortcuts .button-hover .icon-wrap {
+    transform: translateY(-2px);
+  }
+  .chat-compose {
+    transition: border-color 130ms ease-out;
+  }
+  .chat-toolbar, .chat-start, .ability-settings, .practice-tabs,
+  .goal-detail, .proposal {
+    animation: reveal-panel 170ms ease-out;
+  }
+}

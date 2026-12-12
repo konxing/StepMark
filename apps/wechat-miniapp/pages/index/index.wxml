@@ -24,6 +24,7 @@
   </view>
 </template>
 <view class="page">
+  <view class="motion-setting" id="motion-setting" aria-hidden="true"></view>
   <view wx:if="{{!authenticated}}" class="connection">
     <view class="page-title">连接 StepMark</view>
     <view class="note" aria-live="polite">{{status}}</view>
@@ -31,9 +32,9 @@
   </view>
   <block wx:if="{{authenticated}}">
     <view class="mobile-shortcuts" aria-label="工作台导航">
-      <button data-section="habits" bindtap="jumpToSection"><view class="icon-wrap"><image src="/icons/leaf.svg" mode="aspectFit" aria-hidden="true" /></view>习惯成长</button>
-      <button data-section="goals" bindtap="jumpToSection"><view class="icon-wrap"><image src="/icons/target.svg" mode="aspectFit" aria-hidden="true" /></view>目标与计划</button>
-      <button data-section="practice" bindtap="jumpToSection"><view class="icon-wrap"><image src="/icons/training.svg" mode="aspectFit" aria-hidden="true" /></view>自主实践</button>
+      <button data-section="habits" bindtap="jumpToSection" hover-start-time="16" hover-stay-time="80"><view class="icon-wrap"><image src="/icons/leaf.svg" mode="aspectFit" aria-hidden="true" /></view>习惯成长</button>
+      <button data-section="goals" bindtap="jumpToSection" hover-start-time="16" hover-stay-time="80"><view class="icon-wrap"><image src="/icons/target.svg" mode="aspectFit" aria-hidden="true" /></view>目标与计划</button>
+      <button data-section="practice" bindtap="jumpToSection" hover-start-time="16" hover-stay-time="80"><view class="icon-wrap"><image src="/icons/training.svg" mode="aspectFit" aria-hidden="true" /></view>自主实践</button>
     </view>
     <view class="chat-workspace" id="section-chat">
       <view class="chat-toolbar">
@@ -48,11 +49,11 @@
         <button class="text-button" bindtap="openAbilityDetail">能力详情</button>
         <button class="text-button" bindtap="toggleHomeAbilitySettings" aria-expanded="{{homeAbilitySettingsOpen}}">显示设置</button>
       </view>
-      <view wx:if="{{homeAbilitySettingsOpen}}">
+      <view wx:if="{{homeAbilitySettingsOpen}}" class="ability-settings">
         <view class="ability-visibility">
           <text>显示能力概览</text>
           <switch checked="{{homeAbilityVisible !== false}}" disabled="{{!homeAbilityReady}}"
-            color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}" aria-label="显示能力概览" bindchange="changeHomeAbilityVisibility"/>
+            color="{{darkTheme ? '#79C8AB' : '#106855'}}" aria-label="显示能力概览" bindchange="changeHomeAbilityVisibility"/>
         </view>
         <view wx:if="{{homeAbilityVisible && homeAbilityOptions.length}}" class="ability-selection">
           <text class="meta">首页能力（选 1–6 项）</text>
@@ -108,7 +109,7 @@
             <text class="field-title">允许向 AI 发送内容</text>
             <text class="meta">向服务器配置的第三方 AI 服务商发送你提交的消息、最近对话、习惯名称以及目标、阶段、困难和进展摘要。可在对话中请 AI 新建目标、记录进展，保存结果以回执为准。本设备记住此账户的授权，可随时关闭。</text>
           </view>
-          <switch checked="{{chatConsent}}" disabled="{{chatBusy || !chatConsentUser}}" color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}"
+          <switch checked="{{chatConsent}}" disabled="{{chatBusy || !chatConsentUser}}" color="{{darkTheme ? '#79C8AB' : '#106855'}}"
             aria-label="允许向 AI 发送内容" bindchange="onChatConsent"/>
         </view>
       </view>
@@ -116,7 +117,7 @@
         <view class="start-title">今天，想推进什么？</view>
         <text class="meta">从手头的问题出发，也可以复盘一次真实行动。</text>
         <view wx:if="{{!chatInput}}" class="conversation-starters">
-          <button wx:for="{{chatStarters}}" wx:key="label" data-prompt="{{item.prompt}}" bindtap="chooseChatStarter">{{item.label}}</button>
+          <button wx:for="{{chatStarters}}" wx:key="label" data-prompt="{{item.prompt}}" bindtap="chooseChatStarter" hover-start-time="16" hover-stay-time="80">{{item.label}}</button>
         </view>
       </view>
       <scroll-view wx:if="{{chatMessages.length}}" class="chat-feed" scroll-y="true" scroll-into-view="{{chatBottomId}}"
@@ -163,6 +164,7 @@
           <button
           disabled="{{chatBusy || voiceActive || !chatConsentUser || (!chatPending && (!chatInput || !chatConsent || chatAvailability != 'ready'))}}"
           bindtap="sendChat"
+          hover-start-time="16" hover-stay-time="80"
           class="chat-send"
         >
           {{chatBusy ? '处理…' : (chatPending ? '查看原请求' : '发送')}}
@@ -215,7 +217,7 @@
               <text class="field-title">允许向 AI 发送内容</text>
               <text class="meta">发送当前内容与相关对话、习惯和目标摘要。可请 AI 新建目标、记录进展，保存结果以回执为准。本设备按账户记住设置。</text>
             </view>
-            <switch checked="{{chatConsent}}" disabled="{{chatBusy || !chatConsentUser}}" color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}"
+            <switch checked="{{chatConsent}}" disabled="{{chatBusy || !chatConsentUser}}" color="{{darkTheme ? '#79C8AB' : '#106855'}}"
               aria-label="允许向 AI 发送内容" bindchange="onChatConsent"/>
           </view>
           <view class="chat-consent">
@@ -223,7 +225,7 @@
               <text class="field-title">记录成长证据</text>
               <text class="meta">AI 结合当前原话和少量已有记录区分新行为与历史补充。</text>
             </view>
-            <switch checked="{{recordGrowthEvidence}}" disabled="{{chatBusy}}" color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}"
+            <switch checked="{{recordGrowthEvidence}}" disabled="{{chatBusy}}" color="{{darkTheme ? '#79C8AB' : '#106855'}}"
               aria-label="记录成长证据" bindchange="onGrowthEvidenceConsent"/>
           </view>
           <view class="chat-consent">
@@ -231,7 +233,7 @@
               <text class="field-title">使用长期成长摘要</text>
               <text class="meta">允许 AI 按需使用你的长期成长摘要，包括目标阶段、习惯执行与启动情况、能力表现和已核对反馈。</text>
             </view>
-            <switch checked="{{personalGrowth}}" disabled="{{chatBusy || !chatConsentUser}}" color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}"
+            <switch checked="{{personalGrowth}}" disabled="{{chatBusy || !chatConsentUser}}" color="{{darkTheme ? '#79C8AB' : '#106855'}}"
               aria-label="使用长期成长摘要" bindchange="onPersonalGrowthConsent"/>
           </view>
           <view class="chat-consent">
@@ -239,7 +241,7 @@
               <text class="field-title">允许后台研究</text>
               <text class="meta">AI 可选择后台研究，并从你主动提供的信息中提出待确认情境。关闭会撤回授权并请求取消所属任务。</text>
             </view>
-            <switch checked="{{researchConsent}}" disabled="{{chatBusy || researchBusy || !chatConsentUser}}" color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}"
+            <switch checked="{{researchConsent}}" disabled="{{chatBusy || researchBusy || !chatConsentUser}}" color="{{darkTheme ? '#79C8AB' : '#106855'}}"
               aria-label="允许后台研究" bindchange="onResearchConsent"/>
           </view>
         </view>
@@ -295,7 +297,7 @@
         </view>
         <text class="meta">{{item.progressText}}</text>
         <progress wx:if="{{item.derivedProgress && item.derivedProgress.percent != null}}" percent="{{item.derivedProgress.percent}}"
-          activeColor="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}" backgroundColor="{{darkTheme ? '#3A3A40' : '#D2D2D7'}}"
+          activeColor="{{darkTheme ? '#79C8AB' : '#106855'}}" backgroundColor="{{darkTheme ? '#334943' : '#DAE5DF'}}"
           stroke-width="4" border-radius="2" />
         <text wx:if="{{item.currentStageTitle}}" class="meta">当前阶段 · {{item.currentStageTitle}}</text>
         <text wx:if="{{item.nextAction}}" class="meta">下一步：{{item.nextAction}}</text>
@@ -359,7 +361,7 @@
             <label wx:for="{{practiceItem.options}}" wx:for-item="choice" wx:key="key"
               class="practice-choice">
               <radio value="{{choice.key}}" checked="{{practiceSelected == choice.key}}"
-                color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}"
+                color="{{darkTheme ? '#79C8AB' : '#106855'}}"
                 disabled="{{practiceBusy || practiceFeedback != null}}"/>
               <text>{{choice.key}}. {{choice.label}}</text>
             </label>
@@ -481,12 +483,12 @@
           placeholder-class="input-placeholder" placeholder="例如：这次看到提示就自然开始了，没有思考。"></textarea>
         <view wx:if="{{!reflectionEventId}}" class="ai-consent-row">
           <switch checked="{{reflectionObservedToday}}" bindchange="setReflectionObservedToday"
-            aria-label="确认这条感受发生在今天" color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}"/>
+            aria-label="确认这条感受发生在今天" color="{{darkTheme ? '#79C8AB' : '#106855'}}"/>
           <text>这条感受发生在今天。不确认时只保存感受，不猜发生日期。</text>
         </view>
         <view class="ai-consent-row">
           <switch checked="{{aiConsent}}" disabled="{{!feedbackNote}}" bindchange="setAiConsent"
-            aria-label="同意将当前文字发送给 AI 服务商分析" color="{{darkTheme ? '#79C8AB' : '#1F6F5C'}}"/>
+            aria-label="同意将当前文字发送给 AI 服务商分析" color="{{darkTheme ? '#79C8AB' : '#106855'}}"/>
           <text>同意将当前文字发送给 AI 服务商分析（默认关闭）</text>
         </view>
         <button class="primary" disabled="{{creating || (!feedbackNote && feelIndex == -1)}}" bindtap="saveReflection">保存感受</button>

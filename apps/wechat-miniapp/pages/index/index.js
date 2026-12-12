@@ -118,7 +118,20 @@ Page({
     wx.onThemeChange?.(this.themeChanged);
     this.bootstrap();
   },
+  onReady() {
+    this.motionViewReady = true;
+    this.readMotionSetting();
+  },
+  readMotionSetting() {
+    // Native pageScrollTo runs outside WXSS. Read the same media query once
+    // when the page becomes visible, never during a tap, scroll or chat update.
+    this.allowMotion = false;
+    wx.createSelectorQuery?.().select("#motion-setting").boundingClientRect(rect => {
+      this.allowMotion = rect?.width === 1;
+    }).exec();
+  },
   onShow() {
+    if (this.motionViewReady) this.readMotionSetting();
     this.homeAbilityPageVisible = true;
     this.abilityDetailChannel = null;
     if (this.data.authenticated) {
@@ -177,7 +190,7 @@ Page({
   jumpToSection(event) {
     const section = event.currentTarget.dataset.section;
     if (!["goals", "practice", "habits"].includes(section)) return;
-    const scroll = () => wx.pageScrollTo({ selector: "#section-" + section, duration: 180 });
+    const scroll = () => wx.pageScrollTo({ selector: "#section-" + section, duration: this.allowMotion ? 180 : 0 });
     if (section === "practice" && !this.data.showAdvanced) {
       this.setData({ showAdvanced: true }, scroll);
     } else scroll();
