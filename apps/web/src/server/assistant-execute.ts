@@ -1,4 +1,5 @@
 import { conversationAdvice } from "./assistant-advice";
+import { completionSticker } from "./assistant-encouragement";
 import type { HabitExecutionClock } from "./habit-execution-calendar";
 import type { Prisma } from "@/generated/prisma/client";
 import {
@@ -49,7 +50,7 @@ function goalActionReceipt(goal: unknown, linked?: AssistantHabitResult["linkedG
       const quantity = (amount.kind === "delta" ? "当次新增" : "累计到达") + ` ${amount.value} ${amount.unit}`;
       return title + (action.corrected ? `进展已更正为${quantity}。` : `进展已记录，${quantity}。`);
     }
-    case "change_status": return "目标状态已更新。";
+    case "change_status": return action.replayed ? "目标已是这个状态，没有重复修改。" : "目标状态已更新。";
     case "link": return "目标关联已保存。";
     default: return "目标已更新。";
   }
@@ -239,12 +240,18 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
           model
         });
         result.goal = saved.op === "record_progress" && goalAction.kind === "correction" ? { ...saved, corrected: true } : saved;
+        if (saved.op === "change_status" && saved.status === "COMPLETED" && !saved.replayed) {
+          Object.assign(result, completionSticker(message, "goal"));
+        }
         const receipt = goalActionReceipt(result.goal);
         const explanation = result.change || result.progress || result.actionStatus ? result.reply : advice;
         result.reply = appendReceipt(explanation, receipt);
       } else if (goalClarification) {
         result.goalClarification = goalClarification;
         if (!result.progress) result.reply = replyWithGoalClarification(result.reply).slice(0, 24000);
+      }
+      if (result.actionStatus === "needs_clarification" || result.goalClarification || result.growthEvidence?.status === "needs_confirmation") {
+        delete result.encouragement;
       }
       if (args.comB?.length && result.change?.habitId) {
         await writeComBHypotheses(tx, {

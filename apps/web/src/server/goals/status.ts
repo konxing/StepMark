@@ -21,7 +21,7 @@ export async function changeGoalStatus(
 
   await lockOwnedGoal(tx, userId, goalId);
   const goal = await requireOwnedGoal(tx, userId, goalId);
-  if (goal.status === status) return goal;
+  if (goal.status === status) return { ...goal, replayed: true };
 
   await tx.goal.update({
     where: { id: goalId },
@@ -55,5 +55,5 @@ export async function changeGoalStatus(
   });
 
   await recalculateGoal(tx, goalId);
-  return requireOwnedGoal(tx, userId, goalId);
+  return { ...await requireOwnedGoal(tx, userId, goalId), replayed: false };
 }

@@ -144,19 +144,52 @@ test("date-only changes reject overlapping occurrences but preserve distinct ses
   }
 });
 
+test("only a new completion earns a sticker, including when the receipt also records a feeling", async () => {
+  for (const [status, message] of [
+    ["missed", "今天有机会但没做"], ["no_cue", "今天没有触发机会"],
+    ["done", "今天做了，别给我发表情包"], ["done", "今天做了，不需要鼓励"],
+    ["done", "今天做了，但我很难过"]
+  ] as const) {
+    const { args, habit, plan, turn, events } = habitReplay();
+    const command = authorizeAssistantCommand({ ...plan, status }, message, [habit], turn);
+    const result = await executeAssistantHabitAction({ ...args, command, message });
+    assert.equal(events.length, 1, message);
+    assert.equal(result?.encouragement, undefined, message);
+  }
+  const { args, habit, plan, turn } = habitReplay();
+  const message = "今天做了，开始得很自然。";
+  const command = authorizeAssistantCommand({ ...plan, quote: "开始得很自然", requestRefit: true }, message, [habit], turn);
+  const first = await executeAssistantHabitAction({ ...args, command, message });
+  assert.equal(first?.change?.kind, "reflection_recorded");
+  assert.match(first.encouragement!, /^(?:highFive|starEyes|strength)$/u);
+});
+
+test("a new completion uses the user's own description for the sticker", async () => {
+  for (const [message, sticker] of [
+    ["今天做了", "highFive"], ["今天做了，终于坚持下来了", "strength"], ["今天做了，特别开心", "starEyes"]
+  ] as const) {
+    const { args, habit, plan, turn } = habitReplay();
+    const command = authorizeAssistantCommand(plan, message, [habit], turn);
+    assert.equal((await executeAssistantHabitAction({ ...args, command, message }))?.encouragement, sticker);
+  }
+});
+
 test("completion, feeling, restatement and day amendment retain one event and one linked note", async () => {
   const { args, tx, habit, id, plan, turn, events, notes, corrections, audit, empty } = habitReplay();
   const message = "今天做了";
   const command = authorizeAssistantCommand(plan, message, [habit], turn);
   const first = await executeAssistantHabitAction({ ...args, command, message });
   assert.equal(first?.change?.eventId, id);
+  assert.match(first.encouragement!, /^(?:highFive|starEyes|strength)$/u);
   const repeat = await executeAssistantHabitAction({ ...args, command, message });
   assert.equal(repeat?.change, null);
+  assert.equal(repeat?.encouragement, undefined);
   const feeling = "补一句感受，这次开始得很自然。";
   const note = groundConversationReflectionEvent(authorizeAssistantCommand({ ...plan, intent: "record_reflection",
     when: null, status: null, quote: "开始得很自然" }, feeling, [habit], turn), [{ ...events[0]!, followsCompletion: true }]);
   const second = await executeAssistantHabitAction({ ...args, command: note, message: feeling });
   assert.equal(second?.change?.eventId, id);
+  assert.equal(second?.encouragement, undefined);
   assert.equal(notes[0]!.timePrecision, "day");
   assert.equal(notes[0]!.observedLocalDate, null, "the linked event owns the date, even after correction");
   const previous = { ...habit, eventId: second!.change!.eventId! };
@@ -167,6 +200,7 @@ test("completion, feeling, restatement and day amendment retain one event and on
     plan, date, { ...habit, eventId: third!.habitContext.eventId }, events);
   const last = await executeAssistantHabitAction({ ...args, command: correction, message: date });
   assert.equal(last?.change?.eventId, id);
+  assert.equal(last?.encouragement, undefined);
   assert.equal(events.length, 1);
   assert.equal(events[0]!.opportunityKey, "daily:2026-12-07");
   assert.equal(events[0]!.context.sourceQuote, message);

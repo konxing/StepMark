@@ -141,7 +141,7 @@ export async function executeGoalAction(
         "assistant",
         action.quote ?? "状态变更"
       );
-      return { op: action.op, goalId: goal.id, status: goal.status };
+      return { op: action.op, goalId: goal.id, status: goal.status, replayed: goal.replayed };
     }
 
     case "link": {

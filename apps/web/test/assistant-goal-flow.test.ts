@@ -198,6 +198,12 @@ test("status changes and links execute only through owned goals", async () => {
     model: "deepseek-flash"
   })) as any;
   assert.equal(paused.status, "PAUSED");
+  const completion = { userId: "user-1", model: "fixture", messageDigest: "f".repeat(64),
+    action: goalAction({ op: "change_status", goalId: created.goalId, status: "COMPLETED" }) };
+  const first = await executeGoalAction(tx, { ...completion, requestId: "550e8400-e29b-41d4-a716-446655440005" });
+  const same = await executeGoalAction(tx, { ...completion, requestId: "550e8400-e29b-41d4-a716-446655440006" });
+  assert.ok(first.op === "change_status" && !first.replayed);
+  assert.ok(same.op === "change_status" && same.replayed);
   await assert.rejects(
     () =>
       executeGoalAction(tx, {

@@ -21,9 +21,11 @@ import { refreshHabitShadowSnapshot } from "./quant-snapshots";
 import { invalidateHabitPredictionEvidence } from "./prediction-record-service";
 import { resolveOpportunityIdentity, refersToExistingOpportunity, isOpportunityCorrection, statesAdditionalOpportunity } from "./assistant-opportunity-identity";
 import { groundedHabitInitiationQuote } from "./habit-annotation-grounding";
+import { completionSticker, type Encouragement } from "./assistant-encouragement";
 
 export type AssistantHabitResult = {
   reply: string;
+  encouragement?: Encouragement;
   /** A goal already persisted and linked by this habit plan in the same transaction. */
   linkedGoal?: { op: "create_goal" | "link"; goalId: string; title: string; status: string };
   actionStatus?: "needs_clarification";
@@ -314,6 +316,7 @@ async function recordOpportunity(
   return {
     reply: `${corrected ? "已更正" : existing ? "已核对已有记录" : "已记录"}「${habit.title}」${day}${key.startsWith("session:") ? " 本次独立机会" : ""}，${state}。`,
     habitContext: { habitId: habit.id, habitTitle: habit.title, eventId: event.id },
+    ...(!existing && completed ? completionSticker(message, "habit") : {}),
     change,
     progress: null
   };

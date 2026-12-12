@@ -5,6 +5,7 @@ import type { PrismaClient } from "../src/generated/prisma/client";
 import { analyzeAssistantRequest } from "../src/server/assistant-analysis";
 import { readAccountGoals, foregroundGoalContext } from "../src/server/assistant-account-context";
 import { presentAnalysisResult } from "../src/server/assistant-conversation-jobs";
+import { readConversationHistory } from "../src/server/assistant-conversation";
 import { assistantRequestFingerprint, type AssistantRequest } from "../src/server/assistant-request";
 import { makeMockTx } from "./fixtures/goal-transaction";
 
@@ -103,6 +104,7 @@ test("conversation analysis sends scoped data to the API and commits only ground
   assert.equal(prompts.at(-1)?.goalContext.selectedGoalId, goal.id);
   assert.equal(prompts.at(-1)?.ownedGoals[0]?.title, goal.title);
   assert.match(saved.analysisNotice!, /进展已记录/u);
+  assert.equal(saved.encouragement, undefined);
   const replayed = await send(progress, created.conversationRequestId);
   assert.equal(replayed.analysisNotice, saved.analysisNotice);
   assert.equal(tx.state.evidence.length, 1);
@@ -171,4 +173,21 @@ test("conversation analysis sends scoped data to the API and commits only ground
   goalAction = null;
   await send(request("聊聊晨间散步的好处"));
   assert.deepEqual(prompts.at(-1)?.ownedEvents, []);
+  const complete = request("读完认知科学这个目标已完成。");
+  goalAction = { op: "change_status", goalId: goal.id, status: "COMPLETED", quote: complete.message, confidence: 1 };
+  const finished = await send(complete);
+  assert.equal(goal.status, "COMPLETED");
+  assert.equal(finished.encouragement, "trophy");
+  const stored = receipts.get(complete.requestId)?.result as typeof finished;
+  const archived = presentAnalysisResult(stored, finished.conversationRequestId, complete.message);
+  assert.equal(archived.encouragement, "trophy");
+  const row = { requestId: finished.conversationRequestId, result: { userMessage: complete.message,
+    reply: "我来核对。", analysisRequestId: complete.requestId, analysisReceipt: archived } };
+  const historyDb = { assistantAction: { findMany: async ({ where }: { where: { intent?: string } }) => where.intent ? [row] : [] },
+    modelFitJob: { findMany: async () => [] } } as unknown as PrismaClient;
+  const restored = await readConversationHistory(historyDb, owner);
+  assert.deepEqual(restored.filter(item => item.receipt?.encouragement).map(item => item.id),
+    [finished.conversationRequestId + ":assistant"]);
+  assert.equal((await send({ ...complete, requestId: randomUUID() })).encouragement, undefined);
+  assert.equal(tx.state.evidence.filter(item => item.kind === "status_change").length, 1);
 });
