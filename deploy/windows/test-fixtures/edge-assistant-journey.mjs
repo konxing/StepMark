@@ -173,7 +173,8 @@ export async function verifyWebAssistantInEdge({ origin, cookie, message, goalId
     await waitUntil(() => evaluate(visibleDraft + " === '我先确认文件编码 再核对'"), "a second speech segment");
     await capture("web-dictation.png");
     await evaluate("document.querySelector('.assistant-dictation').click()");
-    await waitUntil(() => evaluate(visibleDraft + " === '我先确认文件编码 再核对读取方式。'"), "final speech draft");
+    const speechDraft = "我先确认文件编码 再核对读取方式。";
+    await waitUntil(() => evaluate(visibleDraft + " === " + JSON.stringify(speechDraft)), "final speech draft");
     assert.equal(await evaluate("document.querySelector('#assistant-message').readOnly"), false);
     assert.equal(await evaluate("document.querySelectorAll('.assistant-message-user').length"), 0);
 
@@ -181,7 +182,7 @@ export async function verifyWebAssistantInEdge({ origin, cookie, message, goalId
     await waitUntil(() => evaluate("document.querySelector('.workbench-toolbar h1')?.textContent === '目标计划'"), "goals view");
     await evaluate("document.querySelector('nav[aria-label=\"工作台导航\"] a[href=\"#workbench\"]').click()");
     await waitUntil(() => evaluate("!document.querySelector('#assistant-records').hidden"), "return to chat");
-    assert.equal(await evaluate(visibleDraft), "我先确认文件编码 再核对读取方式。");
+    assert.equal(await evaluate(visibleDraft), speechDraft);
 
     await metrics(390, 844, true);
     await evaluate("window.scrollTo({top:0,behavior:'instant'})");
@@ -192,10 +193,29 @@ export async function verifyWebAssistantInEdge({ origin, cookie, message, goalId
     await evaluate("document.querySelector('.assistant-permissions > summary').click()");
     await enable(platformLabels.research);
     await evaluate("document.querySelector('.assistant-permissions > summary').click()");
-    await evaluate("window.dispatchEvent(new CustomEvent('stepmark:discuss-goal',{detail:" +
+    const discussGoal = () => evaluate("window.dispatchEvent(new CustomEvent('stepmark:discuss-goal',{detail:" +
       JSON.stringify({ id: goalId, text: message }) + "}))");
     const submit = "document.querySelector('.assistant-send-form button[type=submit]')";
-    await waitUntil(() => evaluate("Boolean(" + submit + " && !" + submit + ".disabled)"), "send button");
+    const goalSelected = "Boolean(document.querySelector('.assistant-feedback-context button')?.textContent.includes('取消关联目标'))";
+    // The send button is already enabled for the unsent dictation. Selecting
+    // a goal must neither replace that text nor attach it to the goal.
+    await discussGoal();
+    await waitUntil(() => evaluate("document.querySelector('.assistant-notice')?.textContent.includes('已保留原草稿')"),
+      "draft protection before goal discussion");
+    assert.equal(await evaluate(visibleDraft), speechDraft);
+    assert.equal(await evaluate(goalSelected), false);
+    assert.equal(await evaluate("document.querySelectorAll('.assistant-message-user').length"), 0);
+
+    // Explicitly clear the controlled textarea as a user edit before retrying.
+    await evaluate(`(() => {
+      const input = document.querySelector('#assistant-message');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, '');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await waitUntil(() => evaluate(visibleDraft + " === '' && " + submit + ".disabled"), "empty composer");
+    await discussGoal();
+    await waitUntil(() => evaluate(visibleDraft + " === " + JSON.stringify(message) + " && " + goalSelected +
+      " && !" + submit + ".disabled"), "selected goal and research message");
     await evaluate(submit + ".click()");
     const resultVisible = () => evaluate("document.querySelector('[aria-label=\"本次研究任务\"]')?.textContent.includes('task_decomposition')");
     await waitUntil(resultVisible, "the real intervention result in the UI", 22_000);
