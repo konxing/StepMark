@@ -70,17 +70,19 @@ progress { accent-color: var(--accent); }
 }
 
 .wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: .625rem;
   font-size: 1.25rem;
   font-weight: 700;
   letter-spacing: -.05em;
 }
 
-.wordmark span:first-child {
-  font-weight: 400;
-}
-
-.brand-dot {
-  color: var(--accent);
+.wordmark::before {
+  content: "";
+  width: 1.65em;
+  height: 1.65em;
+  background: url("/stepmark.svg") center / contain no-repeat;
 }
 
 .eyebrow,

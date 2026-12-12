@@ -58,12 +58,10 @@ export default function AccountForm() {
   return (
     <main className="account-shell">
       <a className="wordmark" href="/">
-        STEP
-        <span>MARK</span>
-        <span className="brand-dot">.</span>
+        StepMark
       </a>
       <h1>欢迎回来</h1>
-      <p>你的能力证据、习惯和成长记录仅属于你的账户。</p>
+      <p>能力证据、习惯和成长记录仅属于你的账户。</p>
 
       <form onSubmit={submit} className="account-form">
         <label htmlFor="email">邮箱</label>

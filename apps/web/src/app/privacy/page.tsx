@@ -1,6 +1,6 @@
 export default function PrivacyPage(){
   return <main className="account-shell">
-    <a className="wordmark" href="/">STEP<span>MARK</span><span className="brand-dot">.</span></a>
+    <a className="wordmark" href="/">StepMark</a>
     <h1>数据与隐私说明</h1>
     <p>研究预览阶段的说明草案，尚未构成正式上线隐私政策。</p>
     <h2>收集范围</h2>

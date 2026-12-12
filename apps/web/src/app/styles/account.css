@@ -3,8 +3,19 @@
   margin: clamp(1rem, 7vh, 4rem) auto;
   padding: clamp(1rem, 4vw, 2rem);
   background: var(--surface);
-  border-radius: .875rem;
+  border: 1px solid var(--separator);
+  border-radius: 1.375rem;
+  box-shadow: 0 14px 56px #134e3b0d, var(--shadow-soft);
 }
+
+body:has(> .account-shell) {
+  background: radial-gradient(ellipse at 50% 0%, var(--accent-soft), transparent 68%) fixed;
+}
+.account-shell .account-form { gap: .875rem; margin-top: 1.5rem; }
+.account-shell .account-form :is(input[type=email], input[type=password], button) { min-height: 2.875rem; }
+.account-shell .account-form [role=status] { margin: 0; color: var(--text); }
+.account-shell .account-form [role=status]:empty { margin-top: -.875rem; }
+.account-shell button[type=submit] { font-weight: 600; }
 
 .account-shell h1 { font-size: 1.75rem; font-weight: 600; margin: 1.5rem 0 .5rem; }
 .account-shell p, .account-form small, .habit-row small { color: var(--muted); }

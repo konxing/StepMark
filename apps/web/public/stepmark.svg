@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
+  <defs>
+    <linearGradient id="jade" x2=".75" y2="1">
+      <stop stop-color="#219579"/>
+      <stop offset="1" stop-color="#0d5547"/>
+    </linearGradient>
+  </defs>
+  <rect width="36" height="36" rx="11" fill="url(#jade)"/>
+  <path d="M9 24h5.5v-5.5H20V13h6" stroke="white" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+</svg>

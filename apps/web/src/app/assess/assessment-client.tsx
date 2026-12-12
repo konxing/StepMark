@@ -99,7 +99,7 @@ export default function AssessmentClient(){
   }
 
   return <main className="account-shell assess-shell">
-    <a className="wordmark" href="/">STEP<span>MARK</span><span className="brand-dot">.</span></a>
+    <a className="wordmark" href="/">StepMark</a>
     <div className="assess-top"><a href="/dashboard">← 我的成长控制台</a><a href="/practice">直接练习</a></div>
     <h1>历史逻辑推理记录</h1>
     <p>这里保留已有卷组及作答解析。两卷尚未完成等值、常模和信度验证，公开演示题的成绩只代表当次原始表现。</p>

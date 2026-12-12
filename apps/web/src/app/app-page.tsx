@@ -18,7 +18,7 @@ export function AppPage({ children, toolbar, narrow, mayLeave }: {
     <main className={narrow ? "app-page app-page-narrow" : "app-page"}>
       <header className="app-page-bar">
         <Link href="/dashboard" className="wordmark" aria-label="StepMark 工作台" onClick={leave}>
-          STEP<span>MARK</span><span className="brand-dot">.</span>
+          StepMark
         </Link>
         <nav aria-label="页面导航">
           <Link href="/dashboard" onClick={leave}><WorkbenchIcon name="home" />工作台</Link>

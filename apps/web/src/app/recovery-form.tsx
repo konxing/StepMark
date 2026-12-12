@@ -52,9 +52,7 @@ export default function RecoveryForm({ mode }: { mode: "forgot" | "reset" }) {
   return (
     <main className="account-shell">
       <a className="wordmark" href="/">
-        STEP
-        <span>MARK</span>
-        <span className="brand-dot">.</span>
+        StepMark
       </a>
       <h1>{mode === "forgot" ? "找回账户密码" : "设置新密码"}</h1>
 
