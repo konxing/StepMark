@@ -82,10 +82,10 @@ export default function DashboardClient({ email, userId }: { email: string; user
   const habitFiltersActive = habits.length > 1 && Boolean(habitSearch.trim() || feedbackOnly);
   const feedbackHabits = filterHabits(habits, habitSearch, true);
   const visibleHabits = !habitFiltersActive ? habits : feedbackOnly ? feedbackHabits : filterHabits(habits, habitSearch, false);
-  function clearHabitFilters() {
+  const clearHabitFilters = useCallback(() => {
     setHabitSearch("");
     setFeedbackOnly(false);
-  }
+  }, []);
   const [showManual, setShowManual] = useState(false);
   const [showCorrections, setShowCorrections] = useState(false);
   const [dueReviews, setDueReviews] = useState<DueHabitReview[]>([]);
@@ -108,6 +108,10 @@ export default function DashboardClient({ email, userId }: { email: string; user
   const [evidenceHost, setEvidenceHost] = useState<HTMLDivElement | null>(null);
   const view = viewForHash(sectionHash);
   const [habitsLoaded, setHabitsLoaded] = useState(false);
+  const loadRequest = useRef(0);
+  const [habitError, setHabitError] = useState(false);
+  const [reviewError, setReviewError] = useState(false);
+  const [goalError, setGoalError] = useState(false);
   const [title, setTitle] = useState("");
   const [action, setAction] = useState("");
   const [cue, setCue] = useState("");
@@ -194,34 +198,52 @@ export default function DashboardClient({ email, userId }: { email: string; user
   }
 
   const load = useCallback(async () => {
-    const [result, reviewResult, goalResult] = await Promise.all([
-      fetch(withHabitCalendar("/api/v1/habits"), { cache: "no-store" }),
-      fetch("/api/v1/habits/due", { cache: "no-store" }),
-      fetch("/api/v1/goals?status=ACTIVE", { cache: "no-store" })
-    ]);
-    if (result.status === 401) {
-      location.assign("/login");
-      return;
+    const request = ++loadRequest.current;
+    const current = () => request === loadRequest.current;
+    async function read<T>(url: string): Promise<T> {
+      const response = await fetch(url, { cache: "no-store" });
+      if (response.status === 401 && current()) location.assign("/login");
+      if (!response.ok) throw new Error("LOAD_FAILED");
+      return response.json();
     }
-    if (!result.ok) throw new Error("LOAD_FAILED");
-    const data = (await result.json()) as { habits: Habit[] };
-    setHabits(data.habits);
-    if (data.habits.length < 2) clearHabitFilters();
-    setHabitsLoaded(true);
-    if (goalResult.ok) {
-      const page = await goalResult.json() as { items: GoalSummaryRow[] };
+    // The side panels must not delay or invalidate the main list.
+    void read<{ items: GoalSummaryRow[] }>("/api/v1/goals?status=ACTIVE").then(page => {
+      if (!current()) return;
+      if (!Array.isArray(page.items)) throw new Error("INVALID_GOALS");
       setGoals(page.items);
       setGoalsLoaded(true);
-    }
-    if (reviewResult.ok) {
-      const reviews = (await reviewResult.json()) as { due: DueHabitReview[]; totalDue: number };
+      setGoalError(false);
+    }).catch(() => { if (current()) setGoalError(true); });
+    void read<{ due: DueHabitReview[]; totalDue: number }>("/api/v1/habits/due").then(reviews => {
+      if (!current()) return;
+      if (!Array.isArray(reviews.due) || !Number.isInteger(reviews.totalDue)) throw new Error("INVALID_REVIEWS");
       setDueReviews(reviews.due);
       setTotalDue(reviews.totalDue);
+      setReviewError(false);
+    }).catch(() => {
+      if (current()) {
+        setReviewError(true);
+        setTotalDue(null);
+      }
+    });
+    try {
+      const data = await read<{ habits: Habit[] }>(withHabitCalendar("/api/v1/habits"));
+      if (!current()) return;
+      if (!Array.isArray(data.habits)) throw new Error("INVALID_HABITS");
+      setHabits(data.habits);
+      if (data.habits.length < 2) clearHabitFilters();
+      setHabitsLoaded(true);
+      setHabitError(false);
+      return true;
+    } catch {
+      if (!current()) return;
+      setHabitError(true);
+      return false;
     }
-  }, []);
+  }, [clearHabitFilters]);
 
   useEffect(() => {
-    void load().catch(() => setMessage("读取成长记录失败，请稍后重试。"));
+    void load();
   }, [load, visited.habits]);
 
   useEffect(() => {
@@ -267,6 +289,12 @@ export default function DashboardClient({ email, userId }: { email: string; user
     if (focusComposer) document.getElementById("assistant-message")?.focus({ preventScroll: true });
   }, [focusComposer]);
 
+  function writeFailure(action: string, status?: number) {
+    return status && status >= 400 && status < 500 && status !== 408
+      ? `${action}未保存，请核对输入和登录状态。`
+      : `${action}结果未确认，请先刷新核对，避免重复提交。`;
+  }
+
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -278,15 +306,17 @@ export default function DashboardClient({ email, userId }: { email: string; user
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title, action, cue: cue || undefined })
       });
-      if (!res.ok) throw new Error("CREATE_FAILED");
+      if (!res.ok) {
+        setMessage(res.status === 409 ? "未添加，当前习惯数量已达到上限。" : writeFailure("添加习惯", res.status));
+        return;
+      }
       setTitle("");
       setAction("");
       setCue("");
       clearHabitFilters();
-      await load();
-      setMessage("习惯已添加。");
+      setMessage((await load()) === false ? "习惯已添加，列表暂未更新。" : "习惯已添加。");
     } catch {
-      setMessage("创建失败，请重试。");
+      setMessage(writeFailure("添加习惯"));
     } finally {
       setBusy(false);
     }
@@ -299,6 +329,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
     // A calendar-day opportunity is only a lightweight tracking convenience.
     // It is NOT a validated indicator of automaticity.
     const today = new Date().toLocaleDateString("en-CA");
+    const request = detailRequest.current;
     try {
       const res = await fetch("/api/v1/observations", {
         method: "POST",
@@ -310,34 +341,34 @@ export default function DashboardClient({ email, userId }: { email: string; user
           occurredAt: new Date().toISOString()
         })
       });
-      if (!res.ok && res.status !== 409) throw new Error("SAVE_FAILED");
-      const parsed = res.ok ? ((await res.json()) as { event: { id: string } }) : null;
-      await load();
-      await detail(habitId, kind === "done" ? (parsed?.event.id ?? null) : null);
+      if (!res.ok && res.status !== 409) {
+        if (request === detailRequest.current) setMessage(writeFailure("本次记录", res.status));
+        return;
+      }
+      const parsed = res.ok ? await res.json().catch(() => null) as { event?: { id: string }; replayed?: boolean } | null : null;
+      const loaded = await load();
+      if (request !== detailRequest.current) return;
+      const opened = await detail(habitId, kind === "done" ? (parsed?.event?.id ?? null) : null);
+      if (opened === undefined) return;
       const names = {
         done: "执行已保存，可以补记这次启动感受。",
         missed: "已记录有机会但未执行。",
         no_cue: "记录为今天没有出现触发情境，不计为执行失败。"
       };
-      setMessage(res.status === 409 ? "本日已有不同状态的记录；如需纠错请查看记录。" : names[kind]);
+      const receipt = res.status === 409 ? "今天已有不同状态的记录，本次未覆盖。" :
+        parsed?.replayed ? "本次已有相同记录，没有重复添加。" :
+        !parsed?.event?.id ? "本次记录结果未确认，请先核对记录。" : names[kind];
+      setMessage(receipt + (!opened || loaded === false ? "部分数据暂未更新，请刷新查看。" : ""));
     } catch {
-      setMessage("记录失败，请重试。");
+      if (request === detailRequest.current) setMessage(writeFailure("本次记录"));
     } finally {
       setBusy(false);
     }
   }
 
-  async function refreshEvents(id: string) {
-    const response = await fetch("/api/v1/observations?habitId=" + encodeURIComponent(id), {
-      cache: "no-store"
-    });
-    if (!response.ok) throw new Error("EVENTS_FAILED");
-    const body = (await response.json()) as { events: OpportunityEvent[] };
-    setEvents(body.events);
-  }
-
   async function showCorrectionHistory(eventId: string, offset = 0) {
     if (historyBusy) return;
+    const request = detailRequest.current;
     setHistoryBusy(true);
     try {
       const response = await fetch(
@@ -349,13 +380,14 @@ export default function DashboardClient({ email, userId }: { email: string; user
         corrections: OpportunityCorrection[];
         nextOffset: number | null;
       };
+      if (request !== detailRequest.current) return;
       setCorrectionHistory((previous) => ({
         eventId,
         rows: offset === 0 ? body.corrections : [...(previous?.rows ?? []), ...body.corrections],
         nextOffset: body.nextOffset
       }));
     } catch {
-      setMessage("更正历史读取失败，请稍后重试。");
+      if (request === detailRequest.current) setMessage("更正历史读取失败，请稍后重试。");
     } finally {
       setHistoryBusy(false);
     }
@@ -365,6 +397,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
     if (!selected || correcting) return;
     const { eligible, completed } = opportunityFlags[kind];
     if (sameOpportunityState(event, kind)) return;
+    const request = detailRequest.current;
     setCorrecting(event.id);
     try {
       const res = await fetch("/api/v1/observations/" + encodeURIComponent(event.id), {
@@ -375,22 +408,31 @@ export default function DashboardClient({ email, userId }: { email: string; user
       if (!res.ok) {
         const data = (await res.json().catch(() => null)) as { error?: { code?: string } } | null;
         const code = data?.error?.code;
+        if (request !== detailRequest.current) return;
+        if (code === "STALE_OPPORTUNITY_REVISION") {
+          const updated = await detail(selected, null, true, true);
+          if (updated !== undefined) setMessage(updated
+            ? "记录已在其他设备更改，已刷新记录，请重新选择。" : "记录已在其他设备更改，本次未覆盖，记录暂未更新。");
+          return;
+        }
         setMessage(
           code === "DELETE_LINKED_REFLECTION_FIRST"
             ? "这条执行记录关联了感受记录，请先在下方删除对应感受，再更正状态。"
-            : code === "STALE_OPPORTUNITY_REVISION"
-              ? "记录已在其他设备更改，已刷新列表，请重新选择。"
-              : "更正失败，请刷新后重试。"
+            : writeFailure("更正", res.status)
         );
-        await refreshEvents(selected);
         return;
       }
+      const receipt = await res.json().catch(() => null) as { event?: { id: string }; unchanged?: boolean } | null;
       abilityEvidence.refresh();
-      await Promise.all([refreshEvents(selected), load()]);
-      await detail(selected, null, true, true);
-      setMessage("更正已保存，可点击“更正历史”核对每次修改。");
+      const loaded = await load();
+      if (request !== detailRequest.current) return;
+      const updated = await detail(selected, null, true, true);
+      if (updated === undefined) return;
+      const status = receipt?.event?.id !== event.id ? "更正结果未确认，请先核对记录。" :
+        receipt.unchanged ? "状态已一致，未新增更正。" : "更正已保存，可点击“更正历史”核对每次修改。";
+      setMessage(status + (!updated || loaded === false ? "部分数据暂未更新，请刷新查看。" : ""));
     } catch {
-      setMessage("网络错误，更正未确认。");
+      if (request === detailRequest.current) setMessage(writeFailure("更正"));
     } finally {
       setCorrecting(null);
     }
@@ -419,8 +461,11 @@ export default function DashboardClient({ email, userId }: { email: string; user
       setCorrectionHistory(null);
       const destination = openHistory ? "#habit-history" : "#habit-progress";
       if (reveal && location.hash !== destination) location.hash = destination;
+      return true;
     } catch {
-      if (request === detailRequest.current) setMessage("无法读取记录。");
+      if (request !== detailRequest.current) return;
+      setMessage("无法读取记录。");
+      return false;
     }
   }
 
@@ -692,7 +737,9 @@ export default function DashboardClient({ email, userId }: { email: string; user
                     }}>清除筛选</button>}
                   </div>
                 )}
-                {!habitsLoaded ? (
+                {habitError && <p role="status">{habitsLoaded ? "列表暂未更新。" : "无法读取习惯。"}
+                  <button type="button" className="text-button" onClick={() => void load()}>重新读取习惯</button></p>}
+                {habitError && !habitsLoaded ? null : !habitsLoaded ? (
                   <p>正在读取习惯…</p>
                 ) : habits.length === 0 ? (
                   <div className="workbench-empty"><WorkbenchIcon name="leaf" /><h3>从一个小行动开始</h3>
@@ -752,7 +799,9 @@ export default function DashboardClient({ email, userId }: { email: string; user
                 <WorkbenchIcon name="clock" />
                 习惯复查
               </h2>
-              {totalDue === null ? (
+              {reviewError ? (
+                <p role="status">无法读取复查信息。<button type="button" className="text-button" onClick={() => void load()}>重新读取复查</button></p>
+              ) : totalDue === null ? (
                 <p>等待习惯复查信息。</p>
               ) : totalDue === 0 ? (
                 <p>目前没有待复查的习惯。</p>
@@ -786,7 +835,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
                 revision={detailRevision}
                 onEvidenceChanged={() => {
                   setTrainingRevision((value) => value + 1);
-                  void load().catch(() => setMessage("习惯列表暂未更新，请稍后刷新。"));
+                  void load();
                 }}
               />
             )}
@@ -815,7 +864,8 @@ export default function DashboardClient({ email, userId }: { email: string; user
             <header><h2>我的成长</h2><span>与你的对话相连</span></header>
             <section>
               <div className="context-heading"><h3><WorkbenchIcon name="leaf" />正在培养</h3><a href="#habit-records">全部</a></div>
-              {!habitsLoaded ? <p className="context-empty">正在读取习惯…</p> : habits.length === 0 ?
+              {habitError ? <button type="button" className="text-button" onClick={() => void load()}>习惯读取失败，重试</button> :
+                !habitsLoaded ? <p className="context-empty">正在读取习惯…</p> : habits.length === 0 ?
                 <p className="context-empty">聊聊想改善的事，把愿望变成一个小习惯。</p> :
                 habits.slice(0, 4).map((habit) => <button className="context-item" key={habit.id} onClick={() => void detail(habit.id)}>
                   <strong>{habit.title}</strong><span>{habit.cue || habit.action}</span>
@@ -824,7 +874,8 @@ export default function DashboardClient({ email, userId }: { email: string; user
             </section>
             <section>
               <div className="context-heading"><h3><WorkbenchIcon name="target" />当前目标</h3><a href="#goals">全部</a></div>
-              {!goalsLoaded ? <p className="context-empty">正在读取目标…</p> : goals.length === 0 ?
+              {goalError ? <button type="button" className="text-button" onClick={() => void load()}>目标读取失败，重试</button> :
+                !goalsLoaded ? <p className="context-empty">正在读取目标…</p> : goals.length === 0 ?
                 <p className="context-empty">告诉 AI 你想达成什么，一起明确下一步。</p> :
                 goals.slice(0, 3).map((goal) => <a className="context-item" key={goal.id} href={`#goal-${goal.id}`}>
                   <strong>{goal.title}</strong>
