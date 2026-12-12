@@ -240,6 +240,55 @@ test("a disputed task cannot silently become an extra practice prediction", () =
   assert.equal(result.tracks[0]?.independentTaskCount, 3);
 });
 
+test("conflicting evidence tiers cannot assign observation precision by assessment ID", () => {
+  const work = observation("work", 3, { level: 0 });
+  for (const id of ["a-alt", "z-alt"]) {
+    const alternative = { ...work, id, evidenceTier: "traceable_process" as const };
+    const result = replay([...baseline, work, alternative], [practice("work", 3)], 3);
+    assert.equal(pointsAt(result), 75);
+    assert.equal(result.tracks[0]!.independentTaskCount, 3);
+    assert.equal(result.pendingPractice, 0);
+    const correction = { ...work, id: "review", reviewStatus: "human_reviewed" as const };
+    assert.equal(pointsAt(replay([...baseline, work, alternative, correction], [], 3)),
+      pointsAt(replay([...baseline, work], [], 3)));
+  }
+});
+
+test("two unresolved dates for one work cannot place it in an arbitrary scoring window", () => {
+  const work = observation("work", 3, { level: 0 });
+  const alternative = { ...work, id: "redated", localDate: date(10) };
+  assert.equal(pointsAt(replay([...baseline, work, alternative], [], 3)), pointsAt(replay([...baseline, work], [], 3)));
+  const disputed = replay([...baseline, work, alternative], [], 10);
+  assert.equal(disputed.tracks[0]!.lastPerformanceAt, date(2));
+  assert.equal(pointsAt(disputed), 75);
+  const correction = { ...alternative, id: "correction", revision: 1 };
+  assert.equal(replay([...baseline, work, alternative, correction], [], 10).tracks[0]!.lastPerformanceAt, date(10));
+});
+
+test("a disputed context cannot supply the second context needed for established evidence", () => {
+  const rows = Array.from({ length: 12 }, (_, i) => observation("work-" + i, i * 3));
+  const alternative = { ...rows.at(-1)!, id: "alternative", taskContext: "analysis" };
+  const track = replay([...rows, alternative], [], 33).tracks[0]!;
+  assert.equal(track.independentTaskCount, 12);
+  assert.equal(track.evidenceStatus, "forming");
+  const confirmed = { ...alternative, id: "correction", revision: 1 };
+  assert.equal(replay([...rows, alternative, confirmed], [], 33).tracks[0]!.evidenceStatus, "established");
+});
+
+test("a duplicate without support cannot hide the only trace supporting the agreed grade", () => {
+  const traces = baseline.map(row => ({ ...row, evidenceTier: "traceable_process" as const }));
+  const support = { sourceRef: "trace", excerpt: "控制变化条件后重复检查", criterion: "核验过程" };
+  for (const id of ["a-trace", "z-trace"]) {
+    const supported = { ...traces.at(-1)!, id, supports: [support] };
+    const state = replay([...traces, supported], [], 2);
+    assert.equal(pointsAt(state), 75);
+    assert.equal(state.tracks[0]!.independentTaskCount, 3);
+    assert.equal(state.tracks[0]!.latestEvidence[0]!.id, id);
+    const replacement = { ...traces.at(-1)!, id: "new", revision: 1 };
+    assert.equal(pointsAt(replay([...traces, supported, replacement], [], 2)), null);
+  }
+});
+
 test("replay deduplicates work and practices and budgets small predictions across the ability", () => {
   const observations = abilityCatalog.thinking.subdimensions.flatMap(({ code }) =>
     baseline.map((row) => ({ ...row, subdimension: code })));

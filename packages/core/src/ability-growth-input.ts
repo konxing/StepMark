@@ -170,9 +170,25 @@ function resolveWorkAssessments(rows: AbilityGrowthObservation[]) {
   for (const row of rows.sort(compareObservations)) {
     const work = root("task:" + row.taskId);
     const winner = winners.get(work);
-    if (!winner) winners.set(work, row);
-    else if (evaluationPriority(winner) === evaluationPriority(row) &&
-      (winner.revision ?? 0) === (row.revision ?? 0) && winner.level !== row.level) disputed.add(work);
+    if (!winner) {
+      winners.set(work, row);
+      continue;
+    }
+    if (evaluationPriority(winner) !== evaluationPriority(row) || (winner.revision ?? 0) !== (row.revision ?? 0)) continue;
+    // Both the observation day and its evidence variance enter the score.
+    // Neither can be resolved by the assessment ID, even if the grades agree.
+    if (winner.level !== row.level || winner.localDate !== row.localDate || winner.evidenceTier !== row.evidenceTier) {
+      disputed.add(work);
+      continue;
+    }
+    // Retain the original citation and ID together. A duplicate without a
+    // citation must not suppress the only inspectable trace at this rank.
+    const source = !winner.supports?.length && row.supports?.length ? row : winner;
+    const consensus = { ...source };
+    // Keep the agreed performance, but only match on agreed conditions.
+    if (winner.taskContext !== row.taskContext) consensus.taskContext = "unknown";
+    if (winner.weeklyTaskForm !== row.weeklyTaskForm) delete consensus.weeklyTaskForm;
+    winners.set(work, consensus);
   }
   return [...winners].flatMap(([work, row]) => disputed.has(work) ? [] : [row]);
 }

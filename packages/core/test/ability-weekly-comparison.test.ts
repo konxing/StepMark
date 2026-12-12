@@ -89,6 +89,24 @@ test("an older saved snapshot keeps its score and must not resurrect the old tre
   assert.equal(summary.weeklyComparison, null);
 });
 
+test("equal grades cannot settle disputed task forms or contexts by assessment ID", () => {
+  const all = [...rows("SSS", [7, 13], "prior", [2, 0]), ...rows("SSS", [0, 6], "recent", [3, 0])];
+  const work = all.at(-1)!;
+  const consensus = compare(all);
+  assert.equal(consensus.delta.value, 25);
+  for (const disagreement of [{ taskContext: "analysis" }, { weeklyTaskForm: "multi_source_analysis" as const }]) {
+    for (const id of ["a", "z"]) {
+      const alternative = { ...work, id, ...disagreement };
+      const conflicted = compare([alternative, ...all]);
+      assert.equal(conflicted.delta.value, null);
+      assert.equal(conflicted.independentTaskCount, 6);
+      assert.deepEqual(conflicted.displayedTrack, consensus.displayedTrack);
+      const correction = { ...work, id: "correction", revision: 1 };
+      assert.equal(compare([...all, alternative, correction]).delta.value, 25);
+    }
+  }
+});
+
 test("an unknown task context cannot establish a matched week even in a saved snapshot", () => {
   const all = [...rows("SSSS", [7, 13], "prior", [2, 0]), ...rows("SSSS", [0, 6], "recent", [3, 0])];
   for (const taskContext of ["unknown", "legacy", " "]) {
