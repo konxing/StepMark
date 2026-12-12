@@ -534,7 +534,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
       </aside>
       <main className="workbench-main" id="workbench">
         <header className="workbench-toolbar">
-          <div className="workbench-title"><h1>{viewTitles[view]}</h1><span>StepMark</span></div>
+          <div className="workbench-title"><h1 key={view}>{viewTitles[view]}</h1></div>
           <div className="workbench-toolbar-actions">
             <button type="button" className="workbench-theme text-button"
               aria-label={effectiveDark ? "切换浅色外观" : "切换深色外观"}

@@ -205,10 +205,10 @@ function rateLimitMessage(response: Response) {
 }
 
 const suggestions = [
-  { label: "弄清问题", text: "帮我梳理这个问题的事实、假设和待验证的地方：" },
-  { label: "推进一件事", text: "我想把这件事变成可执行的下一步：" },
-  { label: "回顾结果", text: "这是我做过的一件事，帮我从结果里找出下次可调整的地方：" }
-];
+  { label: "弄清问题", icon: "spark", hint: "梳理事实与待验证的假设", text: "帮我梳理这个问题的事实、假设和待验证的地方：" },
+  { label: "推进一件事", icon: "target", hint: "把想法变成下一步行动", text: "我想把这件事变成可执行的下一步：" },
+  { label: "回顾结果", icon: "record", hint: "找出下次可以改进的地方", text: "这是我做过的一件事，帮我从结果里找出下次可调整的地方：" }
+] as const;
 const messageLink = /(https?:\/\/[^\s<>"'，。！？；：“”【】（）]+)/giu;
 
 function messageContent(text: string) {
@@ -967,13 +967,11 @@ export default function AssistantChatPanel({
           )}
           {messages.length === 0 && availability === "ready" && consent && (
             <section className="assistant-empty" aria-label="开始对话">
-              <span className="assistant-empty-icon">
-                <WorkbenchIcon name="spark" />
-              </span>
+              <span className="assistant-empty-icon" aria-hidden="true" />
               <h2>今天，想推进什么？</h2>
               <p>说说今天做了什么，或一起规划下一步。</p>
               <div className="assistant-suggestions">
-                {suggestions.map(({ label, text }) => (
+                {suggestions.map(({ label, text, icon, hint }) => (
                   <button
                     type="button"
                     className="text-button"
@@ -984,7 +982,9 @@ export default function AssistantChatPanel({
                       document.getElementById("assistant-message")?.focus();
                     }}
                   >
-                    {label}
+                    <WorkbenchIcon name={icon} />
+                    <span>{label}</span>
+                    <small>{hint}</small>
                     <WorkbenchIcon name="arrow" />
                   </button>
                 ))}
@@ -1132,7 +1132,7 @@ export default function AssistantChatPanel({
                 <WorkbenchIcon name={dictating ? "stop" : "mic"} />
                 {dictating ? "停止" : "语音"}
               </button>
-              <button type="submit" className="assistant-submit" disabled={!canSend}>
+              <button type="submit" className="assistant-submit" disabled={!canSend} aria-busy={busy}>
                 <WorkbenchIcon name="send" />
                 {busy ? "处理中…" : retry ? "查看原请求" : "发送"}
               </button>

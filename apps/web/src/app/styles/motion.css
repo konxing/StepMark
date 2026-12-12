@@ -1,0 +1,47 @@
+/* Entry effects run when a hidden view returns to layout. No second page,
+   delayed navigation, or remount of a live form is needed. */
+@keyframes step-enter {
+  from { opacity: .35; translate: 0 .45rem; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes step-press {
+  from { scale: .78; opacity: .5; }
+  to { scale: 1; opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-page, .account-shell, .workbench-view:not([hidden]), .workbench-context,
+  .workbench-title h1, .home-ability-settings[open] .home-ability-settings-body,
+  #home-ability-basis:not([hidden]), .assistant-feedback-context {
+    animation: step-enter 210ms var(--ease-out);
+  }
+  .workbench-navigation a[aria-current] svg, .assistant-submit[aria-busy="true"] svg {
+    animation: step-press 240ms var(--ease-out);
+  }
+  .assistant-empty-icon { animation: step-enter 320ms var(--ease-out); }
+  :where(button, .workbench-navigation a, .context-item, .top-links a, .hero-actions a,
+    .assistant-permissions > summary, .home-ability-settings summary) {
+    transition: scale 160ms var(--ease-out), translate 160ms var(--ease-out),
+      background-color 150ms, color 150ms, border-color 150ms, box-shadow 150ms;
+  }
+  :where(button:enabled, .workbench-navigation a, .context-item, .top-links a,
+    .hero-actions a, .assistant-permissions > summary, .home-ability-settings summary):active {
+    scale: .965;
+    transition-duration: 65ms;
+  }
+  .assistant-compose { transition: box-shadow 180ms, border-color 180ms; }
+  .home-abilities-expand::after { transition: transform 180ms var(--ease-out); }
+  .assistant-suggestions svg, .assistant-submit svg, .hero-actions svg, .workbench-navigation svg {
+    transition: translate 180ms var(--ease-out);
+  }
+  @media (hover: hover) {
+    .assistant-suggestions button:enabled:hover, .context-item:hover,
+    .primary-link:hover, .account-form button[type=submit]:enabled:hover { translate: 0 -2px; }
+    .workbench-navigation a:hover svg, .assistant-suggestions button:enabled:hover svg:last-child,
+    .primary-link:hover svg { translate: 2px 0; }
+    .assistant-submit:enabled:hover svg { translate: 1px -2px; }
+  }
+  @media (max-width: 47rem) {
+    .workbench-navigation { animation: step-enter 180ms var(--ease-out); }
+  }
+}

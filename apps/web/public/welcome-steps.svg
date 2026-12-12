@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 124 112" aria-hidden="true">
+  <defs>
+    <linearGradient id="step-front" x2="0.3" y2="1">
+      <stop stop-color="#50bea0"/><stop offset="1" stop-color="#188165"/>
+    </linearGradient>
+    <linearGradient id="step-side" x2=".8" y2=".6">
+      <stop stop-color="#198368"/><stop offset="1" stop-color="#0b544a"/>
+    </linearGradient>
+    <linearGradient id="step-top" x2="1" y2=".25">
+      <stop stop-color="#d0f8d9"/><stop offset="1" stop-color="#76d8b8"/>
+    </linearGradient>
+    <radialGradient id="step-light" cx=".32" cy=".22" r=".78">
+      <stop stop-color="#fff6bb"/><stop offset=".55" stop-color="#ffca66"/><stop offset="1" stop-color="#e18a24"/>
+    </radialGradient>
+  </defs>
+  <path d="m6 84 73-36 42 21-73 36z" fill="currentColor" opacity=".08"/>
+  <g fill="url(#step-front)">
+    <path d="m61 32 21 10v10L61 42z"/><path d="m43 51 21 10v10L43 61z"/>
+    <path d="m25 70 21 10v10L25 80z"/><path d="m7 89 21 10v9L7 98z"/>
+  </g>
+  <path fill="url(#step-side)" d="m28 99 18-9V80l18-9V61l18-9V42l18-9v39l-72 36z"/>
+  <g fill="url(#step-top)">
+    <path d="m61 32 18-9 21 10-18 9z"/><path d="m43 51 18-9 21 10-18 9z"/>
+    <path d="m25 70 18-9 21 10-18 9z"/><path d="m7 89 18-9 21 10-18 9z"/>
+  </g>
+  <ellipse cx="82" cy="33" rx="10" ry="3" fill="#145440" opacity=".2"/>
+  <circle cx="80" cy="21" r="12" fill="url(#step-light)"/>
+</svg>
