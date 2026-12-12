@@ -11,11 +11,11 @@ const handlers: string[] = [];
 function visit(node: ts.Node) {
   if (ts.isVariableDeclaration(node) && node.name.getText(source) === "load") handlers.push("const " + node.getText(source) + ";");
   if (ts.isFunctionDeclaration(node) && node.name && ["create", "recordOpportunity", "correctOpportunity", "refreshEvents",
-    "showCorrectionHistory", "detail", "writeFailure"].includes(node.name.text)) handlers.push(node.getText(source));
+    "showCorrectionHistory", "detail", "writeFailure", "logout"].includes(node.name.text)) handlers.push(node.getText(source));
   ts.forEachChild(node, visit);
 }
 visit(source);
-const script = ts.transpileModule(handlers.join("\n") + "\n;({ load, create, recordOpportunity, correctOpportunity, detail, showCorrectionHistory })", {
+const script = ts.transpileModule(handlers.join("\n") + "\n;({ load, create, recordOpportunity, correctOpportunity, detail, showCorrectionHistory, logout })", {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
 }).outputText;
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -25,14 +25,35 @@ function page(fetch: (url: string, init?: RequestInit) => Promise<Response>) {
     ["set" + name, (value: unknown) => { state[name!] = typeof value === "function" ? value(state[name!]) : value; }]));
   const api = vm.runInNewContext(script, { ...setters, fetch, withHabitCalendar: (url: string) => url,
     useCallback: (fn: unknown) => fn, loadRequest: { current: 0 }, detailRequest: { current: 0 },
-    location: { hash: "" }, habitFiltersActive: false, clearHabitFilters() {}, title: "读书", action: "读两页", cue: "",
+    location: { hash: "", assign(url: string) { state.redirect = url; }, replace(url: string) { state.redirect = url; } },
+    habitFiltersActive: false, clearHabitFilters() {}, title: "读书", action: "读两页", cue: "",
     busy: false, correcting: null, selected: "a", historyBusy: false, abilityEvidence: { refresh() {} },
     opportunityFlags: { done: { eligible: true, completed: true } }, sameOpportunityState: () => false
-  }) as Record<"load" | "create" | "recordOpportunity" | "correctOpportunity" | "detail" | "showCorrectionHistory",
+  }) as Record<"load" | "create" | "recordOpportunity" | "correctOpportunity" | "detail" | "showCorrectionHistory" | "logout",
     (...args: unknown[]) => Promise<unknown>>;
   return { ...api, state };
 }
 const reply = (id: string) => Response.json({ habits: [{ id }], items: [{ id }], due: [], totalDue: 0, events: [{ id }] });
+
+test("logout only leaves the dashboard after a confirmed receipt, including retries", async () => {
+  let attempt = 0;
+  const view = page(async (url, init) => {
+    assert.equal(url, "/api/v1/auth/logout");
+    assert.equal(init?.method, "POST");
+    attempt++;
+    if (attempt === 1) return new Response(null, { status: 500 });
+    if (attempt === 2) throw Error("offline");
+    if (attempt === 3) return Response.json({ ok: false });
+    return Response.json({ ok: true });
+  });
+  for (let i = 0; i < 3; i++) {
+    await view.logout();
+    assert.equal(view.state.redirect, undefined);
+    assert.equal(view.state.LogoutState, "unconfirmed");
+  }
+  await view.logout();
+  assert.equal(view.state.redirect, "/login");
+});
 
 test("an older list response cannot replace the newer snapshot", async () => {
   let finish!: (response: Response) => void;

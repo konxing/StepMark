@@ -116,6 +116,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
   const [action, setAction] = useState("");
   const [cue, setCue] = useState("");
   const [busy, setBusy] = useState(false);
+  const [logoutState, setLogoutState] = useState<"idle" | "pending" | "unconfirmed">("idle");
   const [message, setMessage] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [detailRevision, setDetailRevision] = useState(0);
@@ -470,8 +471,14 @@ export default function DashboardClient({ email, userId }: { email: string; user
   }
 
   async function logout() {
-    await fetch("/api/v1/auth/logout", { method: "POST" });
-    location.assign("/login");
+    setLogoutState("pending");
+    try {
+      const response = await fetch("/api/v1/auth/logout", { method: "POST" });
+      if (!response.ok || (await response.json()).ok !== true) throw new Error("LOGOUT_UNCONFIRMED");
+      location.replace("/login");
+    } catch {
+      setLogoutState("unconfirmed");
+    }
   }
 
   return (
@@ -534,7 +541,10 @@ export default function DashboardClient({ email, userId }: { email: string; user
       </aside>
       <main className="workbench-main" id="workbench">
         <header className="workbench-toolbar">
-          <div className="workbench-title"><h1 key={view}>{viewTitles[view]}</h1></div>
+          <div className="workbench-title">
+            <h1 key={view}>{viewTitles[view]}</h1>
+            {logoutState === "unconfirmed" && <small role="alert">退出未确认，请重试。</small>}
+          </div>
           <div className="workbench-toolbar-actions">
             <button type="button" className="workbench-theme text-button"
               aria-label={effectiveDark ? "切换浅色外观" : "切换深色外观"}
@@ -578,8 +588,8 @@ export default function DashboardClient({ email, userId }: { email: string; user
               aria-expanded={contextOpen} aria-controls="workbench-context" onClick={() => setContextOpen((open) => !open)}>
               <WorkbenchIcon name="panel" />{contextOpen ? "收起摘要" : "成长摘要"}
             </button>}
-            <button type="button" className="text-button" onClick={logout}>
-              退出
+            <button type="button" className="text-button" disabled={logoutState === "pending"} onClick={logout}>
+              {logoutState === "pending" ? "退出中…" : "退出"}
             </button>
           </div>
         </header>
