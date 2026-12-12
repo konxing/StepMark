@@ -49,6 +49,8 @@ export type AbilityScoreSummary = {
   lastPerformanceAt: string | null;
   weeklyTaskForms?: string[];
   weeklyDimensions?: string[];
+  /** Coverage of independent written tasks. Never a claim of transfer. */
+  taskCoverageNote?: string;
   delta: { value: number | null; window: "7d"; comparable: boolean };
   trend?: { date: string; score: number }[];
   model: {

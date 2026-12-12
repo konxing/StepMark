@@ -10,6 +10,7 @@ import {
 } from "./ability-growth-input.ts";
 
 import { compareAbilityWeeks, summarizeAbilityWeeklyDay, type AbilityWeeklyEvidenceDay } from "./ability-weekly-comparison.ts";
+import { describeTaskCoverage } from "./ability-context-design.ts";
 
 export const abilityGrowthModelCode = "ability-growth-index-v1";
 // Version 2 separates assessor protocols; the mathematical update is unchanged.
@@ -371,6 +372,9 @@ export function summarizeAbilityGrowth(
   }
   const weeklyComparison = matchedWeeks && { ...matchedWeeks, dimensions: weeklyTracks.map(({ subdimension }) =>
     getAbilitySubdimension(state.abilityCode, subdimension)!.label) };
+  const coverageNote = focus?.assistance === "independent" && focus.assessmentProtocolId &&
+    !focus.assessmentProtocolId.startsWith("legacy:") && displayedTrack
+    ? describeTaskCoverage(displayedTrack.label, focus.weeklyEvidence ?? [], asOfDate) : "";
   const latestDates = (contributing.length ? contributing : evidenceTracks).map(({ lastPerformanceAt }) => lastPerformanceAt).sort();
   const evidenceStatus: "insufficient" | "forming" | "established" = !contributing.length
     ? "insufficient" : overallScore !== null && covered.every((track) => established(track, asOfDate, state.parameters))
@@ -405,6 +409,7 @@ export function summarizeAbilityGrowth(
       .sort((a, b) => compareGrowthText(b.localDate, a.localDate) || compareGrowthText(a.reason, b.reason))[0] ?? null,
     pendingPractice: overallScore !== null ? average(covered.map(({ pendingPractice }) => pendingPractice)) :
       displayedTrack?.pendingPractice ?? 0,
+    ...(coverageNote ? { taskCoverageNote: coverageNote } : {}),
     note: "在所覆盖任务、量规和辅助条件下，依据自然表现与有限练习预测得到的 0–100 表现估计。当前为未校准的工程估计，适用准确性仍待验证。"
   };
 }

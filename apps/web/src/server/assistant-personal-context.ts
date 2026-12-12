@@ -105,6 +105,7 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
       weeklyPerformanceChange: row.delta,
       weeklyTaskForms: row.weeklyTaskForms ?? [],
       weeklyDimensions: row.weeklyDimensions ?? [],
+      ...(row.taskCoverageNote ? { taskCoverageNote: row.taskCoverageNote } : {}),
       pendingPracticeContribution: row.pendingPractice ?? row.displayedTrack?.pendingPractice ?? null,
       progressClaim: row.delta.comparable ? "comparable_performance_change_only" : "no_new_comparable_progress_claim",
       missing: row.stale || row.evidenceStatus === "insufficient" ? "recent_comparable_performance_tasks" : null
@@ -164,7 +165,10 @@ export async function readAssistantPersonalContext(db: PrismaClient, ownerId: st
   }
   for (const row of goalRows) retain(summary.goals, row, { ...row, title: excerpt(row.title, 40), stage: null, feedback: null });
   if (pinnedPractices) for (const row of feedbackRows) retainFeedback(row);
-  for (const row of abilityRows) retain(summary.abilities, row);
+  for (const row of abilityRows) {
+    const { taskCoverageNote, ...compact } = row;
+    retain(summary.abilities, row, taskCoverageNote ? compact : undefined);
+  }
   for (const row of habitRows) retain(summary.habits, row, { ...row, closedForecastError: null, heldOutVerdicts: [] });
   if (!pinnedPractices) for (const row of feedbackRows) retainFeedback(row);
   summary.truncated = truncated ? true : undefined;

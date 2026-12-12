@@ -192,7 +192,7 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
         currentModelMae: metrics?.holdout?.currentModel?.mae ?? null,
         selectedMae: metrics?.holdout?.selected?.mae ?? null,
         admissionRuleVersion: metrics?.admission?.rule.version ?? null } as const;
-      const { displayScope: _scope, performanceBase: _base, lastChange, weeklyComparison, ...publicSummary } = summary;
+      const { displayScope: _scope, performanceBase: _base, lastChange, weeklyComparison, taskCoverageNote, ...publicSummary } = summary;
       const performanceChange = projectAbilityPerformanceChange(summary.delta, weeklyComparison?.trend ?? [], {
         reason: snapshot?.reason ?? null,
         scopeChanged: Boolean(selected && state.displayScope && !sameScope(selected, state.displayScope))
@@ -211,6 +211,8 @@ export async function readAbilityGrowthSummaries(db: PrismaClient, userId: strin
         displayedTrack: summary.displayedTrack ? { ...summary.displayedTrack, assistance: scope?.assistance ?? "unknown" } : null,
         pendingPractice: summary.displayedTrack ? summary.pendingPractice : null,
         delta: performanceChange.delta,
+        ...(taskCoverageNote && !updating && !summary.stale && !needsRebuild.has(abilityCode) && (!job || job.status === "DONE")
+          ? { taskCoverageNote } : {}),
         ...(performanceChange.delta.comparable && weeklyComparison ? { weeklyTaskForms: weeklyComparison.taskForms, weeklyDimensions: weeklyComparison.dimensions } : {}),
         lastChangeReason: selected && state.displayScope && !sameScope(selected, state.displayScope) ? "scope_change" :
           snapshot?.reason === "source_correction" || snapshot?.reason === "model_revision" ? snapshot.reason : lastChange?.reason ?? null,

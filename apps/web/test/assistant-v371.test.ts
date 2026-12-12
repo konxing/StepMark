@@ -50,7 +50,7 @@ test("catalog repair uses a counted later attempt without weakening creation aut
   assert.throws(() => parseAssistantProposalPayload(invalid, "fixture", true), /ASSISTANT_INVALID_PLAN/u);
   let response: unknown = invalid;
   const bodies: { messages: { role: string; content: string }[] }[] = [];
-  const fetch = t.mock.method(globalThis, "fetch", async (_url, init) => {
+  const fetch = t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
     bodies.push(JSON.parse(String(init?.body)));
     return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(response) } }] });
   });

@@ -26,6 +26,28 @@ const replay = (observations: AbilityGrowthObservation[]) => replayAbilityGrowth
 });
 const compare = (observations: AbilityGrowthObservation[]) => summarizeAbilityGrowth(replay(observations), today);
 
+test("a complete pooled graph cannot supply a missing cross-week match or certify transfer", () => {
+  const before = rows("SSSMMM", [7, 13], "prior", [1, 2]);
+  const after = rows("SSSMMM", [0, 6], "recent", [3, 4]);
+  for (const row of before) if (row.weeklyTaskForm === "short_answer") row.taskContext = "analysis";
+  for (const row of after) if (row.weeklyTaskForm !== "short_answer") row.taskContext = "analysis";
+  const all = [...before, ...after];
+  const result = compare(all);
+  assert.equal(result.delta.value, null);
+  assert.equal(result.weeklyComparison, null);
+  assert.match(result.taskCoverageNote!, /准确性.*没有重合/);
+  assert.equal(compare(all.map(row => ({ ...row, assistance: "ai_assisted" }))).taskCoverageNote, undefined);
+  assert.equal(compare(all.map(row => ({ ...row, assessmentProtocolId: "legacy:unattributed" }))).taskCoverageNote, undefined);
+  const historical = replay(all);
+  for (const track of historical.tracks) delete track.weeklyEvidence;
+  assert.deepEqual(summarizeAbilityGrowth(historical, today).displayedTrack, result.displayedTrack);
+
+  const paired = compare([...before, ...after.map((row, i) => ({ ...row, taskContext: before[i]!.taskContext }))]);
+  assert.match(paired.taskCoverageNote!, /难以分开/);
+  assert.equal(paired.delta.value, 50);
+  assert.deepEqual(paired.displayedTrack, result.displayedTrack);
+});
+
 test("task form must be explicit in the source action, not guessed from answer length, topic or conflicting terms", () => {
   assert.equal(identifyWrittenWeeklyTaskForm(action(true)), "short_answer");
   assert.equal(identifyWrittenWeeklyTaskForm(action(false)), "multi_source_analysis");
