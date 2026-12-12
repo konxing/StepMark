@@ -1,11 +1,38 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  deriveHistoricalSourcedObservations,
   deriveSourcedObservations,
   pairedSourceConflict
 } from "../src/server/quant-habit-observation-source";
 
 const DAY = 86_400_000;
+
+test("conflicting latest chat levels leave a gap across live and historical streams, independent of IDs", () => {
+  const entry = (id: string, atMs: number, level: number) =>
+    ({ id, atMs, level, availableAtMs: atMs + 1, source: "chat_coded" as const });
+  for (const [left, right] of [[0, 4], [4, 0]] as const) {
+    const rows = [entry("initial", DAY, 3), entry("old", 2 * DAY, 1),
+      entry("a", 2 * DAY + 100, left), entry("z", 2 * DAY + 100, right),
+      entry("dup", 2 * DAY + 100, right), entry("new", 3 * DAY, 4)];
+    const live = deriveSourcedObservations(rows).chat_coded;
+    assert.deepEqual(live.map(row => row.level), [3, 4]);
+    assert.deepEqual(deriveHistoricalSourcedObservations(rows, 4 * DAY).chat_coded, live);
+    assert.deepEqual(deriveSourcedObservations([...rows].reverse()).chat_coded, live);
+    assert.deepEqual(deriveSourcedObservations([...rows, entry("clarified", 2 * DAY + 200, 2)])
+      .chat_coded.map(row => row.level), [3, 2, 4]);
+  }
+});
+
+test("historical chat conflicts respect the next prediction boundary and invalid future rows are excluded", () => {
+  const rows = [
+    { id: "early", atMs: DAY, availableAtMs: DAY + 1, level: 1, source: "chat_coded" as const },
+    { id: "late", atMs: DAY, availableAtMs: 2 * DAY, level: 4, source: "chat_coded" as const },
+    { id: "next", atMs: 2 * DAY, availableAtMs: 2 * DAY + 1, level: 3, source: "chat_coded" as const },
+    { id: "bad", atMs: 5 * DAY, availableAtMs: 2 * DAY, level: 0, source: "chat_coded" as const }
+  ];
+  assert.deepEqual(deriveHistoricalSourcedObservations(rows, 3 * DAY).chat_coded.map(row => row.level), [1, 3]);
+});
 
 test("same-day cross-source disagreement is measured on comparable pairs only", () => {
   const derived = deriveSourcedObservations([
