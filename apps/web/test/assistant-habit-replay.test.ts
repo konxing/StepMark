@@ -3,8 +3,23 @@ import assert from "node:assert/strict";
 import type { Prisma } from "../src/generated/prisma/client";
 import { authorizeAssistantCommand, type ParsedAssistantCommand } from "../src/server/assistant-command";
 import { executeAssistantHabitAction } from "../src/server/assistant-habit-actions";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import HabitOpportunityHistory from "../src/app/dashboard/habit-opportunity-history";
 import { groundConversationDateCorrection, groundConversationReflectionEvent,
   validatedConversationRetelling } from "../src/server/assistant-habit-event-context";
+
+test("an opportunity with unknown outcome stays unknown and can be corrected to a confirmed miss", async () => {
+  const event = { id: "unreported", eligible: true, completed: false, outcomeState: "UNKNOWN",
+    occurredAt: "2026-12-08T08:00:00Z", opportunityKey: "daily:2026-12-08", revision: 0 };
+  const noop = () => {};
+  const html = renderToStaticMarkup(createElement(HabitOpportunityHistory, {
+    events: [event], expanded: true, correcting: null, history: null, historyBusy: false,
+    onToggle: noop, onCorrect: noop, onReadHistory: noop, onCloseHistory: noop
+  }));
+  assert.match(html, /状态未明确/u);
+  assert.doesNotMatch(html, /disabled=""[^>]*>改为未执行/u);
+});
 
 test("completion, feeling, restatement and day amendment retain one event and one linked note", async () => {
   const userId = "00000000-0000-4000-8000-000000000001";

@@ -10,6 +10,7 @@ import HabitGrowthPanel from "./habit-growth-panel";
 import HabitInsightsPanel, { type HabitInsights } from "./habit-insights-panel";
 import HabitOpportunityHistory, {
   opportunityFlags,
+  sameOpportunityState,
   type CorrectionHistory,
   type OpportunityCorrection,
   type OpportunityEvent,
@@ -352,7 +353,7 @@ export default function DashboardClient({ email, userId }: { email: string; user
   async function correctOpportunity(event: OpportunityEvent, kind: OpportunityKind) {
     if (!selected || correcting) return;
     const { eligible, completed } = opportunityFlags[kind];
-    if (event.eligible === eligible && event.completed === completed) return;
+    if (sameOpportunityState(event, kind)) return;
     setCorrecting(event.id);
     try {
       const res = await fetch("/api/v1/observations/" + encodeURIComponent(event.id), {

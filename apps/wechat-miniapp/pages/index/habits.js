@@ -139,13 +139,15 @@ const habitHandlers = {
       );
       if (this.isCurrentHabitDetail(detail))
         this.setData({ recentEvents: (response.events || []).slice(0, 14).map((event) => ({
-          ...event, recordedTimeLabel: timestampLabel(event.createdAt), occurredTimeLabel: eventOccurrenceLabel(event)
+          ...event, stateLabel: habitHandlers.auditStateLabel(event.eligible, event.completed, event.outcomeState),
+          recordedTimeLabel: timestampLabel(event.createdAt), occurredTimeLabel: eventOccurrenceLabel(event)
         })) });
     } catch {
       if (this.isCurrentHabitDetail(detail)) this.setData({ recentEvents: [] });
     }
   },
-  auditStateLabel(eligible, completed) {
+  auditStateLabel(eligible, completed, outcomeState) {
+    if (outcomeState === "UNKNOWN") return "状态未明确";
     return !eligible ? "没有触发机会" : completed ? "已执行" : "有机会但未执行";
   },
   async loadAuditHistory(eventId, offset) {
@@ -161,8 +163,8 @@ const habitHandlers = {
       if (!this.isCurrentHabitDetail(detail)) return;
       const newRows = (response.corrections || []).map((row) => ({
         ...row,
-        beforeLabel: this.auditStateLabel(row.previousEligible, row.previousCompleted),
-        afterLabel: this.auditStateLabel(row.updatedEligible, row.updatedCompleted),
+        beforeLabel: this.auditStateLabel(row.previousEligible, row.previousCompleted, row.previousOutcomeState),
+        afterLabel: this.auditStateLabel(row.updatedEligible, row.updatedCompleted, row.updatedOutcomeState),
         dateLabel: timestampLabel(row.correctedAt, "更正于")
       }));
       this.setData({
@@ -197,7 +199,7 @@ const habitHandlers = {
     if (!event) return;
     const eligible = kind !== "no_cue",
       completed = kind === "done";
-    if (event.eligible === eligible && event.completed === completed) return;
+    if (event.outcomeState !== "UNKNOWN" && event.eligible === eligible && event.completed === completed) return;
     this.setData({ correcting: true });
     try {
       await this.api("/api/v1/observations/" + encodeURIComponent(event.id), "PUT", {

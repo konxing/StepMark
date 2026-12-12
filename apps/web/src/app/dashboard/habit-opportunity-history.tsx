@@ -5,8 +5,11 @@ export type OpportunityCorrection = {
   revision: number;
   previousEligible: boolean;
   previousCompleted: boolean;
+  previousOutcomeState?: string | null;
   updatedEligible: boolean;
   updatedCompleted: boolean;
+  updatedOutcomeState?: string | null;
+  contextTag?: string | null;
   source: string;
   correctedAt: string;
 };
@@ -15,6 +18,7 @@ export type OpportunityEvent = {
   opportunityKey: string;
   eligible: boolean;
   completed: boolean;
+  outcomeState?: string | null;
   occurredAt: string;
   createdAt?: string | null;
   revision: number;
@@ -49,7 +53,13 @@ type OpportunityHistoryProps = {
   onCloseHistory: () => void;
 };
 
-function stateLabel(eligible: boolean, completed: boolean) {
+export function sameOpportunityState(event: OpportunityEvent, kind: OpportunityKind) {
+  const { eligible, completed } = opportunityFlags[kind];
+  return event.outcomeState !== "UNKNOWN" && event.eligible === eligible && event.completed === completed;
+}
+
+function stateLabel(eligible: boolean, completed: boolean, outcome?: string | null) {
+  if (outcome === "UNKNOWN") return "状态未明确";
   return !eligible ? "没有触发机会" : completed ? "已执行" : "有机会但未执行";
 }
 
@@ -90,7 +100,7 @@ export default function HabitOpportunityHistory({
               <div className="habit-row" key={event.id}>
                 <p>
                   当前：
-                  {stateLabel(event.eligible, event.completed)} · 版本 {event.revision}
+                  {stateLabel(event.eligible, event.completed, event.outcomeState)} · 版本 {event.revision}
                 </p>
                 <p>发生时间：{habitOccurrenceTime(event.opportunityKey) ?? "未明确"}</p>
                 <p>
@@ -98,14 +108,13 @@ export default function HabitOpportunityHistory({
                 </p>
                 <div className="habit-actions">
                   {correctionChoices.map(([kind, label]) => {
-                    const { eligible, completed } = opportunityFlags[kind];
                     return (
                       <button
                         key={kind}
                         type="button"
                         disabled={
                           correcting !== null ||
-                          (event.eligible === eligible && event.completed === completed)
+                          sameOpportunityState(event, kind)
                         }
                         className="text-button"
                         onClick={() => onCorrect(event, kind)}
@@ -135,8 +144,9 @@ export default function HabitOpportunityHistory({
                       <p key={entry.id}>
                         版本 {entry.revision} ·{" "}
                         更正时间：<time dateTime={entry.correctedAt}>{formatHabitTimestamp(entry.correctedAt) ?? "未知"}</time> ·
-                        {stateLabel(entry.previousEligible, entry.previousCompleted)} →{" "}
-                        {stateLabel(entry.updatedEligible, entry.updatedCompleted)}
+                        {entry.contextTag === "timing_refined" && "发生时间已更正 · "}
+                        {stateLabel(entry.previousEligible, entry.previousCompleted, entry.previousOutcomeState)} →{" "}
+                        {stateLabel(entry.updatedEligible, entry.updatedCompleted, entry.updatedOutcomeState)}
                       </p>
                     ))}
                     {nextOffset !== null && (

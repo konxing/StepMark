@@ -184,7 +184,8 @@ async function recordOpportunity(
   }
   let corrected = false;
 
-  const statusChanged = existing && (existing.completed !== completed || existing.eligible !== eligible);
+  const statusChanged = existing && (existing.outcomeState === "UNKNOWN" ||
+    existing.completed !== completed || existing.eligible !== eligible);
   if (existing && (statusChanged || refined)) {
     if (!statusChanged || isOpportunityCorrection(message)) {
       const outcomeState = completed ? "DONE" : eligible ? "MISSED" : "NO_CUE";

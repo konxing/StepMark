@@ -439,7 +439,7 @@
       <block wx:if="{{recentEvents.length}}">
         <view class="section-title">最近执行记录</view>
         <view wx:for="{{recentEvents}}" wx:key="id" class="reflection-item">
-          <text class="meta">{{item.occurredTimeLabel}} · {{!item.eligible ? '没有触发机会' : (item.completed ? '已执行' : '有机会未执行')}} · 版本 {{item.revision}}</text>
+          <text class="meta">{{item.occurredTimeLabel}} · {{item.stateLabel}} · 版本 {{item.revision}}</text>
           <text class="meta">{{item.recordedTimeLabel}}</text>
           <view wx:if="{{showAdvanced}}" class="opportunity-row">
             <button data-id="{{item.id}}" data-kind="done" disabled="{{correcting}}" bindtap="correctOpportunity">改为已执行</button>

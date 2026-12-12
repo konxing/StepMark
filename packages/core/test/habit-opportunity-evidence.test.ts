@@ -38,6 +38,23 @@ test("AI parse is provisional even if it contains positive automaticity",()=>{
   assert.equal(out.directAutomaticityRatings,0);
   assert.equal(out.observedAdherence,null);
 });
+test("ten plans with one absent cue and one miss give eight of nine observed opportunities", () => {
+  const rows = [
+    ...Array.from({ length: 8 }, (_, index) => row(String(index), {
+      cueEncountered: true, eligibleOpportunity: true, performed: true
+    })),
+    row("absent", { cueEncountered: false, eligibleOpportunity: false, performed: false }),
+    row("miss", { cueEncountered: true, eligibleOpportunity: true, performed: false })
+  ];
+  for (const sample of [rows, [...rows, row("unreported")]]) {
+    const summary = auditHabitOpportunities(sample);
+    assert.equal(summary.performedEligible, 8);
+    assert.equal(summary.confirmedEligibleOpportunities, 9);
+    assert.equal(summary.observedAdherence, Number((8 / 9).toFixed(6)));
+    assert.equal(summary.missedEligible, 1);
+    assert.equal(summary.latestDirectInitiationLevel, null);
+  }
+});
 test("AI cannot create ungrounded claims",()=>{
   assert.throws(()=>auditHabitOpportunities([row("ai",{
     source:"ai_interpretation",eligibleOpportunity:true,performed:true

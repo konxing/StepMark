@@ -8,6 +8,12 @@ const { assistantHandlers } = require("../pages/index/assistant.js");
 const { markdownBlocks } = require("../lib/chat-markdown.js");
 const bytes = text => new TextEncoder().encode(text);
 
+test("a missing outcome differs from an explicit miss even when eligible and completed match", () => {
+  const { habitHandlers } = require("../pages/index/habits.js");
+  assert.equal(habitHandlers.auditStateLabel(true, false, "UNKNOWN"), "状态未明确");
+  assert.equal(habitHandlers.auditStateLabel(true, false, "MISSED"), "有机会但未执行");
+});
+
 test("frozen history identifies the committed conversation, excluding receipts and local notices", () => {
   const { freezeChatRequest } = require("../pages/index/assistant-send-state.js");
   const requestId = "00000000-0000-4000-8000-000000000003";
