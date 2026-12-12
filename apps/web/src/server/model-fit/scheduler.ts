@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { executeClaimedJob } from "./attempt";
-import { findJobHandler, type ClaimedJob, type JobRegistry, type ProcessJobsSummary, type SchedulerOptions } from "./contracts";
+import { findJobHandler, type ClaimedJob, type JobCompletion, type JobRegistry, type ProcessJobsSummary, type SchedulerOptions } from "./contracts";
 import {
   CLAIM_LEASE_MS, cancelClaim, claimNextJob, readJobAfterAttempt, recordClaimFailure, recoverExpiredClaims,
   releaseInterruptedClaim, releaseJobBeforeRun, requeueSupersededClaim, skipUnsupportedClaim, terminateClaim
@@ -11,9 +11,6 @@ export async function runModelFitBatch(db: PrismaClient, registry: JobRegistry, 
   // Only callers that supply a test clock freeze it for the whole batch.
   const now = () => options.now === undefined ? new Date() : new Date(options.now);
   const started = now();
-  const dayStart = new Date(started);
-  dayStart.setUTCHours(0, 0, 0, 0);
-  const nextDay = new Date(dayStart.getTime() + 86_400_000);
   const batchSize = Math.max(1, Math.min(100, options.batchSize ?? 3));
   const jobConcurrency = Math.max(1, Math.min(5, options.jobConcurrency ?? 1));
   const computeThreads = Math.max(1, Math.min(8, Math.trunc(options.computeThreads ?? 1)));
@@ -41,57 +38,47 @@ export async function runModelFitBatch(db: PrismaClient, registry: JobRegistry, 
       return;
     }
 
+    let outcome: "completed" | "skipped" | "failed" = "completed";
+    let result: JobCompletion["data"]["result"];
     try {
-      const { committed, result } = await executeClaimedJob(db, claim, handler, {
+      const attempt = await executeClaimedJob(db, claim, handler, {
         now, computeThreads, fitTimeoutMs, leaseRenewIntervalMs, cancelPollIntervalMs, workerSignal, cleanupAbort
       });
-      if (committed) {
+      if (attempt.committed) {
         summary.completed++;
         return;
       }
-      const current = await readJobAfterAttempt(db, lease);
-      if (current?.cancelRequestedAt) {
-        summary.skipped += (await cancelClaim(db, lease, current.requestedRevision, current.cancelRequestedAt)).count;
-        return;
-      }
-      if (current?.status === "DONE" && current.requestedRevision === job.requestedRevision) {
-        summary.completed++;
-        return;
-      }
-      if (current && current.requestedRevision > job.requestedRevision) {
-        const requeued = await requeueSupersededClaim(db, claim, result, Boolean(handler.keepResultOnRequeue));
-        if (requeued.count === 1) {
-          summary.completed++;
-          return;
-        }
-      }
-      if (current?.status === "DONE" && JSON.stringify(current.result) === JSON.stringify(result)) summary.completed++;
+      result = attempt.result;
     } catch (error) {
       const message = (error instanceof Error ? error.message : "FIT_FAILED").slice(0, 200);
       const terminalStatus = handler.terminalStatus?.(error);
-      if (terminalStatus) {
-        const terminal = await terminateClaim(db, claim, terminalStatus, message);
-        if (terminal.count === 1) {
-          summary.skipped++;
-          return;
-        }
-      }
-      const current = await readJobAfterAttempt(db, lease);
-      if (current?.cancelRequestedAt) {
-        summary.skipped += (await cancelClaim(db, lease, current.requestedRevision, current.cancelRequestedAt)).count;
+      const deferred = terminalStatus ? undefined : handler.deferUntil?.(error, now());
+      const interrupted = workerSignal.aborted && message === (workerSignal.reason as Error | undefined)?.message;
+      // A correction can merge into a live lease. Only the claimed revision may
+      // consume an attempt or inherit a delay, even on the last retry.
+      const updated = terminalStatus
+        ? await terminateClaim(db, claim, terminalStatus, message)
+        : deferred || interrupted
+          ? await releaseInterruptedClaim(db, claim, deferred ?? now(), message)
+          : await recordClaimFailure(db, claim, now, message);
+      outcome = terminalStatus || deferred ? "skipped" : "failed";
+      if (updated.count) {
+        summary[outcome]++;
         return;
       }
-      const deferred = handler.deferUntil?.(error, now());
-      if (deferred) {
-        summary.skipped += (await releaseInterruptedClaim(db, claim, deferred, message)).count;
-        return;
-      }
-      if (workerSignal.aborted && message === (workerSignal.reason as Error | undefined)?.message &&
-          current?.requestedRevision === job.requestedRevision) {
-        summary.failed += (await releaseInterruptedClaim(db, claim, now(), message)).count;
-        return;
-      }
-      summary.failed += (await recordClaimFailure(db, claim, Boolean(current && current.requestedRevision > job.requestedRevision), now, message)).count;
+    }
+
+    const keepResult = outcome === "completed" && Boolean(handler.keepResultOnRequeue);
+    if ((await requeueSupersededClaim(db, claim, result, keepResult)).count) {
+      summary[outcome]++;
+      return;
+    }
+    const current = await readJobAfterAttempt(db, lease);
+    if (current?.cancelRequestedAt) {
+      summary.skipped += (await cancelClaim(db, lease, current.requestedRevision, current.cancelRequestedAt)).count;
+    } else if (outcome === "completed" && current?.status === "DONE" &&
+        (current.requestedRevision === job.requestedRevision || JSON.stringify(current.result) === JSON.stringify(result))) {
+      summary.completed++;
     }
   }
 
@@ -99,7 +86,7 @@ export async function runModelFitBatch(db: PrismaClient, registry: JobRegistry, 
     while (reserved < batchSize) {
       if (shouldStop()) return;
       reserved++;
-      const selection = await claimNextJob(db, { now, shouldStop, dayStart, nextDay, registry });
+      const selection = await claimNextJob(db, { now, shouldStop, registry });
       if (selection.kind === "empty") return;
       if (selection.kind === "retry") {
         reserved--;

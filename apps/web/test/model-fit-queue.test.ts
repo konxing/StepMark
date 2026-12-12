@@ -892,6 +892,26 @@ test("the per-user daily fit cap defers the job instead of dropping it", async (
   assert.equal(summary.skipped, 1);
 });
 
+test("a batch crossing UTC midnight checks each claim against its own day", async (t) => {
+  const beforeMidnight = new Date(now.getTime() - 1);
+  t.mock.timers.enable({ apis: ["Date"], now: beforeMidnight.getTime() });
+  const { db } = jobStore([
+    { status: "DONE", updatedAt: beforeMidnight },
+    { status: "DONE", updatedAt: beforeMidnight },
+    { userId: otherUserId },
+    { userId }
+  ]);
+  const runs: string[] = [];
+  await processModelFitJobs(db, {
+    batchSize: 2, runFit: async (_db, input) => {
+      runs.push(input.userId);
+      t.mock.timers.setTime(now.getTime());
+      return { source: "math" } as any;
+    }
+  });
+  assert.deepEqual(runs, [otherUserId, userId]);
+});
+
 test("a cancelled job is not claimed or run", async () => {
   const { db, jobs } = jobStore([{ id: "job-x", cancelRequestedAt: new Date(now) }]);
   let runs = 0;
@@ -939,6 +959,84 @@ test("failures retry with a notBefore backoff up to three attempts", async () =>
   });
   assert.equal(last.jobs[0]!.status, "FAILED");
   assert.equal(last.jobs[0]!.attempts, 3);
+});
+
+test("saving a third failure cannot discard a correction merged into the claimed job", async () => {
+  const dayKey = "2026-12-12";
+  const { db, jobs } = jobStore([{
+    attempts: 2, requestedRevision: 1, dedupeKey: habitFitDedupeKey({ habitId, dayKey })
+  }]);
+  const update = db.modelFitJob.updateMany.bind(db.modelFitJob);
+  Object.assign(db.modelFitJob, {
+    async updateMany(args: any) {
+      if (args.data.status === "FAILED") {
+        const receipt = await enqueueHabitFitCheck(db, { userId, habitId, dayKey, scope: "habit", source: "correction" });
+        assert.equal(receipt?.merged, true);
+      }
+      return update(args);
+    }
+  });
+  await processModelFitJobs(db, {
+    now, batchSize: 1, runFit: async () => { throw new Error("FIT_TIMEOUT"); }
+  });
+  assert.equal(jobs[0]!.requestedRevision, 2);
+  assert.equal(jobs[0]!.status, "PENDING");
+  assert.equal(jobs[0]!.attempts, 0);
+  assert.equal(jobs[0]!.notBefore, null);
+  assert.equal(jobs[0]!.leaseToken, null);
+  const retry = await processModelFitJobs(db, {
+    now, batchSize: 1, runFit: async (_db, _input, fence) => {
+      assert.equal(fence?.requestedRevision, 2);
+      return { source: "math" } as any;
+    }
+  });
+  assert.equal(retry.completed, 1);
+});
+
+for (const status of ["FAILED", "PENDING"]) {
+  test(`an owner cancellation takes precedence while the worker writes ${status}`, async () => {
+    const { db, jobs } = jobStore([{ attempts: 2 }]);
+    const update = db.modelFitJob.updateMany.bind(db.modelFitJob);
+    Object.assign(db.modelFitJob, {
+      async updateMany(args: any) {
+        if (args.where.leaseToken && args.data.status === status) jobs[0]!.cancelRequestedAt = now;
+        return update(args);
+      }
+    });
+    const summary = await processModelFitJobs(db, {
+      now, batchSize: 1, runFit: async () => {
+        if (status === "FAILED") throw new Error("FIT_TIMEOUT");
+        jobs[0]!.requestedRevision++;
+        return { source: "math" } as any;
+      }
+    });
+    assert.equal(jobs[0]!.status, "CANCELLED");
+    assert.equal(jobs[0]!.lastError, "cancelled_by_owner");
+    assert.equal(summary.claimed, 1);
+    assert.equal(summary.skipped, 1);
+  });
+}
+
+test("deferring an obsolete attempt releases the latest revision immediately", async () => {
+  const { db, jobs } = jobStore([{ requestedRevision: 1 }]);
+  const registry: JobRegistry = new Map([["habit_fit", {
+    available: true, matches: () => true,
+    prepare: () => ({
+      run: async () => {
+        jobs[0]!.requestedRevision++;
+        throw new Error("BUSY");
+      },
+      completion: () => ({ data: {} })
+    }),
+    deferUntil: () => new Date(now.getTime() + 60_000)
+  }]]);
+  const summary = await runModelFitBatch(db, registry, { now, batchSize: 1 });
+  assert.equal(summary.skipped, 1);
+  assert.equal(jobs[0]!.requestedRevision, 2);
+  assert.equal(jobs[0]!.status, "PENDING");
+  assert.equal(jobs[0]!.attempts, 0);
+  assert.equal(jobs[0]!.notBefore, null);
+  assert.equal(jobs[0]!.leaseToken, null);
 });
 
 test("accepted due jobs drain at and above the admission watermark", async () => {

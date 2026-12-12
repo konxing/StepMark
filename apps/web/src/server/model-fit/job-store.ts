@@ -57,7 +57,7 @@ export async function recoverExpiredClaims(db: PrismaClient, now: Date) {
 
 export async function claimNextJob(
   db: PrismaClient,
-  input: { now: () => Date; shouldStop: () => boolean; dayStart: Date; nextDay: Date; registry: JobRegistry }
+  input: { now: () => Date; shouldStop: () => boolean; registry: JobRegistry }
 ): Promise<ClaimResult> {
   const selected = await db.modelFitJob.findFirst({
     where: {
@@ -109,16 +109,19 @@ export async function claimNextJob(
     }
     const quota = findJobHandler(input.registry, job)?.dailyLimit;
     if (quota) {
+      const dayStart = input.now();
+      dayStart.setUTCHours(0, 0, 0, 0);
       const completedToday = await tx.modelFitJob.count({
         where: {
-          userId: job.userId, status: "DONE", jobType: { in: [...quota.jobTypes] }, updatedAt: { gte: input.dayStart }
+          userId: job.userId, status: "DONE", jobType: { in: [...quota.jobTypes] }, updatedAt: { gte: dayStart }
         }
       });
       if (completedToday >= quota.max) {
+        const nextDay = new Date(dayStart.getTime() + 86_400_000);
         const deferred = await tx.modelFitJob.updateMany({
           where: lease,
           data: {
-            status: "PENDING", claimExpiresAt: null, leaseToken: null, notBefore: input.nextDay,
+            status: "PENDING", claimExpiresAt: null, leaseToken: null, notBefore: nextDay,
             attempts: { decrement: 1 }, lastError: "user_daily_limit"
           }
         });
@@ -199,7 +202,7 @@ export function skipUnsupportedClaim(db: PrismaClient, lease: JobLease, register
 
 export function terminateClaim(db: PrismaClient, claim: ClaimedJob, status: "CANCELLED" | "SKIPPED", message: string) {
   return db.modelFitJob.updateMany({
-    where: { ...claim.lease, requestedRevision: claim.job.requestedRevision },
+    where: { ...claim.lease, requestedRevision: claim.job.requestedRevision, cancelRequestedAt: null },
     data: { status, claimExpiresAt: null, leaseToken: null, notBefore: null, lastError: message }
   });
 }
@@ -208,7 +211,7 @@ export function requeueSupersededClaim(
   db: PrismaClient, claim: ClaimedJob, result: JobCompletion["data"]["result"], keepResult: boolean
 ) {
   return db.modelFitJob.updateMany({
-    where: { ...claim.lease, requestedRevision: { gt: claim.job.requestedRevision } },
+    where: { ...claim.lease, requestedRevision: { gt: claim.job.requestedRevision }, cancelRequestedAt: null },
     data: keepResult
       ? {
           status: "PENDING", claimExpiresAt: null, leaseToken: null, notBefore: null, attempts: 0,
@@ -229,18 +232,16 @@ export function releaseInterruptedClaim(db: PrismaClient, claim: ClaimedJob, now
 }
 
 export function recordClaimFailure(
-  db: PrismaClient, claim: ClaimedJob, newerRevision: boolean, now: () => Date, message: string
+  db: PrismaClient, claim: ClaimedJob, now: () => Date, message: string
 ) {
   const { lease } = claim;
   const resetLease = { claimExpiresAt: null, leaseToken: null, lastError: message } as const;
   const delayMs = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** Math.max(0, lease.attempts - 1));
   return db.modelFitJob.updateMany({
-    where: lease,
-    data: newerRevision
-      ? { ...resetLease, status: "PENDING", notBefore: null, attempts: 0 }
-      : lease.attempts >= 3
-        ? { ...resetLease, status: "FAILED" }
-        : { ...resetLease, status: "PENDING", notBefore: new Date(now().getTime() + delayMs) }
+    where: { ...lease, requestedRevision: claim.job.requestedRevision, cancelRequestedAt: null },
+    data: lease.attempts >= 3
+      ? { ...resetLease, status: "FAILED" }
+      : { ...resetLease, status: "PENDING", notBefore: new Date(now().getTime() + delayMs) }
   });
 }
 
