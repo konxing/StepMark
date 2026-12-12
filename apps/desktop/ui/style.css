@@ -564,5 +564,6 @@ svg {
 
 .habit-feedback-context { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: .875rem; }
 .habit-feedback-context small { flex-basis: 100%; color: var(--muted); }
+#goal-context-label { overflow-wrap: anywhere; }
 .habit-record-target { border-inline-start: 3px solid currentColor; padding-inline-start: 8px; }
 .receipt button { margin-inline-start: 6px; }

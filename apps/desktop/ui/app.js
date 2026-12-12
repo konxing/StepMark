@@ -20,6 +20,7 @@ let researchGeneration = 0;
 let accountGeneration = 0;
 let pendingRequest = null;
 let selectedPractice = null;
+let goalContext = null;
 let habitFeedback = null;
 let dictation = null;
 let abilitySummary;
@@ -44,6 +45,7 @@ const researchStatusLabels = {
 };
 
 function showView(view, focus = false) {
+  el("sidebar-goals").removeAttribute("aria-current");
   if (view !== "workspace") {
     stopDictation(true);
     el("consent-controls").open = false;
@@ -225,6 +227,11 @@ function syncWorkspace() {
   el("new-problem").disabled = workBusy;
   el("question").disabled = workBusy || Boolean(pendingRequest);
   el("question").readOnly = Boolean(dictation);
+  el("goal-context").hidden = !goalContext;
+  el("goal-context-label").textContent = !goalContext ? "" : goalContext.id
+    ? "当前目标 · " + goalContext.title : "和 AI 规划新目标";
+  el("cancel-goal-context").textContent = goalContext?.id ? "取消关联" : "退出规划";
+  el("cancel-goal-context").disabled = workBusy || Boolean(pendingRequest);
   el("habit-feedback-context").hidden = !habitFeedback;
   el("habit-feedback-label").textContent = habitFeedback ? "正在反馈：" + habitFeedback : "";
   el("cancel-habit-feedback").disabled = workBusy || Boolean(pendingRequest);
@@ -232,10 +239,11 @@ function syncWorkspace() {
   el("dictation").disabled = !provider.userId || !invoke || workBusy || Boolean(pendingRequest) || dictation?.stopping === true;
   el("dictation").setAttribute("aria-pressed", String(Boolean(dictation)));
   el("dictation-label").textContent = dictation ? "停止" : "语音";
-  el("question").placeholder = started
+  const goalHint = goalContext?.id ? "说说进展、遇到的困难，或问问下一步怎么做…" : "想达成什么目标？可以直接说“帮我添加目标……”";
+  el("question").placeholder = goalContext ? goalHint : started
     ? "补充事实、反馈结果，或让 AI 继续完善成果。"
     : starterPrompt || "输入目标、今天的行动或感受…";
-  el("composer-prompt").textContent = started ? "继续这件事" : "和 AI 聊聊";
+  el("composer-prompt").textContent = started && !goalContext ? "继续这件事" : "和 AI 聊聊";
   el("send").textContent = workBusy ? "正在处理…" : pendingRequest ? "查看原请求" : "发送";
   el("send").disabled = !provider.userId || (!pendingRequest && (!provider.configured || !aiConsent)) || workBusy || providerBusy || Boolean(dictation);
   el("new-assistant-request").hidden = !pendingRequest;
@@ -347,6 +355,7 @@ async function readProvider() {
     const nextUser = typeof result.userId === "string" ? result.userId : null;
     const changedAccount = nextUser !== provider.userId;
     if (changedAccount) {
+      goalContext = null;
       selectedPractice = null;
       el("personal-growth-consent").checked = !!nextUser && result.personalGrowth === true;
     }
@@ -823,7 +832,8 @@ async function sendQuestion(event) {
     research: researchConsent && provider.researchGranted,
     researchGrantAt: provider.researchGrantAt,
     recordGrowth: el("record-growth-evidence").checked === true,
-    personalGrowth: el("personal-growth-consent").checked === true, selectedPractice
+    personalGrowth: el("personal-growth-consent").checked === true, selectedPractice,
+    selectedGoalId: goalContext?.id
   };
   const retry = Boolean(pendingRequest);
   if (!retry && (!preferences.ai || !provider.configured)) return;
@@ -893,6 +903,7 @@ async function sendQuestion(event) {
     else conversation[existingIndex] = completed;
     input.value = "";
     habitFeedback = null;
+    goalContext = null;
     saveWorkspaceDraft();
     pendingRequest = null;
     status("work-status", "");
@@ -915,6 +926,7 @@ async function sendQuestion(event) {
       pendingRequest = null;
       input.value = "";
       habitFeedback = null;
+      goalContext = null;
       saveWorkspaceDraft();
       status("work-status","已停止生成。");
       return;
@@ -947,6 +959,7 @@ function resetWorkspaceAccount() {
   accountGeneration += 1;
   pendingRequest = null;
   habitFeedback = null;
+  goalContext = null;
   selectedPractice = null;
   conversation.length = 0;
   historyLoadedFor = null;
@@ -1016,6 +1029,7 @@ function initialize() {
     conversation.length = 0;
     pendingRequest = null;
     habitFeedback = null;
+    goalContext = null;
     starterPrompt = "";
     stopResearchPolling();
     presentResearchDecision(null);
@@ -1075,6 +1089,7 @@ function initialize() {
   el("new-assistant-request").addEventListener("click", () => {
     if (workBusy) return;
     pendingRequest = null;
+    goalContext = null;
     status("work-status", "下一次发送会创建新请求。");
     syncWorkspace();
   });
@@ -1109,6 +1124,12 @@ function initialize() {
     syncWorkspace();
     el("question").focus();
   });
+  el("cancel-goal-context").addEventListener("click", () => {
+    if (workBusy || pendingRequest) return;
+    goalContext = null;
+    syncWorkspace();
+    el("question").focus();
+  });
   accountPanel = initializeAccountPanel(invoke, {
     onHabitFeedback(title) {
       showView("workspace");
@@ -1116,6 +1137,7 @@ function initialize() {
         status("work-status", "先完成或处理原请求，再关联新的习惯反馈。");
         return;
       }
+      goalContext = null;
       habitFeedback = title;
       syncWorkspace();
       el("question").focus();
@@ -1124,7 +1146,18 @@ function initialize() {
   abilitySummary = initializeAbilitySummary(invoke, {
     stopDictation: () => stopDictation(true), recheckSession: accountPanel.recheckSession
   });
-  if (invoke) initializeGoalsPanel(invoke);
+  if (invoke) initializeGoalsPanel(invoke, (goal) => {
+    showView("workspace");
+    if (workBusy || pendingRequest) {
+      status("work-status", "先完成或处理原请求，再讨论目标。");
+      return;
+    }
+    habitFeedback = null;
+    selectedPractice = null;
+    goalContext = goal;
+    syncProvider();
+    el("question").focus();
+  });
 }
 
 initialize();

@@ -28,6 +28,7 @@ export function freezeAssistantRequest(question, conversation, preferences, now 
     consentUserId: preferences.userId, requestId: newRequestId(),
     consentToResearch: preferences.research, recordGrowthEvidence: preferences.recordGrowth,
     personalGrowth: preferences.personalGrowth === true,
+    ...(preferences.selectedGoalId ? { selectedGoalId: preferences.selectedGoalId } : {}),
     ...(preferences.selectedPractice ? { selectedPractice: Object.freeze({ ...preferences.selectedPractice }) } : {}),
     researchGrantAt: preferences.research ? preferences.researchGrantAt : undefined
   });

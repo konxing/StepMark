@@ -120,8 +120,12 @@
                 <div id="consent-required" class="inline-notice" hidden>
                   <label id="ai-consent-choice" class="consent-choice" for="ai-consent">
                     <input id="ai-consent" type="checkbox" />
-                    <span><strong>授权 AI 处理对话</strong><small>允许将当前问题和最近对话发送给当前 StepMark 账号配置的 AI 服务。</small></span>
+                    <span><strong>授权 AI 处理对话</strong><small>将当前问题、最近对话、习惯和目标摘要发给当前账号配置的 AI。你可以直接请它添加目标、记录进展，保存结果以回执为准。</small></span>
                   </label>
+                </div>
+                <div id="goal-context" class="habit-feedback-context" hidden>
+                  <span id="goal-context-label"></span>
+                  <button id="cancel-goal-context" type="button" class="text-button">取消关联</button>
                 </div>
                 <div id="habit-feedback-context" class="habit-feedback-context" hidden>
                   <span id="habit-feedback-label"></span>
@@ -149,11 +153,11 @@
                     <div id="consent-choices" class="consent-choices">
                       <label class="consent-choice" for="record-growth-evidence">
                         <input id="record-growth-evidence" type="checkbox" />
-                        <span><strong>本次记录成长证据</strong><small>允许保存习惯执行、感受和任务材料。保存结果以回执为准。</small></span>
+                        <span><strong>记录成长证据</strong><small>允许保存习惯执行、感受和任务材料。保存结果以回执为准。</small></span>
                       </label>
                       <label class="consent-choice" for="personal-growth-consent">
                         <input id="personal-growth-consent" type="checkbox" />
-                        <span><strong>使用长期成长摘要</strong><small>允许 AI 使用与你有关的长期成长摘要和已核对反馈。</small></span>
+                        <span><strong>使用长期成长摘要</strong><small>允许 AI 结合目标阶段、习惯执行与启动情况、能力表现和已核对反馈回答你。</small></span>
                       </label>
                       <label class="consent-choice" for="research-consent">
                         <input id="research-consent" type="checkbox" disabled />
@@ -177,7 +181,7 @@
         <section id="view-habits" class="secondary-view" aria-labelledby="habits-title" hidden>
           <header class="topline">
             <h1 id="habits-title">习惯成长</h1>
-            <div id="growth-segments" class="segments" role="group" aria-label="习惯成长分区" hidden>
+            <div id="growth-segments" class="segments" role="group" aria-label="习惯与目标分区" hidden>
               <button id="show-habits" aria-pressed="true" aria-controls="habit-panel" type="button">习惯</button>
               <button id="show-goals" aria-pressed="false" aria-controls="goal-panel" type="button">目标</button>
             </div>
@@ -206,7 +210,8 @@
                 <h2 id="goal-list-title">目标与计划</h2>
                 <div class="actions">
                   <button id="goal-refresh" type="button" class="quiet">刷新</button>
-                  <button id="goal-workspace" type="button" class="primary">在网页管理目标 <span aria-hidden="true">↗</span></button>
+                  <button id="goal-workspace" type="button" class="quiet">在网页管理目标 <span aria-hidden="true">↗</span></button>
+                  <button id="plan-goal-in-chat" type="button" class="primary">用 AI 规划目标</button>
                 </div>
               </header>
               <p id="goal-hint" class="subtle"></p>

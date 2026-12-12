@@ -27,7 +27,7 @@ function progressText(goal) {
   return derived.latestProgressAtMs != null ? "已有进展反馈，详见记录" : "尚无进展记录";
 }
 
-function goalCard(invoke, reload, goal, current) {
+function goalCard(invoke, reload, goal, current, discussGoal) {
   const card = document.createElement("article");
   card.className = "habit-card";
   const heading = document.createElement("div");
@@ -153,15 +153,11 @@ function goalCard(invoke, reload, goal, current) {
     });
     return item;
   };
-  const discuss = textElement("button", "在网页与 AI 讨论 ↗", "text-button");
+  const discuss = textElement("button", "与 AI 讨论", "text-button");
   discuss.type = "button";
-  discuss.addEventListener(
-    "click",
-    () =>
-      void invoke("open_goal_workspace", { goalId: goal.id }).catch((error) =>
-        current() && status("goal-status", String(error), true)
-      )
-  );
+  discuss.addEventListener("click", () => {
+    if (current() && !saving) discussGoal({ id: goal.id, title: goal.title });
+  });
   actions.append(discuss);
   if (goal.status === "PENDING") menuItems.append(button("开始", "ACTIVE"));
   if (goal.status === "ACTIVE") menuItems.append(button("暂停", "PAUSED"));
@@ -169,12 +165,22 @@ function goalCard(invoke, reload, goal, current) {
   if (goal.status === "ACTIVE" || goal.status === "PENDING")
     menuItems.append(button("完成", "COMPLETED"));
   if (goal.status !== "ARCHIVED") menuItems.append(button("归档", "ARCHIVED"));
-  if (menuItems.childElementCount) actions.append(menu);
+  const web = textElement("button", "在网页讨论 ↗", "quiet");
+  web.type = "button";
+  web.addEventListener("click", () => {
+    if (!current()) return;
+    menu.open = false;
+    moreActions.focus();
+    void invoke("open_goal_workspace", { goalId: goal.id }).catch((error) =>
+      current() && status("goal-status", String(error), true));
+  });
+  menuItems.append(web);
+  actions.append(menu);
   card.append(actions, details);
   return card;
 }
 
-export function initializeGoalsPanel(invoke) {
+export function initializeGoalsPanel(invoke, discussGoal) {
   let connected = false;
   let selected = "habits";
   let pages = newGoalPages();
@@ -182,6 +188,11 @@ export function initializeGoalsPanel(invoke) {
   function selectGrowthView(view) {
     selected = view;
     const showGoals = connected && selected === "goals";
+    el("habits-title").textContent = showGoals ? "目标计划" : "习惯成长";
+    if (!el("view-habits").hidden) {
+      el(showGoals ? "sidebar-habits" : "sidebar-goals").removeAttribute("aria-current");
+      el(showGoals ? "sidebar-goals" : "sidebar-habits").setAttribute("aria-current", "page");
+    }
     el("show-habits").setAttribute("aria-pressed", String(!showGoals));
     el("show-goals").setAttribute("aria-pressed", String(showGoals));
     el("habit-panel").hidden = showGoals;
@@ -216,13 +227,14 @@ export function initializeGoalsPanel(invoke) {
       const inactive = items.filter(
         (goal) => !["ACTIVE", "PENDING", "PAUSED"].includes(goal.status)
       );
-      el("goal-list").replaceChildren(...active.map((goal) => goalCard(invoke, reload, goal, current)));
+      const card = (goal) => goalCard(invoke, reload, goal, current, discussGoal);
+      el("goal-list").replaceChildren(...active.map(card));
       const inactiveContainer = el("goal-list-inactive");
-      inactiveContainer.replaceChildren(...inactive.map((goal) => goalCard(invoke, reload, goal, current)));
+      inactiveContainer.replaceChildren(...inactive.map(card));
       el("goal-inactive-group").hidden = inactive.length === 0;
       el("goal-hint").textContent = items.length
         ? (active.length === 0 ? "暂无进行中或待开始的目标。" : "")
-        : "暂无目标。打开目标工作区即可创建目标或与 AI 规划。";
+        : "暂无目标。和 AI 说说你想做成什么，或直接请它添加目标。";
       status("goal-status", "");
     } catch (error) {
       if (current()) status("goal-status", String(error), true);
@@ -273,6 +285,9 @@ export function initializeGoalsPanel(invoke) {
     void invoke("open_growth_practices").catch(error => status("goal-status", String(error), true)));
   el("goal-refresh").addEventListener("click", () => void reload());
   el("goal-more").addEventListener("click", () => void more());
+  el("plan-goal-in-chat").addEventListener("click", () => {
+    if (connected) discussGoal({});
+  });
   el("goal-workspace").addEventListener(
     "click",
     () =>

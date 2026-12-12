@@ -287,8 +287,8 @@ test("workbench starters guide the user's own task and preserve drafts and follo
     addEventListener(name, handler) {
       this.events[name] = handler;
     }
-    setAttribute() {}
-    removeAttribute() {}
+    setAttribute(name, value) { this[name] = String(value); }
+    removeAttribute(name) { delete this[name]; }
     focus() {}
     scrollIntoView() {}
     append(...children) {
@@ -359,6 +359,8 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   } }];
   const consentWrites = [];
   const userId = "9f329603-d0b9-46b1-9a7f-d005e25db8a8";
+  const goal = { id: "9f329603-d0b9-46b1-9a7f-d005e25db8a9", title: "独立分析", status: "ACTIVE" };
+  const links = [];
   const grantedAt = "2026-12-03T00:00:00.000Z";
   const invoke = async (command, args) => {
     if (command === "start_dictation") {
@@ -374,6 +376,9 @@ test("workbench starters guide the user's own task and preserve drafts and follo
     if (command === "assistant_status") return { configured: true, signedIn: true, researchGranted: false, userId };
     if (command === "get_status") return { signedIn: true, apiOrigin: "https://stepmark.xin" };
     if (command === "get_me") return { user: { email: "owner@example.test", id: userId }, desktopWorkspace: true };
+    if (command === "get_goals") return { items: [goal], nextOffset: null };
+    if (command === "open_goal_workspace") { links.push(args); return; }
+    if (command === "get_ability_summary") return { abilities: [] };
     if (command === "get_habits") {
       habitReads++;
       return { habits: structuredClone(habits) };
@@ -426,7 +431,9 @@ test("workbench starters guide the user's own task and preserve drafts and follo
     if (command === "stop_assistant_generation") {cancelStream();return;}
     throw Error("Unexpected command: " + command);
   };
+  const listeners = {};
   const document = {
+    addEventListener(name, handler) { (listeners[name] ??= []).push(handler); },
     getElementById: (id) => nodes.get(id),
     querySelectorAll: (selector) => ({ "[data-starter]": starters, "[data-view]": views }[selector] ?? []),
     createElement: () => new Element(),
@@ -605,6 +612,76 @@ test("workbench starters guide the user's own task and preserve drafts and follo
   assert.match(streamingTurn.textContent,/已停止生成/);
   assert.equal(nodes.get("stop-generation").hidden,true);
   assert.equal(input.disabled,false,"stopping returns the composer to an editable state");
+
+  holdStream = false;
+  recoveredWork = null;
+  const emitAccount = name => listeners[name].forEach(fn => fn({ detail: { userId, workspace: true } }));
+  emitAccount("account-ready");
+  await new Promise(resolve => setImmediate(resolve));
+  goTo("habits");
+  nodes.get("show-goals").events.click();
+  assert.equal(nodes.get("habits-title").textContent, "目标计划");
+  assert.equal(nodes.get("sidebar-goals")["aria-current"], "page");
+  assert.equal(nodes.get("sidebar-habits")["aria-current"], undefined);
+  nodes.get("show-habits").events.click();
+  assert.equal(nodes.get("habits-title").textContent, "习惯成长");
+  assert.equal(nodes.get("sidebar-habits")["aria-current"], "page");
+  assert.equal(nodes.get("sidebar-goals")["aria-current"], undefined);
+  nodes.get("show-goals").events.click();
+  const goalCard = nodes.get("goal-list").children[0];
+  const action = goalCard.querySelector(".actions").children[0];
+  const originalWrites = calls.length;
+  input.value = "今天完成了两份分析。";
+  action.events.click();
+  assert.equal(nodes.get("view-workspace").hidden, false, "goal discussion stays in the desktop composer");
+  assert.equal(nodes.get("sidebar-goals")["aria-current"], undefined);
+  assert.deepEqual(links, []);
+  assert.equal(calls.length, originalWrites, "opening a goal cannot authorize a write");
+  assert.equal(input.value, "今天完成了两份分析。");
+  assert.match(nodes.get("goal-context-label").textContent, /独立分析/);
+  nodes.get("cancel-goal-context").events.click();
+  assert.equal(nodes.get("goal-context").hidden, true);
+  assert.equal(input.value, "今天完成了两份分析。");
+  await submit();
+  assert.equal(calls.at(-1).request.selectedGoalId, undefined);
+  goalCard.querySelector(".goal-menu-items").children.at(-1).events.click();
+  assert.deepEqual(links, [{ goalId: goal.id }], "the individual web link stays available as a secondary action");
+
+  action.events.click();
+  input.value = "今天又完成一份。";
+  shouldFail = true;
+  await submit();
+  const original = calls.at(-1).request;
+  assert.equal(original.selectedGoalId, goal.id);
+  assert.equal(original.question, input.value);
+  assert.equal(nodes.get("cancel-goal-context").disabled, true);
+  nodes.get("plan-goal-in-chat").events.click();
+  assert.equal(nodes.get("goal-context").hidden, false);
+  shouldFail = false;
+  await submit();
+  assert.deepEqual(calls.at(-1).request, original);
+  assert.equal(nodes.get("goal-context").hidden, true);
+
+  action.events.click();
+  nodes.get("new-problem").events.click();
+  assert.equal(nodes.get("goal-context").hidden, true);
+  nodes.get("plan-goal-in-chat").events.click();
+  assert.match(input.placeholder, /目标/);
+  assert.equal(input.value, "");
+  input.value = "帮我添加一个阅读目标。";
+  await submit();
+  assert.equal(calls.at(-1).request.selectedGoalId, undefined);
+  action.events.click();
+  firstCard().children.at(-2).events.click();
+  assert.equal(nodes.get("goal-context").hidden, true);
+  assert.equal(nodes.get("habit-feedback-context").hidden, false);
+  action.events.click();
+  assert.equal(nodes.get("habit-feedback-context").hidden, true);
+  emitAccount("account-signed-out");
+  assert.equal(nodes.get("goal-context").hidden, true);
+  assert.equal(nodes.get("goal-context-label").textContent, "");
+  action.events.click();
+  assert.equal(nodes.get("goal-context").hidden, true, "detached cards cannot bind another account's goal");
 });
 
 test("desktop AI uses only the authenticated StepMark assistant and consent APIs", () => {
