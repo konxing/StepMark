@@ -267,15 +267,22 @@ function scoreAutomaticity(
 ): number {
   let weighted = 0;
   let weights = 0;
+  let lowest = 100;
+  let highest = 0;
   for (const rating of ratings) {
     // Relative age keeps the score stable until the person records another rating.
     const ageDays = Math.max(0, (latestRatingAtMs - rating.atMs) / DAY);
     const weight = Math.pow(0.5, ageDays / 35) *
       (rating.source === "chat_coded" ? HABIT_CHAT_EVIDENCE_WEIGHT : 1);
-    weighted += levelStrength[rating.level] * weight;
+    const value = levelStrength[rating.level];
+    lowest = Math.min(lowest, value);
+    highest = Math.max(highest, value);
+    weighted += value * weight;
     weights += weight;
   }
-  return weighted / weights;
+  // A positive-weight mean cannot leave the observed range. Enforce that
+  // before scoring forecast errors, which use the unrounded estimate.
+  return between(weighted / weights, lowest, highest);
 }
 
 function reviewTiming(

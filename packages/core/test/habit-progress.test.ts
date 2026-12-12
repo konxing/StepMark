@@ -1,11 +1,23 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {calculateHabitProgress,type InitiationEvidence} from "../src/index.ts";
+import {calculateHabitProgress,initiationForecastHistory,type InitiationEvidence} from "../src/index.ts";
 const DAY=86400000,now=1800000000000;
 const base=(n:number,observations:InitiationEvidence[]=[])=>
   calculateHabitProgress({completedRepetitions:n,eligibleOpportunities:n,completedOpportunities:n,observations,
     nowMs:now,lastCompletedAtMs:now-1*DAY,seed:"fixed-user"});
 const evidence=(daysAgo:number,level:0|1|2|3|4)=>({atMs:now-daysAgo*DAY,level,source:"self_report" as const,confidence:1});
+test("the unrounded initiation forecast stays on its observed rating for constant histories", () => {
+  for (const level of [4, 3, 2, 1, 0] as const) {
+    for (const gap of [6, 1, 2, 7] as const) {
+      const rows = Array.from({ length: 12 }, (_, i) => {
+        const report = evidence(i * gap, level);
+        return { ...report, recordedAtMs: report.atMs };
+      });
+      const { current, series } = initiationForecastHistory(rows, now + 1);
+      assert.equal(current, series[0]!.value);
+    }
+  }
+});
 test("20 repetitions plus a mild hesitation produces a visual progress indicator, not a norm",()=>{
   const x=base(20,[evidence(1,2)]);
   assert.ok(x.progress>=29 && x.progress<=36);
