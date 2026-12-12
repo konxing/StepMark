@@ -165,7 +165,9 @@ export async function readConversationContext(db: PrismaClient, userId: string,
       const original = originals.get(`${ref.id}:${ref.role}`);
       return original ? [original] : [];
     });
-    // Unsaved client messages still belong to this request; referenced originals always win.
+    // If any reference is missing from this account, a client transcript could
+    // be from a different session. Keep only the owner's resolved originals.
+    if (complete.length !== parsed.length) return boundConversationContext(complete);
     const unsaved = modelHistory.filter(message => !complete.some(saved => saved.role === message.role &&
       (saved.text === message.text || saved.text.startsWith(message.text))));
     return boundConversationContext([...complete, ...unsaved]);

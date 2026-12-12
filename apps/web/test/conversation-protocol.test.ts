@@ -124,6 +124,18 @@ test("owner-scoped history references restore material beyond a client prefix an
   assert.equal(bounded.length,6);assert.equal(bounded.at(-1)!.text.startsWith("7:"),true);
 });
 
+test("unresolved references cannot reintroduce another account's cached dialogue as unsaved text", async () => {
+  const mine = randomUUID(), other = randomUUID();
+  const db = { assistantAction: { findMany: async ({ where }: { where: { userId: string } }) => {
+    assert.equal(where.userId, owner);
+    return [{ requestId: mine, result: { userMessage: "我的问题", reply: "本账号的回复" } }];
+  } } } as unknown as PrismaClient;
+  const history = await readConversationContext(db, owner, [
+    { role: "user", text: "我的问题" }, { role: "assistant", text: "其他账号的历史分数" }
+  ], [mine + ":user", other + ":assistant"]);
+  assert.deepEqual(history, [{ role: "user", text: "我的问题" }]);
+});
+
 test("internal outcomes are owner-scoped and bounded while dialogue and refs retain only original text", async()=>{
   const id=randomUUID(),habitId=randomUUID(),eventId=randomUUID(),goalId=randomUUID();
   const userMessage="昨天上午那一次请帮我记录。",reply="我们可以把今天和昨天分开整理。";

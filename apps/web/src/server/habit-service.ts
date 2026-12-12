@@ -226,9 +226,9 @@ export async function readHabitOpportunityCounts(
   return counts;
 }
 
-export async function listOwnHabits(userId: string) {
+export async function listOwnHabits(userId: string, db = getDb()) {
   // One indexed query. No N+1 event fetches, no cross-user joins.
-  return getDb().habit.findMany({
+  return db.habit.findMany({
     where: { userId, archivedAt: null },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: MAX_ACTIVE_HABITS,

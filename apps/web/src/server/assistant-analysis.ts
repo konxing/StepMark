@@ -39,9 +39,10 @@ import { completedConversationHabit, groundConversationDateCorrection, groundCon
 import { PendingConversationDependency, readPendingHabitCreationContext, recoverHabitCreationHistory,
   waitForPendingHabitCreation, waitForPreviousGoal, waitForPreviousHabitFeedback } from "./assistant-conversation-dependency";
 
-import type { AssistantRequest } from "./assistant-request";
+import { requireAssistantAccount, type AssistantRequest } from "./assistant-request";
 import type { PrismaClient } from "@/generated/prisma/client";
 export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string, body: AssistantRequest, digest: string, sessionBinding: string, signal: AbortSignal, permit?: Awaited<ReturnType<typeof acquireAiAdmission>>, currentGrant?: Awaited<ReturnType<typeof readPersonalModelAiConsent>>, catalogFeedback?: AssistantHabitPlanCatalogFeedback, previousConversationRequestId?: string) {
+    requireAssistantAccount(ownerId, body);
     const contextAt = new Date();
     // A queued request may run after the persistent grant was revoked or renewed.
     // Recheck at execution, before preparing any research context or provider call.
@@ -51,7 +52,7 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
         throw new ApiError(409, "ASSISTANT_RESEARCH_AUTHORIZATION_CHANGED");
       }
     }
-    const habits = await listOwnHabits(ownerId);
+    const habits = await listOwnHabits(ownerId, db);
     // Queued conversations already carry their foreground-time snapshot. Legacy
     // requests can resolve complete originals without reading future turns.
     const savedHistory = body.responseMode === "conversation" ? await recoverHabitCreationHistory(db, ownerId, body, habits)

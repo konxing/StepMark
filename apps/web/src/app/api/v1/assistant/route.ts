@@ -13,7 +13,7 @@ import {
 } from "@/server/security";
 import { assistantProviderConfig } from "@/server/assistant-provider";
 import { claimAssistantRequest, hasAssistantRequestAttempt } from "@/server/assistant-request-claim";
-import { assistantRequestFingerprint, assistantRequestSchema } from "@/server/assistant-request";
+import { assistantRequestFingerprint, assistantRequestSchema, requireAssistantAccount } from "@/server/assistant-request";
 import {
   findAssistantReceipt, projectAssistantReceipt, requireMatchingAssistantRequest
 } from "@/server/assistant-receipt";
@@ -83,10 +83,7 @@ export async function POST(request: NextRequest) {
       const result = await confirmAssistantPractice(getDb(), principal, practiceSessionBinding(request), body, request.signal);
       return NextResponse.json(result, { headers });
     }
-    if ((body.consentUserId !== undefined || principal.kind === "DESKTOP") &&
-        body.consentUserId?.toLowerCase() !== principal.userId) {
-      throw new ApiError(409, "ASSISTANT_CONSENT_ACCOUNT_CHANGED");
-    }
+    requireAssistantAccount(principal.userId, body, principal.kind === "DESKTOP");
     if (body.responseMode === "conversation") {
       const grant = body.researchGrantAt || (body.consentToResearch && principal.kind === "DESKTOP")
         ? await readPersonalModelAiConsent(getDb(), principal.userId) : undefined;

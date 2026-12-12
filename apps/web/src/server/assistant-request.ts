@@ -2,6 +2,7 @@ import { z } from "zod";
 import { assistantHistorySchema } from "@stepmark/contracts";
 import { coachingStyles } from "@/lib/assistant-coaching";
 import { assistantMessageDigest } from "./assistant-command";
+import { ApiError } from "./security";
 
 const timeZone = z.string().min(1).max(80).refine((value) => {
   try {
@@ -42,6 +43,14 @@ export const assistantRequestSchema = z.strictObject({
   .refine((input) => !input.coachingStyle || (input.personalGrowthContext && input.responseMode === "conversation"))
   .refine((input) => !input.selectedPractice || input.practiceScope === "conversation-v1");
 export type AssistantRequest = z.infer<typeof assistantRequestSchema>;
+
+// The session (or queue row) determines the owner. The request can only confirm it.
+export function requireAssistantAccount(ownerId: string, body: AssistantRequest, requireBinding = false) {
+  if ((requireBinding || body.personalGrowthContext || body.consentUserId !== undefined) &&
+      body.consentUserId?.toLowerCase() !== ownerId.toLowerCase()) {
+    throw new ApiError(409, "ASSISTANT_CONSENT_ACCOUNT_CHANGED");
+  }
+}
 
 export function assistantRequestFingerprint(ownerId: string, body: AssistantRequest): string {
   const normalized: unknown[] = [

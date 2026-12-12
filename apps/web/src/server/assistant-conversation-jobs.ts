@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { analyzeAssistantRequest } from "./assistant-analysis";
-import { assistantRequestFingerprint, assistantRequestSchema } from "./assistant-request";
+import { assistantRequestFingerprint, assistantRequestSchema, requireAssistantAccount } from "./assistant-request";
 import { CONVERSATION_ANALYSIS_JOB, CONVERSATION_ANALYSIS_MODEL } from "./assistant-conversation";
 import { acquireAiAdmission, AiCapacityError } from "./ai-admission";
 import { ApiError } from "./security";
@@ -31,12 +31,14 @@ const payload = z.object({ body: assistantRequestSchema, sessionBinding: z.strin
 export const conversationAnalysisHandler: JobHandler = {
   matches: job => job.jobType === CONVERSATION_ANALYSIS_JOB && job.modelCode === CONVERSATION_ANALYSIS_MODEL && job.subjectType === "conversation",
   available: true,
-  terminalStatus: error => error instanceof ApiError && error.code === "ASSISTANT_RESEARCH_AUTHORIZATION_CHANGED" ? "CANCELLED" : undefined,
+  terminalStatus: error => error instanceof ApiError && (error.code === "ASSISTANT_RESEARCH_AUTHORIZATION_CHANGED" ||
+    error.code === "ASSISTANT_CONSENT_ACCOUNT_CHANGED") ? "CANCELLED" : undefined,
   deferUntil: (error, now) => error instanceof PendingConversationDependency ? error.retryAt
     : error instanceof AiCapacityError ? new Date(now.getTime() + error.retryAfter * 1000) : undefined,
   prepare: ({ db, job, fence }) => ({
     run: async () => {
       const input = payload.parse(job.inputPayload);
+      requireAssistantAccount(job.userId, input.body);
       const receipt = await db.assistantAction.findUnique({ where: { userId_requestId: { userId:job.userId, requestId:input.body.requestId } } });
       if (receipt) {
         requireMatchingAssistantRequest(receipt,assistantRequestFingerprint(job.userId,input.body));
