@@ -168,6 +168,13 @@ test("the compact habit state keeps real opportunities separate from unknown aut
   assert.ok(state.progress<45);
 });
 
+test("a duplicate growth receipt explains a zero write without claiming a new save", () => {
+  const duplicate = presentAnalysisResult({ reply: "收到。", change: null, progress: null, workEvidenceAdded: 0,
+    growthEvidence: { status: "duplicate", entries: [] } }, request.requestId, "还是那一次。");
+  assert.match(duplicate.analysisNotice ?? "", /没有重复记录/u);
+  assert.doesNotMatch(duplicate.analysisNotice!, /已保存|已记录/u);
+});
+
 test("a saved work source does not hide an unresolved habit clarification in the same turn",()=>{
   for(const analysisIntent of ["clarify","record_opportunity"] as const){
     const result=presentAnalysisResult({reply:"还需要确认这条反馈对应的习惯。",change:null,progress:null,

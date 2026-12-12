@@ -519,8 +519,8 @@ async function restoreHistory(earlier = false) {
       const completed = { question: question.text, result };
       const turn = addTurn(completed);
       if (anchor) el("conversation").insertBefore(turn, anchor);
+      const shownHabit = answer.receipt && presentHabitReceipt(turn, { ...answer.receipt, habitChange: answer.receipt.change });
       if (answer.receipt) {
-        presentHabitReceipt(turn, { ...answer.receipt, habitChange: answer.receipt.change });
         presentPractice(turn, answer.receipt.practiceProposal);
         presentGoalPlan(turn, answer.receipt.goalPlanProposal);
       }
@@ -528,7 +528,7 @@ async function restoreHistory(earlier = false) {
       if (note?.id?.endsWith(":receipt")) {
         if (note.kind === "answer") {
           const answer = textElement("div", "", "receipt-query"); renderChatMarkdown(answer, note.text); turn.append(answer);
-        } else turn.append(textElement("p",note.text,"receipt receipt-success"));
+        } else presentAnalysisNotice(turn, note.text, shownHabit);
       }
       loaded.push(completed);
       index += 1;
@@ -585,8 +585,8 @@ async function watchGrowthAnalysis(requestId, turn) {
           if (result.analysisReply) {
             const answer = textElement("div", "", "receipt-query"); renderChatMarkdown(answer, result.analysisReply); turn.append(answer);
           }
-          presentHabitReceipt(turn, result);
-          if (result.analysisNotice) turn.append(textElement("p", result.analysisNotice, "receipt"));
+          const shownHabit = presentHabitReceipt(turn, result);
+          if (result.analysisNotice) presentAnalysisNotice(turn, result.analysisNotice, shownHabit);
           else presentGrowthReceipt(turn, result);
           if (el("ai-consent").checked) {
             presentPractice(turn, result.practiceProposal);
@@ -675,11 +675,22 @@ function presentHabitReceipt(turn, result) {
   if (!result.workEvidenceAdded && !result.growthEvidence?.reviewPending && !result.growthEvidence?.reviewUnavailable) {
     turn.append(textElement("p", "这条习惯记录本身不更新能力评分。", "receipt"));
   }
+  return change.habitTitle;
+}
+
+function presentAnalysisNotice(turn, notice, shownHabit) {
+  // The linked habit row already conveys the first line of a combined receipt.
+  const prefix = shownHabit && `已保存${shownHabit}的记录。`;
+  const rest = prefix && (notice === prefix || notice.startsWith(prefix + "\n"))
+    ? notice.slice(prefix.length).trimStart() : notice;
+  if (rest) turn.append(textElement("p", rest, "receipt"));
 }
 
 function presentGrowthReceipt(turn, result) {
   if (result.workEvidenceAdded > 0) {
     turn.append(textElement("p", `已保存或更新 ${result.workEvidenceAdded} 条成长证据。`, "receipt receipt-success"));
+  } else if (result.growthEvidence?.status === "duplicate") {
+    turn.append(textElement("p", "成长证据已有记录，本次没有重复记录。", "receipt"));
   }
   if (result.growthEvidence?.status === "needs_confirmation") {
     turn.append(textElement("p", "部分信息待确认。可以补充发生日期或说明是哪一次行动。", "receipt receipt-review"));

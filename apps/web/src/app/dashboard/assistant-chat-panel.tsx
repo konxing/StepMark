@@ -812,8 +812,9 @@ export default function AssistantChatPanel({
       const followUp = researchVisible && typeof data.followUp === "string" ? data.followUp.trim() : "";
       const lines = [researchVisible ? data.reply : "这条请求已处理。研究授权已变化。"];
       if (typeof data.workEvidenceAdded === "number" && data.workEvidenceAdded > 0) {
-        lines.push(data.growthEvidence?.status === "duplicate" && !data.workEvidenceAdded
-          ? "已关联原行为，本次没有重复记录。" : `本次保存或更新了 ${data.workEvidenceAdded} 条成长证据。`);
+        lines.push(`本次保存或更新了 ${data.workEvidenceAdded} 条成长证据。`);
+      } else if (data.growthEvidence?.status === "duplicate") {
+        lines.push("成长证据已有记录，本次没有重复记录。");
       }
       if (data.growthEvidence?.status === "needs_confirmation") lines.push("部分信息待确认，可补充发生日期或对应的行为。");
       if (data.growthEvidence?.reviewPending) lines.push("能力评价已排队。");

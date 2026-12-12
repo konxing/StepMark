@@ -80,6 +80,28 @@ test("a delayed desktop history read cannot replace a conversation started while
   assert.equal(context.conversation[0], current);
   assert.equal(button.disabled, false);
 });
+test("restoring a habit receipt shows one save with a link and preserves other notices", async () => {
+  const source = read("ui/app.js");
+  const rows = [];
+  const extract = name => source.match(new RegExp("(?:async )?function " + name + "\\([^]*?\\n\\}", "u"))?.[0] ?? "";
+  const change = { kind: "opportunity_recorded", habitId: "habit", habitTitle: "练习" };
+  const history = { messages: [{ role: "user", text: "练习做了" },
+    { id: "abc:assistant", role: "assistant", text: "好", receipt: { change } },
+    { id: "xyz:receipt", role: "assistant", kind: "status", text: "已保存练习的记录。\n目标已更新。" }] };
+  const context = {
+    provider: { userId: "owner" }, accountGeneration: 1, conversationVersion: 0, workBusy: false,
+    conversation: [], pendingAnalysis: new Set(), historyLoadedFor: null, historyCursor: null, window: {},
+    invoke: async () => history, el: () => ({}), addTurn: () => ({ append: row => rows.push(row) }),
+    textElement: (tag, text) => ({ tag, text, addEventListener() {}, append(link) { this.link = link; } }),
+    presentPractice() {}, presentGoalPlan() {}, syncWorkspace() {}, status() { assert.fail("restore failed"); }
+  };
+  await runInNewContext(["restoreHistory", "presentHabitReceipt", "presentAnalysisNotice"]
+    .map(extract).join("\n") + "\nrestoreHistory()", context);
+  assert.equal(rows.filter(row => row.text.startsWith("已保存")).length, 1);
+  assert.equal(rows[0].link.text, "查看记录");
+  assert.ok(rows.some(row => row.text === "目标已更新。"));
+});
+
 test("desktop uses bundled local assets with no remote scripts or network-capable webview", () => {
   const config = JSON.parse(read("src-tauri/tauri.conf.json"));
   assert.equal(config.build.frontendDist, "../ui");

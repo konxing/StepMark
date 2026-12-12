@@ -662,6 +662,7 @@ const assistantHandlers = {
       const followUp = researchVisible && typeof result.followUp === "string" ? result.followUp.trim() : "";
       const lines = [researchVisible ? result.reply : "这条请求已处理。研究授权已变化。"];
       if (result.workEvidenceAdded > 0) lines.push(`已保存或更新 ${result.workEvidenceAdded} 条成长证据。`);
+      else if (result.growthEvidence?.status === "duplicate") lines.push("成长证据已有记录，本次没有重复记录。");
       if (result.growthEvidence?.status === "needs_confirmation") lines.push("部分信息待确认，可补充发生日期或对应的行为。");
       if (result.growthEvidence?.reviewPending) lines.push("能力评价已排队。");
       else if (result.growthEvidence?.reviewUnavailable) lines.push("材料已保存，能力评价暂未完成。");
