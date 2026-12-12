@@ -157,6 +157,10 @@ function groundedExcerpt(text: string, quote: string): boolean {
   return text.includes(quote) && canGroundWorkEvidence(quote) && !summaryOnly.test(quote);
 }
 
+// A model can quote only the estimate and omit "I wrote this after the result".
+// Keep any earlier, separately quoted forecast in the same saved fragment.
+const retrospectiveForecast = /事后|复盘时才|(?:知道|看到|得知)结果(?:以|之)?后|结果(?:公布|出来|揭晓)(?:以|之)?后|\b(?:in hindsight|after (?:seeing |learning )?the (?:outcome|result))\b/iu;
+
 export function canonicalContributionFromSupport(proposed: string, supportQuotes: readonly string[], fragments: readonly string[],
   verifiedHypothesisReview?: ReturnType<typeof resolveHypothesisAttribution>) {
   if (fragments.some((fragment) => groundedExcerpt(fragment, proposed))) return { contribution: proposed };
@@ -303,6 +307,13 @@ export async function reviewNaturalAbilityAssessment(
           (item.abilityCode === "prediction" && ["prediction_accuracy", "calibration"].includes(item.subdimension)) ||
           (item.referenceScope === "spoken_communication" && !fragments.some((fragment) => /(?:口头|逐字稿|录音|口述|演讲|\btranscript\b)/iu.test(fragment)))) {
         noticeCode = "unsupported_scope"; return [];
+      }
+      if (item.abilityCode === "prediction" && item.subdimension === "probability_estimation") {
+        const prior = [source.actionQuote, ...materials].map((text) => text.split(retrospectiveForecast, 1)[0]!);
+        const quotes = [item.contribution, item.assistanceEvidence, ...item.support.map(({ excerpt }) => excerpt)];
+        if (!quotes.every((quote) => prior.some((text) => text.includes(quote)))) {
+          noticeCode = "ungrounded_performance"; return [];
+        }
       }
       const assistanceGrounded = hypothesisReview || (statedAssistance !== null
         ? statedAssistance === item.assistance : assistanceMarkers[item.assistance].test(item.assistanceEvidence));
