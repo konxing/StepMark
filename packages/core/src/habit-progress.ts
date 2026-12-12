@@ -11,6 +11,41 @@ import {
 
 export const HABIT_PROGRESS_POLICY_VERSION = "habit-progress-v6";
 export const HABIT_RECENT_OPPORTUNITY_LIMIT = 12;
+
+type ExecutionCounts = { eligible: number; completed: number };
+
+function validCounts(counts: ExecutionCounts): boolean {
+  return Number.isSafeInteger(counts?.eligible) && Number.isSafeInteger(counts?.completed) &&
+    counts.completed >= 0 && counts.completed <= counts.eligible;
+}
+
+/** One group per occurrence time, newest first, after excluding unknown and
+ * no-cue events. A mixed tie across the cutoff cannot be ordered reliably.
+ * Keep only newer groups in that case, without filling from older evidence. */
+export function recentHabitOpportunities(groups: readonly ExecutionCounts[]): ExecutionCounts {
+  if (!Array.isArray(groups)) throw new RangeError("invalid habit opportunity groups");
+  for (const group of groups) {
+    if (!validCounts(group) || group.eligible === 0) throw new RangeError("invalid habit opportunity time group");
+  }
+  let eligible = 0;
+  let completed = 0;
+  for (const group of groups) {
+    const remaining = HABIT_RECENT_OPPORTUNITY_LIMIT - eligible;
+    if (group.eligible > remaining && group.completed > 0 && group.completed < group.eligible) break;
+    eligible += Math.min(group.eligible, remaining);
+    completed += Math.min(group.completed, remaining);
+    if (eligible === HABIT_RECENT_OPPORTUNITY_LIMIT) break;
+  }
+  return { eligible, completed };
+}
+
+export function validateRecentHabitOpportunities(sample: ExecutionCounts, total: ExecutionCounts): void {
+  if (!validCounts(total) || !validCounts(sample) || sample.eligible > HABIT_RECENT_OPPORTUNITY_LIMIT ||
+      sample.completed > total.completed || sample.eligible - sample.completed > total.eligible - total.completed) {
+    throw new RangeError("invalid recent habit opportunities");
+  }
+}
+
 /** Conservative policy weights, not a measured accuracy or the LLM's confidence. */
 export const HABIT_CHAT_EVIDENCE_WEIGHT = 0.5;
 export type InitiationLevel = 0 | 1 | 2 | 3 | 4;
@@ -214,18 +249,10 @@ function validateProgressInput(input: HabitProgressInput): void {
     throw new RangeError("invalid habit progress inputs");
   }
 
-  const sample = input.recentOpportunities;
-  if (
-    sample &&
-    (!Number.isSafeInteger(sample.eligible) ||
-      !Number.isSafeInteger(sample.completed) ||
-      sample.completed < 0 ||
-      sample.completed > sample.eligible ||
-      sample.completed > completedOpportunities ||
-      sample.eligible > Math.min(HABIT_RECENT_OPPORTUNITY_LIMIT, eligibleOpportunities) ||
-      sample.eligible - sample.completed > eligibleOpportunities - completedOpportunities)
-  ) {
-    throw new RangeError("invalid recent habit opportunities");
+  if (input.recentOpportunities !== undefined) {
+    validateRecentHabitOpportunities(input.recentOpportunities, {
+      eligible: eligibleOpportunities, completed: completedOpportunities
+    });
   }
 }
 

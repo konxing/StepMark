@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {calculateHabitProgress,initiationForecastHistory,type InitiationEvidence} from "../src/index.ts";
+import {calculateHabitProgress,initiationForecastHistory,recentHabitOpportunities,type InitiationEvidence} from "../src/index.ts";
 const DAY=86400000,now=1800000000000;
 const base=(n:number,observations:InitiationEvidence[]=[])=>
   calculateHabitProgress({completedRepetitions:n,eligibleOpportunities:n,completedOpportunities:n,observations,
@@ -255,6 +255,29 @@ test("high-confidence AI diary labels never modify growth or review timing",()=>
   assert.equal(aiOnly.automaticitySignal,null);
   assert.ok(aiOnly.progress<=45);
   assert.equal(aiOnly.reviewReason,"low_evidence");
+});
+
+test("recent outcomes retain only time groups with a unique possible count at the cutoff", () => {
+  for (let newer = 0; newer <= 12; newer++) {
+    const slots = 12 - newer;
+    const head = newer ? [{ eligible: newer, completed: newer }] : [];
+    for (let size = 1; size <= 14; size++) {
+      for (let done = 0; done <= size; done++) {
+        const take = Math.min(size, slots);
+        const fewest = Math.max(0, take - (size - done));
+        const most = Math.min(done, take);
+        const actual = recentHabitOpportunities([...head, { eligible: size, completed: done }]);
+        assert.deepEqual(actual, fewest === most
+          ? { eligible: newer + take, completed: newer + most }
+          : { eligible: newer, completed: newer });
+      }
+    }
+  }
+  assert.deepEqual(recentHabitOpportunities([]), { eligible: 0, completed: 0 });
+  assert.throws(() => recentHabitOpportunities(new Array(2)), RangeError);
+  for (const [eligible, completed] of [[0, 0], [1, -1], [1, 2], [2, 0.5], [Infinity, 0]] as const) {
+    assert.throws(() => recentHabitOpportunities([{ eligible: 13, completed: 1 }, { eligible, completed }]), RangeError);
+  }
 });
 
 test("repeated observed misses cap apparent stability while one miss and unrecorded time leave it alone",()=>{

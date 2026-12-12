@@ -41,7 +41,7 @@ async function actualGrowth(rows: ReturnType<typeof independentRating>[]) {
     assert.equal(select.reflections.select.observedLocalDate, true, "the production reader must select the persisted day");
     return [{ id: ratingHabit, reflections: rows }];
   } }, $queryRaw: async () => [{ habitId: ratingHabit, eligible: 500, completed: 500,
-    lastCompletedAt: new Date("2026-12-20T12:00:00Z"), recentEligible: 12, recentCompleted: 12 }] } as unknown as PrismaClient;
+    lastCompletedAt: new Date("2026-12-20T12:00:00Z"), recentGroups: [{ eligible: 12, completed: 12 }] }] } as unknown as PrismaClient;
   const growth = (await readHabitGrowthSummaries(db, ratingOwner, [ratingHabit], progressAt)).get(ratingHabit);
   assert.ok(growth);
   return growth;

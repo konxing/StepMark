@@ -1,4 +1,4 @@
-import { calculateHabitDynamics, wilsonInterval, type HabitDynamics } from "@stepmark/core";
+import { calculateHabitDynamics, type HabitDynamics, type HabitProgress } from "@stepmark/core";
 import { habitRatingLocalDate } from "./habit-reflection-date";
 
 export type HabitDynamicsEvent = {
@@ -32,11 +32,13 @@ function outcomeState(row: HabitDynamicsEvent): "done" | "missed" | "no_cue" | "
 export function buildHabitDynamics(input: {
   nowMs: number;
   total: { eligible: number; completed: number };
+  recentExecution?: HabitProgress["recentExecution"];
   events: readonly HabitDynamicsEvent[];
   reflections: readonly HabitDynamicsReflection[];
 }) {
   const dynamics = calculateHabitDynamics({
     nowMs: input.nowMs,
+    executionCounts: { ...input.total, recent: input.recentExecution },
     opportunities: input.events.map((row) => ({
       atMs: row.occurredAt.getTime(),
       state: outcomeState(row),
@@ -63,7 +65,6 @@ export function buildHabitDynamics(input: {
       ];
     })
   });
-  const interval = wilsonInterval(input.total.completed, input.total.eligible);
   const lifecycleLabels: Record<HabitDynamics["lifecycle"], string> = {
     insufficient_evidence: "证据不足",
     forming: "形成中",
@@ -83,15 +84,6 @@ export function buildHabitDynamics(input: {
       lifecycle: lifecycleLabels[dynamics.lifecycle],
       initiation: formatRange(dynamics.initiation.medianRange),
       execution: formatRange(dynamics.execution.medianRange)
-    },
-    stability: {
-      ...dynamics.stability,
-      eligible: input.total.eligible,
-      completed: input.total.completed,
-      rate: input.total.eligible === 0 ? null : input.total.completed / input.total.eligible,
-      wilsonLow: interval?.low ?? null,
-      wilsonHigh: interval?.high ?? null
-    },
-    history: { ...input.total }
+    }
   };
 }

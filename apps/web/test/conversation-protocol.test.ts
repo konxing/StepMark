@@ -160,7 +160,7 @@ test("the compact habit state keeps real opportunities separate from unknown aut
     assert.equal(where.userId,owner);assert.deepEqual(where.id.in,[habitId]);
     return[{id:habitId,action:"完整练习",cue:"打开文档",reviewEnabled:true,reflections:[],
       associations:[{context:{plan:{minimumAction:"先写一个假设",feedback:"反馈触发和结果"}}}]}];
-  }},$queryRaw:async()=>[{habitId,eligible:4,completed:3,lastCompletedAt:new Date("2026-12-07T12:00:00Z"),recentEligible:4,recentCompleted:3}]} as unknown as PrismaClient;
+  }},$queryRaw:async()=>[{habitId,eligible:4,completed:3,lastCompletedAt:new Date("2026-12-07T12:00:00Z"),recentGroups:[{eligible:4,completed:3}]}]} as unknown as PrismaClient;
   const state=(await readHabitGrowthSummaries(db,owner,[habitId],new Date("2026-12-08T12:00:00Z"))).get(habitId)!;
   assert.equal(state.phase,"collecting_evidence");assert.equal(state.evidenceLevel,"insufficient");
   assert.equal(state.completed,3);assert.equal(state.eligible,4);assert.equal(state.ratedDays,0);

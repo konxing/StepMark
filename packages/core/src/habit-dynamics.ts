@@ -1,9 +1,17 @@
 import { wilsonInterval } from "./measurement";
+import { recentHabitOpportunities, validateRecentHabitOpportunities } from "./habit-progress";
 import { HABIT_RATING_SAMPLE_DAYS, MINIMUM_STABILITY_SPAN_DAYS, habitRatingDateKey,
   habitStabilitySupport, selectHabitRatingDays } from "./habit-rating-support";
 
 export type HabitDynamicsInput = {
   nowMs: number;
+  /** Full counts when the events below are just a bounded context sample.
+   * Explicit null means there is no usable recent window. */
+  executionCounts?: {
+    eligible: number;
+    completed: number;
+    recent?: { eligible: number; completed: number } | null | undefined;
+  };
   ratings: readonly {
     atMs: number;
     localDate?: string | undefined;
@@ -177,6 +185,7 @@ function contextSummary(input: HabitDynamicsInput): HabitDynamics["context"] {
 function validateInput(input: HabitDynamicsInput): void {
   if (
     !Number.isFinite(input.nowMs) ||
+    input.executionCounts === null ||
     input.ratings.length > 500 ||
     input.opportunities.length > 1000
   ) {
@@ -212,6 +221,18 @@ function validateInput(input: HabitDynamicsInput): void {
   }
 }
 
+function recentFromEvents(rows: HabitDynamicsInput["opportunities"]) {
+  const groups = new Map<number, { eligible: number; completed: number }>();
+  for (const row of rows) {
+    if (row.state !== "done" && row.state !== "missed") continue;
+    const group = groups.get(row.atMs) ?? { eligible: 0, completed: 0 };
+    group.eligible++;
+    if (row.state === "done") group.completed++;
+    groups.set(row.atMs, group);
+  }
+  return recentHabitOpportunities([...groups].sort(([a], [b]) => b - a).map(([, group]) => group));
+}
+
 export function calculateHabitDynamics(input: HabitDynamicsInput): HabitDynamics {
   validateInput(input);
   const initiationHistory = directRatings(input, "initiation");
@@ -224,14 +245,15 @@ export function calculateHabitDynamics(input: HabitDynamicsInput): HabitDynamics
     habitStabilitySupport(executionHistory).stabilityDays
   );
 
-  const resolved = input.opportunities.filter(
-    (row) => row.state === "done" || row.state === "missed"
-  );
-  const eligible = resolved.length;
-  const completed = resolved.filter((row) => row.state === "done").length;
-  const recent = [...resolved].sort((a, b) => b.atMs - a.atMs).slice(0, 12);
-  const recentEligible = recent.length;
-  const recentCompleted = recent.filter((row) => row.state === "done").length;
+  const { eligible, completed } = input.executionCounts ?? {
+    eligible: input.opportunities.filter(row => row.state === "done" || row.state === "missed").length,
+    completed: input.opportunities.filter(row => row.state === "done").length
+  };
+  const recent = input.executionCounts?.recent === undefined
+    ? recentFromEvents(input.opportunities)
+    : input.executionCounts.recent ?? { eligible: 0, completed: 0 };
+  validateRecentHabitOpportunities(recent, { eligible, completed });
+  const { eligible: recentEligible, completed: recentCompleted } = recent;
   const interval = wilsonInterval(completed, eligible);
   const rate = eligible === 0 ? null : completed / eligible;
 

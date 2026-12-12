@@ -3,9 +3,49 @@ import test from "node:test";
 import type { Prisma } from "../src/generated/prisma/client";
 import { habitExecutionCalendar, habitExecutionClockFromQuery } from "../src/server/habit-execution-calendar";
 import { readHabitOpportunityCounts } from "../src/server/habit-service";
+import { buildHabitDynamics } from "../src/server/habit-dynamics";
 
 const habitId = "00000000-0000-4000-8000-000000000040";
 const now = Date.parse("2026-12-09T19:00:00+08:00");
+
+test("the score window stops before a split time group and keeps weekly totals intact", async () => {
+  const db = { $queryRaw: async (chunks: TemplateStringsArray, ...bindings: unknown[]) => {
+    const sql = chunks.join("?");
+    assert.match(sql, /GROUP BY "occurredAt"\s+ORDER BY "occurredAt" DESC\s+LIMIT \?/u);
+    assert.match(sql, /JSON_AGG\([\s\S]+ORDER BY "occurredAt" DESC/u);
+    assert.equal(bindings.at(-1), 12);
+    return [{ habitId, eligible: 15, completed: 9, recentWindowEligible: 13, recentWindowCompleted: 7,
+      previousWindowEligible: 2, previousWindowCompleted: 2,
+      recentGroups: [{ eligible: 11, completed: 6 }, { eligible: 2, completed: 1 }, { eligible: 2, completed: 2 }] }];
+  } } as unknown as Prisma.TransactionClient;
+  const counts = (await readHabitOpportunityCounts(db, [habitId], now)).get(habitId)!;
+  assert.deepEqual(counts.recentOpportunities, { eligible: 11, completed: 6 });
+  assert.deepEqual(counts.recent, { eligible: 13, completed: 7 });
+  assert.deepEqual(counts.previous, { eligible: 2, completed: 2 });
+  assert.equal(counts.eligible, 15);
+  assert.equal(counts.completed, 9);
+});
+
+test("the detail lifecycle uses the score window even if context events are truncated or the window is empty", () => {
+  const input = { nowMs: now, total: { eligible: 20, completed: 15 },
+    reflections: [0, 7, 14, 21].map(age => ({
+      createdAt: new Date(now), occurredAt: new Date(now - age * 86400000), opportunityKey: null,
+      initiationLevel: 4, executionLevel: null
+    })),
+    events: Array.from({ length: 500 }, () => ({ occurredAt: new Date(now), completed: false,
+      eligible: false, contextTag: null, outcomeState: "UNKNOWN" as const })) };
+  const detail = buildHabitDynamics({ ...input, recentExecution: { eligible: 11, completed: 8, inconsistent: false } });
+  assert.equal(detail.lifecycle, "maintaining");
+  assert.equal(detail.stability.recentCompleted, 8);
+  assert.equal(detail.stability.recentEligible, 11);
+  assert.deepEqual(detail.history, input.total);
+  const empty = buildHabitDynamics({ ...input, recentExecution: null, events: Array.from({ length: 12 }, () =>
+    ({ occurredAt: new Date(now), completed: true, eligible: true, contextTag: null, outcomeState: "DONE" as const })) });
+  assert.equal(empty.stability.recentEligible, 0);
+  assert.equal(empty.lifecycle, "forming");
+  assert.throws(() => buildHabitDynamics({ ...input,
+    recentExecution: { eligible: 12, completed: 3, inconsistent: true } }), RangeError);
+});
 
 test("today plus six earlier local dates form the recent execution window", () => {
   const window = habitExecutionCalendar(now, { timeZone: "Asia/Shanghai" });
@@ -61,7 +101,7 @@ test("the actual query takes the recorded day first and leaves the score sample 
     assert.equal((bindings[3] as Date).toISOString(), "2026-12-02T16:00:00.000Z");
     return [{ habitId, eligible: 2, completed: 1, lastCompletedAt: new Date("2026-12-02T12:00:00Z"),
       lastCompletedRecordedAt: new Date("2026-12-05T11:00:00Z"), lastCompletedOpportunityKey: "session:2026-12-02:morning",
-      recentEligible: 2, recentCompleted: 1, recentWindowEligible: 1, recentWindowCompleted: 0,
+      recentGroups: [{ eligible: 2, completed: 1 }], recentWindowEligible: 1, recentWindowCompleted: 0,
       previousWindowEligible: 1, previousWindowCompleted: 1 }];
   } } as unknown as Prisma.TransactionClient;
   const result = (await readHabitOpportunityCounts(db, [habitId], now, { timeZone: "Asia/Shanghai" })).get(habitId)!;

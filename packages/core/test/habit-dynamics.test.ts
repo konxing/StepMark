@@ -165,6 +165,27 @@ test("no cue and unknown outcomes are not execution failures", () => {
   assert.equal(result.history.completed, 1);
 });
 
+test("the recent opportunity boundary cannot decide maintenance by input order", () => {
+  const history = stableHistory([0, 7, 14, 21]);
+  const newer = history.opportunities.slice(0, 11).map((row, i) =>
+    ({ ...row, state: i < 8 ? "done" as const : "missed" as const }));
+  const tie = (["done", "missed", "no_cue", "unknown"] as const).map(state =>
+    ({ atMs: history.nowMs - 12 * DAY, state }));
+  const older = { atMs: history.nowMs - 13 * DAY, state: "missed" as const };
+  const run = (rows: typeof tie) => calculateHabitDynamics({ ...history,
+    opportunities: [...newer, ...rows, older] });
+  const result = run(tie);
+  assert.deepEqual(result, run([...tie].reverse()));
+  assert.deepEqual(result.history, { eligible: 14, completed: 9 });
+  assert.equal(result.stability.recentEligible, 11);
+  assert.equal(result.stability.recentCompleted, 8);
+  assert.equal(result.lifecycle, "maintaining");
+  const uniform = run([tie[1]!, tie[1]!]);
+  assert.equal(uniform.stability.recentEligible, 12);
+  assert.equal(uniform.stability.recentCompleted, 8);
+  assert.equal(uniform.lifecycle, "forming");
+});
+
 test("AI interpretations never become direct automaticity ratings", () => {
   const result = calculateHabitDynamics({
     nowMs: 10 * DAY,

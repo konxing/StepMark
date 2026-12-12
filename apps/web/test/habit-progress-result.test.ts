@@ -66,7 +66,7 @@ test("morning no-opportunity, evening completion and its retelling produce one c
       return [{ habitId: habit.id, completed: done.length, eligible: eligible.length,
         lastCompletedAt: latest?.occurredAt ?? null, lastCompletedRecordedAt: latest?.createdAt ?? null,
         lastCompletedOpportunityKey: latest?.opportunityKey ?? null,
-        recentEligible: eligible.length, recentCompleted: done.length,
+        recentGroups: eligible.length ? [{ eligible: eligible.length, completed: done.length }] : [],
         recentWindowEligible: eligible.length, recentWindowCompleted: done.length,
         previousWindowEligible: 0, previousWindowCompleted: 0 }];
     },

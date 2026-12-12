@@ -193,7 +193,7 @@ test("authorized habit context uses only the owner's fresh personal shadow state
       return [{ habitId: habit.id, eligible: 1, completed: 1, lastCompletedAt: evidenceThrough,
         lastCompletedRecordedAt: evidenceThrough,
         lastCompletedOpportunityKey: `daily:${evidenceThrough.toISOString().slice(0, 10)}`,
-        recentEligible: 1, recentCompleted: 1, recentWindowEligible: 1, recentWindowCompleted: 1,
+        recentGroups: [{ eligible: 1, completed: 1 }], recentWindowEligible: 1, recentWindowCompleted: 1,
         previousWindowEligible: 0, previousWindowCompleted: 0 }];
     },
     habitEvent: { findMany: async () => [] },

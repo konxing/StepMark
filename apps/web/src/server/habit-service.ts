@@ -1,5 +1,5 @@
 import { getDb } from "./db";
-import { HABIT_RECENT_OPPORTUNITY_LIMIT } from "@stepmark/core";
+import { HABIT_RECENT_OPPORTUNITY_LIMIT, recentHabitOpportunities } from "@stepmark/core";
 import type { InitiationEvidence, InitiationLevel } from "@stepmark/core";
 import { Prisma } from "@/generated/prisma/client";
 import { habitRatingLocalDate } from "./habit-reflection-date";
@@ -128,8 +128,7 @@ export async function readHabitOpportunityCounts(
       recentWindowCompleted?: number;
       previousWindowEligible?: number;
       previousWindowCompleted?: number;
-      recentEligible: number;
-      recentCompleted: number;
+      recentGroups: { eligible: number; completed: number }[];
     }[]
   >`
     WITH bounds AS (
@@ -171,7 +170,7 @@ export async function readHabitOpportunityCounts(
         END AS week_bucket
       FROM dated CROSS JOIN bounds
     )
-    SELECT total.*, sample."recentEligible", sample."recentCompleted"
+    SELECT total.*, sample."recentGroups"
     FROM (
       SELECT "habitId", (COUNT(*) FILTER (WHERE known_as_of))::int AS eligible,
         (COUNT(*) FILTER (WHERE known_as_of AND state = 'DONE'))::int AS completed,
@@ -188,12 +187,15 @@ export async function readHabitOpportunityCounts(
       GROUP BY "habitId"
     ) AS total
     CROSS JOIN LATERAL (
-      SELECT COUNT(*)::int AS "recentEligible",
-        (COUNT(*) FILTER (WHERE state = 'DONE'))::int AS "recentCompleted"
+      SELECT COALESCE(JSON_AGG(JSON_BUILD_OBJECT('eligible', eligible, 'completed', completed)
+        ORDER BY "occurredAt" DESC), '[]'::json) AS "recentGroups"
       FROM (
-        SELECT state FROM normalized AS event
+        SELECT "occurredAt", COUNT(*)::int AS eligible,
+          (COUNT(*) FILTER (WHERE state = 'DONE'))::int AS completed
+        FROM normalized AS event
         WHERE event."habitId" = total."habitId" AND known_as_of AND state IN ('DONE', 'MISSED')
-        ORDER BY "occurredAt" DESC, "id" DESC
+        GROUP BY "occurredAt"
+        ORDER BY "occurredAt" DESC
         LIMIT ${HABIT_RECENT_OPPORTUNITY_LIMIT}
       ) AS recent
     ) AS sample
@@ -207,7 +209,7 @@ export async function readHabitOpportunityCounts(
       lastCompletedLocalDate: habitRatingLocalDate(group.lastCompletedOpportunityKey ?? undefined, null) ?? null,
       recent: { eligible: group.recentWindowEligible ?? 0, completed: group.recentWindowCompleted ?? 0 },
       previous: { eligible: group.previousWindowEligible ?? 0, completed: group.previousWindowCompleted ?? 0 },
-      recentOpportunities: { eligible: group.recentEligible, completed: group.recentCompleted }
+      recentOpportunities: recentHabitOpportunities(group.recentGroups)
     });
   }
   return counts;

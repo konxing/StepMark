@@ -74,6 +74,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
     const dynamics = buildHabitDynamics({
       nowMs,
       total: { eligible, completed },
+      recentExecution: progress.recentExecution,
       events,
       reflections: reflections.map((row) => ({
         createdAt: row.createdAt,
