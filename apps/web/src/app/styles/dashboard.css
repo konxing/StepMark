@@ -38,6 +38,10 @@
 .ability-evidence-card .ability-current-state { display: inline-block; padding: .125rem .5rem; border-radius: 1rem; color: var(--accent); background: var(--accent-soft); }
 .ability-evidence-card .ability-state-reason { margin-top: .5rem; color: var(--muted); font-size: .875rem; }
 .ability-evidence-card .ability-next-step { margin-top: .5rem; font-size: .875rem; }
+.ability-score-value { display: inline-block; font-variant-numeric: tabular-nums; }
+.ability-weekly-change { margin-block: .75rem; padding: .75rem; background: var(--accent-soft); border-radius: .625rem; font-size: .875rem; overflow-wrap: anywhere; }
+.ability-weekly-change strong { color: var(--accent); font-variant-numeric: tabular-nums; }
+.ability-weekly-change p { margin: .5rem 0 0; line-height: 1.6; }
 .ability-next-step > span { margin-right: .375rem; color: var(--accent); font-weight: 600; }
 .habit-row-plan { display: grid; gap: .25rem; margin-block: .625rem; }
 .habit-row-plan p { margin: 0; font-size: .875rem; }

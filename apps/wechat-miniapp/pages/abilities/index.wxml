@@ -37,6 +37,7 @@
         <text wx:if="{{!item.scoreBasis && item.pendingPractice}}" class="meta">待表现验证的习惯贡献 {{item.pendingPractice}} 分</text>
         <text wx:if="{{item.lastChange}}" class="meta">最近变化 {{item.lastChange}}</text>
         <text wx:if="{{item.delta}}" class="meta">{{item.weeklyDimensions}}近 7 天对比此前 7 天（仅 {{item.weeklyTaskForms}}）：{{item.delta}} 分</text>
+        <text wx:if="{{item.weeklyMaterialNote}}" class="meta">{{item.weeklyMaterialNote}}</text>
         <text wx:else class="meta">暂无足够依据比较两周同类任务的表现</text>
         <text wx:if="{{item.taskCoverageNote}}" class="meta">{{item.taskCoverageNote}}</text>
         <view wx:if="{{item.tracks.length}}" class="ability-detail-group">

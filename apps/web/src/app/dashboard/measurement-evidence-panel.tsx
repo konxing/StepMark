@@ -39,10 +39,17 @@ function AbilityDetails({ item, onViewHabit, comparisonKey, onCompare }: {
   return (
     <article className="ability-evidence-card">
       <h3>{abilityDisplayNames[item.abilityCode]}</h3>
-      <p><strong>{track && `专项 · ${track.label} `}{formatAbilityScore(item.overallScore ?? track?.score ?? null, 2)}</strong></p>
+      <p><strong>{track && `专项 · ${track.label} `}<span className="ability-score-value">{formatAbilityScore(item.overallScore ?? track?.score ?? null, 2)}</span></strong></p>
       <small className="ability-current-state">{abilityStatusLabel(item)}</small>
       {item.scoreBasis && <small>{item.scoreBasis.conditions}</small>}
       {item.scoreBasis?.breakdown && <small>{item.scoreBasis.breakdown}</small>}
+      {item.delta.comparable && item.delta.value !== null && (
+        <div className="ability-weekly-change">
+          <strong>{item.weeklyDimensions?.length ? `${item.weeklyDimensions.join("、")} · ` : ""}同类表现 {item.delta.value > 0 ? "+" : ""}{item.delta.value.toFixed(2)} 分</strong>
+          <small>近 7 天对比此前 7 天{item.weeklyTaskForms?.length ? `（仅${item.weeklyTaskForms.join("、")}）` : ""}，未计入待验证练习贡献</small>
+          {item.weeklyMaterialNote && <p>{item.weeklyMaterialNote}</p>}
+        </div>
+      )}
       <p className="ability-state-reason">{item.note}</p>
       <p className="ability-next-step"><span>下一步</span>{item.taskCoverageNote ?? (awaitingEvidence.length
         ? `补充${awaitingEvidence.slice(0, 2).join("、")}相关的真实任务和结果。`
@@ -55,13 +62,10 @@ function AbilityDetails({ item, onViewHabit, comparisonKey, onCompare }: {
       {item.coverage.labels.length > 0 && <small>已覆盖 {item.coverage.labels.join("、")}</small>}
       {awaitingEvidence.length > 0 && <small>待覆盖 {awaitingEvidence.join("、")}</small>}
       {unavailableForecast.length > 0 && <small>{unavailableForecast.join("、")}暂未评分，尚无可核验的事前预测和独立结算来源。</small>}
-      {!item.scoreBasis && <small>{item.independentTaskCount} 个不同任务 · {item.observedDayCount} 个表现日</small>}
+      {!item.scoreBasis && <small>{item.independentTaskCount} 次任务作答 · {item.observedDayCount} 个表现日</small>}
       {item.lastPerformanceAt && <small>最近表现 {item.lastPerformanceAt.slice(0, 10)}</small>}
       {!item.scoreBasis && pendingPractice != null && pendingPractice > 0 && <small>待表现验证的习惯贡献 {pendingPractice.toFixed(2)} 分</small>}
       {item.lastChangeReason && <small>最近变化 {changeLabels[item.lastChangeReason]}</small>}
-      {item.delta.comparable && item.delta.value !== null && (
-        <small>{item.weeklyDimensions?.length ? `${item.weeklyDimensions.join("、")} · ` : ""}近 7 天对比此前 7 天{item.weeklyTaskForms?.length ? `（仅${item.weeklyTaskForms.join("、")}）` : "（同类任务）"}：{item.delta.value > 0 ? "+" : ""}{item.delta.value.toFixed(2)} 分，未计入待验证练习贡献</small>
-      )}
       </details>
       {item.tracks.length > 0 && (
         <details className="ability-card-detail">

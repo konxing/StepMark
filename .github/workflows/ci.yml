@@ -86,7 +86,7 @@ jobs:
       - name: Mini-program transport boundary and authorization regression tests
         run: node --test apps/wechat-miniapp/scripts/api-client.test.mjs apps/wechat-miniapp/scripts/assistant-stream.test.mjs
       - name: Mini-program structural and mobile layout contract checks
-        run: node --test apps/wechat-miniapp/scripts/verify-layout.test.mjs
+        run: node --test apps/wechat-miniapp/scripts/verify-layout.test.mjs apps/wechat-miniapp/scripts/ability-coverage.test.mjs
       - name: Deploy committed database migrations to clean PostgreSQL
         run: npm run db:deploy --workspace @stepmark/web
       - name: Validate migrated database connectivity and least-privilege read paths

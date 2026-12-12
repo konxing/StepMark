@@ -14,4 +14,11 @@ test("coverage advice only expands in details and never fills a missing weekly d
   assert.equal(current.delta, "");
   assert.equal(current.detailScoreText, "0.00 / 100");
   assert.equal(abilityDisplay.displayAbilities([{ ...item, taskCoverageNote }], ["expression"])[0].taskCoverageNote, undefined);
+  const weeklyMaterialNote = "同材料复练 3 次。";
+  const matched = { ...item, weeklyMaterialNote, delta: { comparable: true, value: 25 } };
+  const [available, missing] = abilityDisplay.displayAbilityDetails([matched, { ...item, weeklyMaterialNote }]);
+  assert.equal(available.delta, "+25.00");
+  assert.equal(available.weeklyMaterialNote, weeklyMaterialNote);
+  assert.equal(missing.weeklyMaterialNote, "");
+  assert.equal(abilityDisplay.displayAbilities([matched], ["expression"])[0].weeklyMaterialNote, undefined);
 });
