@@ -1,0 +1,117 @@
+{
+  "source": "habitwalk",
+  "policy": {
+    "version": "fixed-share-v1",
+    "learningRate": 8,
+    "share": 0.04,
+    "slow": 0.1,
+    "standard": 0.3,
+    "fast": 0.7
+  },
+  "participants": 40,
+  "eligible": 31,
+  "targets": 652,
+  "metrics": {
+    "last": {
+      "mae": 5.00771,
+      "bias": 0.25502,
+      "rmse": 9.1334,
+      "earlyRmse": 9.37397,
+      "lateRmse": 8.86667
+    },
+    "median": {
+      "mae": 4.6889,
+      "bias": 0.36854,
+      "rmse": 8.80558,
+      "earlyRmse": 8.7344,
+      "lateRmse": 8.79668
+    },
+    "slow": {
+      "mae": 6.26746,
+      "bias": 0.87451,
+      "rmse": 9.02776,
+      "earlyRmse": 9.18721,
+      "lateRmse": 8.81291
+    },
+    "standard": {
+      "mae": 5.12183,
+      "bias": 0.66704,
+      "rmse": 7.99185,
+      "earlyRmse": 8.21263,
+      "lateRmse": 7.71518
+    },
+    "fast": {
+      "mae": 4.92851,
+      "bias": 0.34098,
+      "rmse": 8.26356,
+      "earlyRmse": 8.48346,
+      "lateRmse": 8.00961
+    },
+    "weighted12": {
+      "mae": 6.03208,
+      "bias": 1.16756,
+      "rmse": 8.93305,
+      "earlyRmse": 9.20019,
+      "lateRmse": 8.60747
+    },
+    "combined": {
+      "mae": 4.98236,
+      "bias": 0.51616,
+      "rmse": 7.89886,
+      "earlyRmse": 8.13159,
+      "lateRmse": 7.61916
+    }
+  },
+  "comparisons": {
+    "last": {
+      "improvement": 1.234536,
+      "ci95": {
+        "low": 0.584938,
+        "high": 1.876796
+      },
+      "win": true
+    },
+    "median": {
+      "improvement": 0.906717,
+      "ci95": {
+        "low": 0.474639,
+        "high": 1.353939
+      },
+      "win": false
+    },
+    "slow": {
+      "improvement": 1.128901,
+      "ci95": {
+        "low": 0.384648,
+        "high": 1.940389
+      },
+      "win": true
+    },
+    "standard": {
+      "improvement": 0.092988,
+      "ci95": {
+        "low": -0.084327,
+        "high": 0.287034
+      },
+      "win": false
+    },
+    "fast": {
+      "improvement": 0.364695,
+      "ci95": {
+        "low": 0.066858,
+        "high": 0.662686
+      },
+      "win": false
+    },
+    "weighted12": {
+      "improvement": 1.034186,
+      "ci95": {
+        "low": 0.357572,
+        "high": 1.745817
+      },
+      "win": true
+    }
+  },
+  "stableWin": false,
+  "productionFormulaChanged": false
+}
