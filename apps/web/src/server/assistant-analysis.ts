@@ -34,7 +34,9 @@ import { groundAssistantPractice, issuePracticeProof, prepareAssistantPractice }
 import { findPracticeFeedbackEvidence } from "@/server/assistant-practice-actions";
 import { readAssistantPersonalContext } from "@/server/assistant-personal-context";
 import { readConversationContext } from "./assistant-conversation-history";
-import { completedConversationHabit, groundConversationReflectionEvent, readAssistantHabitEventContext, readPreviousConversationHabit, validatedConversationRetelling } from "./assistant-habit-event-context";
+import { completedConversationHabit, groundConversationDateCorrection, groundConversationReflectionEvent,
+  readAssistantHabitEventContext, readPreviousConversationHabit, requireHabitRecordingConsent,
+  validatedConversationRetelling } from "./assistant-habit-event-context";
 import { PendingHabitCreation, readPendingHabitCreationContext, recoverHabitCreationHistory, waitForPendingHabitCreation, waitForPreviousHabitFeedback } from "./assistant-conversation-dependency";
 
 import type { AssistantRequest } from "./assistant-request";
@@ -124,8 +126,10 @@ export async function analyzeAssistantRequest(db: PrismaClient, ownerId: string,
       });
       const retelling = validatedConversationRetelling(body.message, previousHabit, habitEvents);
       await waitForPendingHabitCreation(db, ownerId, contextualBody, proposal.plan, habits);
-      const allowed = groundConversationReflectionEvent(authorizeAssistantCommand(proposal.plan, body.message, habits, history,
+      const grounded = groundConversationReflectionEvent(authorizeAssistantCommand(proposal.plan, body.message, habits, history,
         completedConversationHabit(habitEvents)), habitEvents);
+      const allowed = requireHabitRecordingConsent(groundConversationDateCorrection(
+        grounded, proposal.plan, body.message, previousHabit, habitEvents), body.recordGrowthEvidence === true, body.message);
       const retainRetelling = retelling &&
         ["chat", "clarify", "record_opportunity", "record_reflection"].includes(proposal.plan.intent) &&
         (!proposal.plan.habitId || proposal.plan.habitId === previousHabit?.id) &&

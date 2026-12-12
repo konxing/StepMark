@@ -49,7 +49,9 @@ export const commandSchema = z
 export type ParsedAssistantCommand = z.infer<typeof commandSchema>;
 export type SafeAssistantCommand = ParsedAssistantCommand & { target: OwnedHabit | null;
   /** Server-verified completion from the immediately preceding conversation turn. */
-  reflectionEvent?: { id: string; day: string } };
+  reflectionEvent?: { id: string; day: string };
+  /** Internal proof. A date-only correction must preserve this event and time slot. */
+  dateCorrection?: { id: string; key: string; revision: number } };
 const question = /[?？]|(?:是不是|能不能|怎么做|如何|为什么|要不要)/u;
 const createWords = /(创建|添加|建立|养成|培养|开始坚持|帮我制定|我想每天|我打算每天|我想每周)/u;
 const deferHabitCreation = /(?:不要|别|不用|不必|先别|暂不)(?:现在|立即|马上)?(?:创建|建立|添加|保存)|(?:确认|同意)(?:之后|以后|后)?再(?:创建|建立|添加|保存)|(?:先|只)(?:给|列出?|展示|重述|说说|整理).{0,12}(?:提案|建议|方案)/u;

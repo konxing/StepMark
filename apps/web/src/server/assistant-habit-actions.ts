@@ -138,11 +138,26 @@ async function recordOpportunity(
   const day = assistantObservedDay(localDate, command);
   const eligible = command.status !== "no_cue";
   const completed = command.status === "done";
-  const opportunityKey = conversationalOpportunityKey(day, message);
+  const proof = command.dateCorrection;
+  const opportunityKey = proof
+    ? proof.key.replace(/\d{4}-\d{2}-\d{2}/u, day)
+    : conversationalOpportunityKey(day, message);
   const where = { habitId_opportunityKey: { habitId: habit.id, opportunityKey } };
   let existing = await tx.habitEvent.findUnique({ where, include: { reflection: { select: { id: true } } } });
   let key = opportunityKey;
   let refined = false;
+  if (proof) {
+    const source = await tx.habitEvent.findFirst({ where: {
+      id: proof.id, habitId, revision: proof.revision, opportunityKey: proof.key,
+      eligible: true, completed: true, habit: { userId, archivedAt: null }
+    }, include: { reflection: { select: { id: true } } } });
+    if (!source || (existing && existing.id !== source.id)) return {
+      reply: "原记录已变化，或更正日期已有另一条记录。请确认具体是哪一次。",
+      change: null, progress: null, actionStatus: "needs_clarification"
+    };
+    existing = source;
+    refined = proof.key !== key;
+  }
   if (!existing || statesAdditionalOpportunity(message) ||
       (command.eventId && command.eventId !== existing.id && refersToExistingOpportunity(message))) {
     const candidates = await tx.habitEvent.findMany({ where: { habitId: habit.id,

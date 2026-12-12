@@ -4,7 +4,8 @@ import type { Prisma, PrismaClient } from "../src/generated/prisma/client";
 import type { AssistantHistory } from "@stepmark/contracts";
 import { authorizeAssistantCommand, verifiedInitiationEvidence, type ParsedAssistantCommand } from "../src/server/assistant-command";
 import { completedConversationHabit, groundConversationReflectionEvent, readAssistantHabitEventContext,
-  readPreviousConversationHabit, validatedConversationRetelling } from "../src/server/assistant-habit-event-context";
+  groundConversationDateCorrection, requireHabitRecordingConsent, readPreviousConversationHabit,
+  validatedConversationRetelling } from "../src/server/assistant-habit-event-context";
 import { canEnrichUnscoredConversationReflection, executeAssistantHabitAction } from "../src/server/assistant-habit-actions";
 
 const owner = "00000000-0000-4000-8000-000000000001";
@@ -104,6 +105,8 @@ test("a verified same-occurrence retelling is read-only and only its server-mark
   assert.equal(acknowledgement.change, null);
   assert.deepEqual(acknowledgement.habitContext, { habitId: habit.id, habitTitle: habit.title, eventId });
   assert.ok(validatedConversationRetelling("补充的是同一次，并非另一次。", previous, [event]));
+  assert.ok(validatedConversationRetelling("刚才说的是同一次", previous, [event]));
+  assert.equal(validatedConversationRetelling("刚才说的是同一次，今天又做了一次", previous, [event]), undefined);
   for (const message of ["上午又做了一次。", "刚说的就是昨天下午那一次，不是又做了一次。",
     "刚才日期说错了，是昨天上午做的，不是今天上午。", "上午同一次，不是又做了一次，现在开始得很自然。",
     "上午同一次，不是又做了一次，其实没有做。", "下午那一次，不是又做了一次。"])
@@ -192,4 +195,41 @@ test("an authorized ungraded feeling replaces only an unscored event slot and a 
   assert.equal(created.length, before);
   assert.equal(repeat?.change, null);
   assert.equal(repeat?.habitContext?.eventId, eventId);
+});
+
+test("a date-only amendment cannot select a different occurrence or invent a completion", async () => {
+  const update = { ...proposal, intent: "record_opportunity" as const, status: "done" as const,
+    eventId, opportunityRelation: "correct" as const, initiationLevel: null, quote: null };
+  const text = "其实是昨天";
+  const previous = { ...habit, eventId };
+  const today = { ...event, opportunityKey: "session:2026-12-08:morning" };
+  const command = authorizeAssistantCommand(update, text, [habit], history);
+  assert.equal(command.intent, "clarify", "a bare proposal is never proof");
+  const resolve = (events: typeof today[], prior = previous, message = text) =>
+    groundConversationDateCorrection(command, update, message, prior, events);
+  assert.equal(resolve([today]).intent, "record_opportunity");
+  assert.equal(resolve([today]).eventId, eventId);
+  assert.equal(resolve([today]).when, "yesterday");
+  for (const events of [[], [{ ...today, completed: false }], [{ ...today, eligible: false }],
+    [{ ...today, habitId: owner }], [{ ...today, id: owner }]]) {
+    assert.equal(resolve(events).intent, "clarify");
+  }
+  assert.equal(resolve([today], { ...previous, eventId: owner }).intent, "clarify");
+  assert.equal(resolve([today], previous, "其实是昨天？").intent, "clarify");
+  assert.equal(resolve([today], previous, "其实是昨天或今天").intent, "clarify");
+  const correction = resolve([today]);
+  for (const action of [correction, authorizeAssistantCommand(proposal, message, [habit], history)]) {
+    assert.equal(requireHabitRecordingConsent(action, false, text).intent, "clarify");
+    assert.equal(requireHabitRecordingConsent(action, true, "不要记录").intent, "clarify");
+    assert.equal(requireHabitRecordingConsent(action, true, text), action);
+  }
+  for (const [source, destination] of [[null, null], [today, { ...event, id: owner }]]) {
+    const tx = { habit: { findFirst: async () => habit }, habitEvent: {
+      findUnique: async () => destination, findFirst: async () => source
+    } } as unknown as Prisma.TransactionClient;
+    const result = await executeAssistantHabitAction({ tx, userId: owner, localDate: "2026-12-08",
+      message: text, command: correction, model: "fixture" });
+    assert.equal(result?.actionStatus, "needs_clarification");
+    assert.equal(result?.change, null);
+  }
 });

@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { conversationalOpportunityKey, observationDay, recentHabitContext, type OwnedHabit, type SafeAssistantCommand } from "./assistant-command";
+import { conversationalOpportunityKey, observationDay, recentHabitContext, type OwnedHabit, type ParsedAssistantCommand, type SafeAssistantCommand } from "./assistant-command";
 import type { AssistantHistory } from "@stepmark/contracts";
 import { isOpportunityCorrection } from "./assistant-opportunity-identity";
 import type { AssistantRequest } from "./assistant-request";
@@ -43,8 +43,9 @@ export type AssistantHabitEventContext = {
  * requires both the exact committed prior receipt and this turn's owned event. */
 export function validatedConversationRetelling(message: string,
   previous: (OwnedHabit & { eventId?: string }) | undefined, events: readonly AssistantHabitEventContext[]) {
+  const simple = /^(?:我)?(?:刚才|刚刚|刚)(?:说|讲|提到)的(?:就)?是同一次[。！!]?$/.test(message.trim());
   if (!previous?.eventId || !/(?:同一(?:次|件)|那一次|那次|刚说的|刚才那)/u.test(message) ||
-      !/(?:不是|并非|没有|没)(?:又|另|再|新增|新的?)[^，,。！？!?；;]{0,10}(?:一次|做|完成)/u.test(message) ||
+      (!simple && !/(?:不是|并非|没有|没)(?:又|另|再|新增|新的?)[^，,。！？!?；;]{0,10}(?:一次|做|完成)/u.test(message)) ||
       isOpportunityCorrection(message) ||
       /\d{4}-\d{2}-\d{2}|天|日|周|月|号|时间|感觉|感受|开始|启动|自然|顺手|提醒|犹豫|刻意|没(?:有)?(?:做|完成)|未(?:做|完成)|(?:并非|不是)(?:做|完成)|创建|建立|添加|目标|评分|评估|删除|取消|归档|如果|假如|[？?]/u.test(message)) return;
   const matching = events.filter(event => event.id === previous.eventId && event.habitId === previous.id && event.eligible && event.completed);
@@ -59,6 +60,34 @@ export function validatedConversationRetelling(message: string,
   return { reply, analysisNotice: reply, analysisIntent: "chat" as const, change: null, progress: null,
     conversationHabitContextSource: "validated_retelling" as const,
     habitContext: { habitId: previous.id, habitTitle: previous.title, eventId: event.id } };
+}
+
+/** A short date correction supplies no new outcome. Only a committed, still-completed
+ * event referenced by the previous conversation can supply it. */
+export function groundConversationDateCorrection(command: SafeAssistantCommand, candidate: ParsedAssistantCommand,
+  message: string, previous: (OwnedHabit & { eventId?: string }) | undefined,
+  events: readonly AssistantHabitEventContext[]): SafeAssistantCommand {
+  const day = /^(?:其实|实际|更正一下[，,]?)是(昨天|今天)[。！!]?$/u.exec(message.trim())?.[1];
+  if (!day) return command;
+  const matching = events.filter(item => item.habitId === previous?.id && item.id === previous?.eventId &&
+    item.completed && item.eligible && /^(?:daily|session):\d{4}-\d{2}-\d{2}(?::|$)/u.test(item.opportunityKey));
+  const event = matching[0];
+  if (!previous || !event || matching.length !== 1 || (candidate.habitId && candidate.habitId !== previous.id) ||
+      (candidate.eventId && candidate.eventId !== event.id) || (candidate.status && candidate.status !== "done") ||
+      !["chat", "clarify", "record_opportunity"].includes(candidate.intent)) {
+    return { ...command, intent: "clarify", target: null, reply: "你想更正哪项习惯的哪一次记录？" };
+  }
+  return { ...command, intent: "record_opportunity", target: previous, habitId: previous.id,
+    eventId: event.id, opportunityRelation: "correct", status: "done", when: day === "昨天" ? "yesterday" : "today",
+    occurredOn: null, quote: null, initiationLevel: null, reply: "", requestRefit: false,
+    dateCorrection: { id: event.id, key: event.opportunityKey, revision: event.revision } };
+}
+
+export function requireHabitRecordingConsent(command: SafeAssistantCommand, enabled: boolean, message: string): SafeAssistantCommand {
+  if (command.intent !== "record_opportunity" && command.intent !== "record_reflection") return command;
+  if (enabled && !/(?:不要|别|不用|无需|不许|不想|不希望)(?:(?:帮|为|给)我)?(?:记录|记下|保存|存档)/u.test(message)) return command;
+  return { ...command, intent: "clarify", target: null, requestRefit: false,
+    reply: enabled ? "已按你的要求跳过这次习惯记录。" : "本次没有开启成长证据记录，未保存习惯执行或感受。" };
 }
 
 /** Bounded owned events for the stated day, plus an exact prior-turn completion. */
@@ -84,8 +113,8 @@ export async function readAssistantHabitEventContext(
     habit: { userId, archivedAt: null }, habitId: target[0]!.id,
     ...(isOpportunityCorrection(message) ? {} : {
       OR: [{ opportunityKey: `daily:${day}` }, { opportunityKey: { startsWith: `session:${day}:` } },
-        ...(followsUndatedReply ? [{ context: { path: ["sourceQuote"], equals: previousUser! } },
-          ...(previousEventId ? [{ id: previousEventId }] : [])] : [])]
+        ...(followsUndatedReply ? [{ context: { path: ["sourceQuote"], equals: previousUser! } }] : []),
+        ...(previousEventId && (followsUndatedReply || /同一次|那一次/u.test(message)) ? [{ id: previousEventId }] : [])]
     })
   }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 12,
   select: { id:true, habitId:true, opportunityKey:true, revision:true, eligible:true, completed:true, context:true } });
