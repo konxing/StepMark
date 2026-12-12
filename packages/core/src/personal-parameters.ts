@@ -6,7 +6,7 @@ function validateEstimate(estimate: ParameterEstimate): void {
     !Number.isFinite(estimate.mean) ||
     !Number.isFinite(estimate.sd) ||
     estimate.sd <= 0 ||
-    !Number.isInteger(estimate.count) ||
+    !Number.isSafeInteger(estimate.count) ||
     estimate.count < 0
   ) {
     throw new RangeError("invalid parameter estimate");
@@ -14,21 +14,24 @@ function validateEstimate(estimate: ParameterEstimate): void {
 }
 
 function combine(estimates: readonly ParameterEstimate[]): ParameterEstimate {
-  if (estimates.length === 0) throw new RangeError("cannot combine empty estimates");
-  for (const estimate of estimates) validateEstimate(estimate);
-  const totalCount = estimates.reduce((sum, estimate) => sum + estimate.count, 0);
-  if (totalCount === 0) return estimates[0]!;
-  const precisionOf = (estimate: ParameterEstimate) =>
-    estimate.count === 0 ? 0 : 1 / estimate.sd ** 2;
-  const precision = estimates.reduce((sum, estimate) => sum + precisionOf(estimate), 0);
-  const mean =
-    estimates.reduce((sum, estimate) => sum + precisionOf(estimate) * estimate.mean, 0) / precision;
-  const variance =
-    estimates.reduce(
-      (sum, estimate) => sum + precisionOf(estimate) * (estimate.mean - mean) ** 2,
-      0
-    ) / precision;
-  return { mean, sd: Math.sqrt(variance + 1 / precision), count: totalCount };
+  const observed = estimates.filter((estimate) => estimate.count > 0);
+  if (observed.length === 0) return estimates[0]!;
+  // Scale all precisions by the smallest SD squared before normalizing.
+  // The largest term is then 1, even when directly squaring sd would overflow.
+  const unit = observed.reduce((min, estimate) => Math.min(min, estimate.sd), Infinity);
+  const precisionOf = (estimate: ParameterEstimate) => (unit / estimate.sd) ** 2;
+  const precision = observed.reduce((sum, estimate) => sum + precisionOf(estimate), 0);
+  const mean = observed.reduce(
+    (sum, estimate) => sum + (precisionOf(estimate) / precision) * estimate.mean,
+    0
+  );
+  let sd = unit / Math.sqrt(precision);
+  for (const estimate of observed) {
+    sd = Math.hypot(sd, Math.sqrt(precisionOf(estimate) / precision) * (estimate.mean - mean));
+  }
+  const result = { mean, sd, count: observed.reduce((sum, estimate) => sum + estimate.count, 0) };
+  validateEstimate(result);
+  return result;
 }
 
 export type EvidenceWeightClass = "conservative" | "balanced" | "personal";
@@ -46,6 +49,7 @@ const SUBJECT_K: Record<EvidenceWeightClass, number> = {
   personal: 3
 };
 const USER_K = 12;
+const MIN_GLOBAL_SHARE = 0.2;
 
 /**
  * Precision-weighted three-level prior: registry prior, the user's other habits,
@@ -77,9 +81,8 @@ export function resolveShrinkagePrior(input: {
   const rawSubject = subjectEstimate
     ? Math.min(1, subjectEstimate.count / (subjectEstimate.count + k))
     : 0;
-  // Allocate the non-global share by relative evidence; the global prior keeps
-  // at least 20% as a conservative policy floor, not an estimated empirical law.
-  const personalShare = Math.min(0.8, rawUser + rawSubject);
+  // First allocate by evidence, before accounting for each layer's precision.
+  const personalShare = Math.min(1 - MIN_GLOBAL_SHARE, rawUser + rawSubject);
   const scale = rawUser + rawSubject > 0 ? personalShare / (rawUser + rawSubject) : 0;
   const userWeight = rawUser * scale;
   const subjectWeight = rawSubject * scale;
@@ -92,23 +95,39 @@ export function resolveShrinkagePrior(input: {
   if (subjectEstimate && subjectWeight > 0)
     components.push({ ...subjectEstimate, weight: subjectWeight, source: "subject" });
 
-  const precision = components.reduce((sum, part) => sum + part.weight / part.sd ** 2, 0);
-  const mean =
-    components.reduce((sum, part) => sum + (part.weight / part.sd ** 2) * part.mean, 0) / precision;
-  const variance =
-    components.reduce(
-      (sum, part) => sum + (part.weight / part.sd ** 2) * (part.mean - mean) ** 2,
-      0
-    ) / precision;
-  const weights = {
-    global: globalWeight,
-    user: userWeight,
-    subject: subjectWeight
-  } as Record<ShrinkageLayer, number>;
+  // Apply the 20% policy floor to the actual influence on the mean. Otherwise
+  // precise personal estimates can all but erase a nominal 20% global share.
+  const weights = { global: 0, user: 0, subject: 0 };
+  const unit = Math.min(...components.map((part) => part.sd));
+  for (const part of components) weights[part.source] = part.weight * (unit / part.sd) ** 2;
+  const personal = weights.user + weights.subject;
+  const total = weights.global + personal;
+  const limited = weights.global / total < MIN_GLOBAL_SHARE;
+  weights.global = limited ? MIN_GLOBAL_SHARE : weights.global / total;
+  for (const key of ["user", "subject"] as const) {
+    weights[key] = limited
+      ? (1 - MIN_GLOBAL_SHARE) * (weights[key] / personal)
+      : weights[key] / total;
+  }
+  const mean = components.reduce((sum, part) => sum + weights[part.source] * part.mean, 0);
+  // Sum of within-layer variances under normalized precision shares is
+  // unit² / total. Under the floor, normalize the personal part separately.
+  let sd = limited
+    ? Math.hypot(
+        Math.sqrt(MIN_GLOBAL_SHARE) * globalPrior.sd,
+        unit * Math.sqrt(((1 - MIN_GLOBAL_SHARE) * personalShare) / personal)
+      )
+    : unit / Math.sqrt(total);
+  for (const part of components) {
+    sd = Math.hypot(sd, Math.sqrt(weights[part.source]) * (part.mean - mean));
+  }
+  if (!Number.isFinite(mean) || !Number.isFinite(sd) || sd <= 0) {
+    throw new RangeError("invalid combined prior");
+  }
   const layers: ShrinkageLayer[] = ["global", "user", "subject"];
   const source = layers.reduce(
     (best, layer) => (weights[layer] > weights[best] ? layer : best),
     "global" as ShrinkageLayer
   );
-  return { mean, sd: Math.sqrt(variance + 1 / precision), weights, source };
+  return { mean, sd, weights, source };
 }

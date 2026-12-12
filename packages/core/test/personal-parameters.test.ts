@@ -109,6 +109,70 @@ test("equally precise parameter estimates get equal weight despite different sam
   assert.ok(Math.abs(result.mean - 0.3) < 1e-12);
 });
 
+test("the global prior keeps at least a fifth of the fitted mean after precision weighting", async () => {
+  const { resolveShrinkagePrior } = await import("../src/personal-parameters.js");
+  const globalPrior = { mean: 0.1, sd: 0.15 };
+  const user = { mean: 0.2, sd: 0.04, count: 40 };
+  const result = resolveShrinkagePrior({
+    globalPrior,
+    userEstimates: [user],
+    subjectEstimate: null
+  });
+  assert.ok(
+    Math.abs(result.mean - 0.18) < 1e-12,
+    `global contribution fell below 20% at ${result.mean}`
+  );
+  assert.deepEqual(result.weights, { global: 0.2, user: 0.8, subject: 0 });
+  // Within-layer variance and disagreement must use the same effective mixture.
+  const variance = 0.2 * (0.15 ** 2 + 0.08 ** 2) + 0.8 * (0.04 ** 2 + 0.02 ** 2);
+  assert.ok(Math.abs(result.sd ** 2 - variance) < 1e-12);
+});
+
+test("reported shares and source explain the actual prior even when precision reverses the ranking", async () => {
+  const { resolveShrinkagePrior } = await import("../src/personal-parameters.js");
+  const globalPrior = { mean: 0.1, sd: 0.15 };
+  const user = { mean: 0.2, sd: 0.04, count: 2 };
+  const result = resolveShrinkagePrior({
+    globalPrior,
+    userEstimates: [user],
+    subjectEstimate: null
+  });
+  // Nominal shares are 6:1, then precision changes their relative influence.
+  const expectedGlobal = 6 / 0.15 ** 2 / (6 / 0.15 ** 2 + 1 / 0.04 ** 2);
+  assert.ok(Math.abs(result.weights.global - expectedGlobal) < 1e-12);
+  assert.ok(
+    Math.abs(result.mean - (0.1 * result.weights.global + 0.2 * result.weights.user)) < 1e-12
+  );
+  assert.equal(result.source, "user");
+});
+
+test("the floor preserves the relative precision of the two personal layers", async () => {
+  const { resolveShrinkagePrior } = await import("../src/personal-parameters.js");
+  const result = resolveShrinkagePrior({
+    globalPrior: { mean: 0.1, sd: 0.15 },
+    userEstimates: [{ mean: 0.2, sd: 0.04, count: 12 }],
+    subjectEstimate: { mean: 0.3, sd: 0.02, count: 8 }
+  });
+  assert.ok(Math.abs(result.weights.user - 0.16) < 1e-12);
+  assert.ok(Math.abs(result.weights.subject - 0.64) < 1e-12);
+  assert.ok(Math.abs(result.mean - (0.2 * 0.1 + 0.16 * 0.2 + 0.64 * 0.3)) < 1e-12);
+  assert.equal(result.source, "subject");
+});
+
+test("extreme positive uncertainties cannot produce non-finite fitted priors", async () => {
+  const { resolveShrinkagePrior } = await import("../src/personal-parameters.js");
+  for (const sd of [Number.MIN_VALUE, 1e-200, 1e200, Number.MAX_VALUE]) {
+    const result = resolveShrinkagePrior({
+      globalPrior: { mean: 0.1, sd: 0.15 },
+      userEstimates: [{ mean: 0.2, sd, count: 40 }],
+      subjectEstimate: null
+    });
+    assert.ok(Number.isFinite(result.mean) && result.mean >= 0.1 && result.mean <= 0.18 + 1e-12);
+    assert.ok(Number.isFinite(result.sd) && result.sd > 0);
+    assert.ok(result.weights.global >= 0.2);
+  }
+});
+
 test("ability volatility study stays research-only and requires calibrated comparable evidence", async () => {
   const { studyAbilityVolatility } = await import("../src/research-ability-parameters.js");
   const DAY = 86_400_000;
