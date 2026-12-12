@@ -55,10 +55,18 @@ test("offline review rejects unsupported performance and clipped independence cl
   assert.deepEqual(await assess(actual + "。明天如果" + excerpt + "，就继续测量。"), []);
   contribution = excerpt = assistanceEvidence = "我独立完成了这项任务。";
   assert.deepEqual(await assess(contribution), []);
+  contribution = excerpt = assistanceEvidence = "我今天独立完成了这项任务。";
+  assert.deepEqual(await assess(contribution), []);
   contribution = excerpt = actual;
   assistance = "ai_assisted";
   assistanceEvidence = "使用 AI 辅助";
   assert.deepEqual(await assess("我没有使用 AI 辅助。" + actual), []);
+  assistanceEvidence = "使用 ChatGPT 辅助";
+  assert.deepEqual(await assess("我没有" + assistanceEvidence + "。" + actual), []);
+  assistance = "tool_assisted";
+  assistanceEvidence = "借助了工具";
+  assert.deepEqual(await assess("我并未" + assistanceEvidence + "。" + actual), []);
+  assert.deepEqual(await assess("我确实" + assistanceEvidence + "。" + actual), [0]);
 });
 
 test("offline production review replays all nine untouched batch-002 provider responses", async (t) => {

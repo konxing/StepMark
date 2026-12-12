@@ -115,7 +115,7 @@ export function canGroundWorkEvidence(message: string): boolean {
 
 /** Review excerpts can span equations and several clauses. Check the surrounding
  * words too, since a literal substring can omit a plan or denial of authorship. */
-export function attributableExcerpt(text: string, quote: string, role: "support" | "contribution" | "independent" | "ai_assisted") {
+export function attributableExcerpt(text: string, quote: string, role: "support" | "contribution" | "independent" | "ai_assisted" | "tool_assisted") {
   const start = text.indexOf(quote);
   if (start < 0 || !canGroundWorkEvidence(quote)) return false;
   const prefix = text.slice(0, start).split(/[。！？!?\r\n；;，,]/u).at(-1) ?? "";
@@ -124,14 +124,22 @@ export function attributableExcerpt(text: string, quote: string, role: "support"
   if (/^(?:我|本人|I\b)/iu.test(quote) && insideQuotation(text, start)) return false;
   if (role === "support") return true;
   if (role === "ai_assisted") return !deniesAiAssistance(clause);
+  if (role === "tool_assisted") {
+    return !/(?:没有|没|未曾|并未|从未|不曾|未|不)\s*(?:使用|用|借助|利用|靠|通过|依赖)|\b(?:without|did(?:n't| not) use)\b/iu.test(clause);
+  }
   if (role === "independent") {
     return !/(?:不是|并非|没有|没能|无法|不能|不算|并未|不由|未曾|未|不)\s*(?:由|靠)?(?:我|本人)?(?:独立|独自|自行|自己|亲自)|\bnot (?:independently|on my own|by myself)\b/iu.test(clause);
   }
   return !delegatedAction.test(clause) && !/(?:并非|不是|不由)(?:由)?(?:我|本人)|(?:我|本人)(?:没有|并未|未曾)(?:完成|执行|判断|推导|比较|验证|核对)/u.test(clause);
 }
 
+export const aiAssistanceMarker = /\b(?:ai|llm|chatgpt|claude|deepseek|copilot|codex)\b|大模型|智能助手|人工智能/iu;
+const denialBeforeAi = /(?:没有|没|未曾|并未|从未|不曾|未|不)\s*(?:(?:使用|用|借助|让|请|依赖)(?:了|过)?)?\s*$|\b(?:without(?: using)?|did(?:n't| not) use)\s*$/iu;
+const denialAfterAi = /^\s*(?:并未|没有|未曾|从未|没)(?:提供)?(?:协助|帮助|辅助|协作)/iu;
+
 export function deniesAiAssistance(clause: string) {
-  return /(?:没有|没|未曾|并未|从未|不曾|未|不)(?:使用|用|借助|让|请)?\s*(?:AI\b|大模型|智能助手|人工智能)|(?:AI\b|大模型|智能助手|人工智能)\s*(?:并未|没有|未曾|从未|没)(?:提供)?(?:协助|帮助|辅助|协作)/iu.test(clause);
+  const split = clause.split(aiAssistanceMarker);
+  return split.some((part, i) => i > 0 && (denialBeforeAi.test(split[i - 1]!) || denialAfterAi.test(part)));
 }
 
 /** Exact source and safety checks. How excerpts relate to past events is a proposal. */

@@ -10,7 +10,7 @@ import { sha256Text } from "./evidence-trace";
 import {
   practiceEventHistory, readHabitAbilityLinks, readHabitPracticeContext, readOwnerPracticeAbilityCodes, type HabitPracticeContext
 } from "./habit-training-evidence";
-import { attributableExcerpt, canGroundWorkEvidence, groundedWorkSource, REPORTED_WORK_RUBRICS } from "./work-evidence";
+import { aiAssistanceMarker, attributableExcerpt, canGroundWorkEvidence, groundedWorkSource, REPORTED_WORK_RUBRICS } from "./work-evidence";
 import { readGrowthAssessmentAttribution, readGrowthMetadata } from "./work-evidence-context";
 import { workEvidenceAssessmentRevision } from "./work-evidence-assessment-revision";
 import { naturalWorkEpisodeKey } from "./work-evidence-identity";
@@ -137,11 +137,11 @@ const hypothesisInstructions = `For each thinking/hypothesis_testing item ONLY, 
 For each of hypothesis (who proposed the testable explanation), comparison (who designed and actually performed the control/check), and conclusion (who drew the result), actor is user/ai/other/unknown and excerpt is an exact saved quote showing that person's concrete action. Do not treat "I did it myself", "independent", completion or possession of an answer as proof of these three separate roles. When a role is not clear use unknown and null rather than guessing, and level must be null.
 aiRole is none/reasoning/wording_afterwards/unknown, with an exact aiRoleEvidence quote or null. AI proposing a hypothesis, designing a control or drawing a conclusion is reasoning assistance; a user's real replication can be assessed as ai_assisted but cannot establish independent hypothesis generation. If the user proposed the hypothesis, designed and performed the comparison, and drew the conclusion before AI ONLY polished the wording afterwards, use wording_afterwards and assistance independent for the reasoning task, retaining the exact chronology and restricted AI role as evidence. An unspecified AI contribution stays unknown and unscored. Do not erase the user's stated uncertainty. For an assessable hypothesis_testing item, contribution must copy that item's hypothesisAttribution.comparison.excerpt verbatim, and support must include the same exact excerpt. Do not summarize or paraphrase the contribution. These extra fields do not apply to other subdimensions.`;
 
-const summaryOnly = /^(?:(?:我|本人|自己|今天|昨天|前天|刚才|已经|这次|刚刚)\s*)*(?:(?:完成|做好|做完|做|写完|复盘|练习|打卡|读完|阅读|检查|验证|对比|提交|交付)(?:了|完了|过|好)?\s*)+(?:[\s\p{P}]*$|[^，。；:：]{0,12}$)/u;
+const summaryOnly = /^(?:(?:我|本人|自己|今天|昨天|前天|刚才|已经|这次|刚刚|独立|独自|自行|亲自)\s*)*(?:(?:完成|做|写完|复盘|练习|打卡|读完|阅读|检查|验证|对比|提交|交付)(?:了|完了?|过|好了?)?\s*)+(?:[\s\p{P}]*$|[^，。；:：]{0,12}$)/u;
 const assistanceMarkers: Record<z.output<typeof assistance>, RegExp> = {
   independent: /独立|独自|自行|没有借助|没用.{0,8}(?:AI|工具|帮忙)|没让.{0,8}(?:AI|帮忙)|自己|亲自|\b(?:independently|on my own|myself|without assistance)\b/iu,
   tool_assisted: /借助|利用|用|工具|脚本|软件|\b(?:with|using|tool|software)\b/iu,
-  ai_assisted: /\b(?:ai|llm|chatgpt|claude|deepseek|copilot|codex)\b|大模型|智能助手|人工智能/iu
+  ai_assisted: aiAssistanceMarker
 };
 const retryableProviderErrors = new Set([
   "AI_PROVIDER_NOT_CONFIGURED", "AI_TIMEOUT", "AI_CONNECTION_FAILED", "AI_DNS_FAILED", "AI_CONNECTION_REFUSED",
@@ -154,7 +154,7 @@ export function naturalAssessmentRetryDelay(error: unknown) {
 }
 
 function groundedExcerpt(text: string, quote: string, role: "contribution" | "support" = "support"): boolean {
-  const description = quote.replace(/^(我|本人)?(?:独立|独自|自行|亲自)/u, "$1").replace(/[。！？!?；;.]+$/u, "");
+  const description = quote.replace(/[。！？!?；;.]+$/u, "");
   return !summaryOnly.test(description) && attributableExcerpt(text, quote, role);
 }
 
@@ -318,8 +318,7 @@ export async function reviewNaturalAbilityAssessment(
       }
       const assistanceGrounded = hypothesisReview || (statedAssistance !== null
         ? statedAssistance === item.assistance : assistanceMarkers[item.assistance].test(item.assistanceEvidence) &&
-          fragments.some(fragment => attributableExcerpt(fragment, item.assistanceEvidence,
-            item.assistance === "tool_assisted" ? "support" : item.assistance)));
+          fragments.some(fragment => attributableExcerpt(fragment, item.assistanceEvidence, item.assistance)));
       if (!saved(item.assistanceEvidence) || !assistanceGrounded) {
         noticeCode = "ungrounded_assistance"; return [];
       }
