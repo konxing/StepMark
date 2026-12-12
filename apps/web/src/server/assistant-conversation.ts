@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { acquireAiAdmission } from "./ai-admission";
 import { callAiTextStream, resolveAiProvider } from "./ai-gateway";
+import { conversationAdvice } from "./assistant-advice";
 import { assistantRequestFingerprint, type AssistantRequest } from "./assistant-request";
 import { projectAssistantReceipt, requireMatchingAssistantRequest } from "./assistant-receipt";
 import { safeAiErrorCode } from "./ai-network";
@@ -193,7 +194,11 @@ export async function conversationResponse(db: PrismaClient, userId: string, bod
     return stored.result;
   }
   if (!body.stream) {
-    try { return NextResponse.json(await save(await callAiTextStream(config, { messages, signal: completionSignal, admission: permit.admission, onText() {} }))); }
+    try {
+      const advice = conversationAdvice(() => {});
+      await callAiTextStream(config, { messages, signal: completionSignal, admission: permit.admission, onText: advice.write });
+      return NextResponse.json(await save(advice.finish()));
+    }
     finally { await permit.release(); }
   }
   const encoder = new TextEncoder();
@@ -202,8 +207,9 @@ export async function conversationResponse(db: PrismaClient, userId: string, bod
     let partial = "";
     const emit = (event: string, data: unknown) => { if (connected && !completionSignal.aborted) controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)); };
     try {
-      const reply = await callAiTextStream(config, { messages, signal: completionSignal, admission: permit.admission, onText: text => { partial += text; emit("delta", { text }); } });
-      emit("complete", await save(reply));
+      const advice = conversationAdvice(text => { partial += text; emit("delta", { text }); });
+      await callAiTextStream(config, { messages, signal: completionSignal, admission: permit.admission, onText: advice.write });
+      emit("complete", await save(advice.finish()));
     } catch (error) {
       if (completionSignal.aborted && partial.trim()) await save(partial, false).catch(() => {});
       emit("error", { code: safeAiErrorCode(error) ?? "ASSISTANT_UNAVAILABLE" });

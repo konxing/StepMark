@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readAiTextStream } from "../src/server/ai-gateway";
+import { conversationAdvice } from "../src/server/assistant-advice";
 
 const event = (content:string,finish_reason:string|null=null) => `data: ${JSON.stringify({choices:[{delta:{content},finish_reason}]})}\n\n`;
 function response(text:string, width=7) {
@@ -28,4 +29,20 @@ test("token limits, filtered replies and broken connections never become complet
 
 test("provider stream size remains bounded even with unfinished SSE lines", async () => {
   await assert.rejects(readAiTextStream(response("data: "+"x".repeat(500001),65536),()=>{}),/AI_RESPONSE_TOO_LARGE/u);
+});
+
+test("a split provider promise never appears as a saved receipt, even in a partial stream", async () => {
+  const chunks: string[] = [];
+  const advice = conversationAdvice(text => chunks.push(text));
+  await readAiTextStream(response(event("记好") + event("了。已帮你保") + event("存这次记录。") +
+    event("下次可以先写两种解释。") + event("我已经记下了", "stop")), advice.write);
+  assert.doesNotMatch(chunks.join(""), /记好|保存|记下/u);
+  assert.equal(advice.finish(), "下次可以先写两种解释。");
+  assert.equal(chunks.join(""), "下次可以先写两种解释。");
+  const only = conversationAdvice(() => {});
+  only.write("已经帮你记录好了！");
+  assert.match(only.finish(), /回执/u);
+  const plain = conversationAdvice(() => {});
+  plain.write("可以先保存草稿。\n\n再核对假设。");
+  assert.equal(plain.finish(), "可以先保存草稿。\n\n再核对假设。");
 });

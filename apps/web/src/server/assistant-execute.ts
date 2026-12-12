@@ -1,3 +1,4 @@
+import { conversationAdvice } from "./assistant-advice";
 import type { HabitExecutionClock } from "./habit-execution-calendar";
 import type { Prisma } from "@/generated/prisma/client";
 import {
@@ -87,10 +88,9 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
   }
   const hasWorkEvidence = workEvidence.length > 0 || Boolean(args.growthEvidence?.changes.length);
   const hasGoalAction = goalAction !== null && goalAction.op !== "none" && goalAction.op !== "update_plan";
-  const writeClaim = /(?:已(?:经)?|帮你|为你)(?:帮你|为你|替你)?(?:记下|记录(?:好|了)?|保存|更正|创建|建立|更新|归档|取消)|(?:已经|已)把.{1,30}(?:记入|记到|保存|更新)|(?:也|都)(?:已经|已|一并)(?:记录|记下|保存|更新)/u;
-  const advice = writeClaim.test(command.reply)
-    ? command.reply.match(/[^。！？\n]+[。！？]?|\n+/gu)?.filter((sentence) => !writeClaim.test(sentence)).join("").trim() ?? ""
-    : command.reply;
+  const filter = conversationAdvice(() => {});
+  filter.write(command.reply);
+  const advice = filter.finish("");
   const noWriteReply = advice || (command.reply ? "本次没有保存新的记录。" : "");
   const replyWithGoalClarification = (reply: string) => goalAction?.followUp && !reply.includes(goalAction.followUp)
     ? [reply, goalAction.followUp].filter(Boolean).join("\n")
@@ -153,7 +153,7 @@ export async function executeAssistantCommand(args: AssistantExecution): Promise
         model
       })) ?? {
         reply: (hasWorkEvidence || hasGoalAction
-          ? command.reply || fallback
+          ? advice || fallback
           : noWriteReply || fallback
         ).slice(0, 24000),
         change: null,

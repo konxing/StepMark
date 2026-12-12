@@ -31,7 +31,11 @@ test("completion, feeling, restatement and day amendment retain one event and on
       findFirst: async ({ where }: { where: { id: string; habitId: string } }) =>
         events.find(item => item.id === where.id && item.habitId === where.habitId),
       findMany: empty,
-      create: async ({ data }: { data: Event }) => { events.push({ ...data, id, revision: 0 }); return { id }; },
+      create: async ({ data }: { data: Event }) => {
+        const eventId = events.length ? "00000000-0000-4000-8000-000000000004" : id;
+        events.push({ ...data, id: eventId, revision: 0 });
+        return { id: eventId };
+      },
       updateMany: async ({ where, data }: { where: { id: string; revision: number }; data: Event }) => {
         assert.equal(where.id, id);
         assert.equal(where.revision, events[0]!.revision);
@@ -83,6 +87,7 @@ test("completion, feeling, restatement and day amendment retain one event and on
   const next = await executeAssistantHabitAction({ ...args, command, message });
   assert.equal(next?.change?.kind, "opportunity_recorded");
   assert.equal(events.length, 2);
+  assert.notEqual(events[1]!.id, events[0]!.id);
   assert.equal(events[1]!.opportunityKey, "daily:2026-12-08");
   await assert.rejects(executeAssistantHabitAction({ ...args, command, message,
     tx: { ...tx, habitEvent: { findUnique: async () => null, findMany: empty,
