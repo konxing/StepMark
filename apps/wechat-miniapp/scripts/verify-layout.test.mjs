@@ -122,6 +122,54 @@ test("small-phone layout has width constraints and bottom safe-area protection",
   assert.ok(app.pages.includes("pages/index/index"));
 });
 
+test("only the latest habit refresh can publish habits, reminders or an expired session", async (t) => {
+  const previous = globalThis.wx;
+  t.after(() => { globalThis.wx = previous; });
+  let token = "a";
+  globalThis.wx = {
+    getStorageSync: () => token,
+    removeStorageSync: () => { token = null; }
+  };
+  const firstList = Promise.withResolvers();
+  const firstReminders = Promise.withResolvers();
+  const listReads = [firstList.promise, { habits: [{ id: "old" }] }, { habits: [{ id: "updated" }] }];
+  const reminderReads = [firstReminders.promise, { due: [{ id: "new-reminder" }] }];
+  const view = {
+    ...page, data: { ...structuredClone(page.data), authenticated: true },
+    setData(update) { Object.assign(this.data, update); },
+    api(path) {
+      return path.endsWith("/due") ? reminderReads.shift() : listReads.shift();
+    },
+    bootstrap() { this.reconnecting = true; }
+  };
+  const stale = view.loadHabits();
+  const oldReminders = view.loadHabits();
+  await Promise.resolve();
+  await view.loadHabits();
+  firstList.resolve({ habits: [{ id: "stale" }] });
+  firstReminders.resolve({ due: [{ id: "old-reminder" }] });
+  await Promise.all([stale, oldReminders]);
+  assert.deepEqual(view.data.modules, [{ id: "updated" }]);
+  assert.deepEqual(view.data.dueReviews, [{ id: "new-reminder" }]);
+
+  view.api = async () => { throw new Error("登录信息已过期"); };
+  const previousSession = view.loadHabits();
+  token = "b";
+  await previousSession;
+  assert.equal(token, "b");
+  assert.equal(view.data.authenticated, true);
+  await view.loadHabits();
+  assert.equal(token, null);
+  assert.equal(view.data.authenticated, false);
+  assert.equal(view.reconnecting, true);
+  token = "c";
+  view.reconnecting = false;
+  Object.assign(view.data, { authenticated: true, loading: true });
+  await view.loadHabits();
+  assert.equal(view.reconnecting, false);
+  assert.match(view.data.status, /请重新连接/);
+});
+
 test("habit details ignore late reads after selection changes and only correct the displayed habit", async (t) => {
   const original = { wx: globalThis.wx, getApp: globalThis.getApp };
   t.after(() => Object.assign(globalThis, original));

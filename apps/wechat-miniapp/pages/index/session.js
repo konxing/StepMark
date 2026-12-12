@@ -49,6 +49,7 @@ const sessionHandlers = {
         this.resetAssistantSession?.();
         this.goalLoad = null;
         this.setData({ authenticated: false, creating: false, correcting: false,
+          modules: [], dueReviews: [],
           goals: [], inactiveGoals: [], goalsNextOffset: null, goalDetailOpen: {} });
         const login = await new Promise((resolve, reject) => {
           wx.login({
@@ -79,6 +80,7 @@ const sessionHandlers = {
     this.resetAssistantSession?.();
     this.chatAvailabilityCheck = null;
     this.goalLoad = null;
+    this.habitLoad = null;
     this.setData({ authenticated: false, loading: true, status: "正在退出登录…",
       chatAvailability: "checking", chatConsentUser: "", chatConsent: false });
     try {

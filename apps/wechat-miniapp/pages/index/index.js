@@ -164,6 +164,7 @@ Page({
     wx.offThemeChange?.(this.themeChanged);
     this.resetAssistantSession(false);
     this.goalLoad = null;
+    this.habitLoad = null;
     this.habitDetail = null;
   },
   toggleAdvanced() {

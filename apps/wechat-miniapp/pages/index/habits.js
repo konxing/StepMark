@@ -1,25 +1,32 @@
 const { withHabitCalendar } = require("../../lib/habit-calendar");
-const { clearSession, matchesSessionScope, readSessionScope } = require("./session");
+const { clearSession, getAccessToken, matchesSessionScope, readSessionScope } = require("./session");
 const { timestampLabel, eventOccurrenceLabel } = require("../../lib/record-time");
 
 const habitHandlers = {
   async loadHabits() {
+    if (!this.data.authenticated) return;
+    const load = { token: getAccessToken() };
+    this.habitLoad = load;
+    const current = () => this.habitLoad === load && this.data.authenticated && load.token === getAccessToken();
     try {
       const response = await this.api(withHabitCalendar("/api/v1/habits"), "GET");
+      if (!current()) return;
       this.setData({ modules: response.habits || [], status: "已连接" });
       try {
         const due = await this.api("/api/v1/habits/due", "GET");
-        this.setData({ dueReviews: (due.due || []).slice(0, 4) });
+        if (current()) this.setData({ dueReviews: (due.due || []).slice(0, 4) });
       } catch {
-        this.setData({ dueReviews: [] });
+        if (current()) this.setData({ dueReviews: [] });
       }
     } catch (e) {
+      if (!current()) return;
       if (String(e.message).includes("已过期")) {
         clearSession();
         this.selectHabit("");
         this.clearHomeAbilities();
-        this.setData({ authenticated: false, status: "登录已过期，正在更新…" });
-        this.bootstrap();
+        this.setData({ authenticated: false, modules: [], dueReviews: [],
+          status: this.data.loading ? "登录已过期，请重新连接。" : "登录已过期，正在更新…" });
+        if (!this.data.loading) this.bootstrap();
       } else this.setData({ status: e.message || "读取失败" });
     }
   },
