@@ -990,7 +990,17 @@ function resetWorkspaceAccount() {
   syncProvider();
 }
 
+// Enter and short taps can finish before the browser paints :active.
+// This feedback never delays navigation or invokes the action itself.
+function showPress(control) {
+  if (!control?.animate || !window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches) return;
+  control.animate({ scale: [".97", "1"] }, { duration: 150, easing: "ease-out" });
+}
+
 function initialize() {
+  document.addEventListener?.("click", (event) => {
+    if (event.isTrusted) showPress(event.target.closest?.("button:enabled, summary.quiet"));
+  }, true);
   for (const button of navigation)
     button.addEventListener("click", () => showView(button.dataset.view));
   el("open-connection").addEventListener("click", () => showView("connections", true));
@@ -1058,6 +1068,7 @@ function initialize() {
     event.preventDefault();
     if (event.repeat) return;
     el("composer").requestSubmit();
+    showPress(el("send"));
   });
   el("dictation").addEventListener("click", () => void toggleDictation());
   el("stop-generation").addEventListener("click", () => {
